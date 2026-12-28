@@ -41,6 +41,39 @@ describe('timeline', () => {
     expect(fix).toMatchObject({ outcome: 'cancelled', others: ['task.started'] });
   });
 
+  it('gives a session its tier and that of the text accepted before it', () => {
+    const leased = (position: number, job: number, tier?: string) => ({
+      ...recorded[0],
+      position,
+      type: 'job.leased',
+      data: { job, role: 'implement', worker: 'mac', tier },
+    });
+    const accepted = (position: number, tier?: string) => ({
+      ...recorded[0],
+      position,
+      type: 'item.accepted',
+      data: { number: 42, tier },
+    });
+    const tiers = timeline([
+      accepted(1),
+      leased(2, 1),
+      accepted(3, 'fast'),
+      leased(4, 2, 'fast'),
+      leased(5, 3, 'strong'),
+      accepted(6, 'standard'),
+      leased(7, 4, 'standard'),
+    ])
+      .filter((e): e is Session => e.kind === 'session')
+      .map(({ tier, issueTier }) => [tier, issueTier]);
+
+    expect(tiers).toEqual([
+      ['standard', 'standard'],
+      ['strong', 'fast'],
+      ['fast', 'fast'],
+      [undefined, undefined],
+    ]);
+  });
+
   it('shows a type it does not know by its name, and leaves bookkeeping out', () => {
     const notes = timeline(recorded).filter((e): e is Note => e.kind === 'note');
 
@@ -365,11 +398,14 @@ describe('the permission for protected paths', () => {
 const elsewhere = [
   // Of a repository, not of an item.
   ...['plan.requested', 'refine.labeled', 'refine.commented', 'check.flaky'],
-  ...['base.red', 'base.green', 'base.repair'],
+  ...['base.red', 'base.green', 'base.repair', 'breakdown.requested'],
   ...['red_repair.released', 'red_repair.withdrawn', 'red_repair.stopped'],
+  ...['red_revert.opened', 'red_revert.merged', 'red_revert.done', 'red_revert.asked'],
   ...['train.created', 'train.passed', 'train.failed', 'train.merged'],
   ...['release.conflicting', 'release.clean', 'defect.reported', 'defect.withdrawn'],
   ...['issue.released', 'issue.release_marked', 'issue.release_ended'],
+  // Of a replay run, which is no item.
+  ...['replay.started', 'replay.finished', 'replay.stopped'],
   // Of a release or a task, which are items of their own.
   ...['release.merged', 'task.sync_left', 'release.requested', 'release.stop_requested'],
   ...['release.continue_requested', 'release.approve_requested', 'release.read_requested'],
@@ -382,31 +418,24 @@ const elsewhere = [
   ...['release.pull_requested', 'release.pull_read', 'release.merge_requested'],
   ...['release.merge_answered', 'release.release_run_requested', 'release.release_run_read'],
   ...['release.sync_stopped', 'release.sync_commented', 'release.sync_checked'],
+  ...['release.sync_comment_dropped'],
   ...['task.requested', 'task.dropped', 'task.dismissed', 'onboard.checked'],
   // What the reactions of a repository record.
   ...['proposal.written', 'proposal.skipped', 'proposal.state', 'report.accepted'],
   ...['proposal.measured'],
   ...['report.entry_refused', 'rules.accepted', 'rules.proposal_refused', 'plan.started'],
+  ...['breakdown.started', 'breakdown.closed'],
   ...['plan.closed', 'refine.requested', 'refine.skipped', 'refine.ended', 'refine.ready'],
   ...['refine.discarded', 'refine.closed', 'refine.version', 'refine.listed', 'refine.shown'],
   ...['refine.answered', 'refine.release_asked', 'refine.released', 'refine.release_answered'],
   ...['refine.split_planned', 'refine.part_created'],
-  ...[
-    'observe.limits',
-    'breakdown.limits',
-    'learn.limits',
-    'project_review.limits',
-    'onboard.limits',
-    'rhythm.noted',
-    'check.flaky_reported',
-  ],
+  ...['rhythm.noted', 'check.flaky_reported'],
   ...['pattern.noticed', 'pattern.commented', 'issue.waiting'],
   ...['milestones.judged', 'milestone.closed'],
-  ...['dependency.reported', 'dependency.alerts_read', 'dependency.alerts_reported'],
-  ...['code_scanning.read', 'code_scanning.due', 'code_scanning.reported'],
-  ...['secret_scanning.read', 'secret_scanning.open'],
+  ...['dependency.alerts_read', 'dependency.alerts_reported'],
   // Of the instance, its users and workers, and the demo.
   ...['dispatcher.started', 'backup.started', 'backup.finished', 'worker.version'],
+  ...['backup_command.configured'],
   ...['worker.added', 'worker.token_replaced'],
   ...['user.grant_revoked', 'user.disabled', 'user.enabled'],
   ...['user.github_linked', 'user.github_unlinked'],
@@ -423,6 +452,21 @@ const elsewhere = [
     'demo.open_issue',
   ],
 ];
+
+describe('the issues of a breakdown', () => {
+  const said = (type: string, data: Record<string, unknown>) =>
+    (timeline(together([[type, data]]))[0] as Note).text;
+
+  it('are named, or why none was written', () => {
+    expect(said('breakdown.issues_written', { issues: [600, 601] })).toBe(
+      'Proposed sub-issues written: #600, #601.',
+    );
+    expect(said('breakdown.issues_written', {})).toBe('No issue was proposed.');
+    expect(said('breakdown.issues_skipped', { reason: 'the Feature #5 is closed' })).toBe(
+      'Nothing more is written to GitHub: the Feature #5 is closed',
+    );
+  });
+});
 
 describe('the events of docs/events.md', () => {
   // `ng test` runs in web/.

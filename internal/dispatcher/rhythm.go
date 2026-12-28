@@ -248,7 +248,7 @@ func rhythmBlocked(ctx context.Context, s *store.Store, st rhythmState, kind, re
 	if kind == flow.KindObserve {
 		var proposals int
 		if err := s.InTx(ctx, func(ctx context.Context, tx store.Tx) error {
-			proposals, err = s.OpenProposalsTx(ctx, tx, repo, events.ProposalWritten, events.ProposalState, reviewEntry)
+			proposals, err = s.OpenProposalsTx(ctx, tx, repo, events.ProposalWritten, events.ProposalState, reviewEntry, breakdownEntry)
 			return err
 		}); err != nil {
 			return "", "", err
@@ -264,7 +264,7 @@ func rhythmBlocked(ctx context.Context, s *store.Store, st rhythmState, kind, re
 	if day != nil && day.Reached() {
 		return protocol.RhythmDailyLimit, "the cost limit of the day is reached", nil
 	}
-	if _, limited := costKinds[kind]; !limited {
+	if !slices.Contains(config.CostLimitKinds(), kind) {
 		return "", "", nil
 	}
 	var runs []store.TaskRun

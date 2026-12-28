@@ -302,4 +302,29 @@ describe('needsYou', () => {
     expect(tags({ red_bases: [red] }, 'acme/web')).toEqual([]);
     expect(repositories(state(1, { red_bases: [red] }), '')).toEqual(['acme/shop']);
   });
+
+  it('lists a release pull request nobody was told about, with what the comment would have said', () => {
+    const untold = {
+      repo: 'acme/shop',
+      pull: 90,
+      text: 'A person has to resolve it.',
+      code: 'forbidden' as const,
+      reason: 'GitHub refuses the comment',
+      since: at(300),
+    };
+    const found = rows({ untold_releases: [untold] });
+
+    expect(found.map((r) => [r.tag, r.repo, r.title, r.line, r.since, r.href])).toEqual([
+      [
+        'Release pull request',
+        'acme/shop',
+        '#90 needs a person',
+        'A person has to resolve it. No comment says so: GitHub refuses the comment.',
+        at(300),
+        'https://github.com/acme/shop/pull/90',
+      ],
+    ]);
+    expect(tags({ untold_releases: [untold] }, 'acme/web')).toEqual([]);
+    expect(repositories(state(1, { untold_releases: [untold] }), '')).toEqual(['acme/shop']);
+  });
 });

@@ -47,6 +47,12 @@ type Source struct {
 	base func(repo string) string
 	// planLabel gives the plan label of a repository, see UsePlanLabels.
 	planLabel func(repo string) string
+	// breakdownLabel gives the breakdown label of a repository, see
+	// UseBreakdownLabels.
+	breakdownLabel func(repo string) string
+	// notFeatures are, by repository in lower case, the open issues with the
+	// breakdown label that are no Feature.
+	notFeatures map[string]map[int]bool
 
 	// lastRead is when Reconcile last ended without an error.
 	lastRead atomic.Pointer[time.Time]
@@ -54,6 +60,8 @@ type Source struct {
 	mu     sync.Mutex
 	locks  map[string]*sync.Mutex
 	counts map[Via]*SourceCount
+	// releasers is nil until UseReleasers.
+	releasers Releasers
 	// items is nil until UseItems; reopened holds the items closed before
 	// whose issue was seen open.
 	items    Items
@@ -114,9 +122,10 @@ func NewSource(client *Client, log events.Log, repositories []string, logger *sl
 		due:      map[string]bool{}, woken: make(chan struct{}, 1), recordEvery: RecordEvery,
 		handoverEvery: HandoverEvery,
 		blocked:       map[string]map[int]blockedIssue{}, held: map[string]map[int]heldIssue{}, read: map[string]bool{},
-		unreadable: map[string]store.UnreadableRepo{},
-		labels:     func(string) config.Labels { return config.DefaultLabels() },
-		planLabel:  func(string) string { return "" },
+		unreadable:  map[string]store.UnreadableRepo{},
+		labels:      func(string) config.Labels { return config.DefaultLabels() },
+		planLabel:   func(string) string { return "" },
+		notFeatures: map[string]map[int]bool{},
 	}
 	s.current = func() Repositories { return fixed{s} }
 	return s, nil
@@ -140,6 +149,13 @@ func (s *Source) UseBases(of func(repo string) string) {
 // the first observation.
 func (s *Source) UsePlanLabels(of func(repo string) string) {
 	s.planLabel = of
+}
+
+// UseBreakdownLabels makes an open Feature with the label of returns for its
+// repository ask for a breakdown; an empty label asks for none. It is called
+// before the first observation.
+func (s *Source) UseBreakdownLabels(of func(repo string) string) {
+	s.breakdownLabel = of
 }
 
 // Items is what a source asks the store about the items; *store.Store is one.
@@ -280,6 +296,19 @@ func (s *Source) released(ctx context.Context, repo string, number int) releases
 	}
 }
 
+// observeAsked appends what an issue asks for beside its delivery: the answers
+// of a collecting issue, a plan, a breakdown and a refine run.
+func (s *Source) observeAsked(ctx context.Context, via Via, repo string, number int, i issue) error {
+	for _, observe := range []func(context.Context, Via, string, int, issue) error{
+		s.observeAnswers, s.observePlan, s.observeBreakdown, s.observeRefine,
+	} {
+		if err := observe(ctx, via, repo, number, i); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // ObserveItem reads an issue and appends what follows: item.withdrawn when a
 // standing acceptance no longer holds (closed, accept label gone, a skip label,
 // mark no longer for the body), item.closed when the issue of an accepted or
@@ -303,13 +332,7 @@ func (s *Source) ObserveItem(ctx context.Context, via Via, repo string, number i
 		return nil
 	}
 	if !gone {
-		if err := s.observeAnswers(ctx, via, repo, number, i); err != nil {
-			return err
-		}
-		if err := s.observePlan(ctx, via, repo, number, i); err != nil {
-			return err
-		}
-		if err := s.observeRefine(ctx, via, repo, number, i); err != nil {
+		if err := s.observeAsked(ctx, via, repo, number, i); err != nil {
 			return err
 		}
 	}
@@ -332,11 +355,13 @@ func (s *Source) ObserveItem(ctx context.Context, via Via, repo string, number i
 	// collects is held by partition itself.
 	candidate := !gone && i.State == "open" && slices.ContainsFunc(labels.Accepts(), i.hasLabel) && !i.hasLabel(config.RefinementLabel)
 	ready, reason := candidate, ""
+	var counted comment
 	if candidate && slices.ContainsFunc(labels.Skip, i.hasLabel) {
 		ready, reason = false, store.IntakeSkipped
 	}
 	if ready {
-		marked, err := s.client.mark(ctx, repo, number, s.released(ctx, repo, number))
+		marked, by, err := s.client.markBy(ctx, repo, number, s.released(ctx, repo, number))
+		counted = by
 		if err != nil {
 			return err
 		}
@@ -427,10 +452,7 @@ func (s *Source) ObserveItem(ctx context.Context, via Via, repo string, number i
 	if last.withdrawal != 0 {
 		key = events.AcceptedAgainKey(repo, number, current, last.withdrawal)
 	}
-	if err := s.emit(ctx, via, events.ItemAccepted, key, item, events.Item{
-		Number: number, BodySHA256: current, Title: i.Title, RequiredTags: i.requiredTags(), Labels: i.labelNames(), Waiting: waiting,
-		Paths: parseTouches(i.Body), CostLimitUSD: parseCostLimit(i.Body),
-	}); err != nil {
+	if err := s.emitAccepted(ctx, via, set, key, item, i, counted, waiting); err != nil {
 		return err
 	}
 	// Only now: the dispatcher reads this list, and an issue that left it
@@ -438,6 +460,22 @@ func (s *Source) ObserveItem(ctx context.Context, via Via, repo string, number i
 	s.unblock(ctx, repo, number)
 	s.unhold(ctx, repo, number)
 	return nil
+}
+
+// emitAccepted appends item.accepted of the issue i, whose counting mark is
+// mark, with who released its text.
+func (s *Source) emitAccepted(ctx context.Context, via Via, set Repositories, key string, item *store.ItemRef,
+	i issue, mark comment, waiting int,
+) error {
+	accepted := events.Item{
+		Number: item.Number, BodySHA256: bodyHash(i.Body), Title: i.Title, RequiredTags: i.requiredTags(), Labels: i.labelNames(),
+		Waiting: waiting, Paths: parseTouches(i.Body), CostLimitUSD: parseCostLimit(i.Body),
+		Tier: parseTier(i.Body),
+	}
+	if err := s.releaser(ctx, set, item.Repo, accepted.BodySHA256, mark, &accepted); err != nil {
+		return err
+	}
+	return s.emit(ctx, via, events.ItemAccepted, key, item, accepted)
 }
 
 // pull is a pull request as REST and the webhooks show it.

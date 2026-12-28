@@ -6,7 +6,16 @@ How the web app in `web/` looks. The base guide of Helix, named above, holds; re
 
 The pages of the settings are the reference: where neither guide says something, follow them. A page that differs from this guide is changed; the guide does not follow it.
 
-`npm run lint` in `web/`, part of the gate, has the ESLint preset of [`@gravionlabs/helix-lint`](https://github.com/GravionLabs/helix/blob/main/docs/LINT.md): a native button, input, select, text area or progress bar without its Helix component fails it, also in an inline template. An exception is a `helixAllow` with a reason in the ESLint configuration. Of the styles, only an `opacity` and an amber, orange or yellow palette step fail it, in every string of a source file.
+`npm run lint` in `web/`, part of the gate, has the ESLint preset of [`@gravionlabs/helix-lint`](https://github.com/GravionLabs/helix/blob/main/docs/LINT.md), whose rules fail a template, also an inline one:
+
+| Rule | Fails |
+| :--- | :--- |
+| `helix/no-raw-control` | a native button, input, select, text area or progress bar without its Helix component, a `number`, `date`, `time` or `range` input even with one, and a `<fieldset>` |
+| `helix/form-directive` | a `<form>` that holds an `hx-field` and has no `hxForm` |
+| `helix/button-look` | an `hx-button` with a `severity` other than `primary`, `secondary` or `danger`, or one that is `text` or `outlined` in the primary color |
+| `helix/one-primary-button` | a second filled primary `hx-button` in one template, `hx-dialog` or `ng-template` |
+
+The two button rules do not read a bound `[variant]` or `[severity]`. An exception is a `helixAllow` with a reason in the ESLint configuration. Of the styles, only an `opacity` and an amber, orange or yellow palette step fail it, in every string of a source file.
 
 ## Components
 
@@ -135,6 +144,24 @@ The rows under **Running** and **Waiting** of the control room have the tag of t
 
 A tag that is no state (step, flow, priority, kind of a "Needs you" entry) is `secondary`, except "High priority", which is `warn`.
 
+### Kind of a step
+
+The graphs of a flow, on the page of a flow and on the tab **Flow** of an item, tell the kind of each step by color, icon and word, never by color alone. The colors are the node tones of `hx-flow`, and `web/src/app/flows/kinds.ts` holds this table.
+
+| Kind      | Color (`tone`) | Icon                | Shape                    |
+| :-------- | :------------- | :------------------ | :----------------------- |
+| `start`   | `neutral`      | `pi pi-play`        | pill                     |
+| `session` | `blue`         | by the step, below  | card                     |
+| `wait`    | `amber`        | `pi pi-hourglass`   | card                     |
+| `merge`   | `violet`       | `pi pi-code-branch` | card                     |
+| `person`  | `orange`       | `pi pi-user`        | card                     |
+| `end`     | `teal`         | `pi pi-flag`        | pill with thicker border |
+| any other | `neutral`      | `pi pi-circle`      | card                     |
+
+The sessions share the blue and differ by their icon: **implement** `pi pi-code`, **review** `pi pi-eye`, **fix** `pi pi-wrench`, **repair** `pi pi-hammer`, any other `pi pi-sparkles`.
+
+The color is that of the kind, so it means the same in every flow. Green, red and the primary color are left to the states of an item. The main way is drawn stronger, ways back are dashed, and a step a policy may switch off has a dashed border and the word **optional**.
+
 ## Figures
 
 A figure has the same name on every page, the one of the [glossary](../GLOSSARY.md#lead-time): **Lead time**, **Wait time**, **Delivery time**, **First-pass rate**, **Review rounds**, **Escaped faults**, **Cost per item**.
@@ -157,7 +184,7 @@ Color judges a change or a target, never a value alone. A value keeps the color 
 
 `internal/dispatcher/browser_demo_test.go` holds every route of the app to this, on the data of the demo, and runs in the gate when `web/` changes. It needs Chrome, Postgres, the built app and `npm ci` in `web/`, and is skipped without one of them. A new route gets its page there.
 
-- axe-core finds nothing of the impact serious or critical, light and dark, wide and at 400 px. An exception is in `axeOff` of that test, as narrow as it can be, with its reason.
+- axe-core finds nothing of the impact serious or critical, light and dark, wide and at 400 px. An exception is in `axeOff` of that test, as narrow as it can be, with its reason. In forced colors the check covers the graphs of a flow, on the pages of a flow and in the tab **Flow** of an item; what is a false report only there is in `axeOffForced`.
 - Tab alone, and the arrows within tabs, a tree, an `hx-list` or a group of radio buttons, reaches every control, and the focus shows on each: something is painted in a color with a contrast of 3 to 1 to what was there without the focus. The filter of the navigation has a ring of 2 px.
 - With `prefers-reduced-motion: reduce` nothing moves.
 - A link within a sentence or in a cell of a table is underlined.

@@ -1,10 +1,10 @@
 // Holds the sentences of the app to the codes of the dispatcher: why a job waits, why a merge is
 // refused, why an item was handed over, why an issue is not accepted, why a repository cannot be read and why a write is refused. A new code of the Go side without a sentence fails here.
+import { limitsRefused } from "../settings/limits-page";
 import { readdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { handoverRefusals } from "../intake/handover";
 import { intakeSentences } from "../intake/intake";
-import { allowPathsRefusals } from "../item/allowed-paths";
 import { giveBackRefusals } from "../item/give-back";
 import { dismissRefusals } from "../tasks/dismiss";
 import { refusals as takeOverRefusals } from "../item/hand-over";
@@ -208,16 +208,6 @@ const writes: Record<string, Write> = {
     app: "item/give-back.ts",
     sentences: giveBackRefusals,
   },
-  "/v1/allowed-paths": {
-    from: [
-      "allowedpaths.go:allowPathsHandler",
-      "allowedpaths.go:allowPaths",
-      "webwrites.go:decodeBody",
-      "take.go:userOn",
-    ],
-    app: "item/allowed-paths.ts",
-    sentences: allowPathsRefusals,
-  },
   "/v1/dismiss-task": {
     from: [
       "webwrites.go:dismissTaskHandler",
@@ -251,6 +241,7 @@ const writes: Record<string, Write> = {
   "/v1/settings": {
     from: [
       "settings.go:changeSettingHandler",
+      "settings.go:readSettingChange",
       "settings.go:changeRepositorySetting",
     ],
     app: "settings/setting-save.ts",
@@ -271,6 +262,11 @@ const writes: Record<string, Write> = {
     sentences: workerRefusals,
   },
   // A read that is refused in words too.
+  "/v1/limits": {
+    from: ["readlimits.go:limitsHandler"],
+    app: "settings/limits-page.ts",
+    sentences: limitsRefused,
+  },
   "/v1/github/repositories": {
     from: ["reachable.go:repositoriesHandler"],
     app: "settings/repository-add-form.ts",

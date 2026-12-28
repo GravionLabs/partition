@@ -30,6 +30,8 @@ type checkHub struct {
 	config string
 	// repository is the answer to GET /repos/o/r.
 	repository map[string]any
+	// extra are further answers by path.
+	extra map[string]any
 }
 
 func newCheckHub(t *testing.T) *checkHub {
@@ -89,8 +91,12 @@ func (h *checkHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case "/repos/o/r/contents/.github/workflows/r.yml":
 		answer = file("on: push\n")
 	default:
-		w.WriteHeader(http.StatusNotFound)
-		return
+		found, ok := h.extra[r.URL.Path]
+		if !ok {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		answer = found
 	}
 	_ = json.NewEncoder(w).Encode(answer)
 }
@@ -109,7 +115,7 @@ func appConfig(t *testing.T) (config, keyFile string, key []byte) {
 	config = filepath.Join(dir, "partition.yaml")
 	for path, data := range map[string][]byte{keyFile: key,
 		config: []byte("github:\n  app_id: 1\n  app_key_file: " + keyFile + "\n" +
-			"flows:\n  standard:\n    flow: default\n    budget: 5\n    roles:\n      review: {tier: strong, harness: claude}\n" +
+			"flows:\n  standard:\n    flow: default\n    roles:\n      review: {harness: claude}\n" +
 			"routes:\n  - policy: standard\n")} {
 		if err := os.WriteFile(path, data, 0o600); err != nil {
 			t.Fatal(err)
@@ -285,85 +291,4 @@ func TestRepoCheckReadsAndAnswers(t *testing.T) {
 	if code != 0 || !strings.Contains(out, "unknown  the base branch release/next is not deleted on merge") {
 		t.Errorf("%d %s", code, out)
 	}
-}
-
-func TestCodeScanningIssuesAreSwitchedOnOnlyWithThePermission(t *testing.T) {
-	s := database(t)
-	h := newCheckHub(t)
-	path, _, _ := appConfig(t)
-	repo := func(code int, verb string, args []string, want ...string) {
-		t.Helper()
-		ran(t, code, append([]string{"settings", "repo", verb, "o/r", "--by", "alice"}, args...), want...)
-	}
-	add := []string{"--base", "main", "--user", "alice", "--code-scanning-issues"}
-	repo(1, "add", add, "needs --config", "Code scanning alerts: read")
-	repo(1, "add", append(add, "--config", path), "permission Code scanning alerts: read")
-	ran(t, 0, []string{"settings", "show"}, "holds no setting")
-
-	h.permissions["security_events"] = "read"
-	repo(0, "add", append(add, "--config", path), "Changed")
-	repo(0, "set", []string{"--code-scanning-severity", "critical", "--code-scanning-days", "3", "--code-scanning-label", "flaw"}, "Changed")
-	ran(t, 0, []string{"settings", "repo", "show"}, `"code_scanning":{"severity":"critical","days":3,"label":"flaw"}`)
-	repo(1, "set", []string{"--code-scanning-issues=false", "--code-scanning-days", "3"}, "takes no key")
-	repo(0, "set", []string{"--code-scanning-issues=false"}, "Changed")
-	repo(1, "set", []string{"--code-scanning-days", "3"}, "set --code-scanning-issues")
-	if stored, err := s.Settings(context.Background()); err != nil || strings.Contains(string(stored[0].Value), "code_scanning") {
-		t.Error(stored, err)
-	}
-}
-
-func TestAnImportSwitchesCodeScanningIssuesOnOnlyWithThePermission(t *testing.T) {
-	database(t)
-	h := newCheckHub(t)
-	path, _, _ := appConfig(t)
-	data, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	data = append(data, "repos:\n  - {repo: o/r, base: main, user: alice, code_scanning: {}}\n"...)
-	if err := os.WriteFile(path, data, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	ran(t, 0, []string{"user", "grant", "alice", "o/r"})
-	ran(t, 1, []string{"config", "import", path, "--by", "alice"}, "permission Code scanning alerts: read")
-	ran(t, 0, []string{"settings", "show"}, "holds no setting")
-	h.permissions["security_events"] = "read"
-	ran(t, 0, []string{"config", "import", path, "--by", "alice"}, "Imported repository o/r")
-}
-
-func TestSecretScanningAlertsAreSwitchedOnOnlyWithThePermission(t *testing.T) {
-	s := database(t)
-	h := newCheckHub(t)
-	path, _, _ := appConfig(t)
-	add := []string{"settings", "repo", "add", "o/r", "--by", "alice", "--base", "main", "--user", "alice", "--secret-scanning-alerts"}
-	ran(t, 1, add, "needs --config", "Secret scanning alerts: read")
-	ran(t, 1, append(add, "--config", path), "permission Secret scanning alerts: read")
-	ran(t, 0, []string{"settings", "show"}, "holds no setting")
-
-	h.permissions["secret_scanning_alerts"] = "read"
-	ran(t, 0, append(add, "--config", path), "Changed")
-	ran(t, 0, []string{"settings", "repo", "show"}, `"secret_scanning":true`)
-	ran(t, 0, []string{"settings", "repo", "set", "o/r", "--by", "alice", "--secret-scanning-alerts=false"}, "Changed")
-	if stored, err := s.Settings(context.Background()); err != nil || strings.Contains(string(stored[0].Value), "secret_scanning") {
-		t.Error(stored, err)
-	}
-}
-
-func TestAnImportSwitchesSecretScanningAlertsOnOnlyWithThePermission(t *testing.T) {
-	database(t)
-	h := newCheckHub(t)
-	path, _, _ := appConfig(t)
-	data, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	data = append(data, "repos:\n  - {repo: o/r, base: main, user: alice, secret_scanning: true}\n"...)
-	if err := os.WriteFile(path, data, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	ran(t, 0, []string{"user", "grant", "alice", "o/r"})
-	ran(t, 1, []string{"config", "import", path, "--by", "alice"}, "permission Secret scanning alerts: read")
-	ran(t, 0, []string{"settings", "show"}, "holds no setting")
-	h.permissions["secret_scanning_alerts"] = "read"
-	ran(t, 0, []string{"config", "import", path, "--by", "alice"}, "Imported repository o/r")
 }

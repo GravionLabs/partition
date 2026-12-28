@@ -3,6 +3,7 @@ package dispatcher
 import (
 	"encoding/json"
 	"net/http"
+	"slices"
 
 	"github.com/GravionLabs/partition/internal/protocol"
 	"github.com/GravionLabs/partition/internal/web"
@@ -30,8 +31,6 @@ type WebOptions struct {
 	Issuer       string
 	IssuerOrigin string
 	ClientID     string
-	// CLIClientID is the client of partition login, empty without one.
-	CLIClientID string
 	// DocsURL is the address of the documentation the app links into; empty
 	// switches the links off.
 	DocsURL string
@@ -43,6 +42,17 @@ type WebOptions struct {
 	PromptEditorRole string
 }
 
+// webConfigHandler tells the app how to sign in.
+func webConfigHandler(opts *WebOptions) http.HandlerFunc {
+	return func(w http.ResponseWriter, _ *http.Request) {
+		config := map[string]string{"issuer": opts.Issuer, "client_id": opts.ClientID}
+		if opts.DocsURL != "" {
+			config["docs_url"] = opts.DocsURL
+		}
+		writeJSON(w, http.StatusOK, config)
+	}
+}
+
 // webHandler is the handler of the web listener. Only the access token of a
 // person signs in here: no exchange of workers exists, and a read token or a
 // worker token is refused.
@@ -52,16 +62,7 @@ func (s *Server) webHandler(opts *WebOptions) http.Handler {
 	mux.HandleFunc("GET "+protocol.PathHealth, s.healthz)
 	if opts != nil {
 		connect = []string{opts.IssuerOrigin}
-		mux.HandleFunc("GET "+pathWebConfig, func(w http.ResponseWriter, _ *http.Request) {
-			config := map[string]string{"issuer": opts.Issuer, "client_id": opts.ClientID}
-			if opts.CLIClientID != "" {
-				config["cli_client_id"] = opts.CLIClientID
-			}
-			if opts.DocsURL != "" {
-				config["docs_url"] = opts.DocsURL
-			}
-			writeJSON(w, http.StatusOK, config)
-		})
+		mux.HandleFunc("GET "+pathWebConfig, webConfigHandler(opts))
 		mux.HandleFunc("GET "+pathMe, s.me(opts))
 		// The read side, for the person of an access token.
 		mux.HandleFunc("GET "+protocol.PathState, func(w http.ResponseWriter, r *http.Request) {
@@ -105,22 +106,21 @@ func (s *Server) webHandler(opts *WebOptions) http.Handler {
 			}
 		})
 		mux.HandleFunc("GET "+protocol.PathOpenIssues, func(w http.ResponseWriter, r *http.Request) {
-			if reader, _, ok := s.person(w, r, opts.Verifier); ok {
-				s.writeOpenIssues(w, r, reader)
+			if reader, account, ok := s.person(w, r, opts.Verifier); ok {
+				s.writeOpenIssues(w, r, reader, mayWrite(account))
 			}
 		})
 		mux.HandleFunc("GET "+protocol.PathOpenIssue, func(w http.ResponseWriter, r *http.Request) {
-			if reader, _, ok := s.person(w, r, opts.Verifier); ok {
-				s.writeOpenIssue(w, r, reader)
+			if reader, account, ok := s.person(w, r, opts.Verifier); ok {
+				s.writeOpenIssue(w, r, reader, mayWrite(account))
 			}
 		})
 		mux.HandleFunc("GET "+protocol.PathSettings, s.settingsHandler(opts.Verifier))
+		mux.HandleFunc("GET "+protocol.PathLimits, s.limitsHandler(opts.Verifier))
 		mux.HandleFunc("GET "+protocol.PathRepositories, s.repositoriesHandler(opts.Verifier))
 		mux.HandleFunc("GET "+protocol.PathRepositoryCheck, s.repositoryCheckHandler(opts.Verifier))
 		mux.HandleFunc("GET "+protocol.PathPrompts, s.promptsHandler(opts))
-		mux.HandleFunc("GET "+protocol.PathAllowedPaths, s.allowedPathsHandler(opts))
 		// The writes of a person (ADR 0007).
-		mux.HandleFunc("POST "+protocol.PathAllowedPaths, s.allowPathsHandler(opts))
 		mux.HandleFunc("POST "+protocol.PathPrompts, s.changePromptHandler(opts))
 		mux.HandleFunc("POST "+protocol.PathTakeOver, s.takeOverHandler(opts.Verifier))
 		mux.HandleFunc("POST "+protocol.PathSettings, s.changeSettingHandler(opts.Verifier))
@@ -164,12 +164,24 @@ func (s *Server) me(opts *WebOptions) http.HandlerFunc {
 		if !ok {
 			return
 		}
+		var repos []string
+		if mayWrite(account) {
+			granted, err := s.store.GrantedRepos(r.Context(), reader.User)
+			if err != nil {
+				s.internal(w, r, err)
+				return
+			}
+			// A grant stays when its repository is removed.
+			accepted := s.repositories().Accepted()
+			repos = slices.DeleteFunc(granted, func(repo string) bool { return !slices.Contains(accepted, repo) })
+		}
 		recordOf(r.Context()).set(func(r *record) { r.outcome = "ok" })
 		writeJSON(w, http.StatusOK, struct {
 			User         string   `json:"user"`
 			Roles        []string `json:"roles"`
+			Repos        []string `json:"repos,omitempty"`
 			LogViewerURL string   `json:"log_viewer_url,omitempty"`
-		}{reader.User, account.Roles, opts.LogViewerURL})
+		}{reader.User, account.Roles, repos, opts.LogViewerURL})
 	}
 }
 

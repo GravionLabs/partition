@@ -72,6 +72,14 @@ Names: command line `flows` in `partition.yaml`; protocol `flow`, and `/v1/flows
 
 _Avoid_: workflow (a file of GitHub Actions), pipeline, process
 
+### Main way
+
+The main way is the one chain of ways of a [flow](#flow) from its start to an end, or to `handover` where the flow has no other end, that its graph draws stronger, while the normal way is every way that is no disturbance and so also holds the branches beside the main way.
+
+Names: command line none; protocol `main` of a transition; labels none; web app none, it is the straight and stronger line of the graph.
+
+_Avoid_: normal way (for this one chain), happy path
+
 ### Gate
 
 A gate is a named condition that a merge must meet.
@@ -92,7 +100,7 @@ _Avoid_: gate lock, queue
 
 To give back is to let partition go on with an item that was handed over.
 
-Names: command line `item resume`; protocol `/v1/give-back`, the event `item.resumed` and the MCP tool `give_back`; labels none, `agent:handover` is removed; web app the button "Give back to partition", and "Given back to partition" in the timeline.
+Names: command line `item resume`; protocol `/v1/give-back` and the event `item.resumed`; labels none, `agent:handover` is removed; web app the button "Give back to partition", and "Given back to partition" in the timeline.
 
 _Avoid_: resume (only as the name of the command), retry, unpause
 
@@ -200,6 +208,14 @@ Names: command line `partition item`; protocol `item` and `items`; labels none; 
 
 _Avoid_: ticket, card, task (a session without an issue)
 
+### Releaser
+
+The releaser of an item is the person who released the text of its issue, by a ready mark, in the web app or in a refine run, and to whose user the item belongs unless the repository keeps every item for its own user.
+
+Names: command line `settings repo set --item-user`; protocol `released_by`, `item_user`; labels none; web app "Items belong to who released their issue".
+
+_Avoid_: owner (the user of the item, who may be the user of the repository), author
+
 ### Items in work limit
 
 The items in work limit is how many items of a repository may be in work before partition starts no new one; 0 starts none.
@@ -244,7 +260,7 @@ _Avoid_: lock, claim, reservation
 
 A merge train is the approved pull requests of one base that are tested together, on top of its head, and merged in the order in which they got on only when that run is green.
 
-Names: command line none; configuration `merge: train`; protocol the events `train.*`; labels none; web app none. `internal/train` holds its rules, the dispatcher drives it ([merge train](docs/flow.md#merge-train)).
+Names: command line `partition status` (section Trains); configuration `merge: train`; protocol the events `train.*`, `trains` and `train` of the state; labels none; web app merge train. `internal/train` holds its rules, the dispatcher drives it ([merge train](docs/flow.md#merge-train)).
 
 _Avoid_: merge queue, batch, stack
 
@@ -264,6 +280,30 @@ Names: command line the table of the parts of `partition report`; protocol none;
 
 _Avoid_: phase, stage
 
+### Replay run
+
+A replay run is one delivery of a [replay set](#replay-set) under one configuration, with a name of its own and a cost limit.
+
+Names: command line `replay start`; protocol `replay.started`, `replay.finished`, `replay.stopped`; labels none; web app none. It is [in the page of replays](docs/replay.md#start-a-run).
+
+_Avoid_: experiment, benchmark run
+
+### Replay set
+
+A replay set is a file that lists closed issues of one [sandbox](#sandbox), each with the commit it started from, to be delivered again.
+
+Names: command line `replay check`, `replay start`; protocol none; labels none; web app none. The file is [in the page of replays](docs/replay.md#the-set).
+
+_Avoid_: benchmark, test set
+
+### Sandbox
+
+A sandbox is a repository an admin marked so that its closed issues may be delivered again as a replay.
+
+Names: command line `settings repo set --sandbox`; protocol `sandbox`; labels none; web app "Sandbox of replays" in the settings.
+
+_Avoid_: test repository, playground
+
 ### Session app
 
 The session app is the second GitHub App of an instance, whose short-lived tokens for one repository the jobs carry for their sessions.
@@ -271,6 +311,14 @@ The session app is the second GitHub App of an instance, whose short-lived token
 Names: command line none, the keys `github.session_app_id` and `github.session_app_key_file` of `partition.yaml`; protocol `github_token` of a job and `/v1/token`; labels none; web app none.
 
 _Avoid_: worker app, second app alone
+
+### Worker account
+
+The worker account is a user of the system made for a worker and its sessions, without `sudo` and in no group with rights beyond its own ([the guide](docs/worker-account.md)).
+
+Names: command line none; protocol none, the [preconditions of fenced sessions](docs/worker.md#preconditions-of-fenced-sessions) say what holds of it; labels none; web app none.
+
+_Avoid_: service user, sandbox user
 
 ### Wait reason
 
@@ -292,9 +340,17 @@ _Avoid_: visit, round (of a step)
 
 A picture is an image of what a change shows, committed to the branch `partition/pictures`, which is never merged, and linked in the pull request; a policy names the paths whose change needs one, and its review names each it looked at.
 
-Names: command line `flows.<name>.pictures` in `partition.yaml`; protocol `pictures` in an entry of `evidence`; labels none; web app none.
+Names: command line `--pictures` of `partition settings flow`; protocol `pictures` in an entry of `evidence`; labels none; web app none.
 
 _Avoid_: screenshot (those of `scripts/screenshots.sh` are of the web app for the site), attachment
+
+### Note of a review
+
+A note of a review is a point the review saw that does not block; it is no finding, never changes the verdict and is no input of a fix session.
+
+Names: command line none; protocol `notes` in the result shape `verdict` and in the answer of the findings; labels none; web app "Notes".
+
+_Avoid_: remark, minor finding
 
 ### Place
 
@@ -311,6 +367,14 @@ A policy is the settings a flow decides by, such as its steps, tiers, budget and
 Names: command line `flows.<name>` in `partition.yaml`; protocol `policy` of a route in `/v1/flows`; labels none; web app none.
 
 _Avoid_: profile, configuration (the whole file), flow
+
+### Revert of a red base
+
+The revert of a red base takes back the one merge that the checks of the commits of the base prove to have turned it red, when its repair takes too long ([flow.md](docs/flow.md#the-revert-of-a-red-base)).
+
+Names: command line `--red-base-revert`, `--red-base-revert-after`; protocol the events `red_revert.opened`, `red_revert.merged`, `red_revert.done`, `red_revert.asked`; labels none; web app "Take back the merge that turned the base red".
+
+_Avoid_: rollback, undo
 
 ### Repair of a red base
 
@@ -330,7 +394,7 @@ _Avoid_: anomaly, incident
 
 ### Protected path
 
-A protected path is a file or directory that the dispatcher merges a change of only when the accepted text of the issue names it or an admin allowed the issue all of them, and some of them never, as listed in the binary for the repository of partition and in `partition.yaml` for any repository.
+A protected path is a file or directory that the dispatcher merges a change of only when the accepted text of the issue names it, and some of them never, as listed in the binary for the repository of partition and in `partition.yaml` for any repository.
 
 Names: configuration `repositories.<owner/repo>.protected_paths`; command line none; protocol the reason `protected_path` and `protected` of the action `merge`; labels none; web app "The pull request changes a protected path, so a person has to merge it."
 
@@ -390,7 +454,23 @@ A release is the publishing of the software of a repository, from a chosen commi
 
 Names: command line `partition release`; protocol `releases`; labels none; web app "Releases".
 
-_Avoid_: release for the ready mark or for a version of partition, deployment
+_Avoid_: release for the ready mark or for a version of partition, deployment (which brings a published release into an [environment](#environment))
+
+### Deployment
+
+A deployment is the bringing of a published [release](#release) into an [environment](#environment).
+
+Names: command line none; protocol none; labels none; web app none; not built yet ([#541](https://github.com/GravionLabs/partition/issues/541)), and the folder `deploy/` of partition and the flow timer `deploy` are other things.
+
+_Avoid_: release, installation, rollout
+
+### Environment
+
+An environment is a named place where a release of a repository runs.
+
+Names: command line none; protocol none; labels none; web app none; not built yet ([#541](https://github.com/GravionLabs/partition/issues/541)), and its name is to be that of the GitHub environment a workflow names.
+
+_Avoid_: stage, [target](#target) (a term of the report), server (a role of a machine), environment alone for [environment variables](docs/environment.md) or the [environment of a session](docs/worker.md#environment-of-a-session)
 
 ### Release success rate
 
@@ -406,7 +486,7 @@ A target is what a person wants one of four figures of the [report](docs/report.
 
 Names: command line `settings targets`; protocol `targets`; labels none; web app "Targets".
 
-_Avoid_: goal, threshold, objective (which is an issue level)
+_Avoid_: goal, threshold, objective (which is an issue type)
 
 ### Route
 
@@ -432,11 +512,19 @@ Names: command line none; protocol none; labels none; web app none. The environm
 
 _Avoid_: tag, marker (that is the `.cleanup` file of a worktree)
 
+### Session without tools
+
+A session without tools is a session that has no tool, no MCP server, nothing of the machine in its context and no GitHub token, which a job asks for where the text of a stranger goes into it.
+
+Names: command line none; protocol `no_tools`; labels none; web app none.
+
+_Avoid_: bare session, sandboxed session
+
 ### Share
 
 A share is the number of slots of a worker that are kept for one repository.
 
-Names: command line `shares` in `worker.yaml` and in the settings of a worker; protocol `shares` of the settings and `repos` of a pull; labels none; web app none.
+Names: command line `shares` in the settings of a worker; protocol `shares` of the settings and `repos` of a pull; labels none; web app none.
 
 _Avoid_: quota, limit
 
@@ -522,9 +610,9 @@ _Avoid_: project audit, `flow:review` (which reviews an application for an issue
 
 ### Breakdown
 
-A breakdown is a task that proposes the issues of an open Feature, each with its text and blockers and checked by a second session, and writes nothing to GitHub.
+A breakdown is a task that proposes the issues of an open Feature, each with its text and blockers and checked by a second session, whose sessions write nothing to GitHub and whose issues the dispatcher writes as proposals where that is switched on.
 
-Names: command line `task start breakdown`; protocol `breakdown`; labels none; web app none.
+Names: command line `task start breakdown`, `settings repo set --breakdown-issues` and `--breakdown-label`; protocol `breakdown`, `refused_breakdowns` and the events `breakdown.requested`, `breakdown.started`, `breakdown.closed` and `breakdown.issues_*`; the breakdown label `partition:breakdown`, which starts the task on an open Feature; labels `partition:proposal` and `pbi`; web app "Sub-issues from breakdowns" in the settings.
 
 _Avoid_: split (of one issue by a refine run), planning (the `plan` task)
 
@@ -540,7 +628,7 @@ _Avoid_: setup, bootstrap
 
 A rhythm is how often, set per repository, the dispatcher starts a task of a kind by itself: every so many days or weeks at a time of day of a time zone, for `project-review` in weeks only, and also for `observe` and `learn`.
 
-Names: command line `settings repo set --review-every`, `--observe-every` and `--learn-every`; protocol `rhythms` and `rhythm.noted`; labels none; web app "Review rhythm".
+Names: command line `settings repo set --review-every`, `--observe-every` and `--learn-every`; protocol `rhythms` and `rhythm.noted`; labels none; web app **Project review** of the page of a repository.
 
 _Avoid_: schedule (which is that of the slots of a worker), timer, cron
 
@@ -640,6 +728,14 @@ Names: command line `report`, "Cost per merged item"; protocol `cost_usd_per_mer
 
 _Avoid_: price per item
 
+### Use not visible
+
+The use of a part of partition is not visible when no event shows it, so that nothing says whether it is used ([how to read it](docs/figures.md#complexity)).
+
+Names: command line `partition report`, "Use not visible"; protocol `use_not_visible`; labels none; web app none.
+
+_Avoid_: unused, dead
+
 ### Merged
 
 The merged items of a period are those partition merged in it ([how to read it](docs/figures.md#merged)).
@@ -698,7 +794,7 @@ _Avoid_: defects per item
 
 ### Reverted merges
 
-The reverted merges are the items whose merge a person took back in a period ([how to read it](docs/figures.md#reverted-merges)).
+The reverted merges are the items whose merge a person or the dispatcher took back in a period ([how to read it](docs/figures.md#reverted-merges)).
 
 Names: command line `report`, "Taken back in the period"; protocol `reverted`; labels none; web app "Reverted merges".
 
@@ -794,9 +890,9 @@ _Avoid_: release duration
 
 ### Tier
 
-A tier is the model strength a session runs with, `standard` or `strong`.
+A tier is the model strength a session runs with, `fast`, `standard` or `strong`; an issue names one with its line `Tier:`.
 
-Names: command line `flows.<name>.roles.<role>.tier` in `partition.yaml`; protocol `tier`; labels none; web app none.
+Names: command line `--tier` of `partition settings flow`; protocol `tier`; labels none; web app "tier".
 
 _Avoid_: level, model (a harness names a model per tier)
 
@@ -804,7 +900,7 @@ _Avoid_: level, model (a harness names a model per tier)
 
 Effort is how much a session is to think, as the harness names it, such as `medium` or `high`; a worker may set it per tier.
 
-Names: command line `harnesses[].tiers.<tier>.effort` in `worker.yaml`; protocol `usage.effort`; labels none; web app none.
+Names: command line `tiers.<harness>.<tier>.effort` in the settings of a worker; protocol `usage.effort`; labels none; web app none.
 
 _Avoid_: thinking budget, reasoning level
 

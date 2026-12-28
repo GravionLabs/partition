@@ -19,6 +19,14 @@ The medians of [Wait time](#wait-time) and [Delivery time](#delivery-time) do no
 - [Handed over](#handed-over) and [Conflicts](#conflicts) count events. **Show … items** under them counts the items, so its number can be lower.
 - [Known cost](#known-cost) is the cost of all sessions of the period; [Cost per item](#cost-per-item) is that of the merged items only, divided by their number. Both are a lower bound, as a session with an unknown cost adds nothing.
 
+## Complexity
+
+The figures that show whether partition gets more complicated are no cards of the web app: they stand in the section **Complexity** of `partition report`, each for a period and the one before. [report.md](report.md#complexity) says what each counts.
+
+- **Better:** Neither on its own. A falling share of flows and versions with an item, or more handovers per merged item, is a reason to look, not a result.
+- **Use not visible:** a part that no event shows, such as a command that only reads or a page of the web app. It does not mean that nobody uses it.
+- **Term:** [Use not visible](../GLOSSARY.md#use-not-visible)
+
 ## Merged
 
 - **Counted:** The items partition merged in the period. Items a person merged count under [Merged by hand](#merged-by-hand).
@@ -125,7 +133,7 @@ The medians of [Wait time](#wait-time) and [Delivery time](#delivery-time) do no
 
 ## Reverted merges
 
-- **Counted:** The items whose merge a person took back in the period.
+- **Counted:** The items whose merge a person, or [the dispatcher](flow.md#the-revert-of-a-red-base), took back in the period.
 - **Better:** Fewer is better.
 - **How to read it:** Only a merge taken back [in partition](items.md) counts. The merge itself may be of an earlier period.
 - **In `partition report`:** **Taken back in the period** (`reverted`), see [report.md](report.md#report).

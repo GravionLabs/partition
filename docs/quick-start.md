@@ -48,7 +48,7 @@ A checklist from nothing to the first merged issue, with everything on one Linux
 
   Expect `Created user alice.`, the repository `switched off`, the grant, then `switched on`, and the token in `server.token`. Details: [the user, the repository and the tokens](running.md#3-the-user-the-repository-and-the-tokens).
 
-- [ ] **6. Write `partition.yaml`.** Copy the example, set `github.app_id` and `github.app_key_file` of step 2, remove the line `pictures: [web/]`, then check the file and the repository.
+- [ ] **6. Write `partition.yaml`.** Copy the example, set `github.app_id` and `github.app_key_file` of step 2, then check the file and the repository.
 
   ```sh
   cp deploy/partition.example.yaml partition.yaml
@@ -56,7 +56,7 @@ A checklist from nothing to the first merged issue, with everything on one Linux
   partition repo check --config partition.yaml acme/shop
   ```
 
-  Expect `partition.yaml passes all checks.` and `yes` on every required line of `repo check`. With the line `pictures: [web/]` left in, every implement, review and fix job, whatever it changes, would wait for a worker with the tag `browser`, which the worker of step 8 does not have ([pictures of a change](flow.md#pictures-of-a-change)). Details: [configuration](running.md#4-configuration), [check a repository](running.md#check-a-repository).
+  Expect `partition.yaml passes all checks.` and `yes` on every required line of `repo check`. Details: [configuration](running.md#4-configuration), [check a repository](running.md#check-a-repository).
 
 - [ ] **7. Start the dispatcher** in a terminal of its own.
 

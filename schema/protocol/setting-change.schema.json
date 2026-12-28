@@ -5,7 +5,7 @@
   "type": "object",
   "required": ["name", "revision", "value"],
   "properties": {
-    "name": { "enum": ["daily_cost_limit", "schedule", "repository", "accept_label", "skip_labels", "worker_defaults", "worker"] },
+    "name": { "anyOf": [{ "enum": ["daily_cost_limit", "schedule", "repository", "accept_label", "skip_labels", "worker_defaults", "worker", "backup"] }, { "type": "string", "maxLength": 200, "pattern": "^flow:\\P{Cc}+$" }, { "type": "string", "maxLength": 200, "pattern": "^task:\\P{Cc}+$" }] },
     "repo": { "$ref": "setting.schema.json#/$defs/repo" },
     "user": { "$ref": "#/$defs/name" },
     "worker": { "$ref": "#/$defs/name" },
@@ -46,7 +46,7 @@
         "repo": false,
         "user": false,
         "worker": false,
-        "value": { "anyOf": [{ "type": "null" }, { "$ref": "setting.schema.json#/$defs/workerDefaults" }] }
+        "value": { "anyOf": [{ "type": "null" }, { "$ref": "setting.schema.json#/$defs/workerSettings" }] }
       }
     },
     {
@@ -73,6 +73,33 @@
         "user": false,
         "worker": false,
         "value": { "$ref": "setting.schema.json#/$defs/labels" }
+      }
+    },
+    {
+      "properties": {
+        "name": { "type": "string", "pattern": "^flow:" },
+        "repo": false,
+        "user": false,
+        "worker": false,
+        "value": { "type": ["object", "null"] }
+      }
+    },
+    {
+      "properties": {
+        "name": { "type": "string", "pattern": "^task:" },
+        "repo": false,
+        "user": false,
+        "worker": false,
+        "value": { "type": ["object", "null"] }
+      }
+    },
+    {
+      "properties": {
+        "name": { "const": "backup" },
+        "repo": false,
+        "user": false,
+        "worker": false,
+        "value": { "type": ["object", "null"] }
       }
     }
   ],

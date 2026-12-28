@@ -21,7 +21,7 @@ func TestTheReproductionOfASessionIsPassedOn(t *testing.T) {
 		if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		result, _, err := readResult(path, protocol.ResultPullRequest)
+		result, _, err := readResult(path, protocol.ResultPullRequest, (*credential)(nil).clean)
 		if err != nil || !strings.Contains(string(result), `"reproduction":`+field) {
 			t.Errorf("result %s, %v", result, err)
 		}

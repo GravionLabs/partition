@@ -129,7 +129,8 @@ func TestConfigImport(t *testing.T) {
 		t.Fatalf("day %+v, %v", day, err)
 	}
 	ran(t, 1, []string{"config", "import", path, "--by", "alice"},
-		"nothing is imported", "daily_cost_limit, accept_label, owner/repo repository already", "delete these keys")
+		"nothing is imported", "daily_cost_limit, accept_label, owner/repo repository already",
+		"delete only these keys from "+path+": daily_cost_limit, github.accept_label, the entry of owner/repo in repos\n")
 	unchanged()
 
 	write(exchangeConfig)
@@ -273,7 +274,7 @@ func TestTheRhythmsOfObserveAndLearn(t *testing.T) {
 func TestConfigCheckWarnsOfANameTheStoreDoesNotHold(t *testing.T) {
 	database(t)
 	path := filepath.Join(t.TempDir(), "partition.yaml")
-	content := exchangeConfig + "repositories: {o/gone: {release: {faults: propose}}}\n"
+	content := exchangeConfig + "repositories: {o/gone: {required_checks_only: true}}\n"
 	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -282,7 +283,7 @@ func TestConfigCheckWarnsOfANameTheStoreDoesNotHold(t *testing.T) {
 
 // The dispatcher warns of the name and serves all the same.
 func TestDispatcherWarnsOfANameTheStoreDoesNotHold(t *testing.T) {
-	d := startDispatcher(t, "repositories: {o/gone: {release: {faults: propose}}}\n")
+	d := startDispatcher(t, "repositories: {o/gone: {required_checks_only: true}}\n")
 	d.serves(1)
 	d.says("level=WARN", "names o/gone, which the store does not hold")
 	d.stop()
@@ -291,7 +292,7 @@ func TestDispatcherWarnsOfANameTheStoreDoesNotHold(t *testing.T) {
 func TestRemovingARepository(t *testing.T) {
 	database(t)
 	path := filepath.Join(t.TempDir(), "partition.yaml")
-	content := exchangeConfig + "repositories: {o/r: {release: {faults: propose}}}\n"
+	content := exchangeConfig + "repositories: {o/r: {required_checks_only: true}}\n"
 	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -400,7 +401,7 @@ func TestConfigImportOfSchedules(t *testing.T) {
 		t.Fatalf("settings %+v, %v", settings, err)
 	}
 	ran(t, 0, []string{"settings", "schedule", "alice", "mac"}, "time_zone: UTC", "08:00")
-	ran(t, 1, []string{"config", "import", path, "--by", "alice"}, "nothing is imported", "alice/mac schedule")
+	ran(t, 1, []string{"config", "import", path, "--by", "alice"}, "nothing is imported", "alice/mac schedule", "the entry of alice/mac in workers")
 }
 
 func TestTheCheckAfterAReleaseOfARepository(t *testing.T) {
@@ -446,4 +447,59 @@ func TestWhoStartsAReleaseOfARepository(t *testing.T) {
 	shows(`"release_start": "milestone"`, true)
 	set(0, "Changed", "--release-start", "person")
 	shows(`"release_start": "person"`, true)
+}
+
+func TestWhomTheItemsOfARepositoryBelongTo(t *testing.T) {
+	database(t)
+	ran(t, 0, []string{"settings", "repo", "add", "o/r", "--base", "main", "--user", "alice", "--by", "alice"})
+	set := func(code int, want, rule string) {
+		t.Helper()
+		ran(t, code, []string{"settings", "repo", "set", "o/r", "--item-user", rule, "--by", "alice"}, want)
+	}
+	set(0, "Changed", "repository")
+	ran(t, 0, []string{"settings", "repo", "show"}, `"item_user":"repository"`)
+	set(1, "not releaser or repository", "nobody")
+	set(0, "Changed", "releaser")
+	ran(t, 0, []string{"settings", "repo", "show"}, `"item_user":"releaser"`)
+}
+
+func TestTheRevertOfARedBaseOfARepository(t *testing.T) {
+	database(t)
+	ran(t, 0, []string{"settings", "repo", "add", "o/r", "--base", "main", "--user", "alice", "--by", "alice"}, "switched off")
+	set := func(code int, want string, flags ...string) {
+		t.Helper()
+		ran(t, code, append([]string{"settings", "repo", "set", "o/r", "--by", "alice"}, flags...), want)
+	}
+	set(1, "has no effect without red_base_revert: true", "--red-base-revert-after", "90")
+	set(0, "", "--red-base-revert", "--red-base-revert-after", "90")
+	ran(t, 0, []string{"settings", "repo", "show", "o/r"}, `"red_base_revert_after":90`)
+	// Switching it off takes its time limit along.
+	set(0, "", "--red-base-revert=false")
+}
+
+func TestTheBreakdownIssuesOfARepository(t *testing.T) {
+	database(t)
+	ran(t, 0, []string{"settings", "repo", "add", "o/r", "--base", "main", "--user", "alice", "--by", "alice"})
+	var out bytes.Buffer
+	if code := run([]string{"settings", "repo", "show"}, &out, &out); code != 0 || strings.Contains(out.String(), "breakdown_issues") {
+		t.Errorf("off by default: %q", out.String())
+	}
+	ran(t, 0, []string{"settings", "repo", "set", "o/r", "--breakdown-issues", "--by", "alice"}, "Changed")
+	ran(t, 0, []string{"settings", "repo", "show"}, `"breakdown_issues":true`)
+}
+
+func TestTheBreakdownLabelOfARepository(t *testing.T) {
+	database(t)
+	ran(t, 0, []string{"settings", "repo", "add", "o/r", "--base", "main", "--user", "alice", "--breakdown-issues", "--by", "alice"})
+	shown := func(want bool) {
+		t.Helper()
+		var out bytes.Buffer
+		if code := run([]string{"settings", "repo", "show"}, &out, &out); code != 0 || strings.Contains(out.String(), `"breakdown_label":"team:break"`) != want {
+			t.Errorf("shown %t: %q", want, out.String())
+		}
+	}
+	ran(t, 0, []string{"settings", "repo", "set", "o/r", "--breakdown-label", "team:break", "--by", "alice"}, "Changed")
+	shown(true)
+	ran(t, 0, []string{"settings", "repo", "set", "o/r", "--inherit", "breakdown-label", "--by", "alice"}, "Changed")
+	shown(false)
 }

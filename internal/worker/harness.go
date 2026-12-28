@@ -18,6 +18,9 @@ type codingAgent interface {
 	check(h Harness) error
 	// efforts are the efforts it knows.
 	efforts() []string
+	// tiers are the built-in model and effort of the tiers, which hold where
+	// nothing else is set.
+	tiers() map[string]Tier
 	// fixes says whether the arguments of h for a tier already name the model
 	// or the effort, so that a value of the store would not hold.
 	fixes(h Harness, tier string) (model, effort bool)
@@ -42,6 +45,29 @@ type agentSession interface {
 	// says that the process ended with an error, errorOutput is the end of its
 	// standard error.
 	limit(failed bool, errorOutput string) (time.Time, bool)
+}
+
+// toollessAgent is a coding agent that runs a session without tools
+// (protocol.NoTools). A registration says so for the harnesses of such a kind,
+// and no other kind gets such a job.
+type toollessAgent interface {
+	// startWithoutTools prepares a session without tools, MCP server and
+	// anything of the machine in its context, whose result has the shape of the
+	// JSON schema and which spends at most maxCostUSD. Of the harness of s it
+	// takes the command only.
+	startWithoutTools(s sessionStart, schema string, maxCostUSD float64) toollessSession
+}
+
+// toollessSession is one session of a toollessAgent.
+type toollessSession interface {
+	agentSession
+	// environ are the variables the agent needs set beside those of the worker.
+	environ() []string
+	// refused is why the session is not one without tools, as soon as a line of
+	// the output shows it; nil until then. The worker then stops it.
+	refused() error
+	// answer is the result the output holds, after the process has ended.
+	answer() ([]byte, error)
 }
 
 // codingAgents are the registered kinds of harness, by the name worker.yaml and

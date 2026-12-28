@@ -4,7 +4,8 @@
 // of its issue. It uses installation tokens of a GitHub App, except for the
 // ready mark, which a person sets with their own login (NewPersonClient). Of the
 // app it asks: read tokens,
-// for the handover and the close a token that may write issues and nothing else, and for the merge one that may
+// for the handover and the close a token that may write issues and nothing else, for a comment on a release
+// pull request one that may write pull requests and nothing else, and for the merge one that may
 // write contents and pull requests and nothing else. A client of the session app
 // makes the tokens of the sessions (SessionToken).
 package github
@@ -457,13 +458,18 @@ func (e *graphqlError) refused() bool {
 
 // graphql runs one query with the token of the repository.
 func (c *Client) graphql(ctx context.Context, repo, name, query string, variables map[string]any, data any) error {
+	return c.graphqlAs(ctx, scopeRead, repo, name, query, variables, data)
+}
+
+// graphqlAs is graphql with the token of a scope, for a mutation.
+func (c *Client) graphqlAs(ctx context.Context, s scope, repo, name, query string, variables map[string]any, data any) error {
 	body, err := json.Marshal(map[string]any{"query": query, "variables": variables})
 	if err != nil {
 		return err
 	}
 	owner, _, _ := strings.Cut(strings.ToLower(repo), "/")
 	a, err := c.installation(ctx, repo, "graphql", request{
-		method: http.MethodPost, route: "/graphql:" + name, url: c.apiURL + "/graphql", body: body,
+		method: http.MethodPost, route: "/graphql:" + name, url: c.apiURL + "/graphql", body: body, scope: s,
 	})
 	if err != nil {
 		return err

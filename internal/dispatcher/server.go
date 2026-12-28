@@ -55,9 +55,6 @@ type Options struct {
 	Store *store.Store
 	// Now is the clock of the expiry loop; nil is time.Now.
 	Now func() time.Time
-	// BackupWarnAfter is the age of the last good backup above which the state
-	// says it is too old; zero says it never.
-	BackupWarnAfter time.Duration
 	// Version is that of the running binary. Serve records it at each start
 	// and the read side names it; empty records and names none.
 	Version string
@@ -80,6 +77,9 @@ type Options struct {
 	// BlockedOf is Blocked for the repositories the answer is about; with
 	// Repositories it replaces Blocked.
 	BlockedOf func(repos []string) ([]store.BlockedIssue, []string)
+	// NotFeatures are the issues whose breakdown label starts nothing; without
+	// it the state names none.
+	NotFeatures func() []github.NotFeature
 	// UnreadableOf gives those of the repositories whose last read failed, see
 	// github.Source.UnreadableOf; nil says that none is read.
 	UnreadableOf func(repos []string) []store.UnreadableRepo
@@ -104,11 +104,6 @@ type Options struct {
 	// RepositoryCheck is what GET /v1/github/repository-check is made of; nil
 	// without a GitHub App.
 	RepositoryCheck *RepositoryCheckSource
-	// Installation reads the installation of the GitHub App on a repository,
-	// see github.Client.Installation; nil without a GitHub App, and code
-	// scanning issues and secret scanning alerts are then switched on for no
-	// repository.
-	Installation func(ctx context.Context, repo string) (github.Installation, error)
 	// WorkerListener is how a worker reaches this dispatcher, for the steps of
 	// a new worker; without it no worker is added on the web listener.
 	WorkerListener WorkerListener
@@ -143,7 +138,6 @@ type Options struct {
 type Server struct {
 	store       *store.Store
 	version     string
-	backupWarn  time.Duration
 	resumed     bool
 	now         func() time.Time
 	timeout     time.Duration
@@ -160,6 +154,7 @@ type Server struct {
 	repositories func() ReadRepositories
 	blocked      func() ([]store.BlockedIssue, []string)
 	blockedOf    func(repos []string) ([]store.BlockedIssue, []string)
+	notFeatures  func() []github.NotFeature
 	unreadableOf func(repos []string) []store.UnreadableRepo
 	// idle is what the server knows of the idle time.
 	idle         idleState
@@ -184,7 +179,6 @@ type Server struct {
 	// without a GitHub App.
 	openReader     OpenIssueReader
 	openLists      openLists
-	installation   func(context.Context, string) (github.Installation, error)
 	listReachable  func(context.Context) (protocol.ReachableRepositories, error)
 	reachable      reachableList
 	workerListener WorkerListener
@@ -216,7 +210,6 @@ func New(opts Options) (*Server, error) {
 	s := &Server{
 		store:        opts.Store,
 		version:      opts.Version,
-		backupWarn:   opts.BackupWarnAfter,
 		resumed:      opts.Resumed,
 		now:          opts.Now,
 		timeout:      opts.RequestTimeout,
@@ -227,6 +220,7 @@ func New(opts Options) (*Server, error) {
 		repositories: opts.Repositories,
 		blocked:      opts.Blocked,
 		blockedOf:    opts.BlockedOf,
+		notFeatures:  opts.NotFeatures,
 		unreadableOf: opts.UnreadableOf,
 		held:         opts.Held,
 		seenProposal: opts.SeenProposal,
@@ -237,7 +231,6 @@ func New(opts Options) (*Server, error) {
 
 		issueWrites:    opts.Issues,
 		openReader:     opts.OpenIssues,
-		installation:   opts.Installation,
 		listReachable:  opts.ReachableRepositories,
 		workerListener: opts.WorkerListener,
 		checkSource:    opts.RepositoryCheck,
@@ -724,16 +717,6 @@ func exchange(r *http.Request) string {
 	return path
 }
 
-// bearer returns the token of the Authorization header.
-func bearer(r *http.Request) (string, bool) {
-	scheme, token, ok := strings.Cut(r.Header.Get("Authorization"), " ")
-	if !ok || !strings.EqualFold(scheme, "Bearer") {
-		return "", false
-	}
-	token = strings.TrimSpace(token)
-	return token, token != ""
-}
-
 // authenticated checks the token before the handler runs: a missing, unknown
 // or revoked token is 401. User and worker come from the token only.
 func (s *Server) authenticated(next func(http.ResponseWriter, *http.Request, store.Identity)) http.HandlerFunc {
@@ -861,7 +844,7 @@ func (s *Server) register(w http.ResponseWriter, r *http.Request) {
 	// The name in the message is informational: the worker is the token's.
 	err = s.store.RegisterWorker(r.Context(), id.WorkerID, store.Registration{
 		Tags: req.Tags, Harnesses: req.Harnesses, Slots: req.Slots, Version: req.Version,
-		Revision: req.Revision, MaxSlots: req.MaxSlots, Refused: req.Refused,
+		Revision: req.Revision, Refused: req.Refused,
 		KeptWorktrees: req.KeptWorktrees, KeptBytes: req.KeptBytes, Kept: keptLeases(req.Kept), Preconditions: req.Preconditions,
 	})
 	if errors.Is(err, store.ErrRevokedToken) {

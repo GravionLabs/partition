@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/GravionLabs/partition/internal/config"
 	"github.com/GravionLabs/partition/internal/demo"
 	"github.com/GravionLabs/partition/internal/dispatcher"
 	"github.com/GravionLabs/partition/internal/github"
@@ -34,9 +35,12 @@ type dispatchService struct {
 	requests chan os.Signal
 	// stoppedAt is when serving stopped for an exchange, zero otherwise.
 	stoppedAt time.Time
-	logger    *slog.Logger
-	shipper   *logs.Shipper // nil without the log viewer
-	stdout    io.Writer
+	// backupEvery is how often the backup of the day is looked for; zero is the
+	// default.
+	backupEvery time.Duration
+	logger      *slog.Logger
+	shipper     *logs.Shipper // nil without the log viewer
+	stdout      io.Writer
 }
 
 // run serves until ctx ends. A request for the exchange whose checks pass
@@ -138,16 +142,25 @@ func (d *dispatchService) serve(ctx context.Context, resumed bool) (*exchangePla
 	return plan, err
 }
 
-// startDailyBackup runs backup.command once a day, when backup.at says when.
-// The returned function ends a running one and waits for it.
+// startDailyBackup runs backup.command once a day, at the time the setting
+// backup says, which each look reads. The returned function ends a running one
+// and waits for it.
 func (d *dispatchService) startDailyBackup(ctx context.Context) (stop func()) {
 	b := d.files.settings.Backup
-	if b == nil || b.At == "" {
+	if b == nil {
 		return func() {}
 	}
-	fmt.Fprintf(d.stdout, "Backing up every day at %s (%s).\n", b.At, b.TimeZone)
+	if times, err := dispatcher.StoredBackupTimes(ctx, d.store.Store); err != nil {
+		d.logger.Error("the time of the backup of the day is not read", "error", err)
+	} else if times.At != "" {
+		fmt.Fprintf(d.stdout, "Backing up every day at %s (%s).\n", times.At, times.TimeZone)
+	}
 	daily := dispatcher.DailyBackup{
-		Store: d.store.Store, LastDue: b.LastDue, Now: d.store.now, Logger: d.logger,
+		Store: d.store.Store, Now: d.store.now, Logger: d.logger, Every: d.backupEvery,
+		LastDue: func(ctx context.Context, now time.Time) (time.Time, error) {
+			times, err := dispatcher.StoredBackupTimes(ctx, d.store.Store)
+			return config.LastBackupDue(times, now), err
+		},
 		Backup: func(ctx context.Context, keyPrefix string) error {
 			return recordedBackup(ctx, d.store.Store, keyPrefix, backupByHandTimeout, d.files.settings.Dir(), b.Command, nil, nil)
 		},
@@ -173,13 +186,12 @@ func (d *dispatchService) newServer(resumed bool) (*dispatcher.Server, error) {
 	opts := dispatcher.Options{
 		SessionTokens: sessionTokens(gh),
 		Store:         d.store.Store, Version: version, Resumed: resumed, RequestTimeout: time.Duration(settings.RequestTimeout),
-		Logger: d.logger, Blocked: d.intake.blocked, BlockedOf: d.intake.blockedOf, Web: d.files.web,
+		Logger: d.logger, Blocked: d.intake.blocked, BlockedOf: d.intake.blockedOf, NotFeatures: d.intake.notFeatures, Web: d.files.web,
 		UnreadableOf: d.intake.unreadableOf,
 		Held:         d.intake.held, SeenProposal: d.intake.seenProposal,
 		Repositories:          func() dispatcher.ReadRepositories { return d.repos.Current() },
 		ReachableRepositories: reachableRepositories(gh),
 		OpenIssues:            d.intake.openIssues,
-		Installation:          installations(gh),
 		RepositoryCheck:       repositoryCheckSource(gh, settings),
 		WorkerListener:        workerListener(d.files.pair, d.flags.listen),
 		Reactor:               d.reactor.Loop(),
@@ -188,9 +200,6 @@ func (d *dispatchService) newServer(resumed bool) (*dispatcher.Server, error) {
 	}
 	if opts.SeenProposal == nil {
 		opts.SeenProposal = d.reactor.SeenProposal
-	}
-	if settings.Backup != nil {
-		opts.BackupWarnAfter = time.Duration(settings.Backup.WarnAfter)
 	}
 	if d.source != nil {
 		opts.Reader = &dispatcher.Loop{LastGood: d.source.LastRead, Every: gh.interval}

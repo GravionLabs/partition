@@ -1,15 +1,19 @@
 # Tasks
 
+## Settings of a kind
+
+The tier, budget and cost limits of a kind are [settings of the store](configuration.md#tasks), shown and changed with `partition settings task <kind>` while the dispatcher runs.
+
 ## Start a task
 
 A [task](flow.md#tasks) is a session that delivers no issue. On `server`, with `PARTITION_DATABASE_URL` set:
 
 ```sh
-partition task start answer acme/website
-partition task start answer acme/website --cause 4f2a9c1
+partition task start acceptance acme/website
+partition task start acceptance acme/website --cause 4f2a9c1
 ```
 
-The running dispatcher goes on with it, and a worker of the repository's user takes it like any session. The same `--cause` starts one task; without one, the task of that kind and repository that has not ended is returned instead of a second one (of [`refine`](#refine-an-issue) the task of the same issue). A task of a repository that the [store does not hold](configuration.md#repositories-and-labels) ends as `failed`. [`partition status`](watching.md#read-the-state) lists the tasks, and the answer of `answer` is the summary of its `job.result`.
+The running dispatcher goes on with it, and a worker of the repository's user takes it like any session. The same `--cause` starts one task; without one, the task of that kind and repository that has not ended is returned instead of a second one (of [`refine`](#refine-an-issue) the task of the same issue). A task of a repository that the [store does not hold](configuration.md#repositories-and-labels) ends as `failed`. [`partition status`](watching.md#read-the-state) lists the tasks.
 
 `--needs <tag>` names a tag the worker must have, such as `browser`, as the label `needs:<tag>` does for an issue; give it once per tag. When no worker of a user of the repository has all of them, the command says that the task waits.
 
@@ -24,7 +28,7 @@ partition task show 'acme/website#task-16'
 
 An [`onboard`](flow.md#onboarding-a-repository) task opens one pull request with what the repository lacks to be delivered: a gate script for its stack and a first `AGENTS.md`, which says what the repository is, how to build and test it, the line that names the gate and the rules that are not obvious from the code, and lists no folders; the session runs the gate, and the body says whether it passed or failed, names each line of the [repository check](running.md#check-a-repository) it answers and lists the labels to create. The command reads the repository with your `gh` login (or `GH_TOKEN`), as [`issue ready`](commands.md#partition-issue-ready) does, so [add the repository](configuration.md#repositories-and-labels) to the store first; it may still be switched off, and a worker of its user needs the [grant](running.md#3-the-user-the-repository-and-the-tokens). When only labels are missing, it names them and starts nothing.
 
-Read the pull request and merge it yourself: partition never does. `task show` names it, says whether the gate passed and says when its body or a commit message is not as asked. Then create the labels. After a run that cost more than 5 USD, or while the runs of 7 days cost more than 20 USD ([settings](configuration.md#tasks)), a start needs `--allow-cost`.
+Read the pull request and merge it yourself: partition never does. `task show` names it, says whether the gate passed and says when its body or a commit message is not as asked. Then create the labels. After a run that cost more than 5 USD, or while the runs of 7 days cost more than 20 USD ([settings](configuration.md#tasks), `partition settings task onboard`), a start needs `--allow-cost`.
 
 ### Observe a period
 
@@ -77,9 +81,11 @@ partition task start breakdown acme/website --issue 42
 partition task show 'acme/website#task-7'
 ```
 
-A [`breakdown`](flow.md#breaking-a-feature-down) task reads an open Feature, its sub-issues and the code and proposes at most 10 issues, each with acceptance criteria, `Touches:`, `Tests:`, `Level:`, `Size:` (`S` or `M`) and blockers. A second session checks them; a fault goes back once, a fault after that fails the task. It writes nothing to GitHub: you read the proposals with `task show` and create the issues yourself.
+A [`breakdown`](flow.md#breaking-a-feature-down) task reads an open Feature, its sub-issues and the code and proposes at most 10 issues, each with acceptance criteria, `Touches:`, `Tests:`, `Level:` and blockers; `Size:` and `Tier:` are voluntary, and a proposal of size `L` is refused. A second session checks them; a fault goes back once, a fault after that fails the task. You read the proposals with `task show`. With [`--breakdown-issues`](configuration.md#settings-in-the-store) the dispatcher [writes them as proposed sub-issues](flow.md#the-sub-issues-of-a-breakdown) of the Feature, which you read, change and mark ready, or close; else you create the issues yourself.
 
 The command reads the Feature with your login, as `partition issue ready` does, and refuses an issue that is closed, a pull request or not a Feature. One breakdown runs per repository at a time. After a run that cost more than 25 USD, or while the runs of 7 days cost more than 100 USD in a repository, a start there needs `--allow-cost` ([settings](configuration.md#tasks)).
+
+With `--breakdown-issues` on, you can instead set the label `partition:breakdown` on the Feature on GitHub: see [starting a breakdown with a label](flow.md#starting-a-breakdown-with-a-label).
 
 ### Review a project
 
@@ -97,7 +103,7 @@ One review runs per repository at a time. After a run that cost more than 25 USD
 
 #### Review on a rhythm
 
-Instead of by hand, the dispatcher starts the review of a repository [every few weeks](configuration.md#rhythm-of-project-reviews), for [the reasons and limits](flow.md#reviews-on-a-rhythm) of a start. `partition settings repo show` says for each when the next one is due, in the time zone of the rhythm, and why none starts; the dialog of the repository in the web app says the same. A time in the past means that it is due and held back.
+Instead of by hand, the dispatcher starts the review of a repository [every few weeks](configuration.md#rhythm-of-project-reviews), for [the reasons and limits](flow.md#reviews-on-a-rhythm) of a start. `partition settings repo show` says for each when the next one is due, in the time zone of the rhythm, and why none starts; the page of the repository in the web app says the same. A time in the past means that it is due and held back.
 
 ```text
 acme/website: on {…}
@@ -127,6 +133,6 @@ How the product is built and started belongs to its repository: the session read
 What it writes:
 
 - per fault one issue with the label `bug` and neither a ready mark nor the accept label, with the steps, what was expected, what happened, the commit and, when it is known, [`Caused by: #<item>`](items.md#name-the-cause-of-a-bug); a fault that has an open issue gets a comment there;
-- the summary of its `job.result`: for each item and for the main path works, does not work or could not be tried, and why.
+- in its `job.result`, for each criterion of each item and for the main path, [works, does not work or could not be tried](protocol.md#what-an-acceptance-tried), and why; the summary says in at most three sentences what came out. `partition task show` prints both.
 
 It changes no code, pushes nothing and sets no other label. What it started is stopped with it, as for every session. As with every kind, the same `--cause` starts one task, and without one an unfinished `acceptance` task of the repository is returned: its items are those it was started with.

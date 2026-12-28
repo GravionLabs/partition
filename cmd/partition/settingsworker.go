@@ -29,13 +29,23 @@ func workerSettingsCommand(defaults bool, args []string, stdout, stderr io.Write
 	flags.SetOutput(stderr)
 	by := flags.String("by", "", "the user who makes the change (required for one)")
 	clear := flags.Bool("clear", false, "remove the settings")
+	from := new(string)
+	if !defaults {
+		from = flags.String("from", "", "take the values of this worker.yaml over that the store does not have")
+	}
 	words, err := parseAnywhere(flags, args)
 	if err != nil {
 		return 2
 	}
 	set := len(words) == names+1
-	change := set || *clear
-	if len(words) < names || len(words) > names+1 || (set && *clear) || change != (*by != "") {
+	changes := 0
+	for _, one := range []bool{set, *clear, *from != ""} {
+		if one {
+			changes++
+		}
+	}
+	change := changes > 0
+	if len(words) < names || len(words) > names+1 || changes > 1 || change != (*by != "") {
 		fmt.Fprintln(stderr, "partition: usage: "+usage)
 		return 2
 	}
@@ -44,9 +54,12 @@ func workerSettingsCommand(defaults bool, args []string, stdout, stderr io.Write
 		name, scope = protocol.SettingWorker, store.SettingScope{User: words[0], Worker: words[1]}
 		owner = words[0] + "/" + words[1]
 	}
+	if *from != "" {
+		return takeOverWorkerFile(scope, *from, *by, stdout, stderr)
+	}
 	value := json.RawMessage("null")
 	if set {
-		values, err := readWorkerValues(words[names], defaults)
+		values, err := readWorkerValues(words[names])
 		if err == nil {
 			value, err = json.Marshal(values)
 		}
@@ -57,12 +70,8 @@ func workerSettingsCommand(defaults bool, args []string, stdout, stderr io.Write
 	}
 	return withStore(stderr, func(ctx context.Context, s *store.Store) error {
 		if !defaults {
-			exists, err := s.WorkerExists(ctx, scope.User, scope.Worker)
-			if err != nil {
+			if err := knownWorker(ctx, s, scope); err != nil {
 				return err
-			}
-			if !exists {
-				return fmt.Errorf("there is no worker %q of user %q; add it with partition token create", scope.Worker, scope.User)
 			}
 		}
 		if !change {
@@ -94,8 +103,20 @@ func workerSettingsCommand(defaults bool, args []string, stdout, stderr io.Write
 	})
 }
 
-// readWorkerValues reads and checks a file with keys of worker.yaml.
-func readWorkerValues(path string, defaults bool) (protocol.WorkerValues, error) {
+// knownWorker is an error for a worker that does not exist.
+func knownWorker(ctx context.Context, s *store.Store, scope store.SettingScope) error {
+	exists, err := s.WorkerExists(ctx, scope.User, scope.Worker)
+	if err != nil {
+		return err
+	}
+	if !exists {
+		return fmt.Errorf("there is no worker %q of user %q; add it with partition token create", scope.Worker, scope.User)
+	}
+	return nil
+}
+
+// readWorkerValues reads and checks a file with settings of workers.
+func readWorkerValues(path string) (protocol.WorkerValues, error) {
 	var values protocol.WorkerValues
 	data, err := os.ReadFile(path)
 	if err != nil {
@@ -109,7 +130,7 @@ func readWorkerValues(path string, defaults bool) (protocol.WorkerValues, error)
 	if err := dec.Decode(new(yaml.Node)); !errors.Is(err, io.EOF) {
 		return values, fmt.Errorf("%s: more than one YAML document", path)
 	}
-	if err := config.CheckWorkerValues(values, defaults); err != nil {
+	if err := config.CheckWorkerValues(values); err != nil {
 		return values, fmt.Errorf("%s: %w", path, err)
 	}
 	return values, nil

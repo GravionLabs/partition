@@ -121,6 +121,31 @@ The rule of ADR 0003 stays beside it: an issue that changes what is merged witho
 - The log records each permission, and the item and the report name the protected paths that were merged by it.
 - **The risk:** with the permission only the review stands before a change of a limit or a rule of the merge. What runs on the machines changes only with an update a person starts.
 
+**Amendment of 2026-12-27**, asked for by the owner. On that day, from 03:30 to 17:00 UTC, 54 of 77 handovers were for protected paths. 15 of the 54 would not have happened with these paths open:
+
+- **More is open:** `scripts/filesize/filesize_test.go` and `scripts/filesize/function_test.go`, which hold the lists of long files and functions and which a change of the code often has to touch; `site/tests/`, `site/public/` and `site/.gitignore`. A test file there is not removed or renamed.
+- **The risk:** a session can raise a number of those lists or the limit itself, and only the review stands before it. That concerns the length of code, not what is merged or what a session may do.
+- **Still protected:** `scripts/changed-paths.json`, as it selects what the gate runs, every other file of `scripts/`, and what builds the site. "Never merged" does not change.
+
+**Second amendment of 2026-12-27** (#1133). The owner accepted it in advance on 2026-12-27, for the list below as it stands in #1133; a list that opens more is not covered. Until then 95 of 232 handovers were for protected paths, all in this repository. Afterwards 82 were merged without a change of the content, 8 with an ADR set to accepted, and 4 (3 pull requests) with a change. This amendment replaces the table and the turned-around list above and what the two amendments before it opened.
+
+- **The list names what is protected, and every other path is open:**
+
+  | What | Paths |
+  | :-- | :-- |
+  | merge | the merge check, the required checks, the ready mark and `internal/dispatcher/protected.go`, which holds this list |
+  | gate and CI | `scripts/verify.sh`, `scripts/select/`, `.github/`, `templates/` |
+  | access | the sign-in of the web app and its server side (`internal/webauth/`, `internal/pinned/`, `web/src/app/auth/`), the tokens of the GitHub App and of sessions, the environment and the guard of a session in `internal/worker/` |
+  | machines | `deploy/`, `internal/update/`, `internal/store/migrations/` |
+  | dependencies | `go.mod`, `go.sum`, `package.json`, the lock files |
+  | decisions | `docs/adr/`, `AGENTS.md`, `.agents/`, `.claude/` |
+
+- **Tests:** a test file in these folders may be added and changed. A test file of any path that is removed or renamed needs a person, as before.
+- **`Touches:`** of the accepted text opens a protected path as before. Never merged by the dispatcher stay `.github/workflows/`, `docs/adr/`, `internal/dispatcher/protected.go`, `scripts/verify.sh` and `templates/`, there with their test files.
+- **The permission for one issue goes**, as it was never used. Its events stay in the log.
+- **`protected_paths`** in `partition.yaml` works as before and may add to the list. `scripts/changed-paths.json` and `scripts/filesize/` are open: everything runs before a merge into `main` in any case.
+- **The risk:** a new sensitive part is open until somebody lists it, and more of partition's own code is merged after the review and the checks only. A test names each file of the list, so one that is moved or renamed out of it fails the test instead of becoming open. The way back is the list before.
+
 **Note of 2026-12-27, proposed** (#941, [ADR 0017](0017-what-partition-starts-and-merges-without-a-person.md#what-changes-in-other-adrs)): repairs of a red base are also released in a repository that names no protected paths; workflow files stay with a person.
 
 **Preconditions for sessions.** The path rule binds what the dispatcher does. Before step 2:
@@ -197,7 +222,7 @@ A change that brings a migration is never merged without a person, since the mig
 
 ## Consequences
 
-- For this repository the open paths are few, also after the amendment of 2026-12-26. At step 2 most faults are worked on at once, but a person merges them, since they are in the dispatcher, the flows or the store. More goes by itself only when a person opens more paths, which is a change of this ADR.
+- For this repository most paths are open since the second amendment of 2026-12-27; before, few were. A person still merges what the list names. More goes by itself only when a person opens more paths, which is a change of this ADR.
 - An issue a person releases needs a `Touches:` line that covers its protected paths, else it ends with a person at the merge.
 - Building it needs issues of its own: the path rule, the preconditions, the report of the watching session, the fingerprint and limits, the release by the dispatcher, and the record of the installed version. None is part of this ADR.
 - The path rule is worth having before step 1: it already checks the amendment of ADR 0003 for every delivery.

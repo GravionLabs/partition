@@ -2,6 +2,7 @@ package worker
 
 import (
 	"context"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"slices"
@@ -52,13 +53,6 @@ func (f *fixture) log() string {
 	return f.logs.String()
 }
 
-// root makes the folder of the fixture the root of the worker.
-func (f *fixture) root() string {
-	f.worker.config.Root = filepath.Dir(filepath.Dir(filepath.Dir(f.clone)))
-	f.worker.config.source = filepath.Join(f.worker.config.Root, "worker.yaml")
-	return f.worker.config.Root
-}
-
 func (f *fixture) apply(revision int64, v protocol.WorkerValues) inForce {
 	f.worker.apply(uint64(revision), sent(revision, v))
 	return f.worker.inForce()
@@ -72,57 +66,158 @@ func refusedKeys(in inForce) []string {
 	return out
 }
 
-func TestRootAndMaxSlotsOfTheConfiguration(t *testing.T) {
-	base := "slots: 2\nrepositories: /src/{owner}/{repo}\ndispatcher_fingerprint: sha256:" + strings.Repeat("0", 64) +
-		"\nharnesses: [{harness: claude, accounts: [a]}]\n"
-	load := func(extra string) (Config, error) {
-		path := filepath.Join(t.TempDir(), "worker.yaml")
-		if err := os.WriteFile(path, []byte(base+extra), 0o600); err != nil {
-			t.Fatal(err)
-		}
-		return LoadConfig(path)
-	}
-	if c, err := load(""); err != nil || c.Root != "" || c.MaxSlots != nil {
-		t.Errorf("without both: %+v, %v", c, err)
-	}
-	t.Setenv("HOME", "/home/x")
-	if c, err := load("root: ~/Source\nmax_slots: 2\n"); err != nil || c.Root != "/home/x/Source" || *c.MaxSlots != 2 {
-		t.Errorf("with both: %+v, %v", c, err)
-	}
-	for extra, want := range map[string]string{
-		"root: relative\n": "root must be", "max_slots: 0\n": "max_slots must be", "max_slots: 1\n": "above max_slots",
-	} {
-		if _, err := load(extra); err == nil || !strings.Contains(err.Error(), want) {
-			t.Errorf("%q: %v", extra, err)
-		}
-	}
-}
-
-func TestWithoutRootEveryPathIsRefusedAndWithoutMaxSlotsAnyNumberIsTaken(t *testing.T) {
+func TestAnInvalidSettingIsRefusedAndTheOthersApply(t *testing.T) {
 	f := newFixture(t)
-	file := f.worker.inForce().places
-	in := f.apply(1, protocol.WorkerValues{Slots: ptr(1000), Repositories: ptr("New/{owner}/{repo}"), WorktreeDir: ptr("trees")})
-	if in.slots != 1000 || !in.places.same(file) || in.places.root != "" {
-		t.Errorf("%+v", in)
-	}
-	if got := refusedKeys(in); !slices.Equal(got, []string{keyRepositories, keyWorktreeDir}) || in.refused[0].Reason != noRoot || in.refused[1].Reason != noRoot {
-		t.Errorf("refused %+v", in.refused)
-	}
-}
-
-func TestASettingAboveMaxSlotsOrInvalidIsRefusedAndTheOthersApply(t *testing.T) {
-	f := newFixture(t)
-	f.worker.config.MaxSlots = ptr(3)
-	if in := f.apply(1, protocol.WorkerValues{Slots: ptr(3)}); in.slots != 3 || len(in.refused) != 0 {
-		t.Fatalf("at the bound: %+v", in)
-	}
-	in := f.apply(2, protocol.WorkerValues{Slots: ptr(4), Grace: ptr("1m"), TimeLimit: ptr("no"),
+	f.apply(1, protocol.WorkerValues{Slots: ptr(3)})
+	in := f.apply(2, protocol.WorkerValues{Slots: ptr(0), Grace: ptr("1m"), TimeLimit: ptr("no"),
 		Shares: &[]Share{{Repo: "owner/a", Slots: 4}}})
 	if in.slots != 3 || in.grace != time.Minute || in.timeLimit != DefaultTimeLimit || in.shares != nil {
 		t.Errorf("%+v", in)
 	}
 	if got := refusedKeys(in); !slices.Equal(got, []string{keySlots, keyShares, keyTimeLimit}) {
 		t.Errorf("refused %v", got)
+	}
+}
+
+// loadFile loads a worker.yaml with the keys every one needs and more.
+func loadFile(t *testing.T, more string) (Config, error) {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "worker.yaml")
+	text := "repositories: /src/{owner}/{repo}\ndispatcher_fingerprint: sha256:" + strings.Repeat("0", 64) + "\n" + more
+	if !strings.Contains(more, "harnesses:") {
+		text += "harnesses: [{harness: claude, accounts: [a]}]\n"
+	}
+	if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return LoadConfig(path)
+}
+
+// with gives the worker of the fixture the settings of a file.
+func (f *fixture) with(more string) {
+	f.t.Helper()
+	c, err := loadFile(f.t, more)
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	was := f.worker.config
+	c.Repositories, c.Fingerprint, c.Inherit = was.Repositories, was.Fingerprint, was.Inherit
+	// Never the claude of the machine.
+	c.Harnesses[0].Command = was.Harnesses[0].Command
+	f.worker.config = c
+}
+
+func TestAWorkerWithoutAnyValueRunsWithTheBuiltInOnes(t *testing.T) {
+	f := newFixture(t)
+	f.with("")
+	in := f.apply(1, protocol.WorkerValues{})
+	if in.slots != 1 || in.shares != nil || !in.lend || in.timeLimit != time.Hour || in.grace != 10*time.Minute || in.refused != nil {
+		t.Errorf("%+v", in)
+	}
+}
+
+func TestSlotsOfZeroInTheFileAreRefusedAndSharesMayHaveTheirSlotsInTheStore(t *testing.T) {
+	if _, err := loadFile(t, "slots: 0\n"); err == nil || !strings.Contains(err.Error(), "at least 1") {
+		t.Errorf("slots: 0: %v", err)
+	}
+	if _, err := loadFile(t, "shares: [{repo: a/b, slots: 2}]\n"); err != nil {
+		t.Errorf("shares alone: %v", err)
+	}
+	if _, err := loadFile(t, "slots: 1\nshares: [{repo: a/b, slots: 2}]\n"); err == nil {
+		t.Error("shares above the slots of the file pass")
+	}
+}
+
+func TestAMovedKeyOfTheFileHoldsUntilTheStoreHasAValue(t *testing.T) {
+	f := newFixture(t)
+	f.with("slots: 2\ntime_limit: 3h\nharnesses: [{harness: claude, accounts: [a], tiers: {strong: {model: x, effort: high}}}]\n")
+	const warned = "keys of worker.yaml are ignored"
+	in := f.apply(1, protocol.WorkerValues{Grace: ptr("1m")})
+	if in.slots != 2 || in.timeLimit != 3*time.Hour || in.grace != time.Minute || f.tier("strong") != (protocol.TierValues{Model: "x", Effort: "high"}) {
+		t.Fatalf("%+v", in)
+	}
+	// The file sets no grace, and the rest has no value in the store.
+	if log := f.log(); strings.Contains(log, warned) {
+		t.Errorf("log: %s", log)
+	}
+	in = f.apply(2, protocol.WorkerValues{Slots: ptr(5), Tiers: tierValues{"claude": {"strong": {Model: "y"}}}})
+	if in.slots != 5 || in.timeLimit != 3*time.Hour || f.tier("strong") != (protocol.TierValues{Model: "y", Effort: "high"}) {
+		t.Errorf("%+v", in)
+	}
+	if log := f.log(); !strings.Contains(log, warned) || !strings.Contains(log, "partition settings worker") ||
+		!strings.Contains(log, `keys="slots, harnesses[claude].tiers.strong.model"`) {
+		t.Errorf("log: %s", log)
+	}
+	if in := f.apply(3, protocol.WorkerValues{}); in.slots != 2 {
+		t.Errorf("without a value: %+v", in)
+	}
+}
+
+func TestTheKeysThatAreGoneAreNamedAndDoNothing(t *testing.T) {
+	f := startSlots(t, 1)
+	f.with("slots: 5\nmax_slots: 2\nroot: relative\nharnesses: [{harness: claude, accounts: [a], models: [opus]}]\n")
+	f.send(1, standard("sonnet", ""))
+	f.run()
+	if r := f.registered(1); r.Slots != 5 || r.Refused != nil {
+		t.Errorf("%+v", r)
+	}
+	if !strings.Contains(f.log(), `keys="max_slots, root, harnesses[claude].models"`) {
+		t.Errorf("log: %s", f.log())
+	}
+}
+
+func TestAWorkerThatLosesTheDispatcherKeepsTheLastValues(t *testing.T) {
+	f := startSlots(t, 1)
+	f.send(5, protocol.WorkerValues{Slots: ptr(2)})
+	f.queue("owner/repo", 1)
+	f.run()
+	f.running(1)
+	f.inForceAt(5)
+	f.dispatcher.server.CloseClientConnections()
+	_ = f.dispatcher.server.Listener.Close()
+	waitFor(t, "a failed pull", func() bool { return strings.Contains(f.log(), "pull failed") })
+	if in := f.worker.inForce(); in.revision != 5 || in.slots != 2 {
+		t.Errorf("%+v", in)
+	}
+	f.release("repo")
+}
+
+// What the dispatcher of the release before sends: paths too, and for a worker
+// without settings only the revision.
+func TestAWorkerWorksWithTheDispatcherOfTheReleaseBefore(t *testing.T) {
+	f := newFixture(t)
+	file := f.worker.config.places()
+	var resp protocol.PullResponse
+	body := `{"protocol_version":1,"job":null,"settings":{"revision":3,"slots":2,"shares":[{"repo":"o/r","slots":1}],"lend":false,` +
+		`"time_limit":"2h","grace":"1m","repositories":"New/{owner}/{repo}","worktree_dir":"trees",` +
+		`"tiers":{"claude":{"standard":{"model":"opus","effort":"high"}}}}}`
+	if err := protocol.Decode([]byte(body), &resp); err != nil {
+		t.Fatal(err)
+	}
+	f.worker.asking()(resp.Settings)
+	in := f.worker.inForce()
+	if in.revision != 3 || in.slots != 2 || in.lend || in.timeLimit != 2*time.Hour || len(in.refused) != 0 ||
+		f.tier("standard") != (protocol.TierValues{Model: "opus", Effort: "high"}) {
+		t.Errorf("%+v", in)
+	}
+	if f.worker.config.places() != file {
+		t.Errorf("places %+v", f.worker.config.places())
+	}
+	// Its schema of a registration is the one of today, without a key it lacks.
+	raw, err := protocol.Encode(f.worker.registration())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var sent struct {
+		Harnesses []map[string]any `json:"harnesses"`
+	}
+	if err := json.Unmarshal(raw, &sent); err != nil {
+		t.Fatal(err)
+	}
+	for key := range sent.Harnesses[0] {
+		if !slices.Contains([]string{"harness", "accounts", "models", "tiers", "efforts", "no_tools"}, key) {
+			t.Errorf("the harness has %s", key)
+		}
 	}
 }
 
@@ -311,21 +406,6 @@ func TestANewGraceHoldsFromTheNextSessionOn(t *testing.T) {
 	finish(t, done)
 }
 
-func TestAKeyOfTheFileHoldsOnlyWithoutAValueOfTheDispatcher(t *testing.T) {
-	f := newFixture(t)
-	f.worker.config.Slots = 2
-	if in := f.apply(1, protocol.WorkerValues{Slots: ptr(5), Grace: ptr("1m")}); in.slots != 5 || in.grace != time.Minute {
-		t.Fatalf("%+v", in)
-	}
-	// The file sets no grace, so it is not named.
-	if log := f.log(); !strings.Contains(log, "do not count") || !strings.Contains(log, "keys=slots\n") {
-		t.Errorf("log: %s", log)
-	}
-	if in := f.apply(2, protocol.WorkerValues{}); in.slots != 2 || in.grace != DefaultGrace {
-		t.Errorf("without a value: %+v", in)
-	}
-}
-
 func TestADispatcherThatSendsNoSettingsChangesNothing(t *testing.T) {
 	f := startSlots(t, 1)
 	f.queue("owner/repo", 1)
@@ -345,7 +425,7 @@ func TestADispatcherThatSendsNoSettingsChangesNothing(t *testing.T) {
 			}
 		}
 	})
-	if in := f.worker.inForce(); in.slots != 1 || in.places.root != "" {
+	if in := f.worker.inForce(); in.slots != 1 {
 		t.Errorf("%+v", in)
 	}
 }
@@ -364,18 +444,17 @@ func TestALaterAnswerIsNotUndoneByAnEarlierOne(t *testing.T) {
 
 func TestTheWorkerRegistersAgainAfterAChangeAndAFailureStopsNothing(t *testing.T) {
 	f := startSlots(t, 2)
-	f.worker.config.MaxSlots = ptr(4)
 	f.queue("owner/repo", 1)
 	f.run()
 	f.running(1)
 	f.dispatcher.snapshot(func() { f.dispatcher.refuseRegisters = 30 })
-	f.send(7, protocol.WorkerValues{Slots: ptr(9), Grace: ptr("1m")})
+	f.send(7, protocol.WorkerValues{TimeLimit: ptr("no"), Grace: ptr("1m")})
 	f.inForceAt(7)
 	// Pulls go on while the registration fails, and the session runs.
 	f.queue("owner/repo", 1)
 	f.running(2)
 	r := f.registered(7)
-	if r.Slots != 2 || r.MaxSlots != 4 || len(r.Refused) != 1 || r.Refused[0].Key != keySlots {
+	if r.Slots != 2 || len(r.Refused) != 1 || r.Refused[0].Key != keyTimeLimit {
 		t.Errorf("registration %+v", r)
 	}
 	f.release("repo")
@@ -390,188 +469,6 @@ func TestTheWorkerRegistersAgainAfterAChangeAndAFailureStopsNothing(t *testing.T
 	})
 }
 
-func TestAPathIsRefusedOutsideRootOrWithoutWriteAccess(t *testing.T) {
-	if os.Getuid() == 0 {
-		t.Skip("root writes everywhere")
-	}
-	for name, tt := range map[string]struct {
-		prepare      func(t *testing.T, f *fixture, root, outside string)
-		repositories string
-		worktreeDir  string
-		key          string
-		reason       string
-	}{
-		"clones behind a link out of root": {
-			prepare: func(t *testing.T, f *fixture, root, outside string) {
-				symlink(t, outside, filepath.Join(root, "link"))
-			},
-			repositories: "link/{owner}/{repo}", key: keyRepositories, reason: outsideRoot,
-		},
-		"clones behind a link to nothing": {
-			prepare: func(t *testing.T, f *fixture, root, outside string) {
-				symlink(t, filepath.Join(outside, "gone"), filepath.Join(root, "dangling"))
-			},
-			repositories: "dangling/{owner}/{repo}", key: keyRepositories, reason: unresolved,
-		},
-		"clones in a folder without write access": {
-			prepare: func(t *testing.T, f *fixture, root, outside string) {
-				if err := os.Mkdir(filepath.Join(root, "locked"), 0o500); err != nil {
-					t.Fatal(err)
-				}
-			},
-			repositories: "locked/in/{owner}/{repo}", key: keyRepositories, reason: notWritable,
-		},
-		"an owner folder that is a link out of root": {
-			prepare: func(t *testing.T, f *fixture, root, outside string) {
-				mkdir(t, filepath.Join(root, "New"), 0o755)
-				symlink(t, outside, filepath.Join(root, "New", "owner"))
-			},
-			repositories: "New/{owner}/{repo}", key: keyRepositories, reason: outsideRoot,
-		},
-		"an owner folder without write access": {
-			prepare: func(t *testing.T, f *fixture, root, outside string) {
-				mkdir(t, filepath.Join(root, "New"), 0o755)
-				mkdir(t, filepath.Join(root, "New", "owner"), 0o500)
-			},
-			repositories: "New/{owner}/{repo}", key: keyRepositories, reason: notWritable,
-		},
-		"a clone that is a link out of root": {
-			prepare: func(t *testing.T, f *fixture, root, outside string) {
-				git(t, outside, "init", "-q", "repo")
-				mkdir(t, filepath.Join(root, "New"), 0o755)
-				mkdir(t, filepath.Join(root, "New", "owner"), 0o755)
-				symlink(t, filepath.Join(outside, "repo"), filepath.Join(root, "New", "owner", "repo"))
-			},
-			repositories: "New/{owner}/{repo}", key: keyRepositories, reason: outsideRoot,
-		},
-		"a clone without write access": {
-			prepare: func(t *testing.T, f *fixture, root, outside string) {
-				mkdir(t, filepath.Join(root, "New"), 0o755)
-				mkdir(t, filepath.Join(root, "New", "owner"), 0o755)
-				clone := filepath.Join(root, "New", "owner", "repo")
-				git(t, root, "init", "-q", clone)
-				if err := os.Chmod(clone, 0o500); err != nil {
-					t.Fatal(err)
-				}
-				t.Cleanup(func() { _ = os.Chmod(clone, 0o755) })
-			},
-			repositories: "New/{owner}/{repo}", key: keyRepositories, reason: notWritable,
-		},
-		"worktrees behind a link out of root": {
-			prepare: func(t *testing.T, f *fixture, root, outside string) {
-				f.prepare(job("ok"))
-				symlink(t, outside, filepath.Join(f.clone, "away"))
-			},
-			worktreeDir: "away", key: keyWorktreeDir, reason: outsideRoot,
-		},
-		"worktrees in a folder without write access": {
-			prepare: func(t *testing.T, f *fixture, root, outside string) {
-				f.prepare(job("ok"))
-				if err := os.Mkdir(filepath.Join(f.clone, "locked"), 0o500); err != nil {
-					t.Fatal(err)
-				}
-			},
-			worktreeDir: "locked", key: keyWorktreeDir, reason: notWritable,
-		},
-	} {
-		t.Run(name, func(t *testing.T) {
-			f := newFixture(t)
-			root := f.root()
-			tt.prepare(t, f, root, t.TempDir())
-			before := f.worker.inForce().places
-			v := protocol.WorkerValues{Slots: ptr(3)}
-			if tt.repositories != "" {
-				v.Repositories = &tt.repositories
-			}
-			if tt.worktreeDir != "" {
-				v.WorktreeDir = &tt.worktreeDir
-			}
-			in := f.apply(1, v)
-			if in.slots != 3 || !in.places.same(before) {
-				t.Errorf("%+v", in)
-			}
-			if len(in.refused) != 1 || in.refused[0].Key != tt.key || in.refused[0].Reason != tt.reason {
-				t.Errorf("refused %+v", in.refused)
-			}
-		})
-	}
-	t.Run("worktrees of clones that are not below root", func(t *testing.T) {
-		f := newFixture(t)
-		f.root()
-		f.worker.config.Root = t.TempDir()
-		in := f.apply(1, protocol.WorkerValues{WorktreeDir: ptr("trees")})
-		if len(in.refused) != 1 || in.refused[0].Key != keyWorktreeDir || in.places.WorktreeDir != DefaultWorktreeDir {
-			t.Errorf("%+v", in)
-		}
-	})
-	t.Run("what is no folder of an owner does not count", func(t *testing.T) {
-		f := newFixture(t)
-		root := f.root()
-		mkdir(t, filepath.Join(root, "New"), 0o755)
-		mkdir(t, filepath.Join(root, "New", "lost+found"), 0o500)
-		if err := os.WriteFile(filepath.Join(root, "New", "notes"), nil, 0o400); err != nil {
-			t.Fatal(err)
-		}
-		if in := f.apply(1, protocol.WorkerValues{Repositories: ptr("New/{owner}/{repo}")}); len(in.refused) != 0 {
-			t.Errorf("refused %+v", in.refused)
-		}
-	})
-	t.Run("the path before of the dispatcher stays", func(t *testing.T) {
-		f := newFixture(t)
-		root := f.root()
-		symlink(t, t.TempDir(), filepath.Join(root, "link"))
-		f.apply(1, protocol.WorkerValues{Repositories: ptr("New/{owner}/{repo}")})
-		in := f.apply(2, protocol.WorkerValues{Repositories: ptr("link/{owner}/{repo}")})
-		if in.places.Repositories != filepath.Join(root, "New", "{owner}", "{repo}") || in.places.root != root {
-			t.Errorf("%+v", in)
-		}
-	})
-}
-
-// mkdir makes one folder; the parent stays writable for the removal.
-func mkdir(t *testing.T, path string, mode os.FileMode) {
-	t.Helper()
-	if err := os.Mkdir(path, mode); err != nil {
-		t.Fatal(err)
-	}
-}
-
-func symlink(t *testing.T, target, path string) {
-	t.Helper()
-	if err := os.Symlink(target, path); err != nil {
-		t.Fatal(err)
-	}
-}
-
-// A link that appears after the path was taken is found when the job starts and
-// by the cleanup.
-func TestAJobAndTheCleanupDoNotFollowALinkOutOfRoot(t *testing.T) {
-	f := newFixture(t)
-	root := f.root()
-	in := f.apply(1, protocol.WorkerValues{Repositories: ptr("New/{owner}/{repo}")})
-	outside := t.TempDir()
-	if err := os.MkdirAll(filepath.Join(root, "New"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	symlink(t, outside, filepath.Join(root, "New", "owner"))
-	_, err := f.worker.repos.prepare(context.Background(), job("ok"), in.places)
-	if causeOf(err) != "The clone or its worktree directory does not lie below the root of the worker." {
-		t.Errorf("error %v", err)
-	}
-	if found, _ := os.ReadDir(outside); len(found) != 0 {
-		t.Errorf("written outside: %v", found)
-	}
-	git(t, outside, "init", "-q", "repo")
-	leftover := filepath.Join(outside, "repo", ".worktrees", "partition-a-b")
-	if err := os.MkdirAll(leftover, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	f.worker.repos.sweep(context.Background(), in.places)
-	if !strings.Contains(f.log(), "leftover worktrees not looked for") || !exists(leftover) {
-		t.Errorf("log: %s", f.log())
-	}
-}
-
 // restarted is a second worker of the same configuration, as the process after
 // an exchange or a restart.
 func (f *fixture) restarted() {
@@ -583,125 +480,6 @@ func (f *fixture) restarted() {
 	}
 	w.repos.gh, w.timing = old.repos.gh, old.timing
 	f.worker = w
-}
-
-func TestAChangedPathLeavesTheOldOneAndNamesWhatIsThere(t *testing.T) {
-	for name, tt := range map[string]struct {
-		change protocol.WorkerValues
-		where  func(f *fixture, root string) string
-	}{
-		"repositories": {
-			change: protocol.WorkerValues{Repositories: ptr("New/{owner}/{repo}")},
-			where:  func(f *fixture, root string) string { return filepath.Join(root, "New", "owner", "repo", ".worktrees") },
-		},
-		"worktree_dir": {
-			change: protocol.WorkerValues{WorktreeDir: ptr("trees")},
-			where:  func(f *fixture, root string) string { return filepath.Join(f.clone, "trees") },
-		},
-	} {
-		t.Run(name, func(t *testing.T) {
-			f := newFixture(t)
-			root := f.root()
-			// Leaves a kept worktree with its branch.
-			f.run(job("commit"))
-			kept := f.worktrees()
-			if len(kept) != 1 {
-				t.Fatalf("worktrees %v", kept)
-			}
-			f.send(5, tt.change)
-
-			start := func() (stop func()) {
-				ctx, cancel := context.WithCancel(context.Background())
-				done := make(chan error, 1)
-				go func() { done <- f.worker.Run(ctx, nil) }()
-				return func() {
-					cancel()
-					finish(t, done)
-				}
-			}
-			named := func() {
-				t.Helper()
-				waitFor(t, "the log names what is left", func() bool {
-					log := f.log()
-					return strings.Contains(log, "left at a former path") && strings.Contains(log, kept[0]) &&
-						strings.Contains(log, "partition/kept/job-17-lease-31")
-				})
-			}
-			j := job("ok")
-			j.JobID, j.LeaseID = "job-18", "lease-32"
-			f.dispatcher.snapshot(func() { f.dispatcher.jobs = []protocol.Job{j} })
-			stop := start()
-			waitFor(t, "the next session", func() (done bool) {
-				f.dispatcher.snapshot(func() { done = len(f.dispatcher.results) == 2 })
-				return done
-			})
-			named()
-			stop()
-			if got, want := f.traced("pwd"), filepath.Join(tt.where(f, root), "partition-job-18-lease-32"); got != want {
-				t.Errorf("the new session ran in %s, want %s", got, want)
-			}
-
-			f.logsMu.Lock()
-			f.logs.Reset()
-			f.logsMu.Unlock()
-			f.restarted()
-			stop = start()
-			named()
-			stop()
-			if !exists(kept[0]) || git(t, f.clone, "branch", "--list", "partition/kept/*") == "" {
-				t.Error("moved or deleted")
-			}
-		})
-	}
-}
-
-// The first run after a restart removes only what is below the paths in force.
-func TestTheCleanupAtTheStartLeavesTheFormerPaths(t *testing.T) {
-	f := newFixture(t)
-	f.root()
-	tree := f.prepare(job("ok"))
-	f.die()
-	f.send(5, protocol.WorkerValues{Repositories: ptr("New/{owner}/{repo}")})
-	ctx, stop := context.WithCancel(context.Background())
-	done := make(chan error, 1)
-	go func() { done <- f.worker.Run(ctx, nil) }()
-	waitFor(t, "the log names it", func() bool { return strings.Contains(f.log(), "left at a former path") })
-	stop()
-	finish(t, done)
-	if !exists(tree.Path) || !exists(tree.Path+markerSuffix) {
-		t.Error("the worktree at the former path was removed")
-	}
-}
-
-func TestAPathChangedWhileTheWorkerRunsNamesWhatIsLeft(t *testing.T) {
-	f := newFixture(t)
-	f.root()
-	// Leaves a kept worktree with its branch.
-	f.run(job("commit"))
-	kept := f.worktrees()
-	if len(kept) != 1 {
-		t.Fatalf("worktrees %v", kept)
-	}
-	ctx, stop := context.WithCancel(context.Background())
-	done := make(chan error, 1)
-	go func() { done <- f.worker.Run(ctx, nil) }()
-	t.Cleanup(func() {
-		stop()
-		finish(t, done)
-	})
-	waitFor(t, "the registration", func() (found bool) {
-		f.dispatcher.snapshot(func() { found = len(f.dispatcher.registrations) > 0 })
-		return found
-	})
-	if strings.Contains(f.log(), "left at a former path") {
-		t.Fatalf("named before the change: %s", f.log())
-	}
-	f.send(5, protocol.WorkerValues{Repositories: ptr("New/{owner}/{repo}")})
-	waitFor(t, "the log names what is left", func() bool {
-		log := f.log()
-		return strings.Contains(log, "left at a former path") && strings.Contains(log, kept[0]) &&
-			strings.Contains(log, "partition/kept/job-17-lease-31")
-	})
 }
 
 func TestAfterAnExchangeTheSettingsAreAskedForAnew(t *testing.T) {
@@ -724,62 +502,4 @@ func TestAfterAnExchangeTheSettingsAreAskedForAnew(t *testing.T) {
 	}
 	stop()
 	finish(t, done)
-}
-
-func TestARecordThatCannotBeReadIsNotWrittenOver(t *testing.T) {
-	f := newFixture(t)
-	f.root()
-	record := f.worker.config.source + formerSuffix
-	if err := os.WriteFile(record, []byte("broken"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	f.apply(1, protocol.WorkerValues{Repositories: ptr("New/{owner}/{repo}")})
-	if data, err := os.ReadFile(record); err != nil || string(data) != "broken" || !strings.Contains(f.log(), "former paths not read") {
-		t.Errorf("%s, %v, log %s", data, err, f.log())
-	}
-}
-
-// A worktree a died session left at the former worktree directory still has the
-// branch: the next session frees it, and keeps the worktree where it is.
-func TestTheBranchOfAWorktreeAtAFormerDirectoryIsFreed(t *testing.T) {
-	f := newFixture(t)
-	f.root()
-	tree := f.prepare(job("ok"))
-	f.die()
-	in := f.apply(1, protocol.WorkerValues{WorktreeDir: ptr("trees")})
-	next := nextJob("ok")
-	if _, err := f.worker.repos.prepare(context.Background(), next, in.places); err != nil {
-		t.Fatal(err)
-	}
-	if !exists(tree.Path) {
-		t.Error("the former worktree was removed")
-	}
-}
-
-func TestTheRecordDropsAPathWithNothingLeftAndARunningWorktreeIsNotNamed(t *testing.T) {
-	f := newFixture(t)
-	f.root()
-	tree := f.prepare(job("ok"))
-	now := f.apply(1, protocol.WorkerValues{Repositories: ptr("New/{owner}/{repo}")}).places
-	recorded := func() int {
-		t.Helper()
-		all, err := f.worker.recorded()
-		if err != nil {
-			t.Fatal(err)
-		}
-		return len(all)
-	}
-	f.worker.logLeft(context.Background(), now, true)
-	if strings.Contains(f.log(), "left at a former path") || recorded() != 2 {
-		t.Errorf("a running session: %d recorded, log %s", recorded(), f.log())
-	}
-	f.worker.repos.remove(context.Background(), tree)
-	f.worker.logLeft(context.Background(), now, false)
-	if recorded() != 2 {
-		t.Error("dropped while the worker runs")
-	}
-	f.worker.logLeft(context.Background(), now, true)
-	if recorded() != 1 {
-		t.Errorf("%d recorded", recorded())
-	}
 }

@@ -131,18 +131,15 @@ type State struct {
 	Priorities []IssuePriority
 	// RedBases are those of the reader's repositories, by repository.
 	RedBases []RedBase
+	// UntoldReleases are those of the reader's repositories, by repository and
+	// pull request.
+	UntoldReleases []UntoldRelease
 	// LastBackup is when the last good backup ended; nil when none is
 	// recorded. It belongs to no repository: every reader gets it.
 	LastBackup *time.Time
-}
-
-// RedBase is the base of a repository whose newest base event says it is red.
-type RedBase struct {
-	Repo, Branch, Commit string
-	// Since is when the base was seen red.
-	Since time.Time
-	// URL is that of the first failed check; empty when it has none.
-	URL string
+	// Trains are the stored merge trains of every repository; a reader is shown
+	// only what it may see of them.
+	Trains []TrainRow
 }
 
 // ReleaseRow is a release with its state as stored.
@@ -214,13 +211,8 @@ type ItemState struct {
 	// WaitsForRedBase says that the merge of the item waits for the red base
 	// of its repository.
 	WaitsForRedBase bool
-}
-
-// Review is the verdict of one session of a role that reviews.
-type Review struct {
-	JobID  int64
-	Time   time.Time
-	Result protocol.VerdictResult
+	// MergeTrain says that the item merges through a merge train.
+	MergeTrain bool
 }
 
 // itemVisible holds when the reader may see the item i, whose owner is u: with
@@ -381,7 +373,7 @@ func (s *Store) ReadState(ctx context.Context, reader Reader, repoUsers map[stri
 			SELECT u.name, w.name, w.tags, w.slots,
 				(SELECT count(*) FROM leases l WHERE l.worker_id = w.id AND l.released_at IS NULL),
 				w.last_seen, w.accounts_at_limit, w.version, w.id,
-				w.applied_settings, coalesce(w.max_slots, 0), w.refused_settings, `+settingsRevision("u.name", "w.name")+`,
+				w.applied_settings, w.refused_settings, `+settingsRevision("u.name", "w.name")+`,
 				u.disabled_at IS NOT NULL, w.kept_worktrees, w.kept_bytes, w.preconditions, w.harnesses
 			FROM workers w JOIN users u ON u.id = w.user_id
 			WHERE w.revoked_at IS NULL AND ($1 OR w.user_id = $2)
@@ -427,7 +419,7 @@ func (s *Store) ReadState(ctx context.Context, reader Reader, repoUsers map[stri
 					ELSE ''
 				END,
 				-- The flow keeps this deadline as long as the merge waits for a red base.
-				coalesce(i.step = 'merge' AND i.state ? 'base_deadline', false)
+				coalesce(i.step = 'merge' AND i.state ? 'base_deadline', false), coalesce(i.policy->>'merge' = 'train', false)
 			FROM items i LEFT JOIN users u ON u.id = i.owner_user_id
 				LEFT JOIN LATERAL (SELECT e.payload->'action'->>'reason' AS reason,
 						e.payload->'action'->>'code' AS code, e.created_at
@@ -446,7 +438,7 @@ func (s *Store) ReadState(ctx context.Context, reader Reader, repoUsers map[stri
 			var i ItemState
 			err := row.Scan(&i.Ref.Repo, &i.Ref.Number, &i.User, &i.Step, &i.HandoverReason, &i.HandoverCode, &i.HandoverSince,
 				&i.SessionsUsed, &i.Budget, &i.Pull, &i.FlowName, &i.FlowVersion, &i.Title, &i.Inactive,
-				&i.WaitsForRedBase)
+				&i.WaitsForRedBase, &i.MergeTrain)
 			return i, err
 		})
 		if err != nil {
@@ -528,13 +520,10 @@ func (s *Store) ReadState(ctx context.Context, reader Reader, repoUsers map[stri
 			return err
 		}
 		hideUnseenOverlaps(&state)
-		state.RedBases, err = readRedBasesTx(ctx, tx, reader, repoUsers)
-		if err != nil {
+		if err := readRepoStateTx(ctx, tx, reader, repoUsers, &state); err != nil {
 			return err
 		}
-		markRedBaseWaits(&state)
-		state.Releases, err = readReleasesTx(ctx, tx, reader, users)
-		return err
+		return readReleasesAndTrainsTx(ctx, tx, reader, users, &state)
 	})
 	if err != nil {
 		return State{}, fmt.Errorf("store: read state: %w", err)
@@ -542,117 +531,9 @@ func (s *Store) ReadState(ctx context.Context, reader Reader, repoUsers map[stri
 	return state, nil
 }
 
-// readKeptTx reads the items of the kept worktrees of the workers. A lease
-// counts only for a worker of the user who held it, so no registration names
-// the items of another user; several workers of a user may share clones.
-//
-// An item ended with its issue closed when it is in the step closed or done (a
-// report, whose issue the dispatcher closed), or was never to go on (handover,
-// or new and taken back) and the last of acceptance, close of its issue and a
-// merge taken back, which opens the issue again, is the close.
-func readKeptTx(ctx context.Context, tx pgx.Tx, reader Reader, users []byte, workers []WorkerState) error {
-	ids := make([]int64, len(workers))
-	at := make(map[int64]*WorkerState, len(workers))
-	for i := range workers {
-		ids[i], at[workers[i].id] = workers[i].id, &workers[i]
-	}
-	rows, err := tx.Query(ctx, `
-		SELECT w.id, k.job, k.lease, coalesce(x.repo, ''), coalesce(x.number, 0), coalesce(x.kind, 'issue'),
-			coalesce(x.title, ''), coalesce(x.ended, '')
-		FROM workers w
-		CROSS JOIN LATERAL ROWS FROM (jsonb_to_recordset(w.kept_leases) AS (job bigint, lease bigint))
-			WITH ORDINALITY k(job, lease, nth)
-		LEFT JOIN LATERAL (
-			SELECT l.item_repo AS repo, l.item_number AS number, l.item_kind AS kind,
-				(SELECT e.payload->>'title' FROM events e
-					WHERE e.item_repo = l.item_repo AND e.item_number = l.item_number AND e.item_kind = l.item_kind
-						AND e.source = $5 AND e.type = $6
-					ORDER BY e.position DESC LIMIT 1) AS title,
-				CASE
-					WHEN l.item_kind <> 'issue' THEN ''
-					WHEN i.step = 'merged' THEN $8
-					WHEN i.step IN ('closed', 'done') THEN $9
-					WHEN i.step IN ('handover', 'new') AND (SELECT e.type FROM events e
-						WHERE e.item_repo = l.item_repo AND e.item_number = l.item_number AND e.item_kind = l.item_kind
-							AND (e.source = $5 AND e.type IN ($6, $7) OR e.source = $10 AND e.type = $11)
-						ORDER BY e.position DESC LIMIT 1) = $7 THEN $9
-					ELSE ''
-				END AS ended
-			FROM leases l
-			JOIN workers lw ON lw.id = l.worker_id
-			LEFT JOIN items i ON i.repo = l.item_repo AND i.number = l.item_number AND i.kind = l.item_kind
-			LEFT JOIN users u ON u.id = i.owner_user_id
-			WHERE l.id = k.lease AND l.job_id = k.job AND lw.user_id = w.user_id
-				AND ($1 OR coalesce(u.name, $3::jsonb ->> lower(l.item_repo)) = $2)
-		) x ON true
-		WHERE w.id = ANY($4)
-		ORDER BY w.id, k.nth`, reader.All, reader.User, users, ids, SourceGitHub, EventItemAccepted,
-		EventItemClosed, protocol.EndedMerged, protocol.EndedClosed, SourceDispatcher, eventItemReverted)
-	if err != nil {
-		return err
-	}
-	var id int64
-	var k KeptWorktree
-	var item ItemRef
-	_, err = pgx.ForEachRow(rows, []any{&id, &k.JobID, &k.LeaseID, &item.Repo, &item.Number, &item.Kind, &k.Title, &k.Ended}, func() error {
-		kept := k
-		if item.Repo != "" {
-			ref := item
-			kept.Item = &ref
-		}
-		at[id].Kept = append(at[id].Kept, kept)
-		return nil
-	})
-	return err
-}
-
 // The type of the event of a merge taken back, events.ItemReverted: that
 // package imports this one.
 const eventItemReverted = "item.reverted"
-
-// The types of the events of a base, events.BaseRed and events.BaseGreen: that
-// package imports this one.
-const (
-	eventBaseRed   = "base.red"
-	eventBaseGreen = "base.green"
-)
-
-// readRedBasesTx reads which bases of the reader's repositories are red: the
-// newest base event of each says it, as LatestPerSubject finds it at subject 0.
-func readRedBasesTx(ctx context.Context, tx pgx.Tx, reader Reader, repoUsers map[string]string) ([]RedBase, error) {
-	var repos []string
-	for repo, user := range repoUsers {
-		if reader.All || user == reader.User {
-			repos = append(repos, repo)
-		}
-	}
-	slices.Sort(repos)
-	rows, err := tx.Query(ctx, `
-		SELECT r.repo, e.payload->>'branch', e.payload->>'commit', e.created_at,
-			coalesce(e.payload->'failed_checks'->0->>'url', '')
-		FROM unnest($1::text[]) WITH ORDINALITY r(repo, nth)
-		CROSS JOIN LATERAL (
-			SELECT type, payload, created_at FROM events
-			WHERE source = $2 AND item_repo IS NULL AND type IN ($3, $4) AND starts_with(key, r.repo || '#0/')
-			ORDER BY position DESC LIMIT 1
-		) e
-		WHERE e.type = $3
-		ORDER BY r.nth`, repos, SourceGitHub, eventBaseRed, eventBaseGreen)
-	if err != nil {
-		return nil, fmt.Errorf("red bases: %w", err)
-	}
-	return pgx.CollectRows(rows, pgx.RowToStructByPos[RedBase])
-}
-
-// markRedBaseWaits keeps the wait of an item only while the base of its
-// repository is red: after base.green the merge is asked for again later.
-func markRedBaseWaits(state *State) {
-	for n := range state.Items {
-		i := &state.Items[n]
-		i.WaitsForRedBase = i.WaitsForRedBase && i.Inactive == "" &&
-			slices.ContainsFunc(state.RedBases, func(b RedBase) bool { return strings.EqualFold(b.Repo, i.Ref.Repo) })
-	}
-}
 
 // hideUnseenOverlaps leaves out the name of an overlapped item the reader may
 // not see: every issue it may see is among the items of the state.
@@ -854,91 +735,6 @@ func readWrittenTx(ctx context.Context, tx pgx.Tx, tasks map[int]*TaskState) err
 		return nil
 	})
 	return err
-}
-
-// ReadReviews returns the results of the succeeded sessions of the role for one
-// item, the oldest first. An item the reader may not see is ErrNotFound, as one
-// that does not exist.
-func (s *Store) ReadReviews(ctx context.Context, reader Reader, repoUsers map[string]string, item ItemRef, role string) ([]Review, error) {
-	users, err := repoUsersJSON(repoUsers)
-	if err != nil {
-		return nil, err
-	}
-	ctx, cancel := s.bound(ctx)
-	defer cancel()
-	var reviews []Review
-	err = pgx.BeginTxFunc(ctx, s.pool, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error {
-		var visible bool
-		if err := tx.QueryRow(ctx, `
-			SELECT EXISTS (SELECT 1 FROM items i LEFT JOIN users u ON u.id = i.owner_user_id
-				WHERE i.repo = $4 AND i.number = $5 AND i.kind = $6 AND `+itemVisible+`)`,
-			reader.All, reader.User, users, item.Repo, item.Number, item.Kind).Scan(&visible); err != nil {
-			return err
-		}
-		if !visible {
-			return fmt.Errorf("item %s: %w", item, ErrNotFound)
-		}
-		rows, err := tx.Query(ctx, `
-			SELECT j.id, e.created_at, e.payload->'result'
-			FROM events e
-			JOIN river_job j ON j.id = (e.payload->>'job')::bigint
-			WHERE e.item_repo = $1 AND e.item_number = $2 AND e.item_kind = $7 AND e.source = $3 AND e.type = $4
-				AND e.payload->>'outcome' = $5 AND j.args->'session'->>'role' = $6
-				AND e.payload->'result'->>'verdict' IS NOT NULL
-			ORDER BY e.position`,
-			item.Repo, item.Number, SourceDispatcher, EventJobResult, protocol.OutcomeSucceeded, role, item.Kind)
-		if err != nil {
-			return err
-		}
-		reviews, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (Review, error) {
-			var r Review
-			var raw []byte
-			if err := row.Scan(&r.JobID, &r.Time, &raw); err != nil {
-				return r, err
-			}
-			// Evidence may have any shape: what cannot be read is left out.
-			var result struct {
-				Verdict  string             `json:"verdict"`
-				Commit   string             `json:"commit"`
-				Findings []protocol.Finding `json:"findings"`
-				Evidence json.RawMessage    `json:"evidence"`
-			}
-			if err := json.Unmarshal(raw, &result); err != nil {
-				return r, fmt.Errorf("result of job %d: %w", r.JobID, err)
-			}
-			r.Result = protocol.VerdictResult{Verdict: result.Verdict, Commit: result.Commit, Findings: result.Findings,
-				Evidence: readEvidence(result.Evidence)}
-			return r, nil
-		})
-		return err
-	})
-	if err != nil {
-		return nil, fmt.Errorf("store: read reviews: %w", err)
-	}
-	return reviews, nil
-}
-
-// readEvidence returns the entries of a stored evidence that name a criterion
-// and say whether it is met. A result is stored whatever shape its evidence
-// has, so anything else is left out.
-func readEvidence(raw json.RawMessage) []protocol.Evidence {
-	var entries []json.RawMessage
-	if json.Unmarshal(raw, &entries) != nil {
-		return nil
-	}
-	var out []protocol.Evidence
-	for _, entry := range entries {
-		var e struct {
-			protocol.Evidence
-			Met *bool `json:"met"`
-		}
-		if json.Unmarshal(entry, &e) != nil || e.Criterion == "" || e.Met == nil {
-			continue
-		}
-		e.Evidence.Met = *e.Met
-		out = append(out, e.Evidence)
-	}
-	return out
 }
 
 // StreamEnd returns the last stream position, 0 for an empty log.

@@ -84,6 +84,9 @@
         "role": {
           "$ref": "#/$defs/value"
         },
+        "tier": {
+          "$ref": "#/$defs/value"
+        },
         "required_tags": {
           "$ref": "#/$defs/value"
         },
@@ -154,6 +157,15 @@
           "$ref": "#/$defs/value"
         },
         "allowed_by": {
+          "$ref": "#/$defs/value"
+        },
+        "feature": {
+          "$ref": "#/$defs/value"
+        },
+        "issues": {
+          "$ref": "#/$defs/value"
+        },
+        "notes": {
           "$ref": "#/$defs/value"
         },
         "budget": {

@@ -17,7 +17,7 @@ import (
 // samples has for every plain field of dispatcherFields a value of the type the
 // dispatcher sends.
 var samples = map[string]any{
-	"allowed_by": "owner", "allowed_paths": []any{"go.mod"},
+	"allowed_by": "owner", "feature": 5, "issues": []any{600}, "notes": []any{"n"}, "allowed_paths": []any{"go.mod"},
 	"branch": "b", "budget": 3, "by": "owner", "cache_read_tokens": 1,
 	"cache_write_tokens": 1, "behind": "o/r#8", "cause": "c", "code": "c", "commit": "abc", "conflict": true,
 	"conflicts": 1, "cost_usd": 0.5, "duration_ms": 10, "expires_at": "2030-01-02T10:00:00Z",
@@ -25,7 +25,7 @@ var samples = map[string]any{
 	"job": 1, "kind": "close", "lease": 1, "limit": 1, "model": "m", "name": "n",
 	"new": 2, "number": 1, "old": 1, "outcome": "done", "output_tokens": 1,
 	"pull": 3, "reason": "r", "removed": true, "repairs": 1, "repo": repo,
-	"at": "2030-01-02T10:00:00Z", "step": "implement", "summary": "s", "to": "merge",
+	"at": "2030-01-02T10:00:00Z", "step": "implement", "summary": "s", "tier": "fast", "to": "merge",
 	"turns": 2, "until": "2030-01-02T11:00:00Z", "user": "owner", "verdict": "approve",
 	"worker": "mac",
 }

@@ -30,9 +30,6 @@ const (
 	EventReportAccepted = "report.accepted"
 	// EventReportEntryRefused records an entry that is not kept, and why.
 	EventReportEntryRefused = "report.entry_refused"
-	// EventObserveLimits records the cost limits of partition.yaml, of no item,
-	// so that a start by a person holds to them.
-	EventObserveLimits = "observe.limits"
 )
 
 const (
@@ -73,7 +70,7 @@ func ObserveSince(ctx context.Context, s *store.Store, repo string, rhythm confi
 // allows it. A task no worker ever took, a dropped one, is no run.
 func observeLimits(s *store.Store, allowCost, byRhythm bool, now time.Time) func(context.Context, store.Tx, string) error {
 	return func(ctx context.Context, tx store.Tx, repo string) error {
-		open, err := s.OpenProposalsTx(ctx, tx, repo, events.ProposalWritten, events.ProposalState, reviewEntry)
+		open, err := s.OpenProposalsTx(ctx, tx, repo, events.ProposalWritten, events.ProposalState, reviewEntry, breakdownEntry)
 		if err != nil {
 			return err
 		}

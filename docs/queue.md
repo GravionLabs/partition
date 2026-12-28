@@ -82,7 +82,7 @@ With [`--red-base-repairs`](flow.md#the-dispatcher-releases-the-repair) the disp
 Which issue is the repair the dispatcher knows from its log, never from a label or a text on GitHub:
 
 - the answer of the [task of the red base](flow.md#a-red-base-leads-to-a-bug-issue) names the issue it wrote or found;
-- so does a [repair session](flow.md#repair-sessions) for a red base;
+- for a [repair session](flow.md#repair-sessions) for a red base it is the issue of the first fault it reported;
 - or a person names it on `server`, with `PARTITION_DATABASE_URL` set:
 
 ```sh
@@ -108,7 +108,7 @@ partition slots alice laptop             # maximum, limit and use
 partition slots alice laptop --clear
 ```
 
-The number goes from 0 to the maximum, which is the `slots` the worker registered: those of [`worker.yaml`](worker.md#configuration) or of the [settings in the store](worker.md#settings-of-the-dispatcher), never above `max_slots` of the file, so whoever owns the machine says what it can bear. More than the maximum and a worker that is unknown or revoked are refused.
+The number goes from 0 to the maximum, which is the `slots` the worker registered: those of its [settings in the store](worker.md#settings-of-the-dispatcher), 1 without any. More than the maximum and a worker that is unknown or revoked are refused.
 
 - It holds from the next pull of the worker, without a restart of worker or dispatcher, and also after a restart of both.
 - Running sessions go on. No new job is given out until fewer run than allowed.

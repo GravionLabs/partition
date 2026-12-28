@@ -42,7 +42,7 @@ var ownPlaces = map[string]func(t *testing.T, f *fake, c *Client, by stamp) bool
 	"the issue of a fault": func(t *testing.T, f *fake, c *Client, by stamp) bool {
 		mark := events.FaultMark{Release: 4, Candidate: 1, Fault: 2}
 		f.set("/issues?state=all&since=2026-12-19T00%3A00%3A00Z&per_page=100", []m{by("user", issueJSON(1, "open", mark.String()))})
-		got, err := c.FaultIssues(context.Background(), repo, 4, time.Date(2026, 12, 19, 0, 0, 0, 0, time.UTC), nil)
+		got, err := c.FaultIssues(context.Background(), repo, events.FaultMark{Release: 4}, time.Date(2026, 12, 19, 0, 0, 0, 0, time.UTC), nil)
 		ok(t, err)
 		return len(got) == 1 && got[0].Mark == mark
 	},
@@ -147,23 +147,6 @@ var ownPlaces = map[string]func(t *testing.T, f *fake, c *Client, by stamp) bool
 		ok(t, err)
 		return at == 0
 	},
-	"the comment of a dependency update": func(t *testing.T, f *fake, c *Client, by stamp) bool {
-		f.set("/issues/31", issueJSON(31, "open", "text"))
-		f.set("/issues/31/comments?per_page=100", []m{by("user", m{"body": dependencyEndMark(9, events.DependencyGreen),
-			"created_at": "2026-12-01T00:00:00Z"})})
-		written := f.writes(t, nil, nil)
-		_, err := c.ReportDependency(context.Background(), repo,
-			events.DependencyReport{Pull: 9, Head: sha1, News: events.DependencyGreen, Issue: 31})
-		ok(t, err)
-		return len(*written) == 0
-	},
-	"the issue of a dependency update": func(t *testing.T, f *fake, c *Client, by stamp) bool {
-		f.set("/issues?state=all&sort=created&direction=asc&per_page=100&since=2026-12-19T00%3A00%3A00Z",
-			[]m{by("user", issueJSON(31, "open", dependencyMark(9)))})
-		got, err := c.dependencyIssue(context.Background(), repo, 9, time.Date(2026, 12, 19, 0, 0, 0, 0, time.UTC))
-		ok(t, err)
-		return got != nil
-	},
 	"the issue of dependency alerts": func(t *testing.T, f *fake, c *Client, by stamp) bool {
 		f.set("/issues?state=open&sort=created&direction=asc&per_page=100",
 			[]m{by("user", issueJSON(5, "open", alertsMarkStart+"1"+alertsMarkEnd))})
@@ -173,13 +156,6 @@ var ownPlaces = map[string]func(t *testing.T, f *fake, c *Client, by stamp) bool
 			Alerts: []events.DependencyAlert{{Number: 1, CreatedAt: time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)}}})
 		ok(t, err)
 		return len(got) == 1 && got[0].Issue == 5
-	},
-	"the issue of code scanning alerts": func(t *testing.T, f *fake, c *Client, by stamp) bool {
-		f.set("/issues?state=open&sort=created&direction=asc&per_page=100",
-			[]m{by("user", issueJSON(5, "open", scanningMarkStart+"b1"+scanningMarkEnd))})
-		got, err := c.CodeScanningIssues(context.Background(), repo, time.Time{})
-		ok(t, err)
-		return len(got) == 1
 	},
 	"a comment on a pull request": func(t *testing.T, f *fake, c *Client, by stamp) bool {
 		f.set("/issues/3/comments?per_page=100", []m{by("user", m{"body": "<!-- partition: k -->\ntext"})})

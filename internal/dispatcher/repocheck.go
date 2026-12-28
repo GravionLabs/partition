@@ -104,7 +104,7 @@ func needs(r config.Repo, train bool) []need {
 		feature string
 	}{
 		{r.FlakyIssues, "flaky issues"}, {r.RedBaseIssues, "red base issues"},
-		{r.DependencyIssues, "dependency issues"}, {r.CodeScanning != nil, "code scanning issues"}, {r.Proposals, "proposals"}, {r.ObservePatterns, "observations of patterns"},
+		{r.DependencyIssues, "dependency issues"}, {r.Proposals, "proposals"}, {r.ObservePatterns, "observations of patterns"},
 		{r.PlanIssues, "planning"}, {r.RefineIssues, "refine runs"}, {r.Release != nil, "releases"},
 	} {
 		if f.on {
@@ -133,12 +133,6 @@ func needs(r config.Repo, train bool) []need {
 	}
 	if r.DependencyIssues {
 		all = append(all, need{"vulnerability_alerts", "Dependabot alerts", "read", []string{"dependency issues"}})
-	}
-	if r.CodeScanning != nil {
-		all = append(all, need{codeScanningPermission, "Code scanning alerts", "read", []string{"code scanning issues"}})
-	}
-	if r.SecretScanning {
-		all = append(all, need{secretScanningPermission, "Secret scanning alerts", "read", []string{"secret scanning alerts"}})
 	}
 	return all
 }
@@ -525,9 +519,6 @@ func (l *repositoryList) labels() {
 	if l.Repo.DependencyIssues {
 		written = append(written, []string{"dependencies"})
 	}
-	if c := l.Repo.CodeScanning; c != nil {
-		written = append(written, []string{*c.WithDefaults().Label})
-	}
 	if l.Repo.Proposals && l.Repo.RefineProposals {
 		for _, name := range l.Settings.ReviewProposals(l.Repo.Repo).Labels {
 			written = append(written, []string{name})
@@ -545,6 +536,9 @@ func (l *repositoryList) labels() {
 		}
 	}
 	if why != "" {
+		if name := l.Settings.BreakdownLabel(l.Repo.Repo); name != "" {
+			l.line(false, "the breakdown label "+name+" exists", CheckUnknown, why, doRetry, docLabels)
+		}
 		l.line(false, acceptName, CheckUnknown, why, doRetry, docLabels)
 		l.line(false, writtenName, CheckUnknown, why, doRetry, docLabels)
 		return
@@ -558,6 +552,14 @@ func (l *repositoryList) labels() {
 		l.line(false, acceptName, CheckYes, "", "", "")
 	} else {
 		l.line(false, acceptName, CheckNo, "the repository has no such label", "create the label "+accept[0], docLabels)
+	}
+	if name := l.Settings.BreakdownLabel(l.Repo.Repo); name != "" {
+		line := "the breakdown label " + name + " exists"
+		if exists([]string{name}) {
+			l.line(false, line, CheckYes, "", "", "")
+		} else {
+			l.line(false, line, CheckNo, "the repository has no such label", "create the label "+name, docLabels)
+		}
 	}
 	var missing []string
 	for _, names := range written {

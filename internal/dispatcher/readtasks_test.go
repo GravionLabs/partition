@@ -96,10 +96,10 @@ func TestTheStateSaysWhatATaskWroteAndWhen(t *testing.T) {
 	// An earlier attempt at the same candidate gave no report.
 	task(flow.KindCandidate, "release-3/2/0", flow.StepFailed)
 	// The log names nothing these kinds wrote.
-	for _, kind := range []string{flow.KindAnswer, flow.KindRedBase, flow.KindAcceptance, flow.KindRefineAnswers} {
+	for _, kind := range []string{flow.KindPlan, flow.KindRedBase, flow.KindAcceptance, flow.KindRefineAnswers} {
 		task(kind, "a", flow.StepDone)
 	}
-	task(flow.KindAnswer, "r", flow.StepRunning)
+	task(flow.KindPlan, "r", flow.StepRunning)
 
 	state := e.state(e.readToken("owner", false))
 	if len(state.Tasks) != 16 {

@@ -6,14 +6,12 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
-	"html"
 	"io"
 	"net/http"
 	"net/http/cookiejar"
 	"net/url"
 	"os"
 	"os/exec"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -43,6 +41,38 @@ func (s standIn) compose(stdin string, args ...string) (string, error) {
 	cmd.Stdin = strings.NewReader(stdin)
 	out, err := cmd.CombinedOutput()
 	return string(out), err
+}
+
+// startStandIn starts the Keycloak of compose.standin.yaml and removes it at the
+// end of the test; without PARTITION_STANDIN=1 the test is skipped.
+func startStandIn(t *testing.T) standIn {
+	t.Helper()
+	if os.Getenv("PARTITION_STANDIN") != "1" {
+		t.Skip("set PARTITION_STANDIN=1 to start a Keycloak and sign in against the stand-in")
+	}
+	s := standIn{t: t, project: "partition-standin-test-" + strconv.Itoa(os.Getpid()), secret: rand.Text()}
+	leftovers.Remove(context.Background(), os.Stderr)
+	t.Cleanup(func() {
+		if out, err := s.compose("", "down", "--volumes"); err != nil {
+			t.Errorf("down: %v\n%s", err, out)
+		}
+	})
+	if out, err := s.compose("", "up", "--detach"); err != nil {
+		t.Fatalf("up: %v\n%s", err, out)
+	}
+	for deadline := time.Now().Add(3 * time.Minute); ; time.Sleep(2 * time.Second) {
+		response, err := http.Get(standInAddress + "/realms/entra-stub/.well-known/openid-configuration")
+		if err == nil {
+			response.Body.Close()
+			if response.StatusCode == http.StatusOK {
+				return s
+			}
+		}
+		if time.Now().After(deadline) {
+			logs, _ := s.compose("", "logs")
+			t.Fatalf("Keycloak did not start:\n%s", logs)
+		}
+	}
 }
 
 // kc runs kcadm.sh as the administrator of the stand-in.
@@ -124,26 +154,20 @@ func (j plainCookies) SetCookies(u *url.URL, cookies []*http.Cookie) {
 	j.Jar.SetCookies(u, cookies)
 }
 
-var formAction = regexp.MustCompile(`(?s)<form[^>]*id="kc-form-login"[^>]*action="([^"]+)"`)
-
 // signIn signs in to the realm partition as the app does, through the provider
 // when one is named. It returns the claims of the access token, or nil and the
-// last page when the sign-in gave no code.
+// last page when the sign-in gave no code. An account that is asked to set up a
+// one-time password does so.
 func signIn(t *testing.T, provider, username, password string) (map[string]any, string) {
 	t.Helper()
-	jar, err := cookiejar.New(nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var code string
-	client := &http.Client{Jar: plainCookies{jar}, Timeout: 30 * time.Second,
-		CheckRedirect: func(r *http.Request, _ []*http.Request) error {
-			if strings.HasPrefix(r.URL.String(), standInWeb) {
-				code = r.URL.Query().Get("code")
-				return http.ErrUseLastResponse
-			}
-			return nil
-		}}
+	claims, page, _ := signInAs(t, provider, &person{username: username, password: password})
+	return claims, page
+}
+
+// signInAs is signIn that also tells what the person was asked for.
+func signInAs(t *testing.T, provider string, who *person) (map[string]any, string, []string) {
+	t.Helper()
+	b := newBrowser(t, standInWeb)
 	verifier := rand.Text() + rand.Text()
 	sum := sha256.Sum256([]byte(verifier))
 	query := url.Values{
@@ -154,34 +178,22 @@ func signIn(t *testing.T, provider, username, password string) (map[string]any, 
 	if provider != "" {
 		query.Set("kc_idp_hint", provider)
 	}
-	read := func(response *http.Response, err error) string {
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer response.Body.Close()
-		body, err := io.ReadAll(response.Body)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return string(body)
-	}
 	const realm = standInAddress + "/realms/partition/protocol/openid-connect"
-	page := read(client.Get(realm + "/auth?" + query.Encode()))
-	form := formAction.FindStringSubmatch(page)
-	if form == nil {
+	page := b.open(realm + "/auth?" + query.Encode())
+	if !loginForm.MatchString(page) {
 		t.Fatalf("no sign-in form:\n%s", page)
 	}
-	page = read(client.PostForm(html.UnescapeString(form[1]), url.Values{"username": {username}, "password": {password}}))
-	if code == "" {
-		return nil, page
+	page, asked := b.walk(page, who)
+	if b.code == "" {
+		return nil, page, asked
 	}
 	var tokens struct {
 		Access string `json:"access_token"`
 	}
-	answer := read(client.PostForm(realm+"/token", url.Values{
-		"grant_type": {"authorization_code"}, "client_id": {"partition-web"}, "code": {code},
+	answer := b.post(realm+"/token", url.Values{
+		"grant_type": {"authorization_code"}, "client_id": {"partition-web"}, "code": {b.code},
 		"redirect_uri": {standInWeb}, "code_verifier": {verifier},
-	}))
+	})
 	if err := json.Unmarshal([]byte(answer), &tokens); err != nil {
 		t.Fatal(err)
 	}
@@ -197,7 +209,7 @@ func signIn(t *testing.T, provider, username, password string) (map[string]any, 
 	if err := json.Unmarshal(raw, &claims); err != nil {
 		t.Fatal(err)
 	}
-	return claims, page
+	return claims, page, asked
 }
 
 // rights are the roles of partition in the claims.
@@ -215,33 +227,8 @@ func rights(claims map[string]any) []string {
 }
 
 func TestSignInThroughTheStandIn(t *testing.T) {
-	if os.Getenv("PARTITION_STANDIN") != "1" {
-		t.Skip("set PARTITION_STANDIN=1 to start a Keycloak and sign in against the stand-in")
-	}
-	s := standIn{t: t, project: "partition-standin-test-" + strconv.Itoa(os.Getpid()), secret: rand.Text()}
-	leftovers.Remove(context.Background(), os.Stderr)
-	t.Cleanup(func() {
-		if out, err := s.compose("", "down", "--volumes"); err != nil {
-			t.Errorf("down: %v\n%s", err, out)
-		}
-	})
-	if out, err := s.compose("", "up", "--detach"); err != nil {
-		t.Fatalf("up: %v\n%s", err, out)
-	}
+	s := startStandIn(t)
 	issuer := standInAddress + "/realms/entra-stub"
-	for deadline := time.Now().Add(3 * time.Minute); ; time.Sleep(2 * time.Second) {
-		response, err := http.Get(issuer + "/.well-known/openid-configuration")
-		if err == nil {
-			response.Body.Close()
-			if response.StatusCode == http.StatusOK {
-				break
-			}
-		}
-		if time.Now().After(deadline) {
-			logs, _ := s.compose("", "logs")
-			t.Fatalf("Keycloak did not start:\n%s", logs)
-		}
-	}
 	buttons := func() bool {
 		response, err := http.Get(standInAddress + "/realms/partition/protocol/openid-connect/auth?client_id=partition-web" +
 			"&response_type=code&code_challenge_method=S256&code_challenge=" + strings.Repeat("a", 43) +

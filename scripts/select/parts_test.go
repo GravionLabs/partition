@@ -286,8 +286,8 @@ func TestAPartWithNothingToRun(t *testing.T) {
 	}
 }
 
-// The check verify sums the parts up: it always reports, and only success of all
-// of them is green.
+// The check verify sums the parts up: it reports, unless a push to release/next
+// was cancelled, and only success of all of them is green.
 func TestTheCheckVerifyIsGreenOnlyForGreenParts(t *testing.T) {
 	t.Parallel()
 	jobs := workflow(t, "ci.yml")
@@ -295,7 +295,7 @@ func TestTheCheckVerifyIsGreenOnlyForGreenParts(t *testing.T) {
 	if gate.Strategy.FailFast == nil || *gate.Strategy.FailFast || gate.Strategy.Matrix.Part == "" {
 		t.Errorf("the parts: %+v", gate.Strategy)
 	}
-	if needs, ok := verify.Needs.([]any); !ok || !slices.Equal(needs, []any{"select", "gate"}) || verify.If != "${{ always() }}" || len(verify.Steps) != 1 {
+	if needs, ok := verify.Needs.([]any); !ok || !slices.Equal(needs, []any{"select", "gate"}) || verify.If != "${{ !cancelled() || github.event_name != 'push' || github.ref != 'refs/heads/release/next' }}" || len(verify.Steps) != 1 {
 		t.Fatalf("verify: needs %v, if %q, %d steps", verify.Needs, verify.If, len(verify.Steps))
 	}
 	step := verify.Steps[0]

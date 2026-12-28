@@ -33,6 +33,11 @@ func (s *Server) pull(w http.ResponseWriter, r *http.Request, id store.Identity)
 	var token *protocol.SessionToken
 	if s.sessionTokens != nil {
 		caps.Admit = func(ctx context.Context, repo string, session protocol.Session) (err error) {
+			// A session without tools gets none.
+			if session.NoTools != nil {
+				token = nil
+				return nil
+			}
 			token, err = s.admitToken(ctx, repo, session)
 			return err
 		}
@@ -51,6 +56,10 @@ func (s *Server) pull(w http.ResponseWriter, r *http.Request, id store.Identity)
 		rec.set(func(r *record) { r.outcome = "no_job" })
 		answer(nil)
 		return
+	}
+	if claimed.FellBack {
+		s.log.Warn("the worker has no tier fast, the session runs on standard", "item", claimed.Item.String(),
+			"job", jobPrefix+strconv.FormatInt(claimed.JobID, 10), "role", claimed.Session.Role, "worker", id.Worker)
 	}
 	job := &protocol.Job{
 		JobID:          jobPrefix + strconv.FormatInt(claimed.JobID, 10),

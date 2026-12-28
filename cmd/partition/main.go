@@ -43,6 +43,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return priorityCommand(args, stdout, stderr)
 	case "repo":
 		return repoCheckCommand(args[1:], stdout, stderr)
+	case "replay":
+		return replayCommand(args[1:], stdout, stderr)
 	case "slots":
 		return slotsCommand(args[1:], stdout, stderr)
 	case "release":
@@ -66,10 +68,6 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return statusCommand(args[1:], stdout, stderr)
 	case "mcp":
 		return mcpCommand(args[1:], os.Stdin, stdout, stderr)
-	case "login":
-		return loginCommand(args[1:], stdout, stderr)
-	case "logout":
-		return logoutCommand(args[1:], stdout, stderr)
 	case "report":
 		return reportCommand(args[1:], stdout, stderr)
 	case "update":
@@ -164,6 +162,15 @@ Commands:
   repo check --config <file> [--base <branch>] <owner/repo>
                                  list what a repository lacks to be delivered;
                                  reads and changes nothing
+  replay check [--config <file>] <set>
+                                 say whether the set of issues of a sandbox
+                                 repository in the file <set> can be delivered
+                                 again; reads and changes nothing
+  replay start <set> --config <file> --name <run> --cost-limit <usd> --by <user>
+                                 deliver the set again under the configuration,
+                                 up to the cost limit; the dispatcher writes
+                                 branches and issues and merges into these
+                                 branches
   settings show                  print the settings of the store, with who
                                  changed each and when
   settings cost-limit (<usd> [--time-zone <zone>] | --clear) --by <user>
@@ -175,29 +182,46 @@ Commands:
   settings schedule <user> <worker> [(<file> | --clear) --by <user>]
                                  show, set from a file or clear the schedule of
                                  a worker; it applies from the next claim on
-  settings worker <user> <worker> [(<file> | --clear) --by <user>]
-                                 show, set from a file or clear the settings of
-                                 a worker: slots, shares, time limits, paths
+  settings worker <user> <worker>
+    [(<file> | --from <worker.yaml> | --clear) --by <user>]
+                                 show, set from a file, take over from its
+                                 worker.yaml or clear the settings of a worker:
+                                 slots, shares, models, time limits
   settings worker-defaults [(<file> | --clear) --by <user>]
                                  the same for the defaults of all workers
+  settings flow <policy> [--budget <n>] [--conflict-budget <n>]
+    [--checks-timeout-minutes <n>] [--base-timeout-minutes <n>]
+    [--repeat-review changes] [--reproduction required] [--pictures <a,b>]
+    [--tier <role>=<tier>] [--default <key,...>] [--config <file>]
+    [--by <user>]                show or change the limits of a policy of flows;
+                                 they apply to items accepted from then on
+  settings task <kind> [--tier <tier>] [--budget <n>] [--run-cost-usd <usd>]
+    [--week-cost-usd <usd>] [--default <key,...>] [--by <user>]
+                                 show or change the limits of a kind of task;
+                                 they apply to tasks started from then on
+  settings backup [--at <HH:MM>] [--time-zone <zone>] [--warn-after <duration>]
+    [--default <key,...>] [--by <user>]
+                                 show or change the time of the backup of the
+                                 day and when the last one is too old
   settings repo add <owner/repo> --base <branch> --user <name> [keys]
     --by <user>                  add a repository; it starts switched off
   settings repo set <owner/repo> [keys] --by <user>
                                  change keys of a repository: --base, --user,
+                                 --item-user releaser|repository (whom an item
+                                 belongs to; releaser is the default),
                                  --accept-label, --skip-labels, --close-issues,
                                  --delete-branches,
                                  --flaky-issues, --red-base-issues,
-                                 --red-base-repairs,
+                                 --red-base-repairs, --red-base-revert,
+                                 --red-base-revert-after,
                                  --dependency-issues, --proposals,
+                                 --sandbox on|off,
                                  --observe-patterns,
-                                 --code-scanning-issues, --code-scanning-severity,
-                                 --code-scanning-days, --code-scanning-label,
-                                 --secret-scanning-alerts,
-                                 --config (to switch code scanning issues or
-                                 secret scanning alerts on),
                                  --review-proposals-limit, --refine-proposals,
+                                 --breakdown-issues,
                                  --open-items-limit,
                                  --plan-issues, --plan-label,
+                                 --breakdown-issues, --breakdown-label,
                                  --refine-issues, --refine-label,
                                  --refine-limit, --refine-at,
                                  --refine-on-label,
@@ -290,13 +314,6 @@ Commands:
   mcp --dispatcher <url> --token-file <file> --fingerprint <sha256:...>
                                  speak MCP over stdio, so a coding agent
                                  reads that state, with a read token
-    [--write]                    with --write it also pauses, limits slots,
-    [--login-file <file>]        gives items back and sets the cost limit and
-                                 schedules, as the signed-in person
-  login --web <url>              sign in at the identity provider with a code
-    [--ca-file <file>]           in the browser and keep the refresh token,
-    [--login-file <file>]        mode 0600
-  logout [--login-file <file>]   end that sign-in and remove its file
   report --since <time> [--until <time>] [--repo <owner/repo>]
     [--compare <time> [--compare-until <time>]] [--findings] [--by flow|model]
     [--format markdown|json]     print time, sessions, outcome, cost and the
@@ -347,5 +364,5 @@ Commands:
 dispatch and worker also send their log lines to the viewer with
 --logs-url <url> --logs-key-file <file> --logs-fingerprint <sha256:...>.
 
-The db, user, token, item, release, task, pause, unpause, priority, redbase, slots, settings, labels, repo check, config import, report, demo and dispatch commands use the database of
+The db, user, token, item, release, task, pause, unpause, priority, redbase, slots, settings, labels, repo check, replay, config import, report, demo and dispatch commands use the database of
 PARTITION_DATABASE_URL, release withdraw does not; config check uses it for the repositories of the store and their users when it is set.`

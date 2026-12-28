@@ -1,6 +1,9 @@
 import type { ReadEvent, ReadFindings } from '../data/read';
 import { handover, plainReason, refusalWords } from '../room/reason';
 import { reviewsOf, type Review, type ReviewFinding } from './review';
+import { bookkeeping, breakdownWords } from './timeline-words';
+
+export { bookkeeping };
 
 export type Outcome = 'running' | 'succeeded' | 'failed' | 'cancelled' | 'lost';
 
@@ -13,6 +16,10 @@ export interface Session {
   time: string;
   role: string;
   worker: string;
+  /** The tier it ran on; absent when its event does not say. */
+  tier?: string;
+  /** The tier the accepted text of the issue asked for; absent when no event says. */
+  issueTier?: string;
   outcome: Outcome;
   /** The result came after the lease had ended and was not taken. */
   refused: boolean;
@@ -71,27 +78,6 @@ export interface Note {
 }
 
 export type Entry = Session | Note;
-
-/**
- * Bookkeeping of the dispatcher, which says nothing about what happened and is
- * not shown. `tracker.write` is one too, unless it hands the item over.
- */
-export const bookkeeping: ReadonlySet<string> = new Set([
-  'timer.set',
-  'timer.fired',
-  'tracker.write_done',
-  'item.claimed',
-  'item.claim_refused',
-  'item.claim_released',
-  'item.pull_read_requested',
-  'item.pull_read',
-  'item.base_moved',
-  'partition.quota',
-  'github.calls',
-  // Of the collecting issue of a refine run, which is no item.
-  'refine.commented',
-  'refine.answered',
-]);
 
 /**
  * The events that can belong to one transition, the most telling first: that one
@@ -244,6 +230,10 @@ function describe(event: ReadEvent, byPerson: boolean): string | null {
       return 'The merge was taken back; the item starts anew.';
     case 'item.report_published':
       return 'The report was published on the issue.';
+    case 'breakdown.issues_due':
+    case 'breakdown.issues_written':
+    case 'breakdown.issues_skipped':
+      return breakdownWords(event.type, data);
     case 'item.restart_waiting':
       return 'Accepted again: waits for what still runs to end.';
     case 'item.step_changed':
@@ -333,6 +323,7 @@ export function timeline(events: ReadEvent[], findings?: ReadFindings): Entry[] 
   /** The entry that the next event of a transition is folded into. */
   let open: { note: Note; rank: number; last: number; handedOver: boolean } | undefined;
   let step = '';
+  let issueTier: string | undefined;
   const reviews = reviewsOf(findings);
 
   const person = mergedByPerson(events);
@@ -386,6 +377,8 @@ export function timeline(events: ReadEvent[], findings?: ReadFindings): Entry[] 
       step = text(data['to']);
     } else if (event.type === 'item.reverted') {
       step = '';
+    } else if (event.type === 'item.accepted') {
+      issueTier = text(data['tier']) || undefined;
     }
     if (dropped) {
       end(dropped, event, 'cancelled');
@@ -423,6 +416,8 @@ export function timeline(events: ReadEvent[], findings?: ReadFindings): Entry[] 
         session.worker = text(data['worker']) || session.worker;
         session.time = event.time;
         session.step = step;
+        session.tier = text(data['tier']) || undefined;
+        session.issueTier = issueTier;
         break;
       case 'job.result': {
         const outcome = text(data['outcome']);

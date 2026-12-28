@@ -48,6 +48,9 @@ func TestKeycloakRunsByHandAtPinnedVersionsWithLimits(t *testing.T) {
 		"keycloak":    `quay\.io/keycloak/keycloak:\d+\.\d+\.\d+`,
 		"proxy":       `nginx:\d+\.\d+\.\d+-alpine`,
 		"provider":    `quay\.io/keycloak/keycloak:\d+\.\d+\.\d+`,
+		// A person runs these two for a realm that exists.
+		"realm-backup":  `postgres:18`,
+		"second-factor": `quay\.io/keycloak/keycloak:\d+\.\d+\.\d+`,
 	}
 	if len(services) != len(images) {
 		t.Fatalf("%d services, want %d", len(services), len(images))
@@ -168,7 +171,16 @@ func TestTheRealmHasNoUserAndNoSecretAndASafeClient(t *testing.T) {
 		FailureFactor             int      `json:"failureFactor"`
 		DefaultSignatureAlgorithm string   `json:"defaultSignatureAlgorithm"`
 		Clients                   []client `json:"clients"`
-		Roles                     struct {
+		BrowserFlow               string   `json:"browserFlow"`
+		AuthenticationFlows       []struct {
+			Alias      string `json:"alias"`
+			Executions []struct {
+				Authenticator string `json:"authenticator"`
+				FlowAlias     string `json:"flowAlias"`
+				Requirement   string `json:"requirement"`
+			} `json:"authenticationExecutions"`
+		} `json:"authenticationFlows"`
+		Roles struct {
 			Realm []struct {
 				Name string `json:"name"`
 			} `json:"realm"`
@@ -194,6 +206,26 @@ func TestTheRealmHasNoUserAndNoSecretAndASafeClient(t *testing.T) {
 		t.Errorf("roles %q, want %q", roles, want)
 	}
 
+	// Every account signs in with its password and then a one-time password.
+	if realm.BrowserFlow != "partition browser" {
+		t.Errorf("browser flow %q", realm.BrowserFlow)
+	}
+	executions := map[string][]string{}
+	for _, flow := range realm.AuthenticationFlows {
+		for _, e := range flow.Executions {
+			executions[flow.Alias] = append(executions[flow.Alias], e.Authenticator+e.FlowAlias+" "+e.Requirement)
+		}
+	}
+	for alias, want := range map[string][]string{
+		"partition browser": {"auth-cookie ALTERNATIVE", "identity-provider-redirector ALTERNATIVE",
+			"partition browser forms ALTERNATIVE"},
+		"partition browser forms": {"auth-username-password-form REQUIRED", "auth-otp-form REQUIRED"},
+	} {
+		if !slices.Equal(executions[alias], want) {
+			t.Errorf("flow %s: %q, want %q", alias, executions[alias], want)
+		}
+	}
+
 	clients := map[string]client{}
 	for _, c := range realm.Clients {
 		clients[c.ClientID] = c
@@ -201,20 +233,8 @@ func TestTheRealmHasNoUserAndNoSecretAndASafeClient(t *testing.T) {
 			t.Errorf("%s allows a grant other than the code flow", c.ClientID)
 		}
 	}
-	if len(clients) != 3 {
-		t.Fatalf("clients %v, want partition-web, partition-cli and admin-cli", clients)
-	}
-	// The command line signs in with the device flow only.
-	cli := clients["partition-cli"]
-	if !cli.Enabled || !cli.PublicClient || cli.StandardFlowEnabled || cli.DirectAccessGrantsEnabled ||
-		cli.Attributes["oauth2.device.authorization.grant.enabled"] != "true" {
-		t.Errorf("partition-cli is no public client with the device flow only: %+v", cli)
-	}
-	if !slices.ContainsFunc(cli.ProtocolMappers, func(m protocolMapper) bool {
-		return m.ProtocolMapper == "oidc-audience-mapper" &&
-			m.Config["included.custom.audience"] == "partition-dispatcher" && m.Config["access.token.claim"] == "true"
-	}) {
-		t.Error("partition-cli does not set the audience of the dispatcher")
+	if len(clients) != 2 {
+		t.Fatalf("clients %v, want partition-web and admin-cli", clients)
 	}
 	// Keycloak makes admin-cli with the password grant unless the file has it.
 	if c, ok := clients["admin-cli"]; !ok || c.Enabled {
@@ -243,6 +263,19 @@ func TestTheRealmHasNoUserAndNoSecretAndASafeClient(t *testing.T) {
 	}
 	if !audience {
 		t.Error("partition-web does not set the audience of the dispatcher")
+	}
+}
+
+// The demo prints a password to sign in with, so its realm, and only that one,
+// asks for no second factor.
+func TestOnlyTheDemoSignsInWithoutASecondFactor(t *testing.T) {
+	if !strings.Contains(readFile(t, "demo/account.sh"), "\nkc update realms/partition -s browserFlow=browser\n") {
+		t.Error("the printed password of the demo does not sign in alone")
+	}
+	for _, file := range []string{"compose.keycloak.yaml", "keycloak/provider.sh", "keycloak/second-factor.sh"} {
+		if strings.Contains(readFile(t, file), "browserFlow=browser") {
+			t.Errorf("%s switches the second factor off", file)
+		}
 	}
 }
 
@@ -549,7 +582,7 @@ esac
 	}
 	const secret = `s3cr3t-"quoted"-\value*`
 	cmd := exec.Command("bash", "keycloak/provider.sh", "admin")
-	cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "KCADM=" + fake, "CHECK=keycloak/check.sh",
+	cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "KCADM=" + fake, "CHECK=keycloak/check.sh", "ADMIN=keycloak/admin.sh",
 		"OIDC_ISSUER=https://id.example.com", "OIDC_CLIENT_ID=id", "OIDC_CLIENT_SECRET=" + secret}
 	out, err := cmd.CombinedOutput()
 	if err == nil || !strings.Contains(string(out), "refused:") {
@@ -601,7 +634,7 @@ esac
 			t.Fatal(err)
 		}
 		cmd := exec.Command("bash", "keycloak/provider.sh", "admin")
-		cmd.Env = append([]string{"PATH=" + os.Getenv("PATH"), "KCADM=" + fake, "CHECK=keycloak/check.sh"}, c.env...)
+		cmd.Env = append([]string{"PATH=" + os.Getenv("PATH"), "KCADM=" + fake, "CHECK=keycloak/check.sh", "ADMIN=keycloak/admin.sh"}, c.env...)
 		out, _ := cmd.CombinedOutput()
 		if want := `"clientAuthMethod": "` + c.want + `"`; !strings.Contains(string(out), want) {
 			t.Errorf("%s: no %s:\n%s", name, want, out)

@@ -234,7 +234,7 @@ func readProposalLog(ctx context.Context, s *store.Store, repo string) (proposal
 			if p.Through > 0 {
 				out.patterns[p.Issue] = patternComments{Issue: p.Issue, Through: p.Through, At: p.At}
 			}
-			if len(p.Fingerprints) > 0 {
+			if mark := (events.ProposalMark{Entry: p.Entry}); len(p.Fingerprints) > 0 || ofBreakdown(mark) {
 				out.marks[p.Issue] = events.ProposalMark{Entry: p.Entry, Fingerprints: p.Fingerprints, Phase: p.Phase}
 			}
 		case events.ProposalState:
@@ -1027,8 +1027,7 @@ func proposalIssue(mark events.ProposalMark, entry protocol.ReportEntry, ev grou
 func pathSection(b *strings.Builder, paths []string, listed ...string) {
 	b.WriteString("\n## Paths\n\n")
 	if len(paths) == 0 {
-		b.WriteString("The log names no file for this evidence, so there is no `Touches:` line. Every path outside " +
-			openPaths + " is protected: a change there needs one before the dispatcher may merge it.\n")
+		b.WriteString("The log names no file for this evidence, so there is no `Touches:` line. " + touchesNeeded)
 	} else {
 		var protected []string
 		for _, p := range paths {

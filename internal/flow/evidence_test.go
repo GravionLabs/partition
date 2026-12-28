@@ -94,7 +94,7 @@ func TestEveryReviewOfV6IsAskedForItsEvidence(t *testing.T) {
 	for name, policy := range map[string]flow.Policy{"default": flow.DefaultPolicy("owner", "main"), "own": own} {
 		prompt := startReview(t, flow.DefaultV6{}, policy)
 		for _, want := range []string{
-			"#12", "criteria of the issue one by one", "Run the gate", "see that a new test fails", "could not run",
+			"#12", "criteria of the issue one by one", "Run the tests that show the criteria", "see that a new test fails", "could not run",
 			"Add the field `evidence` to your result object, also when the shape you were given elsewhere does not name it",
 			`"criterion": `, `"met": `, `"test": `, `"path": `, `"symbol": `, `"note": `,
 		} {
@@ -102,34 +102,12 @@ func TestEveryReviewOfV6IsAskedForItsEvidence(t *testing.T) {
 				t.Errorf("%s: the prompt lacks %q:\n%s", name, want, prompt)
 			}
 		}
-		if old := startReview(t, flow.DefaultV5{}, policy); strings.Contains(strings.ToLower(old), "evidence") {
+		if old := startReview(t, flow.DefaultV5{}, policy); strings.Contains(old, "`evidence`") {
 			t.Errorf("%s: v5 asks for evidence:\n%s", name, old)
 		}
 	}
 	if _, ok := flow.DefaultPrompts()["evidence"]; ok {
 		t.Error("the evidence is a prompt of the policy")
-	}
-}
-
-// A review runs what shows a criterion and leaves the rest to the checks, for
-// which the merge waits. The evidence, which comes after it, offers the gate or
-// the tests that matter, so the prompt says which of the two to take.
-func TestAReviewLeavesTheGateToTheChecks(t *testing.T) {
-	prompt := startReview(t, flow.DefaultV10{}, flow.DefaultPolicy("owner", "main"))
-	own, evidence, found := strings.Cut(prompt, "## Evidence")
-	if !found || !strings.Contains(evidence, "or at least the tests that matter for the criteria") {
-		t.Fatalf("the evidence does not follow with its choice:\n%s", prompt)
-	}
-	for _, want := range []string{
-		"run only the tests that show a criterion", "what this task asks you to take back", "Run nothing else",
-		"not the gate the repository names in its AGENTS.md", "not its full suite", "not its end-to-end tests", "not a release build",
-		"The checks of the pull request run them, and nothing is merged before they are green",
-		"the choice between the gate and the tests that matter, take the tests",
-		"Say in the `note` of a criterion what you did not run",
-	} {
-		if !strings.Contains(own, want) {
-			t.Errorf("the review prompt lacks %q:\n%s", want, own)
-		}
 	}
 }
 

@@ -1,0 +1,112 @@
+kind: state-diagram
+version: 1
+name: Into a handover and out of it
+states:
+  - id: start
+    type: initial
+    position: { x: 1180, y: 0 }
+  - id: handover
+    name: handover
+    position: { x: 880, y: 360 }
+  - id: implement
+    name: implement
+    position: { x: 0, y: 500 }
+  - id: review
+    name: review
+    position: { x: 1440, y: 520 }
+  - id: fix
+    name: fix
+    position: { x: 680, y: 80 }
+  - id: merge
+    name: merge
+    position: { x: 1440, y: 180 }
+  - id: repair
+    name: repair
+    position: { x: 1460, y: 440 }
+  - id: checks
+    name: checks
+    position: { x: 220, y: 800 }
+  - id: merged
+    name: merged
+    position: { x: 1440, y: 1000 }
+  - id: closed
+    name: closed
+    position: { x: 660, y: 1100 }
+  - id: end
+    type: final
+    position: { x: 1495, y: 1160 }
+transitions:
+  - id: start-handover
+    from: start
+    to: handover
+    trigger: cannot be started
+  - id: implement-handover
+    from: implement
+    to: handover
+    trigger: cannot go on, or taken over
+  - id: review-handover
+    from: review
+    to: handover
+    trigger: cannot go on, or taken over
+  - id: fix-handover
+    from: fix
+    to: handover
+    trigger: cannot go on, or taken over
+  - id: merge-handover
+    from: merge
+    to: handover
+    trigger: cannot go on, or taken over
+  - id: repair-handover
+    from: repair
+    to: handover
+    trigger: needs a person, or taken over
+  - id: handover-implement
+    from: handover
+    to: implement
+    trigger: given back, no pull request
+  - id: handover-review
+    from: handover
+    to: review
+    trigger: given back with a pull request
+  - id: handover-checks
+    from: handover
+    to: checks
+    trigger: given back, review is off
+  - id: handover-merge
+    from: handover
+    to: merge
+    trigger: given back, GitHub did not start a check
+  - id: handover-merged
+    from: handover
+    to: merged
+    trigger: a person merged it
+  - id: handover-closed
+    from: handover
+    to: closed
+    trigger: the issue was closed
+  - id: closed-implement
+    from: closed
+    to: implement
+    trigger: accepted again, no pull request
+  - id: closed-review
+    from: closed
+    to: review
+    trigger: accepted again with a pull request
+  - id: closed-checks
+    from: closed
+    to: checks
+    trigger: accepted again, review is off
+  - id: closed-handover
+    from: closed
+    to: handover
+    trigger: accepted again, cannot go on
+  - id: closed-merged
+    from: closed
+    to: merged
+    trigger: a person merged it
+  - id: closed-end
+    from: closed
+    to: end
+  - id: merged-end
+    from: merged
+    to: end

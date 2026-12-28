@@ -1,6 +1,5 @@
 /** The labels of partition: those of the instance as a person types them, and those with a fixed name. */
 import type { Repository } from './repository';
-import type { FieldErrors } from './values';
 
 /** What holds while a label of the instance is `null` (docs/configuration.md). */
 export const defaultAcceptLabel = 'ready';
@@ -25,51 +24,49 @@ export function inForce(label: string, ended = false): string {
   return ended ? pair[0] : pair.join(' or ');
 }
 
+/** The labels of the instance that hold for a repository without its own. */
+export interface InstanceLabels {
+  accept: string;
+  skip: string[];
+}
+
+/** From the stored values; one never set is its default. */
+export const instanceLabels = (
+  accept: { value: unknown },
+  skip: { value: unknown },
+): InstanceLabels => ({
+  accept: (accept.value as string | null) ?? defaultAcceptLabel,
+  skip: (skip.value as string[] | null) ?? defaultSkipLabels,
+});
+
 export type LabelName = 'accept_label' | 'skip_labels';
 
 /** `none` is only of the skip labels: an empty list, which is not the default. */
 export interface LabelDraft {
-  choice: 'default' | 'none' | 'own';
+  none: boolean;
+  /** The accept label; empty is the default. */
   text: string;
+  /** The skip labels; empty is the default. */
+  list: string[];
 }
 
 export function labelDraft(value: unknown): LabelDraft {
-  if (value === null || value === undefined) {
-    return { choice: 'default', text: '' };
-  }
-  if (Array.isArray(value)) {
-    return value.length ? { choice: 'own', text: value.join(', ') } : { choice: 'none', text: '' };
-  }
-  return { choice: 'own', text: String(value) };
+  const list = Array.isArray(value) ? (value as string[]) : null;
+  return {
+    none: list?.length === 0,
+    text: typeof value === 'string' ? value : '',
+    list: list ?? [],
+  };
 }
 
-export function labelValue(
-  name: LabelName,
-  draft: LabelDraft,
-): { value: string | string[] | null } | { errors: FieldErrors } {
-  if (draft.choice === 'default') {
-    return { value: null };
-  }
-  if (draft.choice === 'none') {
-    return { value: [] };
-  }
+export function labelValue(name: LabelName, draft: LabelDraft): string | string[] | null {
   if (name === 'accept_label') {
-    const label = draft.text.trim();
-    return label
-      ? { value: label }
-      : { errors: { text: 'Write the label, or choose the default.' } };
+    return draft.text.trim() || null;
   }
-  const labels = draft.text
-    .split(',')
-    .map((s) => s.trim())
-    .filter(Boolean);
-  return labels.length
-    ? { value: labels }
-    : {
-        errors: {
-          text: 'Write a label, or choose no skip label or the default.',
-        },
-      };
+  if (draft.none) {
+    return [];
+  }
+  return draft.list.length ? draft.list : null;
 }
 
 export function describeLabels(name: LabelName, value: unknown): string[] {
@@ -123,7 +120,7 @@ export const fixedLabels = [
   },
   {
     name: 'dependencies',
-    use: 'Marks an issue that partition opens for a red dependency update or a vulnerability alert.',
+    use: 'Marks an issue that partition opens for vulnerability alerts.',
   },
   {
     name: 'needs:<tag>',

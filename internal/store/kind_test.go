@@ -100,7 +100,7 @@ func TestAnIssueAndATaskOfOneNumberKeepTheirStateAndEventsApart(t *testing.T) {
 	e := newEnv(t)
 	issue, task := pair()
 	e.put(Item{Ref: issue, FlowName: "default", FlowVersion: 1, Step: "new"})
-	e.put(Item{Ref: task, FlowName: "answer", FlowVersion: 1, Step: "running"})
+	e.put(Item{Ref: task, FlowName: "acceptance", FlowVersion: 1, Step: "running"})
 	e.put(Item{Ref: issue, FlowName: "default", FlowVersion: 1, Step: "review"})
 	e.event("for-issue", issue)
 	e.event("for-task", task)
@@ -298,7 +298,7 @@ func TestTheReadSideListsNoTask(t *testing.T) {
 	w := e.worker("owner", "mac", []string{repo}, claude(4))
 	issue, task := pair()
 	e.put(Item{Ref: issue, Owner: "owner", FlowName: "default", FlowVersion: 1, Step: "review"})
-	e.put(Item{Ref: task, Owner: "owner", FlowName: "answer", FlowVersion: 1, Step: "running"})
+	e.put(Item{Ref: task, Owner: "owner", FlowName: "acceptance", FlowVersion: 1, Step: "running"})
 	e.event("for-issue", issue)
 	e.event("for-task", task)
 	e.enqueueRef(task)
@@ -363,7 +363,7 @@ func TestItemVisibleIsThatOfTheKind(t *testing.T) {
 	e := newEnv(t)
 	onlyIssue, onlyTask := ItemRef{Repo: repo, Number: 7}, ItemRef{Repo: repo, Number: 8, Kind: KindTask}
 	e.put(Item{Ref: onlyIssue, FlowName: "default", FlowVersion: 1, Step: "review"})
-	e.put(Item{Ref: onlyTask, FlowName: "answer", FlowVersion: 1, Step: "running"})
+	e.put(Item{Ref: onlyTask, FlowName: "acceptance", FlowVersion: 1, Step: "running"})
 
 	reader := Reader{All: true}
 	for _, ref := range []ItemRef{onlyIssue, onlyTask} {
@@ -513,7 +513,7 @@ func TestOnlyIssuesAreInWorkForTheOrderByPaths(t *testing.T) {
 	e := newEnv(t)
 	w := e.worker("owner", "mac", []string{repo}, claude(4))
 	issue, task := pair()
-	e.put(Item{Ref: task, FlowName: "answer", FlowVersion: 1, Step: "running"})
+	e.put(Item{Ref: task, FlowName: "acceptance", FlowVersion: 1, Step: "running"})
 	if _, _, err := e.store.AppendEvent(e.ctx, NewEvent{
 		Source: SourceGitHub, Key: "accepted-task", Type: EventItemAccepted, Item: &task,
 		Payload: json.RawMessage(`{"paths":["internal/store/"]}`),
@@ -625,7 +625,7 @@ func TestTheMigrationOfTheKindKeepsWorkInProgress(t *testing.T) {
 	}
 
 	applied, err := Migrate(ctx, pool)
-	if err != nil || !slices.Equal(applied, []int{8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25}) {
+	if err != nil || !slices.Equal(applied, []int{8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26}) {
 		t.Fatalf("applied %v, %v", applied, err)
 	}
 	issue := ItemRef{Repo: repo, Number: 43}

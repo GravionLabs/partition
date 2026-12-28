@@ -240,9 +240,6 @@ const (
 	RefusedWithdrawn = "withdrawn"
 	// RefusedSessionRuns: a session of the item still runs.
 	RefusedSessionRuns = "session_running"
-	// RefusedNoPermission: the item takes no permission for protected paths: it
-	// is merged or closed, or its repository has no list of them.
-	RefusedNoPermission = "no_permission_possible"
 	// RefusedGivenBack: it was given back and that is not taken yet.
 	RefusedGivenBack = "given_back_already"
 )
@@ -463,51 +460,6 @@ func ValidateDismissTaskResponse(data []byte) error {
 	return err
 }
 
-// PathAllowedPaths takes the query parameters repo and number, and a POST an
-// AllowPathsRequest.
-const PathAllowedPaths = "/v1/allowed-paths"
-
-// AllowPathsRequest allows an issue every protected path, or takes that back.
-type AllowPathsRequest struct {
-	Repo   string `json:"repo"`
-	Number int    `json:"number"`
-	Allow  bool   `json:"allow"`
-	// BodySHA256 is that of the accepted text the person saw; it is not needed
-	// to take the permission back.
-	BodySHA256 string `json:"body_sha256,omitempty"`
-}
-
-// AllowedPaths is the permission of an issue to change protected paths.
-type AllowedPaths struct {
-	Version int    `json:"version"`
-	Repo    string `json:"repo"`
-	Number  int    `json:"number"`
-	// MayChange says that the reader may give the permission, or take it back.
-	MayChange bool `json:"may_change"`
-	// BodySHA256 is that of the accepted text, empty without one.
-	BodySHA256 string `json:"body_sha256"`
-	Allowed    bool   `json:"allowed"`
-	// By and Since are who gave the permission that holds, and when.
-	By    string     `json:"by,omitempty"`
-	Since *time.Time `json:"since,omitempty"`
-	// Never are the paths a person merges also with the permission.
-	Never []string `json:"never"`
-	// Merged are the paths the merge changed by the permission of MergedBy.
-	Merged   []string `json:"merged"`
-	MergedBy string   `json:"merged_by,omitempty"`
-}
-
-// DecodeAllowPaths reads the body of a permission.
-func DecodeAllowPaths(data []byte) (AllowPathsRequest, error) {
-	return decodeWrite[AllowPathsRequest]("allow-paths.schema.json", data)
-}
-
-// ValidateAllowedPaths checks an answer with a permission.
-func ValidateAllowedPaths(data []byte) error {
-	_, err := check("allowed-paths.schema.json", data)
-	return err
-}
-
 // GiveBackRequest asks to give a handed-over item back.
 type GiveBackRequest struct {
 	Repo   string `json:"repo"`
@@ -687,46 +639,6 @@ const (
 	UnreadableReadFailed        = "read_failed"
 )
 
-// ReadUnreadableRepo is a repository whose last read by the reader of GitHub
-// failed.
-type ReadUnreadableRepo struct {
-	Repo string `json:"repo"`
-	Code string `json:"code"`
-	// Reason is the fixed sentence of the code.
-	Reason string `json:"reason"`
-	// Branch is the missing base branch, only of base_branch_missing.
-	Branch string `json:"branch,omitempty"`
-	// Since is the first failure in a row.
-	Since time.Time `json:"since"`
-}
-
-// The reasons an item holds up released issues of an idle instance.
-const (
-	HolderHandedOver  = "handed_over"
-	HolderNotReleased = "not_released"
-	HolderMergedOpen  = "merged_open"
-)
-
-// ReadIdle is the idle time of the instance that has not ended.
-type ReadIdle struct {
-	Since time.Time `json:"since"`
-	// Holders are the items that hold up released issues, those that hold up
-	// the most first.
-	Holders []ReadIdleHolder `json:"holders"`
-}
-
-// ReadIdleHolder is an item that waits for a person, or a blocker.
-type ReadIdleHolder struct {
-	Repo   string `json:"repo"`
-	Number int    `json:"number"`
-	// Title is empty when the dispatcher does not know it.
-	Title  string `json:"title,omitempty"`
-	Reason string `json:"reason"`
-	// Holds is the number of released issues it holds up, over any number of
-	// steps; 0 for a handed-over item nothing else waits for.
-	Holds int `json:"holds"`
-}
-
 // ReadState is the answer of GET /v1/state.
 type ReadState struct {
 	Version  int       `json:"version"`
@@ -764,39 +676,20 @@ type ReadState struct {
 	// RedBases are the reader's repositories whose base branch is red. A
 	// dispatcher of an older release sends none.
 	RedBases []ReadRedBase `json:"red_bases,omitzero"`
-	// SecretAlerts count the open secret scanning alerts of the reader's
-	// repositories; absent without one.
-	SecretAlerts []ReadSecretAlerts `json:"secret_alerts,omitzero"`
+	// UntoldReleases are the release pull requests of the reader's repositories
+	// that need a person whom partition could not tell; left out without one,
+	// also by a dispatcher of an older release.
+	UntoldReleases []ReadUntoldRelease `json:"untold_releases,omitempty"`
 	// Backup says how old the last good backup is. A dispatcher of an older
 	// release sends none.
 	Backup *ReadBackup `json:"backup,omitempty"`
-}
-
-// ReadRedBase is the base branch of a repository that is red.
-type ReadRedBase struct {
-	Repo   string `json:"repo"`
-	Branch string `json:"branch"`
-	// Commit is the head of the base when it was seen red.
-	Commit string    `json:"commit"`
-	Since  time.Time `json:"since"`
-	// URL is that of the first failed check, absent when it has none.
-	URL string `json:"url,omitempty"`
-}
-
-// ReadSecretAlerts is how many secret scanning alerts of a repository are
-// open. It says nothing of any of them.
-type ReadSecretAlerts struct {
-	Repo string `json:"repo"`
-	Open int    `json:"open"`
-}
-
-// ReadBackup is the last good backup of the store.
-type ReadBackup struct {
-	// At is when it ended; absent when none is recorded.
-	At *time.Time `json:"at,omitempty"`
-	// TooOld says that it is older than backup.warn_after; false without that
-	// key and without a backup.
-	TooOld bool `json:"too_old"`
+	// Trains are the merge trains of the reader's repositories that wait or
+	// run; left out without one, also by a dispatcher of an older release.
+	Trains []ReadTrain `json:"trains,omitempty"`
+	// RefusedBreakdowns are the issues of the reader's repositories whose
+	// breakdown label starts nothing; left out without one, also by a
+	// dispatcher of an older release.
+	RefusedBreakdowns []ReadRefusedBreakdown `json:"refused_breakdowns,omitempty"`
 }
 
 // Why no task of a rhythm starts.
@@ -1056,6 +949,10 @@ type ReadItem struct {
 	// nobody has to do anything, and blocked_issues lists it too. Absent for
 	// every other item, and not sent by a dispatcher of an older release.
 	WaitsForBlockers []string `json:"waits_for_blockers,omitempty"`
+	// Train is set for an item with a pull request that merges through a merge
+	// train and is at its merge, on a train, or was said something about by
+	// one. A dispatcher of an older release sends none.
+	Train *ReadItemTrain `json:"train,omitempty"`
 }
 
 // ReadFlow is the flow an item runs on.
@@ -1075,28 +972,6 @@ type ReadLease struct {
 	Role      string    `json:"role"`
 	Since     time.Time `json:"since"`
 	ExpiresAt time.Time `json:"expires_at"`
-}
-
-// ReadFindings is the answer of GET /v1/findings: the reviews of one item,
-// the oldest first.
-type ReadFindings struct {
-	Version int          `json:"version"`
-	Repo    string       `json:"repo"`
-	Number  int          `json:"number"`
-	Reviews []ReadReview `json:"reviews"`
-}
-
-// ReadReview is the verdict of one review session.
-type ReadReview struct {
-	Job     string    `json:"job"`
-	Time    time.Time `json:"time"`
-	Verdict string    `json:"verdict"`
-	// Commit is the reviewed commit; the lines of the findings are those of it.
-	Commit   string    `json:"commit"`
-	Findings []Finding `json:"findings"`
-	// Evidence is what the review shows for the acceptance criteria; it is left
-	// out when the review has none that can be read.
-	Evidence []Evidence `json:"evidence,omitempty"`
 }
 
 // ReadItemEvents is the answer of GET /v1/item-events: a part of the events
@@ -1411,73 +1286,6 @@ type ReadIntakeIssue struct {
 	Code      string     `json:"code"`
 }
 
-// ReadFlows is the answer of GET /v1/flows: the registered flows and the
-// routes of partition.yaml that lead to them.
-type ReadFlows struct {
-	Version int             `json:"version"`
-	Flows   []ReadFlowEntry `json:"flows"`
-	// Routes are those the reader may see, in the order they are tried.
-	Routes []ReadRoute `json:"routes"`
-}
-
-// ReadFlowEntry is a registered flow with its versions.
-type ReadFlowEntry struct {
-	Name string `json:"name"`
-	// Latest is the highest version, the one a new item starts on unless its
-	// route names another.
-	Latest int `json:"latest"`
-	// Versions are ascending.
-	Versions []ReadFlowDescription `json:"versions"`
-}
-
-// ReadFlowDescription is the steps of one version of a flow and what leads
-// from one to the next.
-type ReadFlowDescription struct {
-	Version     int                  `json:"version"`
-	Steps       []ReadFlowStep       `json:"steps"`
-	Transitions []ReadFlowTransition `json:"transitions"`
-}
-
-// ReadFlowStep is one step of a flow. Kind is start, session, wait, merge,
-// person or end.
-type ReadFlowStep struct {
-	Name string `json:"name"`
-	Kind string `json:"kind"`
-	// Role is that of the session of the step; absent for a step without.
-	Role string `json:"role,omitempty"`
-	// OtherRoles are roles whose session an item may get in this step instead
-	// of that of Role.
-	OtherRoles []string `json:"other_roles,omitempty"`
-	// Optional says that a policy may switch the step off.
-	Optional bool `json:"optional,omitempty"`
-}
-
-// ReadFlowTransition is one way from a step to another. From "*" is every
-// step but the one it leads to and those that end an item.
-type ReadFlowTransition struct {
-	From  string `json:"from"`
-	To    string `json:"to"`
-	Cause string `json:"cause"`
-	// Disturbance says that this is not the normal way of the flow.
-	Disturbance bool `json:"disturbance,omitempty"`
-}
-
-// ReadRoute is a route of partition.yaml and what its policy says about the
-// flow. It holds no prompt, path or secret.
-type ReadRoute struct {
-	// Repo and Label are those of the route; both are empty for the default
-	// route.
-	Repo   string `json:"repo,omitempty"`
-	Label  string `json:"label,omitempty"`
-	Policy string `json:"policy"`
-	Flow   string `json:"flow"`
-	// Version is the version new items start on.
-	Version int `json:"version"`
-	// StepsOff are the steps switched off, Gates the additional gates.
-	StepsOff []string `json:"steps_off"`
-	Gates    []string `json:"gates"`
-}
-
 // ReadEvent is one message of the stream.
 type ReadEvent struct {
 	Version  int       `json:"version"`
@@ -1509,14 +1317,6 @@ type ReadWorkerRef struct {
 func ValidateReadState(data []byte) error {
 	if _, err := check("read-state.schema.json", data); err != nil {
 		return fmt.Errorf("read state: %w", err)
-	}
-	return nil
-}
-
-// ValidateReadFindings checks the findings of an item against their schema.
-func ValidateReadFindings(data []byte) error {
-	if _, err := check("read-findings.schema.json", data); err != nil {
-		return fmt.Errorf("read findings: %w", err)
 	}
 	return nil
 }

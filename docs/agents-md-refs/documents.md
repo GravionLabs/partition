@@ -13,6 +13,7 @@ A feature is documented on the page of its subject:
 | `docs/queue.md` | pause, priority, slots, items in work, daily cost limit |
 | `docs/watching.md` | state, health, coding agent, idle instance, notifications |
 | `docs/services.md` | services, closed terminals, tmux |
+| `docs/worker-account.md` | the worker under an account of its own, the session app and the ruleset |
 | `docs/container.md` | the dispatcher with Docker Compose |
 | `docs/logs.md` | the log server Seq |
 | `docs/releases.md` | releases and candidates |

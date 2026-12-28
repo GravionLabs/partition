@@ -13,7 +13,6 @@ import (
 	"github.com/GravionLabs/partition/internal/config"
 	"github.com/GravionLabs/partition/internal/demo"
 	"github.com/GravionLabs/partition/internal/dispatcher"
-	"github.com/GravionLabs/partition/internal/flow"
 	"github.com/GravionLabs/partition/internal/github"
 	"github.com/GravionLabs/partition/internal/notify"
 	"github.com/GravionLabs/partition/internal/store"
@@ -113,8 +112,8 @@ func openDispatchStore(ctx context.Context, pool *pgxpool.Pool, gh *githubSettin
 }
 
 // openRepositories returns the repositories and their settings: whoever needs
-// them while the dispatcher runs asks there (ADR 0010). It records the cost
-// limits of the tasks.
+// them while the dispatcher runs asks there (ADR 0010). It records whether
+// there is a backup.command.
 func openRepositories(ctx context.Context, s *store.Store, settings *config.File, path string, logger *slog.Logger) (*dispatcher.StoredRepositories, error) {
 	repos, err := dispatcher.NewStoredRepositories(ctx, s, settings, logger)
 	if err != nil {
@@ -123,14 +122,11 @@ func openRepositories(ctx context.Context, s *store.Store, settings *config.File
 	if err := repos.Current().CheckUsers(ctx, s.UserExists); err != nil {
 		return nil, err
 	}
-	for _, warning := range repos.Current().UnknownNames() {
+	for _, warning := range append(repos.Current().UnknownNames(), settings.PromptKeys()...) {
 		logger.Warn("config " + path + ": " + warning)
 	}
-	for _, kind := range []string{flow.KindObserve, flow.KindLearn, flow.KindProjectReview, flow.KindBreakdown, flow.KindOnboard} {
-		run, week := settings.TaskCostLimits(kind)
-		if err := dispatcher.RecordCostLimits(ctx, s, kind, dispatcher.CostLimits{RunCostUSD: run, WeekCostUSD: week}); err != nil {
-			return nil, err
-		}
+	if err := dispatcher.RecordBackupCommand(ctx, s, settings.Backup != nil); err != nil {
+		return nil, err
 	}
 	return repos, nil
 }
@@ -146,6 +142,7 @@ func newSource(gh *githubSettings, s *store.Store, repos *dispatcher.StoredRepos
 	}
 	source.UseRepositories(func() github.Repositories { return repos.Current() })
 	source.UseItems(s)
+	source.UseReleasers(s)
 	repos.OnChange(func(f *config.File) { source.KeepUnreadable(f) })
 	source.UseCollecting(func(ctx context.Context, repo string) ([]int, error) {
 		return dispatcher.CollectingIssues(ctx, s, repo)
@@ -164,6 +161,7 @@ func newSource(gh *githubSettings, s *store.Store, repos *dispatcher.StoredRepos
 type intakeReaders struct {
 	blocked      func() ([]store.BlockedIssue, []string)
 	blockedOf    func([]string) ([]store.BlockedIssue, []string)
+	notFeatures  func() []github.NotFeature
 	held         func([]string) ([]store.HeldIssue, []string)
 	unreadableOf func([]string) []store.UnreadableRepo
 	// seenProposal is nil when the reactor knows the proposals.
@@ -177,6 +175,7 @@ func newIntakeReaders(ctx context.Context, gh *githubSettings, source *github.So
 	r := intakeReaders{openIssues: openIssues(gh)}
 	if source != nil {
 		r.blockedOf, r.held, r.unreadableOf = source.BlockedOf, source.HeldOf, source.UnreadableOf
+		r.notFeatures = source.NotFeatures
 	}
 	if !s.demoed {
 		return r, nil
@@ -205,10 +204,11 @@ func newDispatchReactor(gh *githubSettings, source *github.Source, s *dispatchSt
 		opts.Closed = source.Wake
 		opts.Tracker, opts.CodeHost, opts.Trains = gh.client, gh.client, gh.client
 		opts.Issues, opts.Plans, opts.Proposals = gh.client, gh.client, gh.client
-		opts.Dependencies, opts.CodeScanning, opts.SecretScanning = gh.client, gh.client, gh.client
+		opts.Dependencies = gh.client
 		opts.Releases, opts.Sync, opts.Onboard = gh.client, gh.client, gh.client
 		opts.Marks, opts.Refine, opts.Refinements = gh.client, gh.client, gh.client
-		opts.RedRepairs = gh.client
+		opts.Breakdowns = gh.client
+		opts.RedRepairs, opts.RedRevertHost, opts.Replays = gh.client, gh.client, gh.client
 		opts.Rhythms, opts.Writes = gh.client, gh.client
 	}
 	return dispatcher.NewReactor(opts)
@@ -225,6 +225,6 @@ func loadWeb(c config.Web) (*dispatcher.WebOptions, error) {
 	}
 	return &dispatcher.WebOptions{
 		Verifier: verifier, Issuer: c.Issuer, IssuerOrigin: c.Origin(), ClientID: c.ClientID,
-		CLIClientID: c.CLIClientID, DocsURL: c.DocsURL, LogViewerURL: c.LogViewerURL, PromptEditorRole: c.PromptEditorRole,
+		DocsURL: c.DocsURL, LogViewerURL: c.LogViewerURL, PromptEditorRole: c.PromptEditorRole,
 	}, nil
 }

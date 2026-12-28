@@ -2,9 +2,23 @@
  * The messages of the read side (docs/protocol.md, "Read side"). read-types.spec.ts holds these
  * types to the schemas in schema/protocol/: a property of a schema without a field here fails it.
  */
+import type { ReadEventData, ReadValue } from './read-event-data';
+import type { ReadEvidence, ReadFinding, ReadFindings, ReadNote } from './read-findings';
+import type { ReadFlows, ReadFlowVersion, ReadRoute } from './read-flows';
+import type { ReadIdle, ReadIdleHolder } from './read-idle';
 import type { ReadKept } from './read-kept';
+import type { ReadMe } from './read-me';
+import type { ReadRedBase, ReadRefusedBreakdown, ReadUntoldRelease } from './read-repos';
+import type { ReadItemTrain, ReadTrain } from './read-train';
+import type { SettingName } from './setting-name';
 
-export type { ReadKept };
+export type { ReadEvidence, ReadFinding, ReadFindings, ReadNote };
+export type { ReadFlows, ReadFlowVersion, ReadRoute };
+
+export type { ReadEventData, ReadKept, ReadValue };
+export type { ReadIdle, ReadIdleHolder, ReadMe };
+export type { ReadRedBase, ReadRefusedBreakdown, ReadUntoldRelease };
+export type { ReadItemTrain, ReadTrain };
 
 export interface ReadWorker {
   user: string;
@@ -41,9 +55,8 @@ export interface ReadWorker {
   follows_settings?: boolean;
   settings_revision?: number;
   settings_current?: boolean;
-  max_slots?: number;
-  /** Those whose model and effort the store may choose; absent when the worker named none. */
-  harnesses?: { harness: string; models: string[]; tiers?: string[]; efforts?: string[] }[];
+  /** Those whose model and effort the settings choose; absent when the worker named none. */
+  harnesses?: { harness: string; tiers?: string[]; efforts?: string[] }[];
   refused_settings?: { key: string; reason: string }[];
   last_seen?: string;
   accounts_at_limit: { harness: string; account: string; resets_at?: string }[];
@@ -84,15 +97,8 @@ export interface ReadItem {
    * waits only for them; `blocked_issues` lists it too.
    */
   waits_for_blockers?: string[];
-}
-
-/** The answer of GET /v1/me: who the person is to the dispatcher. */
-export interface ReadMe {
-  user: string;
-  /** `admin` and `operator`, whatever the provider calls them. */
-  roles: string[];
-  /** The address of the log viewer; absent without one, and from an older dispatcher. */
-  log_viewer_url?: string;
+  /** Where it stands with the merge trains; only for an item that merges through one. */
+  train?: ReadItemTrain;
 }
 
 export interface ReadWaitingJob {
@@ -124,17 +130,9 @@ export interface ReadLease {
   expires_at: string;
 }
 
-export interface ReadRedBase {
-  repo: string;
-  branch: string;
-  /** The head of the base when it was seen red. */
-  commit: string;
-  since: string;
-  /** The link of the first failed check, if it has one. */
-  url?: string;
-}
-
 export interface ReadState {
+  /** The trains of the reader's repositories that run or wait; left out without one. */
+  trains?: ReadTrain[];
   version: number;
   position: number;
   read_at: string;
@@ -164,43 +162,23 @@ export interface ReadState {
   idle?: ReadIdle;
   /** The bases that are red; a dispatcher of an older release sends none. */
   red_bases?: ReadRedBase[];
-  /** The open secret scanning alerts per repository; absent without one. */
-  secret_alerts?: ReadSecretAlerts[];
+  /** The release pull requests that need a person whom no comment tells; absent without one. */
+  untold_releases?: ReadUntoldRelease[];
+  /** The issues whose breakdown label starts nothing. */
+  refused_breakdowns?: ReadRefusedBreakdown[];
   /** How old the last good backup is. A dispatcher of an older release sends none. */
   backup?: ReadBackup;
-}
-
-/** How many secret scanning alerts of a repository are open. */
-export interface ReadSecretAlerts {
-  repo: string;
-  open: number;
 }
 
 /** The last good backup of the store. */
 export interface ReadBackup {
   /** When it ended; absent when none is recorded. */
   at?: string;
-  /** Older than `backup.warn_after`; false without that key and without a backup. */
+  /** Older than `warn_after` of the setting `backup`; false without that key and without a backup. */
   too_old: boolean;
 }
 
 /** The cost of the current day against its limit. */
-export interface ReadIdle {
-  since: string;
-  /** The items that hold up released issues, those that hold up the most first. */
-  holders: ReadIdleHolder[];
-}
-
-export interface ReadIdleHolder {
-  repo: string;
-  number: number;
-  /** Absent when the dispatcher does not know it. */
-  title?: string;
-  reason: 'handed_over' | 'not_released' | 'merged_open';
-  /** How many released issues it holds up, over any number of steps. */
-  holds: number;
-}
-
 export interface ReadCostLimit {
   /** `YYYY-MM-DD` in `time_zone`. */
   day: string;
@@ -590,83 +568,6 @@ export interface ReadEvent {
   data: ReadEventData;
 }
 
-/** A plain value of the data of an event. */
-export type ReadValue = string | number | boolean | null | (string | number | boolean | null)[];
-
-/** What the data of an event can hold; which fields it has depends on its type. */
-export type ReadEventData = {
-  number?: ReadValue;
-  role?: ReadValue;
-  required_tags?: ReadValue;
-  waiting?: ReadValue;
-  pull?: ReadValue;
-  head?: ReadValue;
-  head_ref?: ReadValue;
-  base_ref?: ReadValue;
-  conclusion?: ReadValue;
-  job?: ReadValue;
-  lease?: ReadValue;
-  worker?: ReadValue;
-  expires_at?: ReadValue;
-  outcome?: ReadValue;
-  summary?: ReadValue;
-  from?: ReadValue;
-  to?: ReadValue;
-  commit?: ReadValue;
-  reason?: ReadValue;
-  code?: ReadValue;
-  conflict?: ReadValue;
-  conflicts?: ReadValue;
-  repairs?: ReadValue;
-  budget?: ReadValue;
-  behind?: ReadValue;
-  allowed_paths?: ReadValue;
-  allowed_by?: ReadValue;
-  cause?: ReadValue;
-  name?: ReadValue;
-  repo?: ReadValue;
-  user?: ReadValue;
-  by?: ReadValue;
-  old?: ReadValue;
-  new?: ReadValue;
-  until?: ReadValue;
-  limit?: number;
-  removed?: boolean;
-  kind?: ReadValue;
-  step?: ReadValue | { name?: ReadValue; n?: ReadValue; total?: ReadValue };
-  at?: ReadValue;
-  v?: ReadValue;
-  seq?: ReadValue;
-  ts?: ReadValue;
-  run?: ReadValue;
-  tone?: ReadValue;
-  needsYou?: ReadValue;
-  done?: ReadValue;
-  total?: ReadValue;
-  result?: {
-    number?: ReadValue;
-    head_commit?: ReadValue;
-    branch?: ReadValue;
-    commit?: ReadValue;
-    verdict?: ReadValue;
-  } | null;
-  usage?: {
-    duration_ms?: ReadValue;
-    turns?: ReadValue;
-    cost_usd?: ReadValue;
-    models?: {
-      model?: ReadValue;
-      input_tokens?: ReadValue;
-      output_tokens?: ReadValue;
-      cache_read_tokens?: ReadValue;
-      cache_write_tokens?: ReadValue;
-      cost_usd?: ReadValue;
-    }[];
-  };
-  agent?: { harness?: ReadValue; model?: ReadValue };
-  partition?: { job?: ReadValue; lease?: ReadValue; item?: ReadValue };
-};
-
 /** A part of the events of one item, the oldest first. */
 export interface ReadItemEvents {
   version: number;
@@ -678,51 +579,9 @@ export interface ReadItemEvents {
   more: boolean;
 }
 
-export interface ReadFinding {
-  text: string;
-  path?: string;
-  line?: number;
-  /** What it is about, absent when the review named no kind. */
-  kind?: string;
-}
-
-/** What a review shows for one acceptance criterion. */
-export interface ReadEvidence {
-  criterion: string;
-  met: boolean;
-  test?: string;
-  path?: string;
-  symbol?: string;
-  note?: string;
-  pictures?: string[];
-}
-
-/** The reviews of one item. */
-export interface ReadFindings {
-  version: number;
-  repo: string;
-  number: number;
-  reviews: {
-    job: string;
-    time: string;
-    verdict: string;
-    commit: string;
-    findings: ReadFinding[];
-    /** Absent when the review gave none that can be read. */
-    evidence?: ReadEvidence[];
-  }[];
-}
-
 /** One setting of GET /v1/settings. `revision` names its state; 0 is never set. */
 export interface ReadSetting {
-  name:
-    | 'daily_cost_limit'
-    | 'schedule'
-    | 'repository'
-    | 'accept_label'
-    | 'skip_labels'
-    | 'worker_defaults'
-    | 'worker';
+  name: SettingName;
   repo?: string;
   user?: string;
   worker?: string;
@@ -730,45 +589,6 @@ export interface ReadSetting {
   value: unknown;
   by?: string;
   at?: string;
-}
-
-/** One text of a prompt in force. */
-export interface ReadPromptText {
-  source: 'default' | 'file' | 'stored';
-  /** The entries of the configuration that name a file with it. */
-  where?: string[];
-  text: string;
-}
-
-/** A change of a stored prompt; `text` is null for its removal. */
-export interface ReadPromptVersion {
-  version: number;
-  text: string | null;
-  by: string;
-  at: string;
-}
-
-/** The prompt of a role in GET /v1/prompts. */
-export interface ReadPrompt {
-  role: string;
-  placeholders: string[];
-  source: 'default' | 'file' | 'stored';
-  texts: ReadPromptText[];
-  /** What a removal of the stored text brings back. */
-  otherwise?: ReadPromptText[];
-  revision: number;
-  by?: string;
-  at?: string;
-  /** Only when one role is asked for. */
-  versions?: ReadPromptVersion[];
-}
-
-/** The answer of GET /v1/prompts. */
-export interface ReadPrompts {
-  version: number;
-  may_change: boolean;
-  required_role: string;
-  prompts: ReadPrompt[];
 }
 
 /** The answer of GET /v1/github/repositories: what the GitHub App of the instance can reach. */
@@ -810,61 +630,4 @@ export interface ReadRepositoryCheck {
     doc?: string;
   }[];
   read_at: string;
-}
-
-/** The answer of GET /v1/flows: the registered flows and the routes that lead to them. */
-export interface ReadFlows {
-  version: number;
-  flows: { name: string; latest: number; versions: ReadFlowVersion[] }[];
-  /** Those the reader may see, in the order they are tried. */
-  routes: ReadRoute[];
-}
-
-export interface ReadFlowVersion {
-  version: number;
-  steps: {
-    name: string;
-    kind: 'start' | 'session' | 'wait' | 'merge' | 'person' | 'end';
-    role?: string;
-    other_roles?: string[];
-    /** A policy may switch the step off. */
-    optional?: boolean;
-  }[];
-  /** `from` is `*` for every step but the one it leads to and those that end an item. */
-  transitions: {
-    from: string;
-    to: string;
-    cause: string;
-    disturbance?: boolean;
-  }[];
-}
-
-export interface ReadRoute {
-  /** Both absent for the default route. */
-  repo?: string;
-  label?: string;
-  policy: string;
-  flow: string;
-  version: number;
-  steps_off: string[];
-  gates: string[];
-}
-
-/** The permission of an issue to change protected paths, `GET /v1/allowed-paths`. */
-export interface AllowedPaths {
-  version: number;
-  repo: string;
-  number: number;
-  /** Whether the person may give the permission or take it back now. */
-  may_change: boolean;
-  /** The SHA-256 of the accepted text, empty without one. */
-  body_sha256: string;
-  allowed: boolean;
-  by?: string;
-  since?: string;
-  /** What a person merges also with the permission. */
-  never: string[];
-  /** The paths the merge changed by the permission of `merged_by`. */
-  merged: string[];
-  merged_by?: string;
 }

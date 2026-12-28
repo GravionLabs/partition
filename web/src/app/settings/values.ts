@@ -1,4 +1,5 @@
 /** The values of the settings: what the dispatcher sends, what a person types, and both as text. */
+import { describeLimits } from './limits';
 import { dollars, number } from '../room/format';
 import type { ReadSetting } from '../data/read';
 import { describeLabels } from './labels';
@@ -115,6 +116,9 @@ export function refusedField(message: string): string {
 
 /** A value of a setting as lines of text. */
 export function describe(name: ReadSetting['name'], value: unknown): string[] {
+  if (name === 'backup' || name.startsWith('flow:') || name.startsWith('task:')) {
+    return describeLimits(value);
+  }
   if (name === 'repository') {
     return describeRepository(value as Repository | null);
   }

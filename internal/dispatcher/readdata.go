@@ -33,8 +33,8 @@ func (f fields) with(key string, below fields) fields {
 }
 
 var (
-	itemFields  = named("number required_tags waiting")
-	jobFields   = named("job lease worker expires_at")
+	itemFields  = named("number required_tags waiting tier")
+	jobFields   = named("job lease worker expires_at tier")
 	mergeFields = named("pull head commit reason")
 	readFields  = named("pull head conflict")
 	fixFields   = named("pull head conflicts repairs budget cause reason")
@@ -75,6 +75,8 @@ var (
 		// Only a request has the action, and with it the code of a handover.
 		"tracker.write": named("kind step reason code pull"), "tracker.write_done": writeFields, "tracker.write_failed": writeFields,
 		"timer.set": timerFields, "timer.fired": timerFields,
+		EventBreakdownDue: named("feature"), EventBreakdownWritten: named("feature issues notes"),
+		EventBreakdownSkipped: named("feature issues reason"),
 	}
 )
 

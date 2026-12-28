@@ -29,7 +29,7 @@ One command shows the web app with invented data, without a GitHub App, an ident
 scripts/demo.sh
 ```
 
-It needs Docker with Compose, Go and Node.js with npm, and Bash. It builds the web app and the image from the clone ([build the image](container.md#build-the-image)), starts Postgres, Keycloak, the dispatcher and a proxy, brings the data in with [`partition demo load`](commands.md#set-up) and prints the address `https://localhost:8449`, the user `demo` and its password. Passwords and certificates are made at the first start and stay in volumes of the demo. The browser warns once, because the certificate is self-signed.
+It needs Docker with Compose, Go and Node.js with npm, and Bash. It builds the web app and the image from the clone ([build the image](container.md#build-the-image)), starts Postgres, Keycloak, the dispatcher and a proxy, brings the data in with [`partition demo load`](commands.md#set-up) and prints the address `https://localhost:8449`, the user `demo` and its password; the demo, unlike a setup for operation, asks for no [second factor](web-setup.md#second-factor). Passwords and certificates are made at the first start and stay in volumes of the demo. The browser warns once, because the certificate is self-signed.
 
 The demo shows one moment: items that run, wait, are handed over, blocked or merged, a running, a finished and a failed task, two workers, a release that waits for approval, ended releases, an intake with a proposal and an issue without a ready mark, open issues to hand over, and the figures of the day, with times relative to its first start. No name in it is real. Nothing in it moves by itself: no session starts or ends, and nothing is read from or written to GitHub.
 
@@ -46,10 +46,10 @@ A port can be changed only for a new demo: the address of the first start is in 
 
 ### Pictures of the web app
 
-No picture of the web app is committed. `scripts/screenshots.sh` takes them from the demo, so they show invented names only, into `docs/images/`, which git ignores. A release takes all of them from the released commit and attaches them as `partition-pictures-<version>.tar.gz` with its `.sha256`; a release whose pictures could not be taken is published without them, with a warning in its run. The website publishes those of the newest published release that has the archive, below `https://gravionlabs.github.io/partition/pictures/`, is deployed again after a release (a failure of that deployment fails the release run, with the release already published), and the documents link there: the control room on its start page, two items in [the guide for a handover](handover.md) and pages in [the web app](web-app.md). A build of the website for a pull request, before any release has the archive, and `npm run build` in `site/` use placeholders for pictures that are not there.
+No picture of the web app is committed. `scripts/screenshots.sh` takes them from the demo, so they show invented names only, into `docs/images/`, which git ignores; without a page name it also draws [the diagrams](#diagrams-of-the-architecture-page). A release takes all of them from the released commit and attaches them as `partition-pictures-<version>.tar.gz` with its `.sha256`; a release whose pictures could not be taken is published without them, with a warning in its run. The website publishes those of the newest published release that has the archive, below `https://gravionlabs.github.io/partition/pictures/`; it is published again after a release (when that fails, the release run fails, with the release already published), and the documents link there: the control room on its start page, two items in [the guide for a handover](handover.md) and pages in [the web app](web-app.md). A build of the website for a pull request, before any release has the archive, and `npm run build` in `site/` use placeholders for pictures that are not there.
 
 ```sh
-scripts/screenshots.sh                   # all pages
+scripts/screenshots.sh                   # all pages and the diagrams
 scripts/screenshots.sh board settings    # these pages only
 ```
 
@@ -60,6 +60,16 @@ It needs what the demo needs and Go and Chrome (`PARTITION_CHROME` names another
 The locale is `en-US`, so every picture has the [regional format](web-app.md#web-app) of the United States, the time zone UTC and the clock of the demo and of its pages is fixed (`PARTITION_DEMO_CLOCK`, [variables](environment.md)), so two runs show the same times. No gate compares pictures.
 
 After a change of the web app (`web/`) or of the data of the demo (`internal/demo/`), name the pages whose look the change altered, look at their pictures and show them in the pull request, but commit none: push them to the branch `partition/pictures` of the repository and link them by the name of that branch, as `https://github.com/GravionLabs/partition/blob/partition/pictures/<issue>/<file>.png?raw=true` ([steps](../.agents/skills/web-page/SKILL.md)).
+
+### Diagrams of the architecture page
+
+Each diagram of [the design](architecture.md) is a file `docs/diagrams/<name>.uml.yaml`, and no picture of it is committed. To change one, edit its file: the `position` of an element places it by hand, where the automatic layout crosses lines or hides labels. The messages of a sequence diagram are also listed, numbered, on the page, and a test compares the two. Then draw the diagrams and look at the pictures, light and dark:
+
+```sh
+scripts/diagrams.sh                      # into docs/images/
+```
+
+It needs Node.js 22.17 or newer, `curl`, `tar` and `sha256sum`, downloads the drawing tool into a temporary folder, checks its SHA-256 and installs nothing. A diagram the tool reports an error for fails the run; a warning does not. Show the pictures in the pull request as those of the web app are shown. A release draws them with the pictures of the web app, and the website publishes them as `diagram-<name>-light.png` and `diagram-<name>-dark.png`; a new diagram needs both links on the page.
 
 ## Not built yet
 
@@ -77,7 +87,7 @@ This is the one place that names what partition does not do yet, with the issue 
 | Checks of a change beside its review and the checks of the repository | a second session and those checks verify a change | [#527](https://github.com/GravionLabs/partition/issues/527) |
 | A check that pull requests which are green alone are green together | a red base is repaired after the merge | [#240](https://github.com/GravionLabs/partition/issues/240) |
 | A check of what a release published | a release ends with a green release run | [#540](https://github.com/GravionLabs/partition/issues/540) |
-| Deployment to an environment | the workflows of a repository publish, deploying is outside partition | [#541](https://github.com/GravionLabs/partition/issues/541) |
+| [Deployment](../GLOSSARY.md#deployment) to an [environment](../GLOSSARY.md#environment) | the workflows of a repository publish, deploying is outside partition | [#541](https://github.com/GravionLabs/partition/issues/541) |
 | A second review of a risky change, by another model | every pull request gets one review at a time | [#143](https://github.com/GravionLabs/partition/issues/143) |
 | A person approves the merge of a risky change | an approved commit with green checks is merged; only the flow `draft` leaves the merge of a pull request to a person | [#384](https://github.com/GravionLabs/partition/issues/384) |
 | Named kinds of work with labels of their own | the labels `flow:research` and `flow:review`, where a route names them | [#380](https://github.com/GravionLabs/partition/issues/380) |
@@ -197,7 +207,7 @@ The subshell with `umask 077` creates each token file at mode 0600 from the star
 
 ### GitHub logins of a user
 
-A [GitHub login](../GLOSSARY.md#github-login) says which user of partition a person on GitHub is. Nothing uses the link yet: without one and with one, issues are accepted and worked on in the same way.
+A [GitHub login](../GLOSSARY.md#github-login) says which user of partition a person on GitHub is. The link decides [whom an item belongs to](items.md#whom-an-item-belongs-to): an issue released by a ready mark of the login, or by its `/release` line in a refine run, is delivered by the workers of the linked user, while that user is switched on and has a grant for the repository. Without a link, or without one of these, the item belongs to the user of the repository. Whether an issue is accepted does not depend on the link.
 
 ```sh
 partition user link-github alice octocat --by alice     # octocat on GitHub is alice
@@ -230,7 +240,7 @@ A switched-off user:
 
 After either command, **a session that runs goes on** as during a [pause](queue.md#pause): its heartbeats, events and result are taken until its lease ends. To stop one at once, use `partition token revoke <user> <worker>`.
 
-What needs no session goes on too: the checks of an item in flight are followed and an approved head is merged; to stop merges, [pause](queue.md#pause) the repository. Items stay with their user: another user with a grant does not take them over. New issues of the repository are still accepted for the user its setting names, and their sessions wait.
+What needs no session goes on too: the checks of an item in flight are followed and an approved head is merged; to stop merges, [pause](queue.md#pause) the repository. Items stay with their user until a new acceptance [gives them another](items.md#whom-an-item-belongs-to): a grant alone does not. New issues are still accepted; those that belong to the switched-off user, as the user of the repository, have sessions that wait.
 
 A version of partition from before this change does not know that a user is switched off: after [the way back](updating.md#update) to it, the user's workers, tokens and accounts work again. A revoked grant stays revoked.
 
@@ -241,8 +251,6 @@ First [create your GitHub App](github-app.md#create-your-app). Then, on `server`
 ```sh
 cp deploy/partition.example.yaml partition.yaml
 ```
-
-The policy of the example has `pictures: [web/]` ([pictures of a change](flow.md#pictures-of-a-change)): its implement, review and fix jobs wait for a worker with the tag `browser`. Give that tag to a machine that has a browser, or remove the key.
 
 In `partition.yaml`, set the id of your app and the file with its private key, which must have mode 0600:
 
@@ -263,17 +271,17 @@ partition config check partition.yaml
 Each worker needs its own `worker.yaml`, copied from `deploy/worker.example.yaml` on its machine and edited:
 
 - `name`: the role, `server` or `laptop`;
-- `slots`, `tags`, `repositories`: as the machine has them;
+- `tags`, `repositories`: as the machine has them;
 - `dispatcher_fingerprint`: the fingerprint of step 2;
 - `harnesses[].accounts`: exactly one account name of this machine's `claude` login.
 - `inherit` (optional): the variables a session takes over beyond the [default](worker.md#environment-of-a-session), such as `CARGO_HOME` or `GH_TOKEN`; `partition worker --check` prints those held back.
-- `max_slots`, `root` (both optional): the bounds of this machine for the [settings of the store](worker.md#settings-of-the-dispatcher). Without `root` no path of the store is taken.
 
-Slots, shares, time limits and paths can also be set on `server` with [`partition settings worker`](configuration.md#settings-of-the-workers); a running worker applies them without a restart, and its file holds for the rest.
+Without more, a worker runs one session at a time, with the [built-in models](worker.md#settings-of-the-dispatcher). Slots, shares, the time limit and the model and effort of each tier are settings in the store: change them on the [page of the worker](web-app.md#all-workers-and-the-settings-of-a-worker) or on `server` with [`partition settings worker`](configuration.md#settings-of-the-workers). A running worker applies them without a restart.
 
-To divide the slots of a worker among repositories, add `shares` and, to keep idle slots free, `lend: false` ([worker.md](worker.md#shares)); the dispatcher has to be new enough to know them ([update](updating.md#update)):
+To divide the slots of a worker among repositories, set `shares` and, to keep idle slots free, `lend: false` ([worker.md](worker.md#shares)):
 
 ```yaml
+# laptop.yaml, for: partition settings worker alice laptop laptop.yaml --by alice
 slots: 4
 shares:
   - {repo: acme/shop, slots: 2}
@@ -367,6 +375,7 @@ Each subject of a running instance has a page of its own, and a feature document
 | [The queue](queue.md) | pause, priority, slots, items in work, daily cost limit |
 | [Watching the instance](watching.md) | state, health, coding agent, idle instance, notifications |
 | [Services and terminals](services.md) | run as services, a machine that slept, a closed terminal, tmux |
+| [A worker under an account of its own](worker-account.md) | the worker account, the session app, the ruleset, and the way back |
 | [The dispatcher with Docker Compose](container.md) | get or build the image, run it, update it |
 | [The log viewer](logs.md) | Seq: certificate, start, log lines, searches |
 | [Releases and candidates](releases.md) | start, approve and withdraw a release, try a candidate |

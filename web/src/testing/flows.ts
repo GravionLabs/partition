@@ -4,6 +4,7 @@
 import type { ReadFlows, ReadFlowVersion } from '../app/data/read';
 
 const way = (from: string, to: string) => ({ from, to, cause: `${from} to ${to}` });
+const main = (from: string, to: string) => ({ ...way(from, to), main: true });
 const trouble = (from: string, to: string) => ({ ...way(from, to), disturbance: true });
 
 export const defaultFlow: ReadFlowVersion = {
@@ -21,14 +22,14 @@ export const defaultFlow: ReadFlowVersion = {
     { name: 'closed', kind: 'end' },
   ],
   transitions: [
-    way('new', 'implement'),
-    way('implement', 'review'),
+    main('new', 'implement'),
+    main('implement', 'review'),
     way('implement', 'checks'),
-    way('review', 'merge'),
+    main('review', 'merge'),
     way('review', 'fix'),
     way('fix', 'review'),
     way('checks', 'handover'),
-    way('merge', 'merged'),
+    main('merge', 'merged'),
     trouble('merge', 'fix'),
     trouble('fix', 'repair'),
     trouble('repair', 'merge'),

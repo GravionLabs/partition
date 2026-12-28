@@ -44,7 +44,7 @@ func TestTheDailyCostLimit(t *testing.T) {
 func TestAMovedKeyIsRefused(t *testing.T) {
 	// A key without a value is there too.
 	for _, section := range []string{"daily_cost_limit: {usd: 40}\n", "daily_cost_limit:\n"} {
-		path := writeFile(t, validFile+section)
+		path := writeFile(t, reposFile+section)
 		_, err := Load(path, flow.Builtin())
 		if err == nil || !strings.Contains(err.Error(), "daily_cost_limit") ||
 			!strings.Contains(err.Error(), "partition config import "+path) {

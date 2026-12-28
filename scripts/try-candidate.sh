@@ -116,7 +116,6 @@ $github
 flows:
   candidate:
     flow: default
-    checks_timeout_minutes: 15
     roles:
       review: {prompt: review.md}
 routes:
@@ -345,6 +344,7 @@ write_settings "$tmp" "$fingerprint"
 db "$tmp/candidate" settings cost-limit "$usd" --time-zone UTC --by "$user" >/dev/null
 db "$tmp/candidate" settings repo add "$test_repo" --base "$base" --user "$user" --close-issues --by "$user" >/dev/null
 db "$tmp/candidate" settings repo on "$test_repo" --by "$user" >/dev/null
+db "$tmp/candidate" settings flow candidate --checks-timeout-minutes 15 --by "$user" >/dev/null
 [[ $local_only -eq 1 ]] || db "$tmp/candidate" settings labels --accept "$accept_label" --by "$user" >/dev/null
 
 if [[ $local_only -eq 0 ]]; then

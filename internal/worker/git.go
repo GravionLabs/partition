@@ -165,6 +165,29 @@ func (r *repositories) has(ctx context.Context, clone, ref string) bool {
 	return err == nil
 }
 
+// ensureClone clones repo into clone when it is missing. For a job with a
+// token the clone must bring no login of its own.
+func (r *repositories) ensureClone(ctx context.Context, clone, repo string) error {
+	const failed = "The repository could not be cloned."
+	if _, err := os.Stat(filepath.Join(clone, ".git")); errors.Is(err, fs.ErrNotExist) {
+		if err := os.MkdirAll(filepath.Dir(clone), 0o755); err != nil {
+			return because(failed, err)
+		}
+		if _, err := tool(ctx, r.clone, filepath.Dir(clone), r.gh, "repo", "clone", repo, clone); err != nil {
+			return because(failed, err)
+		}
+	} else if err != nil {
+		return because(failed, err)
+	}
+	if credentialOf(ctx) == nil {
+		return nil
+	}
+	if err := r.ownLogin(ctx, clone); err != nil {
+		return because("The origin of the clone brings a login of its own, which a job with a token does not use.", err)
+	}
+	return nil
+}
+
 // prepare makes the worktree of a job: detached at a commit, on the branch of
 // the job when the remote has it, else on a new branch from base. at says where.
 func (r *repositories) prepare(ctx context.Context, job protocol.Job, at places) (*worktree, error) {
@@ -180,23 +203,9 @@ func (r *repositories) prepare(ctx context.Context, job protocol.Job, at places)
 	}
 	clone := at.clone(owner, repo)
 	defer r.lock(clone)()
-	const outside = "The clone or its worktree directory does not lie below the root of the worker."
-	if err := at.within(clone); err != nil {
-		return nil, because(outside, err)
-	}
-	if err := at.within(filepath.Join(clone, at.WorktreeDir)); err != nil {
-		return nil, because(outside, err)
-	}
 
-	if _, err := os.Stat(filepath.Join(clone, ".git")); errors.Is(err, fs.ErrNotExist) {
-		if err := os.MkdirAll(filepath.Dir(clone), 0o755); err != nil {
-			return nil, because("The repository could not be cloned.", err)
-		}
-		if _, err := tool(ctx, r.clone, filepath.Dir(clone), r.gh, "repo", "clone", s.Repo, clone); err != nil {
-			return nil, because("The repository could not be cloned.", err)
-		}
-	} else if err != nil {
-		return nil, because("The repository could not be cloned.", err)
+	if err := r.ensureClone(ctx, clone, s.Repo); err != nil {
+		return nil, err
 	}
 	r.sweepLocked(ctx, clone, at, new(bool))
 
@@ -365,6 +374,7 @@ func (r *repositories) tryRemove(ctx context.Context, w *worktree) error {
 
 // sweep retries the cleanups left over in every clone.
 func (r *repositories) sweep(ctx context.Context, at places) {
+	r.sweepTokens()
 	clones, err := filepath.Glob(at.clone("*", "*"))
 	if err != nil {
 		r.log.Warn("leftover worktrees not looked for", "error", err)
@@ -373,12 +383,7 @@ func (r *repositories) sweep(ctx context.Context, at places) {
 	var silent bool
 	for _, clone := range clones {
 		unlock := r.lock(clone)
-		// Nothing is removed through a link that leaves the root.
-		if err := at.within(filepath.Join(clone, at.WorktreeDir)); err != nil {
-			r.log.Warn("leftover worktrees not looked for", "clone", clone, "error", err)
-		} else {
-			r.sweepLocked(ctx, clone, at, &silent)
-		}
+		r.sweepLocked(ctx, clone, at, &silent)
 		unlock()
 	}
 }

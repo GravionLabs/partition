@@ -163,8 +163,6 @@ func TestAMissingPermissionIsNamedWithItsFeature(t *testing.T) {
 		line       string
 	}{
 		{config.Repo{FlakyIssues: true}, "issues", "permission Issues: write (delivery, flaky issues)"},
-		{config.Repo{CodeScanning: &config.CodeScanning{}}, "security_events", "permission Code scanning alerts: read (code scanning issues)"},
-		{config.Repo{SecretScanning: true}, "secret_scanning_alerts", "permission Secret scanning alerts: read (secret scanning alerts)"},
 		{config.Repo{DependencyIssues: true}, "vulnerability_alerts", "permission Dependabot alerts: read (dependency issues)"},
 		{config.Repo{Release: &config.ReleaseSpec{CandidateWorkflow: "c.yml"}}, "actions", "permission Actions: write (the candidate workflow of releases)"},
 		{config.Repo{Release: &config.ReleaseSpec{ReleaseWorkflow: "r.yml"}}, "actions", "permission Actions: read (the release workflow of releases)"},
@@ -350,6 +348,24 @@ func TestTheLabelsPartitionWritesFollowTheFeatures(t *testing.T) {
 	}
 	repo.OldLabelsEnded = true
 	if l := state(t, f.list(repo), lineWritten); l.Reason != "missing: partition:proposal" {
+		t.Errorf("%+v", l)
+	}
+}
+
+func TestTheBreakdownLabelIsNamedWhileItIsMissing(t *testing.T) {
+	t.Parallel()
+	repo := checkedRepo
+	f := newRepoFake()
+	const line = "the breakdown label partition:breakdown exists"
+	if slices.ContainsFunc(f.list(repo), func(l RepositoryLine) bool { return l.Name == line }) {
+		t.Error("named with the setting off")
+	}
+	repo.BreakdownIssues = true
+	if l := state(t, f.list(repo), line); l.State != CheckNo || l.Required || l.Do != "create the label partition:breakdown" {
+		t.Errorf("%+v", l)
+	}
+	f.labels = []string{"Partition:Breakdown"}
+	if l := state(t, f.list(repo), line); l.State != CheckYes {
 		t.Errorf("%+v", l)
 	}
 }

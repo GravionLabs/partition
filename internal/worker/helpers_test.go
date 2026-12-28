@@ -51,6 +51,10 @@ type fakeDispatcher struct {
 	// onPull, when set, runs before a pull is handled.
 	onPull      func()
 	failBatches int
+	// tokens are the requests for a new token; newToken answers one, with
+	// status 503 when it has none.
+	tokens   []protocol.TokenRequest
+	newToken func() *protocol.SessionToken
 	// afterLoss counts the requests that came after a lease_lost answer.
 	lost      bool
 	afterLoss int
@@ -153,6 +157,21 @@ func (d *fakeDispatcher) serve(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		reply(&protocol.EventsResponse{Header: header, Status: protocol.StatusOK, Accepted: ids(req.Events)})
+	case protocol.PathToken:
+		var req protocol.TokenRequest
+		if !decode(&req) {
+			return
+		}
+		d.tokens = append(d.tokens, req)
+		var token *protocol.SessionToken
+		if d.newToken != nil {
+			token = d.newToken()
+		}
+		if token == nil {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return
+		}
+		reply(&protocol.TokenResponse{Header: header, Status: protocol.StatusOK, GitHubToken: token})
 	case protocol.PathResult:
 		var req protocol.ResultRequest
 		if !decode(&req) {
@@ -279,6 +298,8 @@ pushdetached)
   echo '{"verdict":"approve","commit":"'"$(git rev-parse HEAD)"'","findings":[]}' > "$PARTITION_RESULT" ;;
 evidence)
   echo '{"verdict":"approve","commit":"'"$(git rev-parse HEAD)"'","findings":[],"evidence":[{"criterion":"1","met":true,"test":"TestA"}],"summary":"Fine."}' > "$PARTITION_RESULT" ;;
+longsummary)
+  echo '{"verdict":"approve","commit":"'"$(git rev-parse HEAD)"'","findings":[],"notes":[{"text":"Rename it."}],"summary":"One. Two. Three. Four."}' > "$PARTITION_RESULT" ;;
 badevidence)
   echo '{"verdict":"approve","commit":"'"$(git rev-parse HEAD)"'","findings":[],"evidence":"all met"}' > "$PARTITION_RESULT" ;;
 usage) usage_messages; usage_result 0.5; result ;;

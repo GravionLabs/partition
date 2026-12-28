@@ -153,9 +153,12 @@ func onlyRepo(state protocol.ReadState, repo string) protocol.ReadState {
 	state.BlockedIssues = slices.DeleteFunc(state.BlockedIssues, func(i protocol.ReadBlockedIssue) bool { return other(i.Repo) })
 	state.UnreadRepos = slices.DeleteFunc(state.UnreadRepos, other)
 	state.UnreadableRepos = slices.DeleteFunc(state.UnreadableRepos, func(r protocol.ReadUnreadableRepo) bool { return other(r.Repo) })
+	state.UntoldReleases = slices.DeleteFunc(state.UntoldReleases, func(r protocol.ReadUntoldRelease) bool { return other(r.Repo) })
 	state.Pauses = slices.DeleteFunc(state.Pauses, func(p protocol.ReadPause) bool { return p.Repo != "" && other(p.Repo) })
 	state.Tasks = slices.DeleteFunc(state.Tasks, func(t protocol.ReadTask) bool { return other(t.Repo) })
 	state.Releases = slices.DeleteFunc(state.Releases, func(r protocol.ReadRelease) bool { return other(r.Repo) })
+	state.RefusedBreakdowns = slices.DeleteFunc(state.RefusedBreakdowns, func(b protocol.ReadRefusedBreakdown) bool { return other(b.Repo) })
+	state.Trains = slices.DeleteFunc(state.Trains, func(t protocol.ReadTrain) bool { return other(t.Repo) })
 	if state.Idle != nil {
 		// The idle time is that of the instance.
 		idle := *state.Idle
@@ -409,29 +412,13 @@ func printStatus(w io.Writer, state protocol.ReadState) error {
 		case b.At == nil:
 			out.WriteString("Last backup: none recorded\n")
 		case b.TooOld:
-			fmt.Fprintf(&out, "Last backup: %s  WARNING: older than backup.warn_after\n", since(*b.At))
+			fmt.Fprintf(&out, "Last backup: %s  WARNING: older than warn_after of settings backup\n", since(*b.At))
 		default:
 			fmt.Fprintf(&out, "Last backup: %s\n", since(*b.At))
 		}
 	}
 	out.WriteByte('\n')
-	var paused []string
-	for _, p := range state.Pauses {
-		scope := clean(p.Repo)
-		if scope == "" {
-			scope = "the instance"
-		}
-		reason := clean(p.Reason)
-		if reason == "" {
-			reason = "no reason given"
-		}
-		if p.Kind == protocol.PauseNewItems {
-			reason += " (new items only)"
-		} else {
-			reason += " (everything)"
-		}
-		paused = append(paused, fmt.Sprintf("%s\tsince %s\tby %s\t%s", scope, since(p.Since), clean(p.By), reason))
-	}
+	paused := pausedRows(state.Pauses, since)
 	if len(paused) > 0 {
 		section("Paused", paused)
 	}
@@ -444,40 +431,23 @@ func printStatus(w io.Writer, state protocol.ReadState) error {
 		fmt.Fprintf(&out, "Idle since %s: released issues wait for a person or a blocker\n\n", since(i.Since))
 		section("Holding up", holders)
 	}
-	var unreadable []string
-	for _, r := range state.UnreadableRepos {
-		reason := clean(r.Reason)
-		if r.Branch != "" {
-			reason += ": " + clean(r.Branch)
-		}
-		unreadable = append(unreadable, fmt.Sprintf("%s\t%s\tsince %s\t%s", clean(r.Repo), clean(r.Code), since(r.Since), reason))
-	}
-	if len(unreadable) > 0 {
+	if unreadable := unreadableRows(state.UnreadableRepos, since); len(unreadable) > 0 {
 		section("Repositories that cannot be read", unreadable)
 	}
-	// Only a dispatcher with a limit for the cost of a day sends it.
-	if c := state.CostLimit; c != nil {
-		fmt.Fprintf(&out, "Cost of %s (%s): $%.2f of $%.2f, ", clean(c.Day), clean(c.TimeZone), c.SpentUSD, c.LimitUSD)
-		switch c.State {
-		case protocol.CostReached:
-			out.WriteString("limit reached: no new job is given out")
-		case protocol.CostNear:
-			out.WriteString("80 % of the limit or more")
-		default:
-			out.WriteString("below the limit")
-		}
-		out.WriteByte('\n')
-		if c.SessionsWithoutCost > 0 {
-			fmt.Fprintf(&out, "Sessions without known cost, not counted: %d", c.SessionsWithoutCost)
-			if len(c.WithoutCost) > 0 {
-				fmt.Fprintf(&out, " (%s)", clean(strings.Join(c.WithoutCost, ", ")))
-			}
-			out.WriteByte('\n')
-		}
-		out.WriteByte('\n')
+	if untold := untoldRows(state.UntoldReleases, since); len(untold) > 0 {
+		section("Release pull requests that need a person, without a comment", untold)
 	}
+	printCostLimit(&out, state.CostLimit)
 	if len(releases) > 0 {
 		section("Releases", releases)
+	}
+	// Only a repository with a merge train has one.
+	if trains := trainRows(state.Trains); len(trains) > 0 {
+		section("Trains", trains)
+	}
+	refused := refusedRows(state.RefusedBreakdowns)
+	if len(refused) > 0 {
+		section("Breakdown label starts nothing", refused)
 	}
 	section("Handed over", handedOver)
 	section("Running", running)
@@ -501,6 +471,105 @@ func printStatus(w io.Writer, state protocol.ReadState) error {
 	}
 	_, err := w.Write(out.Bytes())
 	return err
+}
+
+// pausedRows are a row for each pause.
+func pausedRows(pauses []protocol.ReadPause, since func(time.Time) string) []string {
+	var rows []string
+	for _, p := range pauses {
+		scope := clean(p.Repo)
+		if scope == "" {
+			scope = "the instance"
+		}
+		reason := clean(p.Reason)
+		if reason == "" {
+			reason = "no reason given"
+		}
+		if p.Kind == protocol.PauseNewItems {
+			reason += " (new items only)"
+		} else {
+			reason += " (everything)"
+		}
+		rows = append(rows, fmt.Sprintf("%s\tsince %s\tby %s\t%s", scope, since(p.Since), clean(p.By), reason))
+	}
+	return rows
+}
+
+// unreadableRows are a row for each repository that cannot be read.
+func unreadableRows(repos []protocol.ReadUnreadableRepo, since func(time.Time) string) []string {
+	var rows []string
+	for _, r := range repos {
+		reason := clean(r.Reason)
+		if r.Branch != "" {
+			reason += ": " + clean(r.Branch)
+		}
+		rows = append(rows, fmt.Sprintf("%s\t%s\tsince %s\t%s", clean(r.Repo), clean(r.Code), since(r.Since), reason))
+	}
+	return rows
+}
+
+// untoldRows are a row for each release pull request whose comment for a person
+// cannot be written, with what it would have said.
+func untoldRows(releases []protocol.ReadUntoldRelease, since func(time.Time) string) []string {
+	var rows []string
+	for _, r := range releases {
+		rows = append(rows, fmt.Sprintf("%s\t%s\tsince %s\t%s (%s)", clean(fmt.Sprintf("%s#%d", r.Repo, r.Pull)),
+			clean(r.Code), since(r.Since), clean(r.Text), clean(r.Reason)))
+	}
+	return rows
+}
+
+// refusedRows are a row for each issue whose breakdown label starts nothing.
+func refusedRows(refused []protocol.ReadRefusedBreakdown) []string {
+	var rows []string
+	for _, b := range refused {
+		rows = append(rows, fmt.Sprintf("%s\t%s", clean(fmt.Sprintf("%s#%d", b.Repo, b.Number)), clean(b.Reason)))
+	}
+	return rows
+}
+
+// printCostLimit writes the cost of the day against its limit. Only a
+// dispatcher with such a limit sends it.
+func printCostLimit(out *bytes.Buffer, c *protocol.ReadCostLimit) {
+	if c == nil {
+		return
+	}
+	fmt.Fprintf(out, "Cost of %s (%s): $%.2f of $%.2f, ", clean(c.Day), clean(c.TimeZone), c.SpentUSD, c.LimitUSD)
+	switch c.State {
+	case protocol.CostReached:
+		out.WriteString("limit reached: no new job is given out")
+	case protocol.CostNear:
+		out.WriteString("80 % of the limit or more")
+	default:
+		out.WriteString("below the limit")
+	}
+	out.WriteByte('\n')
+	if c.SessionsWithoutCost > 0 {
+		fmt.Fprintf(out, "Sessions without known cost, not counted: %d", c.SessionsWithoutCost)
+		if len(c.WithoutCost) > 0 {
+			fmt.Fprintf(out, " (%s)", clean(strings.Join(c.WithoutCost, ", ")))
+		}
+		out.WriteByte('\n')
+	}
+	out.WriteByte('\n')
+}
+
+// trainRows are a row for each merge train that runs or waits.
+func trainRows(trains []protocol.ReadTrain) []string {
+	var rows []string
+	for _, t := range trains {
+		pulls := make([]string, len(t.Pulls))
+		for i, p := range t.Pulls {
+			pulls[i] = fmt.Sprintf("#%d", p)
+		}
+		name := "next train"
+		if t.Number > 0 {
+			name = fmt.Sprintf("train %d", t.Number)
+		}
+		rows = append(rows, fmt.Sprintf("%s\t%s\t%s\t%s\t%s",
+			clean(t.Repo), clean(t.Base), name, clean(t.State), strings.Join(pulls, ", ")))
+	}
+	return rows
 }
 
 // blockerNames names the blockers of an issue of the repository: #n for one of

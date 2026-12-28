@@ -4,10 +4,8 @@ import (
 	"bytes"
 	"context"
 	"fmt"
-	"os"
 	"os/exec"
 	"strconv"
-	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -33,7 +31,11 @@ var shapes = map[string]string{
 		`"evidence": [{"criterion": "...", "met": true or false, "test": "optional", "path": "optional", "symbol": "optional", "note": "optional", "pictures": ["optional"]}] ` +
 		`(only when the task asks for evidence), ` +
 		`"repair_issue": "#<number>" (only when the task asks for it), ` +
-		`"red_cause": "merge", "flaky" or "runner" (only when the task asks for it)}`,
+		`"faults": [{"title": "...", "check": "...", "run": "...", "error": "...", "issue": <number, optional>}] (only when the task asks for it), ` +
+		`"red_cause": "merge", "flaky" or "runner" (only when the task asks for it), ` +
+		`"notes": [{"text": "...", "path": "optional"}] (optional: what a review saw that does not block), ` +
+		`"items": [{"item": <number of the item>, "criteria": [{"criterion": <number>, "result": "works", "fails" or "untried", "done": "what was done"}]}] and ` +
+		`"main_path": {"result": "works", "fails" or "untried", "done": "what was done"} (both only when the task asks for them)}`,
 	protocol.ResultCommits: `{"branch": "<branch>", "head_commit": "<full id of its head commit>"}`,
 	protocol.ResultReport: `{"entries": [{"kind": "fault" or "improvement", "subject": "at most 200 characters", ` +
 		`"events": [<positions of events, at least one>], "figure": "at most 100 characters", "direction": "up" or "down", ` +
@@ -44,7 +46,7 @@ var shapes = map[string]string{
 		`"helped": "at most 500 characters"}]}, none is a good result, and no other field than "summary"`,
 	protocol.ResultBreakdown: `{"issues": [{"title": "at most 256 characters", "body": "the complete body, at most 60000 characters", ` +
 		`"blockers": ["#12", "owner/repo#12" or "part 1"]}]} with at most 10 issues, none is a good result, and no other field than "summary"`,
-	protocol.ResultRefinement: `{"verdict": "fine", "changed" or "questions", "text_sha256": "<hash of the title and text you read>", ` +
+	protocol.ResultRefinement: `{"verdict": "fine", "changed", "questions" or "closed", "text_sha256": "<hash of the title and text you read>", ` +
 		`"title": "at most 256 characters", "body": "the complete body, at most 60000 characters", "blockers": ["#12" or "owner/repo#12"], ` +
 		`"size": "S", "M" or "L", "same_files": ["#13"], "parts": [{"title": "...", "body": "...", "blockers": ["#12" or "part 1"]}] ` +
 		`(optional, 2 to ` + maxParts + `), "questions": [{"question": "at most 500 characters", "options": ["at most 500 characters"] (2 to 6), ` +
@@ -92,12 +94,18 @@ func stopNotice(role string, deadline time.Time) string {
 	return notice + "."
 }
 
-func instructions(s protocol.Session, resultFile string, deadline time.Time) string {
+// instructions is what a session is told beside its task. user, set for a job
+// with a token, is who its pull request names.
+func instructions(s protocol.Session, resultFile string, deadline time.Time, user string) string {
+	named := ""
+	if user != "" && s.ResultSchema == protocol.ResultPullRequest {
+		named = " Put the line \"" + userLine(user) + "\" into the description of the pull request."
+	}
 	return fmt.Sprintf("You are a session of a partition worker: role %s, item %s of %s, base branch %s. "+
 		"Before you end, write your result as one JSON object to the file %s (environment variable PARTITION_RESULT), "+
 		"in this shape: %s. Add a field \"summary\" with at most three sentences and no secrets. "+
 		"Without a valid result file the session counts as failed. %s",
-		s.Role, s.Item, s.Repo, s.Base, resultFile, shapes[s.ResultSchema], stopNotice(s.Role, deadline))
+		s.Role, s.Item, s.Repo, s.Base, resultFile, shapes[s.ResultSchema], stopNotice(s.Role, deadline)) + named
 }
 
 // harnessRun is one run of the harness.
@@ -114,6 +122,10 @@ type harnessRun struct {
 	killAfter  time.Duration
 	// lost is closed once the lease is lost.
 	lost <-chan struct{}
+	// token is that of the job, nil for one without; user is who the item
+	// belongs to.
+	token *credential
+	user  string
 	// git are the variables under which git runs nothing the clone names, see
 	// sessiongit.go.
 	git []string
@@ -150,18 +162,20 @@ func (h harnessRun) start() (agentSession, *exec.Cmd) {
 	}
 	session := agent.start(sessionStart{
 		harness: h.harness, tier: tier, model: model, dir: h.dir, temp: h.temp,
-		prompt: h.session.Prompt, instructions: instructions(h.session, h.resultFile, h.deadline),
+		prompt: h.session.Prompt, instructions: instructions(h.session, h.resultFile, h.deadline, h.named()),
 	})
 	cmd := session.command()
-	env, _ := h.inherit.split(os.Environ())
-	cmd.Env = append(env, "PARTITION_RESULT="+h.resultFile, "AGENT_EVENTS_DIR="+h.eventsDir, "PARTITION_TIER="+h.session.Tier)
-	// The last value of a name counts, so these go over the inherited ones.
-	cmd.Env = append(cmd.Env, h.git...)
-	if h.mark != "" {
-		marks := append(marksIn(os.Environ()), h.mark)
-		cmd.Env = append(cmd.Env, markVariable+"="+strings.Join(marks, ","))
-	}
+	cmd.Env = h.environment()
 	return session, cmd
+}
+
+// named is the user a pull request of the job names: with a token it has the
+// session app as its author.
+func (h harnessRun) named() string {
+	if h.token == nil {
+		return ""
+	}
+	return h.user
 }
 
 func (h harnessRun) command() *exec.Cmd {
@@ -193,11 +207,17 @@ func (h harnessRun) stop(pid int, done <-chan error) error {
 // at once, as do the commands it runs in groups of their own: another session
 // may have the job, and this one must push nothing.
 func (h harnessRun) run(ctx context.Context) harnessEnd {
-	var end harnessEnd
 	session, cmd := h.start()
+	return h.process(ctx, session, cmd, func(line []byte) { h.read(session, line) })
+}
+
+// process runs the command of a session as run says and hands each line of its
+// output to read.
+func (h harnessRun) process(ctx context.Context, session agentSession, cmd *exec.Cmd, read func([]byte)) harnessEnd {
+	var end harnessEnd
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	cmd.WaitDelay = pipeDelay
-	out := &lineWriter{line: func(line []byte) { h.read(session, line) }}
+	out := &lineWriter{line: read}
 	stderr := &tailWriter{max: stderrTail}
 	cmd.Stdout, cmd.Stderr = out, stderr
 	if ctx.Err() != nil {
@@ -234,7 +254,8 @@ func (h harnessRun) run(ctx context.Context) harnessEnd {
 
 // read hands the events of a line of the output to the course and the worker.
 func (h harnessRun) read(session agentSession, line []byte) {
-	for _, e := range session.events(line) {
+	// Also out of what the course sends to the viewer.
+	for _, e := range session.events(h.token.clean(line)) {
 		h.course.take(e)
 		if e.Type == eventStepStarted {
 			h.onTool(e.Step.Name)

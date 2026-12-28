@@ -5,7 +5,7 @@
   "type": "object",
   "required": ["name", "revision", "value"],
   "properties": {
-    "name": { "enum": ["daily_cost_limit", "schedule", "repository", "accept_label", "skip_labels", "worker_defaults", "worker"] },
+    "name": { "anyOf": [{ "enum": ["daily_cost_limit", "schedule", "repository", "accept_label", "skip_labels", "worker_defaults", "worker", "backup"] }, { "type": "string", "maxLength": 200, "pattern": "^flow:\\P{Cc}+$" }, { "type": "string", "maxLength": 200, "pattern": "^task:\\P{Cc}+$" }] },
     "repo": { "$ref": "#/$defs/repo" },
     "user": { "$ref": "common.schema.json#/$defs/name" },
     "worker": { "$ref": "common.schema.json#/$defs/name" },
@@ -48,7 +48,7 @@
         "repo": false,
         "user": false,
         "worker": false,
-        "value": { "anyOf": [{ "type": "null" }, { "$ref": "#/$defs/workerDefaults" }] }
+        "value": { "anyOf": [{ "type": "null" }, { "$ref": "#/$defs/workerSettings" }] }
       }
     },
     {
@@ -76,6 +76,33 @@
         "worker": false,
         "value": { "$ref": "#/$defs/labels" }
       }
+    },
+    {
+      "properties": {
+        "name": { "type": "string", "pattern": "^flow:" },
+        "repo": false,
+        "user": false,
+        "worker": false,
+        "value": { "anyOf": [{ "type": "null" }, { "$ref": "#/$defs/flowLimits" }] }
+      }
+    },
+    {
+      "properties": {
+        "name": { "type": "string", "pattern": "^task:" },
+        "repo": false,
+        "user": false,
+        "worker": false,
+        "value": { "anyOf": [{ "type": "null" }, { "$ref": "#/$defs/taskLimits" }] }
+      }
+    },
+    {
+      "properties": {
+        "name": { "const": "backup" },
+        "repo": false,
+        "user": false,
+        "worker": false,
+        "value": { "anyOf": [{ "type": "null" }, { "$ref": "#/$defs/backupTimes" }] }
+      }
     }
   ],
   "$defs": {
@@ -85,12 +112,46 @@
     "string": { "type": "string", "pattern": "^\\P{Cc}*$" },
     "label": { "anyOf": [{ "type": "null" }, { "$ref": "#/$defs/string" }] },
     "labels": { "anyOf": [{ "type": "null" }, { "type": "array", "items": { "$ref": "#/$defs/string" } }] },
-    "code_scanning": {
+    "count": { "type": "integer", "minimum": 1, "maximum": 1000 },
+    "minutes": { "type": "integer", "minimum": 1, "maximum": 10080 },
+    "flowLimits": {
       "type": "object",
       "properties": {
-        "severity": { "enum": ["low", "medium", "high", "critical"] },
-        "days": { "type": "integer", "minimum": 1, "maximum": 365 },
-        "label": { "$ref": "#/$defs/string" }
+        "budget": { "$ref": "#/$defs/count" },
+        "conflict_budget": { "$ref": "#/$defs/count" },
+        "checks_timeout_minutes": { "$ref": "#/$defs/minutes" },
+        "base_timeout_minutes": { "$ref": "#/$defs/minutes" },
+        "repeat_review": { "const": "changes" },
+        "reproduction": { "const": "required" },
+        "pictures": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/string" } },
+        "roles": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "required": ["tier"],
+            "properties": { "tier": { "$ref": "#/$defs/string" } },
+            "additionalProperties": false
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "taskLimits": {
+      "type": "object",
+      "properties": {
+        "tier": { "$ref": "#/$defs/string" },
+        "budget": { "$ref": "#/$defs/count" },
+        "run_cost_usd": { "type": "number", "exclusiveMinimum": 0 },
+        "week_cost_usd": { "type": "number", "exclusiveMinimum": 0 }
+      },
+      "additionalProperties": false
+    },
+    "backupTimes": {
+      "type": "object",
+      "properties": {
+        "at": { "$ref": "#/$defs/text" },
+        "time_zone": { "$ref": "#/$defs/text" },
+        "warn_after": { "$ref": "#/$defs/text" }
       },
       "additionalProperties": false
     },
@@ -104,6 +165,7 @@
         "on": { "type": "boolean" },
         "base": { "$ref": "#/$defs/string" },
         "user": { "$ref": "#/$defs/string" },
+        "item_user": { "enum": ["", "releaser", "repository", null] },
         "accept_label": { "$ref": "#/$defs/label" },
         "skip_labels": { "$ref": "#/$defs/labels" },
         "close_issues": { "type": "boolean" },
@@ -111,9 +173,9 @@
         "flaky_issues": { "type": "boolean" },
         "red_base_issues": { "type": "boolean" },
         "red_base_repairs": { "type": "boolean" },
+        "red_base_revert": { "type": "boolean" },
+        "red_base_revert_after": { "anyOf": [{ "type": "null" }, { "type": "integer", "minimum": 1, "maximum": 10080 }] },
         "dependency_issues": { "type": "boolean" },
-        "code_scanning": { "anyOf": [{ "type": "null" }, { "$ref": "#/$defs/code_scanning" }] },
-        "secret_scanning": { "type": "boolean" },
         "plan_issues": { "type": "boolean" },
         "plan_label": { "$ref": "#/$defs/label" },
         "refine_issues": { "type": "boolean" },
@@ -124,10 +186,13 @@
         "refine_clears": { "$ref": "#/$defs/labels" },
         "old_labels_ended": { "type": "boolean" },
         "proposals": { "type": "boolean" },
+        "breakdown_issues": { "type": "boolean" },
+        "breakdown_label": { "$ref": "#/$defs/label" },
         "observe_patterns": { "type": "boolean" },
         "review_proposals_limit": { "anyOf": [{ "type": "null" }, { "type": "integer", "minimum": 1, "maximum": 50 }] },
         "open_items_limit": { "anyOf": [{ "type": "null" }, { "type": "integer", "minimum": 0, "maximum": 100 }] },
         "refine_proposals": { "type": "boolean" },
+        "sandbox": { "type": "boolean" },
         "release": { "anyOf": [{ "type": "null" }, { "$ref": "#/$defs/release" }] },
         "rhythms": {
           "anyOf": [
@@ -189,8 +254,6 @@
         "lend": { "type": "boolean" },
         "time_limit": { "$ref": "#/$defs/text" },
         "grace": { "$ref": "#/$defs/text" },
-        "repositories": { "$ref": "#/$defs/string" },
-        "worktree_dir": { "$ref": "#/$defs/string" },
         "tiers": {
           "type": "object",
           "additionalProperties": {
@@ -207,10 +270,6 @@
         }
       },
       "additionalProperties": false
-    },
-    "workerDefaults": {
-      "allOf": [{ "$ref": "#/$defs/workerSettings" }],
-      "properties": { "shares": false }
     },
     "costLimit": {
       "type": "object",

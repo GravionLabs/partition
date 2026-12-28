@@ -27,6 +27,9 @@ type Repositories interface {
 	// PlanLabels are the names of the label that asks for a plan, the one
 	// partition writes first; none asks for no plan.
 	PlanLabels(repo string) []string
+	// BreakdownLabel is the label that starts the breakdown of a Feature; empty
+	// where none does.
+	BreakdownLabel(repo string) string
 	// RefineOnLabel is the refine label of a repository that starts a refine
 	// run after the label was set; false for one that does not.
 	RefineOnLabel(repo string) (string, bool)
@@ -36,6 +39,9 @@ type Repositories interface {
 	// KindRefusal says why an issue with these labels, whose text has a cost
 	// limit or not, is not accepted for its kind of work; empty when it is.
 	KindRefusal(repo string, labels []string, costLimit bool) string
+	// ItemsOfReleaser says whether an item belongs to who released its issue,
+	// and not to the user of the repository.
+	ItemsOfReleaser(repo string) bool
 }
 
 // UseRepositories makes the source ask current for its repositories, instead of
@@ -81,6 +87,13 @@ func (f fixed) PlanLabels(repo string) []string {
 	return nil
 }
 
+func (f fixed) BreakdownLabel(repo string) string {
+	if f.s.breakdownLabel == nil {
+		return ""
+	}
+	return f.s.breakdownLabel(repo)
+}
+
 func (f fixed) RefineOnLabel(string) (string, bool) { return "", false }
 
 // RequiredChecksOnly is off: every check counts.
@@ -95,3 +108,5 @@ func (f fixed) Base(repo string) string {
 	}
 	return f.s.base(repo)
 }
+
+func (f fixed) ItemsOfReleaser(string) bool { return true }

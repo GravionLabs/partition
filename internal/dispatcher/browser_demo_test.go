@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -39,6 +40,18 @@ var axeOff = []browsertest.Exception{{
 	Reason: "Helix names the steps of a flow diagram",
 }}
 
+// axeOffForced is axeOff and what is a false report in forced colors. There
+// Chrome paints text in the colors of the person, but its computed
+// -webkit-text-fill-color stays that of the theme, and axe reads that one: in
+// dark it finds near black on black where white or yellow is painted.
+var axeOffForced = append(slices.Clip(axeOff), browsertest.Exception{
+	Rule: "color-contrast", Selector: "app-flow-diagram .step hx-badge",
+	Reason: "the passes of a step are painted white",
+}, browsertest.Exception{
+	Rule: "color-contrast", Selector: "app-item-actions a.hx-button:not(.hx-button-secondary)",
+	Reason: "the primary link of the header of an item, there before the diagram, is painted in the color of a link",
+})
+
 // demoPage is one address of the app; ready says when it shows its data, and
 // route is that of web/src/app/app.routes.ts it is an instance of.
 type demoPage struct {
@@ -48,6 +61,8 @@ type demoPage struct {
 }
 
 const itemReady = `document.querySelectorAll('app-item [data-entry]').length > 3`
+
+const repositoryReady = `document.querySelector('app-repository-settings [role="tabpanel"]') !== null`
 
 const dashboardReady = `document.querySelector('app-dashboard-page canvas') !== null && document.querySelector('app-dashboard-page table') !== null
 	&& document.querySelectorAll('app-dashboard-page app-figure-section hx-stat-card').length > 12`
@@ -84,9 +99,19 @@ var demoPages = []demoPage{
 		&& document.querySelector('app-dashboard-page app-figure-section .counts') !== null`, false},
 	{"settingsPages", "/settings", `document.querySelector('app-settings-page hx-settings-view') !== null`, false},
 	{"settingsPages", "/settings/repositories", `document.querySelector('app-repository-table [data-repo]') !== null`, false},
+	{"settingsPages", "/settings/repositories/" + demo.Shop + "/settings", repositoryReady, false},
+	{"settingsPages", "/settings/repositories/" + demo.Shop + "/intake", repositoryReady, false},
+	{"settingsPages", "/settings/repositories/" + demo.Shop + "/merge", repositoryReady, false},
+	{"settingsPages", "/settings/repositories/" + demo.Shop + "/disturbances", repositoryReady, false},
+	{"settingsPages", "/settings/repositories/" + demo.Shop + "/planning", repositoryReady, false},
+	{"settingsPages", "/settings/repositories/" + demo.Shop + "/release", repositoryReady, false},
+	{"settingsPages", "/settings/repositories/" + demo.Shop + "/review", repositoryReady, false},
+	{"settingsPages", "/settings/repositories/" + demo.Shop + "/remove", repositoryReady, false},
 	{"settingsPages", "/settings/labels", `document.querySelector('app-settings-page app-label-form, app-settings-page hx-settings-view') !== null`, false},
 	{"settingsPages", "/settings/workers", `document.querySelector('app-settings-page hx-settings-view') !== null`, false},
 	{"settingsPages", "/settings/cost-limit", `document.querySelector('app-settings-page app-cost-limit-form, app-settings-page hx-settings-view') !== null`, false},
+	{"settingsPages", "/settings/flows", `document.querySelector('app-limits-page form hx-input-number') !== null`, false},
+	{"settingsPages", "/settings/tasks", `document.querySelector('app-limits-page form hx-input-number') !== null`, false},
 	{"items/:owner/:name/:number", "/items/acme/mobile/44", itemReady + ` && document.querySelector('app-item .needs') !== null`, false},
 	{"items/:owner/:name/:number", "/items/acme/shop/103", itemReady, false},
 	// The diagram is behind a tab, which is opened as soon as it is there.
@@ -176,6 +201,12 @@ func newDemoBrowser(t *testing.T) *demoBrowser {
 		t.Fatal(err)
 	}
 
+	// The policies of the pages of the limits come from the file.
+	repositories, err := dispatcher.NewStoredRepositories(ctx, s, settings, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+
 	signer := webauthtest.New(t)
 	idp := dispatcher.NewBrowserIssuer(t, signer, account, func() string { return "boss hand" }, time.Now)
 	verifier, err := webauth.New(webauth.Options{
@@ -187,6 +218,7 @@ func newDemoBrowser(t *testing.T) *demoBrowser {
 	}
 	server, err := dispatcher.New(dispatcher.Options{
 		Store:          s,
+		Repositories:   func() dispatcher.ReadRepositories { return repositories.Current() },
 		RepoUsers:      map[string]string{demo.Shop: demo.User, demo.Mobile: demo.User},
 		ReleaseRepos:   []string{demo.Shop, demo.Mobile},
 		OpenIssues:     intake,
@@ -450,7 +482,7 @@ func TestALineOfAFlowIsChosenWithThePointer(t *testing.T) {
 	}
 	// The middle of the line, along it: its box may be empty there.
 	line := `(() => {
-		const path = document.querySelector('app-flow-page .hx-flow-connection[aria-label^="new to implement,"] .f-connection-path');
+		const path = document.querySelector('app-flow-page .hx-flow-connection[aria-label="new to implement"] .f-connection-path');
 		const at = path.getPointAtLength(path.getTotalLength() / 2).matrixTransform(path.getScreenCTM());
 		return at.x + ' ' + at.y;
 	})()`
@@ -467,7 +499,7 @@ func TestALineOfAFlowIsChosenWithThePointer(t *testing.T) {
 	// The connection is in the page before its path is drawn, and the graph is
 	// fitted after that: wait until the line has a length and keeps its place.
 	b.Until("the line drawn and at rest", `(() => {
-		const path = document.querySelector('app-flow-page .hx-flow-connection[aria-label^="new to implement,"] .f-connection-path');
+		const path = document.querySelector('app-flow-page .hx-flow-connection[aria-label="new to implement"] .f-connection-path');
 		if (!path || !(path.getTotalLength() > 0)) return false;
 		const at = `+line+`;
 		if (window.lineAt !== at) {
@@ -771,5 +803,40 @@ func TestMotionIsReducedWhenTheBrowserAsks(t *testing.T) {
 		if got, err := b.Evaluate(moving); err != nil || got != "" {
 			t.Errorf("%s moves: %v %v", path, got, err)
 		}
+	}
+}
+
+// The graphs of a flow have no finding in forced colors either, in which the
+// browser paints with the colors of the person, light or dark: the pages of a
+// flow, and the tab Flow of an item, which no address opens.
+func TestTheFlowGraphsPassTheAccessibilityCheckInForcedColors(t *testing.T) {
+	axe := browsertest.Axe(t, "../../web")
+	b := newDemoBrowser(t)
+	check := func(at string) {
+		b.Screenshot(fmt.Sprintf("forced-%s.png", strings.NewReplacer("/", "_", "?", "_", " ", "_", ",", "").Replace(at)))
+		for _, f := range b.Accessibility(axe, axeOffForced) {
+			text, _ := json.MarshalIndent(f, "", "  ")
+			t.Errorf("%s in forced colors: %s", at, text)
+		}
+	}
+	const tab = `[...document.querySelectorAll('app-item [role="tab"]')].find((t) => t.textContent.trim() === 'Flow')`
+	for _, theme := range []string{"light", "dark"} {
+		b.Call("Emulation.setEmulatedMedia", map[string]any{"features": []any{
+			map[string]any{"name": "prefers-color-scheme", "value": theme},
+			map[string]any{"name": "prefers-reduced-motion", "value": "reduce"},
+			map[string]any{"name": "forced-colors", "value": "active"},
+		}})
+		for _, p := range demoPages {
+			if p.route == "flowPage" {
+				check(b.open(p, theme) + ", " + theme)
+			}
+		}
+		b.open(demoPage{path: "/items/acme/mobile/44", ready: itemReady + ` && ` + tab + ` !== undefined`}, theme)
+		b.Expect("forced colors", `matchMedia('(forced-colors: active)').matches`)
+		b.Eval(tab + `.click()`)
+		b.Until("the tab Flow", `document.querySelector('app-flow-diagram hx-badge') !== null`, 30*time.Second)
+		check("the tab Flow, " + theme)
+		b.Eval(`document.querySelector('app-flow-diagram input[role="switch"]').click()`)
+		check("the tab Flow with all disturbances, " + theme)
 	}
 }

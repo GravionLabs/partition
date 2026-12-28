@@ -8,7 +8,9 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -48,6 +50,20 @@ func BreakdownInput(f github.Feature) string {
 		"<<<data feature " + mark + "\n" + data.String() + "data feature " + mark + ">>>"
 }
 
+// featureInputHead is how BreakdownInput names the Feature, before any text of
+// an issue.
+var featureInputHead = regexp.MustCompile(`\A[^\n]*\n\n<<<data feature [0-9a-f]+\nFeature #([1-9][0-9]*) `)
+
+// breakdownFeature is the number of the Feature of the input of a breakdown.
+func breakdownFeature(input string) (int, bool) {
+	found := featureInputHead.FindStringSubmatch(input)
+	if found == nil {
+		return 0, false
+	}
+	n, err := strconv.Atoi(found[1])
+	return n, err == nil
+}
+
 // showBreakdown writes the issues a breakdown proposes.
 func showBreakdown(b *strings.Builder, r protocol.Breakdown, checked bool, faults []protocol.Finding) {
 	switch {
@@ -73,10 +89,6 @@ func showBreakdown(b *strings.Builder, r protocol.Breakdown, checked bool, fault
 		}
 	}
 }
-
-// EventBreakdownLimits records the cost limits of breakdowns in
-// partition.yaml, as EventObserveLimits does those of observations.
-const EventBreakdownLimits = "breakdown.limits"
 
 // breakdownLimits refuses the start of a breakdown while one of the repository
 // runs and, unless a person allows it, after a cost limit was passed.

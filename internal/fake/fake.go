@@ -13,7 +13,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/GravionLabs/partition/internal/config"
 	"github.com/GravionLabs/partition/internal/events"
 	"github.com/GravionLabs/partition/internal/flow"
 	"github.com/GravionLabs/partition/internal/protocol"
@@ -29,25 +28,6 @@ func appendEvent(ctx context.Context, log events.Log, typ, key string, item *sto
 	return err
 }
 
-// RequestPlan appends plan.requested for an issue with the plan label: text
-// stands for its title and text, labelEvent for the event that set the label.
-// The same pair is one request.
-func (t *Tracker) RequestPlan(ctx context.Context, item store.ItemRef, text string, labelEvent int64) error {
-	return appendEvent(ctx, t.log, events.PlanRequested, events.PlanKey(item.Repo, item.Number, text, labelEvent, 0), nil,
-		events.Plan{Repo: item.Repo, Issue: item.Number, Label: config.DefaultPlanLabel, TextSHA256: text, LabelEvent: labelEvent})
-}
-
-// RemovePlanLabel records the removal of a plan label.
-func (t *Tracker) RemovePlanLabel(_ context.Context, item store.ItemRef, label, _ string) (bool, error) {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	if t.fail != nil {
-		return false, t.fail
-	}
-	t.writes = append(t.writes, Write{Item: item, Kind: WriteUnplan, Text: label})
-	return true, nil
-}
-
 // Kinds of a Write.
 const (
 	WriteHandover = "handover"
@@ -57,6 +37,8 @@ const (
 	WriteClose    = "close"
 	// WriteUnplan is the removal of a plan label; the text is the label.
 	WriteUnplan = "unplan"
+	// WriteUnbreak is the removal of a breakdown label; the text is the label.
+	WriteUnbreak = "unbreak"
 	// WriteFlakyIssue and WriteFlakyComment are those of a flaky check; the
 	// item is the issue, the text the check and its commits.
 	WriteFlakyIssue   = "flaky_issue"
@@ -77,8 +59,10 @@ type Write struct {
 type Tracker struct {
 	log events.Log
 
-	mu     sync.Mutex
-	writes []Write
+	// unasked are the Features of Unasked.
+	unasked map[store.ItemRef]bool
+	mu      sync.Mutex
+	writes  []Write
 	// comments are those of the proposals, by number.
 	comments map[int][]string
 	labels   map[store.ItemRef][]string
@@ -88,12 +72,8 @@ type Tracker struct {
 	// flaky holds the open issue of each check of a repository.
 	flaky map[string]*flakyIssue
 	// flakyWait, when set, holds a comment back until then.
-	flakyWait time.Time
-	// dependency holds the issue of each dependency update pull request.
-	dependency     map[string]*dependencyIssue
-	dependencyWait time.Time
-	closedIssues   map[int]bool
-	notDependency  map[string]bool
+	flakyWait    time.Time
+	closedIssues map[int]bool
 	// alerts is what a read of the alerts of a repository answers.
 	alerts      map[string]events.DependencyAlerts
 	alertReads  map[string]int
@@ -108,22 +88,13 @@ type Tracker struct {
 	reports    map[store.ItemRef]string
 	withdrawal map[store.ItemRef]int64
 	fail       error
-	// The code scanning alerts and their issues.
-	scanning map[string]events.CodeScanningAlerts
-	// The secret scanning alerts and how often they were read.
-	secrets        map[string]events.SecretScanningAlerts
-	secretReads    map[string]int
-	scanningReads  map[string]int
-	scanningIssues map[string][]events.CodeScanningIssue
 }
 
 // NewTracker returns a tracker that appends to the log.
 func NewTracker(log events.Log) *Tracker {
-	return &Tracker{flaky: map[string]*flakyIssue{}, dependency: map[string]*dependencyIssue{},
-		closedIssues: map[int]bool{}, notDependency: map[string]bool{}, log: log, labels: map[store.ItemRef][]string{},
-		alerts: map[string]events.DependencyAlerts{}, scanning: map[string]events.CodeScanningAlerts{},
-		secrets: map[string]events.SecretScanningAlerts{}, secretReads: map[string]int{},
-		scanningReads: map[string]int{}, scanningIssues: map[string][]events.CodeScanningIssue{}, alertReads: map[string]int{}, alertIssues: map[string][]alertsIssue{},
+	return &Tracker{flaky: map[string]*flakyIssue{},
+		closedIssues: map[int]bool{}, log: log, labels: map[store.ItemRef][]string{},
+		alerts: map[string]events.DependencyAlerts{}, alertReads: map[string]int{}, alertIssues: map[string][]alertsIssue{},
 		closed: map[store.ItemRef]bool{}, private: map[string]bool{}, reports: map[store.ItemRef]string{}, waiting: map[store.ItemRef]store.ItemRef{},
 		accepted: map[store.ItemRef]string{}, withdrawal: map[store.ItemRef]int64{}}
 }
@@ -446,6 +417,7 @@ type CodeHost struct {
 	pulls      map[string]*pull
 	baseChecks string
 	baseFailed []string
+	jobs       jobStub
 	merges     []Merge
 	reads      int
 	unknown    int
@@ -787,13 +759,6 @@ func (h *CodeHost) Merges() []Merge {
 	return slices.Clone(h.merges)
 }
 
-// Reads returns the number of PullFacts calls so far.
-func (h *CodeHost) Reads() int {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	return h.reads
-}
-
 // SetReleaseCommits sets the commits of the base of a repository that the
 // default branch does not have, the newest first.
 func (h *CodeHost) SetReleaseCommits(repo string, commits ...flow.ReleaseCommit) {
@@ -954,59 +919,6 @@ func (h *CodeHost) FindCandidate(_ context.Context, _, commit string, _ int64) (
 // MergeCommit is the commit the fake host makes by merging the head.
 func MergeCommit(head string) string { return "merge-of-" + head }
 
-// Kinds of the writes of a dependency update.
-const (
-	WriteDependencyIssue   = "dependency_issue"
-	WriteDependencyComment = "dependency_comment"
-)
-
-type dependencyIssue struct {
-	number    int
-	heads     map[string]bool
-	ended     bool
-	commented time.Time
-}
-
-// ReportDependency keeps one issue per pull request, which names each head
-// once and its end once. A write is recorded as "<pull> <news> <head>".
-func (t *Tracker) ReportDependency(_ context.Context, repo string, r events.DependencyReport) (events.DependencyIssue, error) {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	var none events.DependencyIssue
-	if t.fail != nil {
-		return none, t.fail
-	}
-	key := repo + "#" + strconv.Itoa(r.Pull)
-	issue, kind := t.dependency[key], WriteDependencyComment
-	if issue == nil {
-		if !r.Create {
-			return none, nil
-		}
-		if t.notDependency[key] {
-			return events.DependencyIssue{NotOne: true}, nil
-		}
-		issue, kind = &dependencyIssue{number: 200 + len(t.dependency), heads: map[string]bool{}}, WriteDependencyIssue
-	}
-	found := events.DependencyIssue{Number: issue.number}
-	red := r.News == events.DependencyRed
-	if t.closedIssues[issue.number] || (red && issue.heads[r.Head]) || (!red && issue.ended) {
-		return found, nil
-	}
-	if kind == WriteDependencyComment && !t.dependencyWait.IsZero() {
-		found.Wait = t.dependencyWait
-		return found, nil
-	}
-	if red {
-		issue.heads[r.Head] = true
-	} else {
-		issue.ended = true
-	}
-	t.dependency[key] = issue
-	t.writes = append(t.writes, Write{Item: store.ItemRef{Repo: repo, Number: issue.number}, Kind: kind,
-		Text: strconv.Itoa(r.Pull) + " " + r.News + " " + r.Head})
-	return found, nil
-}
-
 // WriteAlertsIssue is the kind of the write of an issue of dependency alerts.
 const WriteAlertsIssue = "alerts_issue"
 
@@ -1077,27 +989,11 @@ func (t *Tracker) ReportAlerts(_ context.Context, repo string, r events.AlertRep
 	return append(named, events.NamedAlerts{Issue: issue.number, Alerts: issue.alerts}), nil
 }
 
-// HoldDependencyComments makes ReportDependency ask to wait until then before
-// it comments; the zero time ends that.
-func (t *Tracker) HoldDependencyComments(until time.Time) {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	t.dependencyWait = until
-}
-
-// CloseIssue closes an issue of a dependency update as a person does.
+// CloseIssue closes an issue of dependency alerts as a person does.
 func (t *Tracker) CloseIssue(number int) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	t.closedIssues[number] = true
-}
-
-// NotADependency makes ReportDependency say that the pull request is no
-// update of a bot.
-func (t *Tracker) NotADependency(repo string, pull int) {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	t.notDependency[repo+"#"+strconv.Itoa(pull)] = true
 }
 
 // CommentRelease writes the comment with the mark on a pull request once, see
@@ -1168,97 +1064,6 @@ func (h *CodeHost) Contains(_ context.Context, _, commit, head string) (bool, er
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	return !h.lacking[[2]string{commit, head}], nil
-}
-
-// SetSecretScanningAlerts sets what SecretScanningAlerts answers for a
-// repository.
-func (t *Tracker) SetSecretScanningAlerts(repo string, read events.SecretScanningAlerts) {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	t.secrets[repo] = read
-}
-
-// SecretScanningReads returns how often the alerts of a repository were read.
-func (t *Tracker) SecretScanningReads(repo string) int {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	return t.secretReads[repo]
-}
-
-// SecretScanningAlerts returns what SetSecretScanningAlerts set.
-func (t *Tracker) SecretScanningAlerts(_ context.Context, repo string) (events.SecretScanningAlerts, error) {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	t.secretReads[repo]++
-	if t.fail != nil {
-		return events.SecretScanningAlerts{}, t.fail
-	}
-	return t.secrets[repo], nil
-}
-
-// WriteCodeScanningIssue is the kind of the write of an issue of code scanning
-// alerts.
-const WriteCodeScanningIssue = "code_scanning_issue"
-
-// SetCodeScanningAlerts sets what CodeScanningAlerts answers for a repository.
-func (t *Tracker) SetCodeScanningAlerts(repo string, read events.CodeScanningAlerts) {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	t.scanning[repo] = read
-}
-
-// CodeScanningReads returns how often the alerts of a repository were read.
-func (t *Tracker) CodeScanningReads(repo string) int {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	return t.scanningReads[repo]
-}
-
-// CodeScanningAlerts returns what SetCodeScanningAlerts set.
-func (t *Tracker) CodeScanningAlerts(_ context.Context, repo string) (events.CodeScanningAlerts, error) {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	t.scanningReads[repo]++
-	if t.fail != nil {
-		return events.CodeScanningAlerts{}, t.fail
-	}
-	return t.scanning[repo], nil
-}
-
-// CodeScanningIssues returns the issues ReportCodeScanning created, all of
-// them when since is not zero; CloseIssue closes one.
-func (t *Tracker) CodeScanningIssues(_ context.Context, repo string, since time.Time) ([]events.CodeScanningIssue, error) {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	if t.fail != nil {
-		return nil, t.fail
-	}
-	var out []events.CodeScanningIssue
-	for _, i := range t.scanningIssues[repo] {
-		i.Open = !t.closedIssues[i.Number]
-		if i.Open || !since.IsZero() {
-			out = append(out, i)
-		}
-	}
-	return out, nil
-}
-
-// ReportCodeScanning records a write as "<repo> <label> <alerts>".
-func (t *Tracker) ReportCodeScanning(_ context.Context, repo string, r events.CodeScanningReport) (int, error) {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	if t.fail != nil {
-		return 0, t.fail
-	}
-	issue := events.CodeScanningIssue{Number: 400 + len(t.scanningIssues[repo]), Batch: r.Batch}
-	t.scanningIssues[repo] = append(t.scanningIssues[repo], issue)
-	var numbers []string
-	for _, a := range r.Alerts {
-		numbers = append(numbers, strconv.Itoa(a.Number))
-	}
-	t.writes = append(t.writes, Write{Item: store.ItemRef{Repo: repo, Number: issue.Number}, Kind: WriteCodeScanningIssue,
-		Text: repo + " " + r.Label + " " + strings.Join(numbers, ",")})
-	return issue.Number, nil
 }
 
 // BranchDeletion is one call of DeleteMergedBranch.

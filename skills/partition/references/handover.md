@@ -20,6 +20,9 @@ partition item show <owner/repo#n>
 | a session failed or was cancelled repeatedly | find the cause on the worker (its terminal, its account, the worktree) before giving back |
 | checks timed out, or the base is red | repair the checks or the base first |
 | workflow files | a person merges the pull request on GitHub; nothing to give back |
+| changes protected paths | a person reads the change and merges the pull request; giving back leads to the same handover. A path that `Touches:` should have named: change the issue and mark it as ready anew |
+| the cost limit of the issue is reached | read what the sessions found; the limit of an item cannot be raised, so the rest goes into a new issue with its own `Cost limit:` line |
+| a repair session looked at it and a person has to decide | read its diagnosis at the end of the reason, do what it asks, then give back, merge or close |
 | closed, accept label, skip label or changed text | the issue was taken back: accept it again, do not give it back |
 | `taken over by` | the person who took it says when it goes back |
 | a person decides on the merge, review is off | a person reviews and merges; nothing to give back |
@@ -33,8 +36,6 @@ On the machine of the dispatcher ([give an item back](https://github.com/Gravion
 ```sh
 partition item resume <user> <owner/repo#n>
 ```
-
-From elsewhere, the [write tool](../SKILL.md#mcp-tools) `give_back` with `repo` and `number` does the same for a signed-in person. When it answers without an `after`, do not call it again: read the state later.
 
 With an open pull request it goes on with a review of the current head and **merges it when the review approves**, with a new budget. Without one it implements again. Say this when you ask for the yes.
 
@@ -56,4 +57,4 @@ partition item revert --reason <text> <owner/repo#n>
 
 ## Only after a yes
 
-Giving back with `partition item resume` or the tool `give_back`, taking over, reverting and accepting an issue again. Ask for each item on its own. `partition item revert` shows what it will do and asks: the person answers it, or sees that text and agrees to `--yes`.
+Giving back with `partition item resume`, taking over, reverting and accepting an issue again. Ask for each item on its own. `partition item revert` shows what it will do and asks: the person answers it, or sees that text and agrees to `--yes`.

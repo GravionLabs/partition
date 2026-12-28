@@ -91,21 +91,28 @@ func TestTheLinesOfTheIssuePageAreReadAsItSays(t *testing.T) {
 	if got := parseCausedBy(example("Caused by:")); !slices.Equal(got, []int{41}) {
 		t.Errorf("Caused by: %v", got)
 	}
-	// The forms of Level: and Size: that the page names are read.
-	for name, line := range map[string]*regexp.Regexp{"Level:": levelLine, "Size:": sizeLine} {
-		forms := spansOf(table[name][0])
-		values := append(forms[1:], strings.TrimPrefix(forms[0], name+" "))
-		if len(values) != 3 {
-			t.Errorf("%s the page names %q", name, values)
+	// The forms of Level: that the page names are read.
+	forms := spansOf(table["Level:"][0])
+	values := append(forms[1:], strings.TrimPrefix(forms[0], "Level: "))
+	if len(values) != 3 {
+		t.Errorf("Level: the page names %q", values)
+	}
+	for _, v := range values {
+		if !levelLine.MatchString("Level: " + v) {
+			t.Errorf("Level: %q is not read", v)
 		}
-		for _, v := range values {
-			if !line.MatchString(name + " " + v) {
-				t.Errorf("%s %q is not read", name, v)
-			}
+	}
+	if !levelLine.MatchString(example("Level:")) {
+		t.Errorf("Level: %q is not read", example("Level:"))
+	}
+	tiers := spansOf(table["Tier:"][0])
+	for _, v := range append(tiers[1:], strings.TrimPrefix(tiers[0], "Tier: ")) {
+		if got := parseTier("Tier: " + v); got != v {
+			t.Errorf("Tier: %q is read as %q", v, got)
 		}
-		if !line.MatchString(example(name)) {
-			t.Errorf("%s %q is not read", name, example(name))
-		}
+	}
+	if got := parseTier(example("Tier:")); len(tiers) != 3 || got != "fast" {
+		t.Errorf("Tier: %q, the page names %q", got, tiers)
 	}
 	title := example("Title")
 	if !(issue{Title: title}).isKind("pbi") {
@@ -185,6 +192,9 @@ func TestTheExampleOfTheIssuePageIsReadAsItSays(t *testing.T) {
 			out = append(out, item)
 		}
 		return out
+	}
+	if got := parseTier(body); !slices.Equal(value("Tier of the sessions that write code"), []string{got}) {
+		t.Errorf("Tier: %q", got)
 	}
 	if got := observe("open"); len(got) != 0 {
 		t.Errorf("accepted while %v is open: %+v", value("Waits for"), got)

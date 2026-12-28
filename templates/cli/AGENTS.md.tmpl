@@ -1,0 +1,26 @@
+# AGENTS.md
+
+{{.Name}} is a command-line tool in Go. What it is for: [README.md](README.md).
+
+## Layout
+
+| Path | What |
+| :--- | :--- |
+| `cmd/{{.Name}}/` | the command and its tests |
+| `scripts/verify.sh` | format, vet and tests |
+
+## Build and start
+
+```sh
+go build ./cmd/{{.Name}}
+./{{.Name}} help
+```
+
+## Checks
+
+- The gate is `scripts/verify.sh`: a change is done when it passes.
+- Every code change ships with tests.
+
+## Rules
+
+- Standard library first. A new dependency is named and justified in the pull request.

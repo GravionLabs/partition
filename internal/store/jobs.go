@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -20,52 +19,6 @@ const JobKind = "partition_session"
 
 // claimAttempts bounds the retries of a claim that lost a race for an item.
 const claimAttempts = 5
-
-// SessionArgs are the River arguments of a session job.
-type SessionArgs struct {
-	User   string `json:"user"`
-	Repo   string `json:"repo"`
-	Number int    `json:"number"`
-	// ItemKind is the kind of the item; a job without it is an issue's.
-	ItemKind Kind `json:"item_kind,omitempty"`
-	// Needs are the tags a worker must have, from the needs:<tag> labels.
-	Needs   []string         `json:"needs"`
-	Session protocol.Session `json:"session"`
-	// Waiting is JobSpec.Waiting; a job without it has none.
-	Waiting int `json:"waiting,omitempty"`
-	// Paths is JobSpec.Paths.
-	Paths []string `json:"paths,omitempty"`
-	// Cause is JobSpec.Cause.
-	Cause int64 `json:"cause,omitempty"`
-	// PromptVersion is JobSpec.PromptVersion.
-	PromptVersion int64 `json:"prompt_version,omitempty"`
-}
-
-// Kind implements river.JobArgs.
-func (SessionArgs) Kind() string { return JobKind }
-
-// JobSpec is a session job to enqueue.
-type JobSpec struct {
-	User    string
-	Item    ItemRef
-	Needs   []string
-	Session protocol.Session
-	// Priority orders the jobs a worker may take, from 1, the first, to 4;
-	// zero is 1.
-	Priority int
-	// Waiting is how many issues wait for the item. Of the jobs of one
-	// priority the one with the most is taken first, then the oldest.
-	Waiting int
-	// Paths are the files the item plans to change. A job whose paths overlap
-	// those of items in work is taken after one that overlaps less.
-	Paths []string
-	// Cause is the position of the event the flow decided on when it asked for
-	// the job; zero when it is not known.
-	Cause int64
-	// PromptVersion is the version of the stored prompt the session got; zero
-	// for a default or a file. It is no part of the session a worker gets.
-	PromptVersion int64
-}
 
 // waitingLongest is the time in the queue from which on a job goes before every
 // newer one of its priority that overlaps as much, whatever waits for it.
@@ -95,7 +48,7 @@ func (s *Store) EnqueueJob(ctx context.Context, tx Tx, spec JobSpec) (int64, err
 	res, err := s.river.InsertTx(ctx, tx, SessionArgs{
 		User: spec.User, Repo: spec.Item.Repo, Number: spec.Item.Number, ItemKind: spec.Item.Kind, Needs: needs, Session: session,
 		Waiting: spec.Waiting, Paths: spec.Paths, Cause: spec.Cause,
-		PromptVersion: spec.PromptVersion,
+		PromptVersion: spec.PromptVersion, PartVersions: spec.PartVersions,
 	}, &river.InsertOpts{Priority: spec.Priority})
 	if err != nil {
 		return 0, fmt.Errorf("store: enqueue: %w", err)
@@ -271,6 +224,9 @@ type ClaimedJob struct {
 	User      string
 	Item      ItemRef
 	Session   protocol.Session
+	// FellBack says that the worker has no tier fast, which the job asked for:
+	// Session has the tier standard instead.
+	FellBack bool
 }
 
 // ClaimJob gives out no job to a worker of a user who is switched off, none while the instance is paused or the cost of the day
@@ -336,17 +292,7 @@ func (s *Store) claim(ctx context.Context, tx pgx.Tx, workerID int64, caps Capab
 	if revoked {
 		return nil, ErrRevokedToken
 	}
-	atLimit := []protocol.Account{}
-	for _, a := range caps.Accounts {
-		if a.AtLimit {
-			atLimit = append(atLimit, a)
-		}
-	}
-	rawLimit, err := json.Marshal(atLimit)
-	if err != nil {
-		return nil, err
-	}
-	if _, err := tx.Exec(ctx, `UPDATE workers SET last_seen = $2, accounts_at_limit = $3 WHERE id = $1`, workerID, now, rawLimit); err != nil {
+	if err := pulledTx(ctx, tx, workerID, caps.Accounts, now); err != nil {
 		return nil, err
 	}
 	if caps.FreeSlots <= 0 {
@@ -368,12 +314,9 @@ func (s *Store) claim(ctx context.Context, tx pgx.Tx, workerID int64, caps Capab
 	if !hasFreeSlot(live, allowedSlots(slots, holding(schedules[name], limits[workerID], now))) {
 		return nil, nil
 	}
-	usable, err := usableHarnesses(harnesses, caps.Accounts)
-	if err != nil {
+	usable, noTools, err := runnableHarnesses(harnesses, caps.Accounts)
+	if err != nil || len(usable) == 0 {
 		return nil, err
-	}
-	if len(usable) == 0 {
-		return nil, nil
 	}
 
 	var repos []string
@@ -426,17 +369,15 @@ func (s *Store) claim(ctx context.Context, tx pgx.Tx, workerID int64, caps Capab
 		AND (@repos::text[] IS NULL OR lower(j.args->>'repo') = ANY(@repos))
 		AND NOT lower(j.args->>'repo') = ANY(@paused)
 		AND j.args->'session'->>'harness' = ANY(@harnesses)
+		AND (j.args->'session'->'no_tools' IS NULL OR j.args->'session'->>'harness' = ANY(@no_tools))
 		AND `+needsMet("@tags::text[]")+`
 		AND NOT `+jobItemLeased, pgx.NamedArgs{
-		"user": userName, "user_id": userID, "repos": repos, "paused": paused, "harnesses": usable, "tags": tags,
+		"user": userName, "user_id": userID, "repos": repos, "paused": paused, "harnesses": usable, "no_tools": noTools, "tags": tags,
 	})
 	if err != nil {
 		return nil, err
 	}
-	if candidates, err = dropAboveLimit(ctx, tx, caps.Work.under(pauses), candidates); err != nil {
-		return nil, err
-	}
-	if err := orderByOverlap(ctx, tx, caps.Work, candidates); err != nil {
+	if candidates, err = s.narrow(ctx, tx, caps.Work, pauses, candidates); err != nil {
 		return nil, err
 	}
 
@@ -455,6 +396,9 @@ func (s *Store) claim(ctx context.Context, tx pgx.Tx, workerID int64, caps Capab
 	if err != nil {
 		return nil, err
 	}
+	if err := fallBackTx(ctx, tx, job, harnesses); err != nil {
+		return nil, err
+	}
 	if _, err := tx.Exec(ctx, `
 		UPDATE river_job SET state = 'running', attempt = attempt + 1, attempted_at = $2,
 			attempted_by = array_append(coalesce(attempted_by, '{}'), $3)
@@ -466,14 +410,7 @@ func (s *Store) claim(ctx context.Context, tx pgx.Tx, workerID int64, caps Capab
 			return nil, err
 		}
 	}
-	leased := map[string]any{
-		"job": jobID, "lease": job.LeaseRef.LeaseID, "fencing_token": job.LeaseRef.FencingToken,
-		"user": userName, "worker": worker, "expires_at": expires,
-	}
-	if args.PromptVersion != 0 {
-		leased["prompt_version"] = args.PromptVersion
-	}
-	payload, err := json.Marshal(leased)
+	payload, err := leasedPayload(job, worker, args)
 	if err != nil {
 		return nil, err
 	}
@@ -486,33 +423,21 @@ func (s *Store) claim(ctx context.Context, tx pgx.Tx, workerID int64, caps Capab
 	return job, nil
 }
 
-// usableHarnesses returns the harnesses of a worker that list no account or
-// at least one account not reported at its limit.
-func usableHarnesses(registered []byte, accounts []protocol.Account) ([]string, error) {
-	var harnesses []protocol.Harness
-	if err := json.Unmarshal(registered, &harnesses); err != nil {
-		return nil, fmt.Errorf("store: harnesses of a worker: %w", err)
-	}
-	type account struct{ harness, name string }
-	atLimit := map[account]bool{}
+// pulledTx records that a worker pulled: that it is there, and which of its
+// accounts it reports at their limit.
+func pulledTx(ctx context.Context, tx pgx.Tx, workerID int64, accounts []protocol.Account, now time.Time) error {
+	atLimit := []protocol.Account{}
 	for _, a := range accounts {
 		if a.AtLimit {
-			atLimit[account{a.Harness, a.Account}] = true
+			atLimit = append(atLimit, a)
 		}
 	}
-	usable := []string{}
-	for _, h := range harnesses {
-		ok := len(h.Accounts) == 0
-		for _, a := range h.Accounts {
-			if !atLimit[account{h.Harness, a}] {
-				ok = true
-			}
-		}
-		if ok && !slices.Contains(usable, h.Harness) {
-			usable = append(usable, h.Harness)
-		}
+	raw, err := json.Marshal(atLimit)
+	if err != nil {
+		return err
 	}
-	return usable, nil
+	_, err = tx.Exec(ctx, `UPDATE workers SET last_seen = $2, accounts_at_limit = $3 WHERE id = $1`, workerID, now, raw)
+	return err
 }
 
 // liveLease is a lease row locked for an update.

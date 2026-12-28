@@ -1,8 +1,8 @@
 package github
 
-// The issues of the faults of a release candidate: issues with the label bug
-// and nothing that releases them, and comments on the issues that have a fault
-// already, both found again by the first line of their text.
+// The issues of the faults of a release candidate or a repair session: issues
+// with the label bug and nothing that releases them, and comments on the issues
+// that have a fault already, both found again by the first line of their text.
 
 import (
 	"context"
@@ -18,16 +18,16 @@ import (
 )
 
 // FaultIssues returns the issues of the app with the mark of a fault of the
-// release that were updated since, and those of known with or without it. A
-// zero since lists none. One that is gone, transferred or a pull request is
-// left out.
-func (c *Client) FaultIssues(ctx context.Context, repo string, release int, since time.Time, known []int) ([]events.FaultIssue, error) {
+// release or item that the mark of names, updated since, and those of known
+// with or without it. A zero since lists none. One that is gone, transferred or
+// a pull request is left out.
+func (c *Client) FaultIssues(ctx context.Context, repo string, of events.FaultMark, since time.Time, known []int) ([]events.FaultIssue, error) {
 	var out []events.FaultIssue
 	var listed []int
 	add := func(i proposalIssue) error {
 		f := events.FaultIssue{Number: i.Number, Open: i.State == "open"}
 		// Anybody can write the mark into an issue of their own.
-		if mark, ok := events.ParseFaultMark(i.Body); ok && mark.Release == release {
+		if mark, ok := events.ParseFaultMark(i.Body); ok && mark.SameSource(of) {
 			own, err := c.own(ctx, i.User, i.App)
 			if err != nil {
 				return err

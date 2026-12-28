@@ -13,7 +13,7 @@ import (
 
 func TestASessionReportsOnACandidate(t *testing.T) {
 	s := protocol.Session{Role: "candidate", ResultSchema: protocol.ResultCandidateReport}
-	if got := instructions(s, "/r.json", time.Now()); !strings.Contains(got, `"criteria"`) || !strings.Contains(got, `"faults"`) {
+	if got := instructions(s, "/r.json", time.Now(), ""); !strings.Contains(got, `"criteria"`) || !strings.Contains(got, `"faults"`) {
 		t.Errorf("instructions: %s", got)
 	}
 	path := filepath.Join(t.TempDir(), "result.json")
@@ -21,7 +21,7 @@ func TestASessionReportsOnACandidate(t *testing.T) {
 	if err := os.WriteFile(path, []byte(written), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	result, summary, err := readResult(path, s.ResultSchema)
+	result, summary, err := readResult(path, s.ResultSchema, (*credential)(nil).clean)
 	if err != nil || summary != "Tried." || strings.Contains(string(result), "summary") {
 		t.Errorf("%s, %q, %v", result, summary, err)
 	}
@@ -29,7 +29,7 @@ func TestASessionReportsOnACandidate(t *testing.T) {
 
 func TestASessionReportsOnAProject(t *testing.T) {
 	s := protocol.Session{Role: "project-review", ResultSchema: protocol.ResultProjectReview}
-	if got := instructions(s, "/r.json", time.Now()); !strings.Contains(got, `"part"`) || !strings.Contains(got, `"projects"`) {
+	if got := instructions(s, "/r.json", time.Now(), ""); !strings.Contains(got, `"part"`) || !strings.Contains(got, `"projects"`) {
 		t.Errorf("instructions: %s", got)
 	}
 	path := filepath.Join(t.TempDir(), "result.json")
@@ -37,7 +37,7 @@ func TestASessionReportsOnAProject(t *testing.T) {
 	if err := os.WriteFile(path, []byte(written), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	result, summary, err := readResult(path, s.ResultSchema)
+	result, summary, err := readResult(path, s.ResultSchema, (*credential)(nil).clean)
 	if err != nil || summary != "Looked." || protocol.ValidateResult(s.ResultSchema, result) != nil {
 		t.Errorf("%s, %q, %v", result, summary, err)
 	}
@@ -45,7 +45,7 @@ func TestASessionReportsOnAProject(t *testing.T) {
 
 func TestASessionRefinesAnIssue(t *testing.T) {
 	s := protocol.Session{Role: "refine", ResultSchema: protocol.ResultRefinement}
-	if got := instructions(s, "/r.json", time.Now()); !strings.Contains(got, `"text_sha256"`) || !strings.Contains(got, `"questions"`) {
+	if got := instructions(s, "/r.json", time.Now(), ""); !strings.Contains(got, `"text_sha256"`) || !strings.Contains(got, `"questions"`) {
 		t.Errorf("instructions: %s", got)
 	}
 	path := filepath.Join(t.TempDir(), "result.json")
@@ -54,7 +54,7 @@ func TestASessionRefinesAnIssue(t *testing.T) {
 	if err := os.WriteFile(path, []byte(written), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := readResult(path, s.ResultSchema); err == nil || !strings.Contains(err.Error(), "verdict: fine") {
+	if _, _, err := readResult(path, s.ResultSchema, (*credential)(nil).clean); err == nil || !strings.Contains(err.Error(), "verdict: fine") {
 		t.Errorf("err = %v", err)
 	}
 }
@@ -70,7 +70,7 @@ func TestShapesNameTheLimitOfASplit(t *testing.T) {
 
 func TestASessionOfAProjectReviewIsToldOfTheStructure(t *testing.T) {
 	s := protocol.Session{Role: "project-review", ResultSchema: protocol.ResultProjectReview}
-	if got := instructions(s, "/r.json", time.Now()); !strings.Contains(got, `"structure" (at most 5 of "structure")`) {
+	if got := instructions(s, "/r.json", time.Now(), ""); !strings.Contains(got, `"structure" (at most 5 of "structure")`) {
 		t.Errorf("instructions: %s", got)
 	}
 }

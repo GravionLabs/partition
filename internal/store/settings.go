@@ -49,6 +49,8 @@ type Setting struct {
 	Scope SettingScope
 	Name  string
 	Value json.RawMessage
+	// builtIn is settingPayload.BuiltIn of the change that writes it.
+	builtIn string
 }
 
 // SettingCheck says whether a change may be made. old is the current value, nil
@@ -66,7 +68,10 @@ type settingPayload struct {
 	Old json.RawMessage `json:"old,omitempty"`
 	New json.RawMessage `json:"new"`
 	// Removed says that the setting was taken out of the store; New is null.
-	Removed bool   `json:"removed,omitempty"`
+	Removed bool `json:"removed,omitempty"`
+	// BuiltIn is, of a stored prompt, the digest of the built-in text it was
+	// stored over.
+	BuiltIn string `json:"built_in,omitempty"`
 	By      string `json:"by"`
 }
 
@@ -203,7 +208,12 @@ func (s *Store) refuseRemoved(ctx context.Context, tx Tx, repo string) error {
 }
 
 // HeldError refuses an import of settings the store holds already.
-type HeldError struct{ Names []string }
+type HeldError struct {
+	// Names say which, with the repository or the worker of each.
+	Names []string
+	// Settings are the refused ones of the import, in the order of Names.
+	Settings []Setting
+}
 
 func (e *HeldError) Error() string {
 	return "store: the store holds " + strings.Join(e.Names, ", ") + " already"
@@ -226,7 +236,7 @@ func (s *Store) ImportSettings(ctx context.Context, settings []Setting, by strin
 		if err := lockSettings(ctx, tx, by); err != nil {
 			return err
 		}
-		var held []string
+		var held HeldError
 		for _, set := range settings {
 			var exists bool
 			if err := tx.QueryRow(ctx, `
@@ -243,11 +253,12 @@ func (s *Store) ImportSettings(ctx context.Context, settings []Setting, by strin
 				case set.Scope.Worker != "":
 					name = set.Scope.User + "/" + set.Scope.Worker + " " + name
 				}
-				held = append(held, name)
+				held.Names = append(held.Names, name)
+				held.Settings = append(held.Settings, set)
 			}
 		}
-		if len(held) != 0 {
-			return &HeldError{Names: held}
+		if len(held.Names) != 0 {
+			return &held
 		}
 		for _, set := range settings {
 			if _, err := s.setSettingTx(ctx, tx, set, by, nil); err != nil {
@@ -295,7 +306,7 @@ func lockSettings(ctx context.Context, tx Tx, by string) error {
 
 // setSettingTx is SetSetting under lockSettings.
 func (s *Store) setSettingTx(ctx context.Context, tx Tx, set Setting, by string, check SettingCheck) (changed bool, err error) {
-	p := settingPayload{Repo: set.Scope.Repo, User: set.Scope.User, Worker: set.Scope.Worker, Name: set.Name, New: set.Value, By: by}
+	p := settingPayload{Repo: set.Scope.Repo, User: set.Scope.User, Worker: set.Scope.Worker, Name: set.Name, New: set.Value, BuiltIn: set.builtIn, By: by}
 	// A repository keeps one spelling, that of any of its settings.
 	if set.Scope.Repo != "" {
 		// Also that of one that was removed: its items are named with it.

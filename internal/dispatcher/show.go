@@ -11,7 +11,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/GravionLabs/partition/internal/flow"
 	"github.com/GravionLabs/partition/internal/protocol"
@@ -111,7 +110,7 @@ func ShowTask(ctx context.Context, s *store.Store, ref store.ItemRef, w io.Write
 	case item.FlowName == flow.KindOnboard:
 		showOnboard(&b, item.Step, result, checked)
 	case item.FlowName == flow.KindProjectReview, item.FlowName == flow.KindBreakdown:
-		if err := showFromState(&b, item); err != nil {
+		if err := showFromState(&b, item, all); err != nil {
 			return err
 		}
 	case item.FlowName == flow.KindObserve && accepted != nil:
@@ -168,27 +167,82 @@ func ShowTask(ctx context.Context, s *store.Store, ref store.ItemRef, w io.Write
 			}
 		}
 	case item.FlowName != flow.KindObserve && len(result) > 0:
-		var verdict protocol.VerdictResult
-		if json.Unmarshal(result, &verdict) == nil && verdict.Verdict != "" {
-			fmt.Fprintf(&b, "Verdict: %s\n", oneLine(verdict.Verdict))
-			for _, f := range verdict.Findings {
-				b.WriteString(findingLine(f))
-			}
-		}
+		showVerdict(&b, result)
 	}
 	_, err = io.WriteString(w, b.String())
 	return err
 }
 
+// showVerdict writes a verdict with its findings and, of an acceptance, what it
+// says of each point it tried.
+func showVerdict(b *strings.Builder, result json.RawMessage) {
+	var verdict protocol.VerdictResult
+	if json.Unmarshal(result, &verdict) != nil || verdict.Verdict == "" {
+		return
+	}
+	fmt.Fprintf(b, "Verdict: %s\n", oneLine(verdict.Verdict))
+	for _, f := range verdict.Findings {
+		b.WriteString(findingLine(f))
+	}
+	tried := func(point, result, done string) {
+		fmt.Fprintf(b, "%s: %s: %s\n", point, oneLine(result), strings.Join(strings.Fields(clean(done)), " "))
+	}
+	// Points of another shape are left out: no result is refused for them.
+	var items []protocol.CandidateItem
+	if json.Unmarshal(verdict.Items, &items) == nil {
+		for _, item := range items {
+			for _, c := range item.Criteria {
+				tried(fmt.Sprintf("#%d, criterion %d", item.Item, c.Criterion), c.Result, c.Done)
+			}
+		}
+	}
+	var path protocol.TriedPath
+	if json.Unmarshal(verdict.MainPath, &path) == nil && path.Result != "" {
+		tried("Main path", path.Result, path.Done)
+	}
+}
+
+// showBreakdownIssues says what became of the issues of a breakdown.
+func showBreakdownIssues(b *strings.Builder, all []store.Event) error {
+	for _, ev := range all {
+		if ev.Type != EventBreakdownWritten && ev.Type != EventBreakdownSkipped {
+			continue
+		}
+		var p breakdownRecord
+		if err := json.Unmarshal(ev.Payload, &p); err != nil {
+			return fmt.Errorf("event %d: %w", ev.Position, err)
+		}
+		numbers := make([]string, len(p.Issues))
+		for i, n := range p.Issues {
+			numbers[i] = "#" + strconv.Itoa(n)
+		}
+		named := strings.Join(numbers, ", ")
+		if ev.Type == EventBreakdownSkipped {
+			fmt.Fprintf(b, "\nNothing more is written to GitHub: %s.\n", oneLine(p.Reason))
+			if named != "" {
+				fmt.Fprintf(b, "Written before: %s\n", named)
+			}
+			continue
+		}
+		if named != "" {
+			fmt.Fprintf(b, "\nProposed sub-issues of #%d: %s\n", p.Feature, named)
+		}
+		for _, note := range p.Notes {
+			fmt.Fprintf(b, "Not linked: %s\n", oneLine(note))
+		}
+	}
+	return nil
+}
+
 // showFromState writes what a project review or a breakdown holds in the state
 // of the task, with the marks of its check.
-func showFromState(b *strings.Builder, item store.Item) error {
+func showFromState(b *strings.Builder, item store.Item, all []store.Event) error {
 	if item.FlowName == flow.KindBreakdown {
 		proposed, checked, faults, err := flow.BreakdownState(item.State)
 		if err == nil && proposed != nil {
 			showBreakdown(b, *proposed, checked, faults)
 		}
-		return err
+		return errors.Join(err, showBreakdownIssues(b, all))
 	}
 	report, checked, err := flow.ProjectReviewState(item.State)
 	if err == nil && report != nil {
@@ -211,25 +265,8 @@ func ShowItem(ctx context.Context, s *store.Store, ref store.ItemRef, w io.Write
 	if err != nil {
 		return err
 	}
-	all, err := s.EventsAfter(ctx, ref, 0)
-	if err != nil {
-		return err
-	}
-	p, err := permissionOf(all)
-	if err != nil {
-		return err
-	}
 	var b strings.Builder
 	fmt.Fprintf(&b, "%s of kind %s: %s\n", ref, item.FlowName, item.Step)
-	if p.allowed != nil {
-		fmt.Fprintf(&b, "Protected paths: allowed by %s since %s\n", oneLine(p.allowed.By), p.allowed.At.UTC().Format(time.RFC3339))
-	}
-	if len(p.merged) > 0 {
-		fmt.Fprintf(&b, "Protected paths merged by the permission of %s, not named in `Touches:`:\n", oneLine(p.mergedBy))
-		for _, name := range p.merged {
-			fmt.Fprintf(&b, "- %s\n", oneLine(name))
-		}
-	}
 	if len(reviews) == 0 {
 		b.WriteString("\nThe item has no review.\n")
 	}

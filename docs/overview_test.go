@@ -1,6 +1,7 @@
 package docs_test
 
 import (
+	"fmt"
 	"go/ast"
 	"go/parser"
 	"go/token"
@@ -9,6 +10,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"go.yaml.in/yaml/v3"
 
 	"github.com/GravionLabs/partition/internal/flow"
 )
@@ -27,16 +30,90 @@ func architectureSection(t *testing.T, heading string) string {
 	return section
 }
 
-// mermaidBlocks returns the Mermaid diagrams of a text that start with kind.
-func mermaidBlocks(text, kind string) []string {
-	var blocks []string
-	for _, part := range strings.Split(text, "```mermaid\n")[1:] {
-		block, _, _ := strings.Cut(part, "```")
-		if strings.HasPrefix(block, kind+"\n") {
-			blocks = append(blocks, block)
+// diagram is what the tests read of a Cartouche file of docs/diagrams/.
+type diagram struct {
+	Kind         string
+	States       []struct{ ID, Type, Name string }
+	Transitions  []struct{ From, To string }
+	Elements     []struct{ ID, Name, Stereotype string }
+	Participants []struct{ ID, Name string }
+	Messages     []message
+	Classes      []struct {
+		ID, Name, Stereotype string
+		Attributes           []struct{ Name string }
+		Methods              []struct{ Name string }
+	}
+	Relations []struct{ Kind, From, To string }
+}
+
+// message is a message of a sequence diagram, or a fragment that holds some.
+type message struct {
+	From, To, Text string
+	Messages       []message
+	Else           []struct{ Messages []message }
+}
+
+// readDiagram reads the Cartouche file of a diagram, and holds the page to show
+// its two pictures and to link it, under the heading.
+func readDiagram(t *testing.T, heading, name, kind string) diagram {
+	t.Helper()
+	section := architectureSection(t, heading)
+	for _, link := range []string{
+		"](" + publishedPictures + "diagram-" + name + "-light.png)",
+		"](" + publishedPictures + "diagram-" + name + "-dark.png)",
+		"](diagrams/" + name + ".uml.yaml)",
+	} {
+		if !strings.Contains(section, link) {
+			t.Errorf("docs/architecture.md, %q, lacks %s", heading, link)
 		}
 	}
-	return blocks
+	var out diagram
+	if err := yaml.Unmarshal([]byte(read(t, "diagrams/"+name+".uml.yaml")), &out); err != nil {
+		t.Fatalf("%s: %v", name, err)
+	}
+	if out.Kind != kind {
+		t.Fatalf("%s is a %q, not a %s", name, out.Kind, kind)
+	}
+	return out
+}
+
+// TestArchitectureHasNoMermaid: the website draws none.
+func TestArchitectureHasNoMermaid(t *testing.T) {
+	t.Parallel()
+	if strings.Contains(read(t, architecture), "```mermaid") {
+		t.Error("docs/architecture.md has a Mermaid block")
+	}
+}
+
+// TestTheMessagesAreNumberedBesideTheSequences: Cartouche draws no numbers, so
+// the text lists the messages of each sequence in their order.
+func TestTheMessagesAreNumberedBesideTheSequences(t *testing.T) {
+	t.Parallel()
+	for heading, name := range map[string]string{"Events and reactions": "events", "A job and its lease": "job-and-lease"} {
+		drawn := readDiagram(t, heading, name, "sequence-diagram")
+		who := map[string]string{}
+		for _, participant := range drawn.Participants {
+			who[participant.ID] = participant.Name
+		}
+		var want []string
+		var walk func([]message)
+		walk = func(messages []message) {
+			for _, m := range messages {
+				if m.From != "" {
+					want = append(want, fmt.Sprintf("%d. %s → %s: %s", len(want)+1, who[m.From], who[m.To], m.Text))
+				}
+				walk(m.Messages)
+				for _, branch := range m.Else {
+					walk(branch.Messages)
+				}
+			}
+		}
+		walk(drawn.Messages)
+		listed := regexp.MustCompile(`(?m)^\d+\. .+ → .+$`).FindAllString(architectureSection(t, heading), -1)
+		if len(want) == 0 || !slices.Equal(listed, want) {
+			t.Errorf("%q lists\n%s\nthe diagram has\n%s", heading, strings.Join(listed, "\n"), strings.Join(want, "\n"))
+		}
+	}
 }
 
 // TestStateDiagramIsTheDefaultFlow holds the state diagrams of docs/architecture.md,
@@ -68,17 +145,21 @@ func TestStateDiagramIsTheDefaultFlow(t *testing.T) {
 	}
 
 	drawn := map[string]bool{}
-	edge := regexp.MustCompile(`(?m)^\s*(\[\*\]|\w+) --> (\[\*\]|\w+)`)
-	for _, block := range mermaidBlocks(architectureSection(t, "The default flow"), "stateDiagram-v2") {
-		for _, match := range edge.FindAllStringSubmatch(block, -1) {
-			from, to := match[1], match[2]
-			if to == "[*]" {
+	for _, name := range []string{"item-way", "handover"} {
+		states := readDiagram(t, "The default flow", name, "state-diagram")
+		names, types := map[string]string{}, map[string]string{}
+		for _, state := range states.States {
+			names[state.ID], types[state.ID] = state.Name, state.Type
+		}
+		for _, way := range states.Transitions {
+			from, to := names[way.From], names[way.To]
+			if types[way.To] == "final" {
 				if !ends[from] {
-					t.Errorf("docs/architecture.md draws %q as an end", from)
+					t.Errorf("%s draws %q as an end", name, from)
 				}
 				continue
 			}
-			if from == "[*]" {
+			if types[way.From] == "initial" {
 				from = flow.StepNew
 			}
 			drawn[from+" --> "+to] = true
@@ -87,12 +168,12 @@ func TestStateDiagramIsTheDefaultFlow(t *testing.T) {
 
 	for way := range want {
 		if !drawn[way] {
-			t.Errorf("docs/architecture.md does not draw %s of %s v%d", way, latest.Name(), latest.Version())
+			t.Errorf("the diagrams of docs/architecture.md do not draw %s of %s v%d", way, latest.Name(), latest.Version())
 		}
 	}
 	for way := range drawn {
 		if !want[way] {
-			t.Errorf("docs/architecture.md draws %s, which %s v%d does not describe", way, latest.Name(), latest.Version())
+			t.Errorf("the diagrams of docs/architecture.md draw %s, which %s v%d does not describe", way, latest.Name(), latest.Version())
 		}
 	}
 }
@@ -160,7 +241,7 @@ func TestClassDiagramHasTheSeams(t *testing.T) {
 	t.Parallel()
 	seams := map[string][]string{"Log": interfaceMethods(t, "../internal/events")["Log"]}
 	declared := interfaceMethods(t, "../internal/dispatcher")
-	for _, name := range []string{"Tracker", "IssueTracker", "CodeHost", "PlanTracker", "ProposalTracker", "DependencyTracker", "CodeScanningTracker", "ReleaseHost", "SyncHost"} {
+	for _, name := range []string{"Tracker", "IssueTracker", "CodeHost", "PlanTracker", "ProposalTracker", "DependencyTracker", "ReleaseHost", "SyncHost"} {
 		seams[name] = declared[name]
 	}
 	for name, methods := range seams {
@@ -168,39 +249,46 @@ func TestClassDiagramHasTheSeams(t *testing.T) {
 			t.Fatalf("the sources have no interface %s", name)
 		}
 	}
-	blocks := mermaidBlocks(architectureSection(t, "Built to change"), "classDiagram")
-	if len(blocks) != 1 {
-		t.Fatalf("docs/architecture.md has %d class diagrams", len(blocks))
-	}
-	classes := regexp.MustCompile(`(?s)class (\w+) \{\n\s*<<interface>>\n(.*?)\}`)
-	method := regexp.MustCompile(`(?m)^\s*(\w+)\(`)
-	seen := map[string]bool{}
-	for _, class := range classes.FindAllStringSubmatch(blocks[0], -1) {
-		name := class[1]
-		seam, known := seams[name]
-		if !known {
-			t.Errorf("docs/architecture.md draws the interface %s, which is none of the seams", name)
+	drawn := readDiagram(t, "Built to change", "seams", "class-diagram")
+	seen, ids := map[string]bool{}, map[string]string{}
+	for _, class := range drawn.Classes {
+		ids[class.ID] = class.Name
+		if class.Stereotype != "interface" {
 			continue
 		}
-		seen[name] = true
-		var drawn []string
-		has := slices.Clone(seam)
-		for _, match := range method.FindAllStringSubmatch(class[2], -1) {
-			drawn = append(drawn, match[1])
+		seam, known := seams[class.Name]
+		if !known {
+			t.Errorf("seams draws the interface %s, which is none of the seams", class.Name)
+			continue
 		}
-		slices.Sort(drawn)
+		seen[class.Name] = true
+		var methods []string
+		for _, method := range class.Methods {
+			methods = append(methods, method.Name)
+		}
+		for _, attribute := range class.Attributes {
+			methods = append(methods, attribute.Name)
+		}
+		has := slices.Clone(seam)
+		slices.Sort(methods)
 		slices.Sort(has)
-		if !slices.Equal(drawn, has) {
-			t.Errorf("docs/architecture.md draws %s with %v, it has %v", name, drawn, has)
+		if !slices.Equal(methods, has) {
+			t.Errorf("seams draws %s with %v, it has %v", class.Name, methods, has)
+		}
+	}
+	implements := map[string]bool{}
+	for _, relation := range drawn.Relations {
+		if relation.Kind == "realization" {
+			implements[ids[relation.From]+" "+ids[relation.To]] = true
 		}
 	}
 	for name := range seams {
 		if !seen[name] {
-			t.Errorf("docs/architecture.md does not draw the interface %s", name)
+			t.Errorf("seams does not draw the interface %s", name)
 		}
 		for _, implementation := range []string{"Client", "Fake"} {
-			if name != "Log" && !strings.Contains(blocks[0], "  "+name+" <|.. "+implementation+"\n") {
-				t.Errorf("docs/architecture.md does not draw that %s implements %s", implementation, name)
+			if name != "Log" && !implements[implementation+" "+name] {
+				t.Errorf("seams does not draw that %s implements %s", implementation, name)
 			}
 		}
 	}
@@ -208,16 +296,22 @@ func TestClassDiagramHasTheSeams(t *testing.T) {
 
 func TestArchitectureShowsEveryPart(t *testing.T) {
 	t.Parallel()
-	blocks := mermaidBlocks(architectureSection(t, "Architecture"), "flowchart LR")
-	if len(blocks) != 1 {
-		t.Fatalf("docs/architecture.md has %d pictures of the parts", len(blocks))
+	drawn := readDiagram(t, "Architecture", "parts", "component-diagram")
+	var names, optional []string
+	for _, element := range drawn.Elements {
+		names = append(names, element.Name)
+		if element.Stereotype == "optional" {
+			optional = append(optional, element.ID)
+		}
 	}
+	all := strings.Join(names, "\n")
 	for _, part := range []string{"partition dispatch", "store:", "partition worker", "web app", "sign-in", "log viewer", "MCP server", "notifier"} {
-		if !strings.Contains(blocks[0], part) {
+		if !strings.Contains(all, part) {
 			t.Errorf("the picture of the parts does not show %q", part)
 		}
 	}
-	if !strings.Contains(blocks[0], "class NT,K,S,B,MCP,P optional") {
-		t.Error("the picture of the parts does not mark the optional ones")
+	slices.Sort(optional)
+	if want := []string{"B", "K", "MCP", "NT", "P", "S"}; !slices.Equal(optional, want) {
+		t.Errorf("the picture of the parts marks %v as optional, not %v", optional, want)
 	}
 }

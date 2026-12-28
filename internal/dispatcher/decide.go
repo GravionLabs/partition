@@ -116,7 +116,7 @@ func refuseWrites(kind store.Kind, f flow.Flow, d flow.Decision) error {
 			continue
 		}
 		switch a.Kind {
-		case flow.ActionMerge, flow.ActionReadPull, flow.ActionHandover, flow.ActionResume, flow.ActionMirror, writeClose, writeDeleteBranch, flow.ActionPublishReport:
+		case flow.ActionMerge, flow.ActionReadPull, flow.ActionHandover, flow.ActionResume, flow.ActionMirror, writeClose, writeDeleteBranch, flow.ActionPublishReport, flow.ActionFileFaults:
 			return fmt.Errorf("a %s may not %s", kind, a.Kind)
 		}
 	}
@@ -136,6 +136,10 @@ func (r *Reactor) currentPolicy(ctx context.Context, tx store.Tx, set ReactorRep
 		case err != nil:
 			return policy, err
 		}
+	}
+	// A replay run keeps the prompts of its configuration.
+	if replay, err := r.store.ReplayItemTx(ctx, tx, item.Ref); err != nil || replay != nil {
+		return policy, err
 	}
 	return r.withStoredPrompts(ctx, tx, policy)
 }
@@ -158,6 +162,14 @@ func (r *Reactor) withStoredPrompts(ctx context.Context, tx store.Tx, policy flo
 	}
 	policy.Prompts, policy.PromptVersions = prompts, versions
 	return policy, nil
+}
+
+// sessionOf is the session a job of a flow asks a worker for.
+func sessionOf(job flow.Job) protocol.Session {
+	return protocol.Session{
+		Role: job.Role, Prompt: job.Prompt, Ref: job.Ref, Base: job.Base, Tier: job.Tier,
+		Harness: job.Harness, Model: job.Model, ResultSchema: job.ResultSchema, NoTools: job.NoTools,
+	}
 }
 
 // decide calls the flow, checks its decision and stores it in tx: the item's
@@ -246,11 +258,8 @@ func (r *Reactor) decide(ctx context.Context, tx store.Tx, f flow.Flow, policy f
 			User: job.User, Item: item.Ref, Needs: job.RequiredTags, Priority: job.Priority, Waiting: accepted.Waiting,
 			Paths:         accepted.Paths,
 			Cause:         ev.Position,
-			PromptVersion: job.PromptVersion,
-			Session: protocol.Session{
-				Role: job.Role, Prompt: job.Prompt, Ref: job.Ref, Base: job.Base, Tier: job.Tier,
-				Harness: job.Harness, Model: job.Model, ResultSchema: job.ResultSchema,
-			},
+			PromptVersion: job.PromptVersion, PartVersions: job.PartVersions,
+			Session: sessionOf(job),
 		})
 		if err != nil {
 			return err

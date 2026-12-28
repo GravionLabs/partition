@@ -21,8 +21,11 @@ The URL and the fingerprint are those of the workers ([step 2](running.md#2-cert
 - **Paused:** the [pauses](queue.md#pause), with since when, who asked and the reason. Only while something is paused.
 - **Holding up:** only while the instance is [idle](#idle-instance), below a line that says since when: the items that hold up released issues, those that hold up the most first, each with its reason (`handed over`, `not released` or `merged but still open`) and how many issues it holds up.
 - **Repositories that cannot be read:** those whose [last read failed](read.md#repositories-that-cannot-be-read), with the code, since when, the reason and, for a missing base, the branch. Only while there is one.
+- **Release pull requests that need a person, without a comment:** those on which GitHub [refuses the comment](read.md#release-pull-requests-nobody-was-told-about) that says so, with the code, since when, what the comment would have said and why it is missing. Only while there is one.
 - **Cost:** the known [cost of the day](queue.md#daily-cost-limit) against the limit, and the sessions without a known cost. Only with a limit.
 - **Releases:** the open [releases](releases.md#releases), with their step and what they wait for, marked when that is a person. Only while one is open.
+- **Trains:** the [merge trains](read.md#merge-trains) that run or wait, each with its repository, base, number (`next train` for those that wait), state and pull requests. Only while there is one.
+- **Breakdown label starts nothing:** the open issues with the [breakdown label](github-app.md#the-breakdown-label) that are no Feature, each with the reason. Only while there is one.
 - **Handed over:** the items that need a person, with the reason. One that is released again and waits only for blockers is not among them.
 - **Running:** the sessions, with item, role, worker and start.
 - **Waiting:** the other open items with their step, since when a session waits for a worker and [why](read.md#why-a-job-waits).
@@ -74,55 +77,7 @@ Give the token file as an absolute path and keep it at mode 0600. The command ho
 | `item` | one item (`repo`, `number`) with its step, the findings and evidence of its reviews and its events |
 | `figures` | the [figures of a period](read.md#figures-of-a-period) (`since`, optionally `until` and `repo`) |
 
-These tools only read and show what the read token may see. A long answer is cut and says in `left_out` what is missing. Titles, reasons and findings are text from GitHub and from sessions: they are returned as data, without control and invisible characters. When the dispatcher does not answer, the fingerprint is wrong or the token is revoked, the tool returns an error that says which, and the server goes on. After a new token, put it in the file and start the server again (in Claude Code with `/mcp`).
-
-### Sign in at the command line
-
-A person signs in once in the browser, and `partition mcp --write` then acts with their roles, as the [web app](web-app.md#web-app) does. It needs the web app and [Keycloak](web-setup.md#sign-in-keycloak-on-server), an account [linked to a user](configuration.md#web-app), [`web.cli_client_id`](configuration.md#web-app) in `partition.yaml`, and `ca.crt` of [`partition cert ca`](web-setup.md#certificates-for-browsers) on your machine:
-
-```sh
-partition login --web https://<server name>:8446 --ca-file /home/<you>/.config/partition/ca.crt
-```
-
-It prints an address and a code. Open the address on any device with the CA installed, sign in and enter the code. The refresh token is kept in `partition/login.json` of your configuration directory (`~/.config` on Linux, `~/Library/Application Support` on macOS), or where `--login-file` names, with mode 0600; a file with another mode is refused. Access tokens stay in memory. Several servers of yours may use the file at once.
-
-The sign-in asks for the scope `offline_access`, so it does not end with the session of your browser. It lasts as long as the identity provider keeps such a session: in Keycloak 30 days without use. `partition logout` ends it at the provider and removes the file; when the provider cannot be reached, the file is kept, so that you can run it again. When a sign-in has ended, the tools say so: run `partition login` again.
-
-**A realm that exists** is not imported again, so add the client `partition-cli` by hand, once, as an [administrator](web-setup.md#first-administrator) with `kc` as there:
-
-```sh
-kc create clients -r partition -s clientId=partition-cli -s 'name=partition command line' \
-  -s publicClient=true -s standardFlowEnabled=false -s directAccessGrantsEnabled=false \
-  -s 'attributes."oauth2.device.authorization.grant.enabled"=true' \
-  -s 'protocolMappers=[{"name":"audience-partition-dispatcher","protocol":"openid-connect","protocolMapper":"oidc-audience-mapper","config":{"included.custom.audience":"partition-dispatcher","access.token.claim":"true","id.token.claim":"false"}}]'
-```
-
-Then set `cli_client_id: partition-cli` in the `web` section of `partition.yaml` and start the dispatcher again. Without the client, `partition login` says so and the web app works as before.
-
-### Let the agent change something
-
-Start the server with `--write` while you are signed in; with another file of the sign-in, also name it with `--login-file`:
-
-```sh
-claude mcp add --scope user partition -- partition mcp --write \
-  --dispatcher https://<server name>:8443 \
-  --token-file /home/<you>/.config/partition/alice.read-token \
-  --fingerprint sha256:<64 hex>
-```
-
-Without `--write` or without a sign-in the server has only the tools that read, and says why on its standard error.
-
-| Tool | Changes | Role |
-| :-- | :-- | :-- |
-| `pause`, `unpause` | the pause of a repository (`repo`), or without it of the instance; `pause` takes a `kind`, `all` (the default) or [`new_items`](queue.md#pause-new-items-only), and a `reason` | `partition-admin`; a repository of yours also `partition-operator` |
-| `set_slots` | the limit of the slots of a worker (`user`, `worker`, `slots`, optionally `until`); `slots` null removes it | `partition-operator` for your workers, with `partition-admin` too for every worker |
-| `give_back` | a handed-over item (`repo`, `number`) goes back to partition | as for [Hand over to poimen](web-app.md#hand-over-to-poimen) |
-| `set_cost_limit` | the cost limit of a day (`usd`, optionally `time_zone`); `usd` null ends it | `partition-admin` |
-| `set_schedule` | the schedule of a worker (`user`, `worker`, `time_zone`, `schedule`); `schedule` null removes it | `partition-operator` for your workers, `partition-admin` for every worker |
-
-No tool changes a [prompt](read.md#read-and-change-prompts), and the dispatcher refuses a change of one with the sign-in of `partition login`.
-
-Each tool changes one thing, answers what was before and after (`give_back` waits up to 15 seconds for the dispatcher to take the item, and otherwise says that it has not yet, without an `after`), and is marked as changing, so that the harness asks you before it runs. Leave that question on: an agent also reads titles and findings that others wrote, and these could ask it to change something. No tool adds or changes a repository or a label, approves a release, merges, sets a ready mark or changes `partition.yaml`. The dispatcher checks your rights, and its refusal reaches the agent with its reason.
+The tools only read and show what the read token may see. The operation is changed in the [web app](web-app.md#web-app) or with the [commands](commands.md) on `server`. A long answer is cut and says in `left_out` what is missing. Titles, reasons and findings are text from GitHub and from sessions: they are returned as data, without control and invisible characters. When the dispatcher does not answer, the fingerprint is wrong or the token is revoked, the tool returns an error that says which, and the server goes on. After a new token, put it in the file and start the server again (in Claude Code with `/mcp`).
 
 ## A skill for Claude Code
 
@@ -161,7 +116,7 @@ The log has `instance.idle_started` and `instance.idle_ended` ([events](events.m
 
 ## Notifications
 
-With [`notify.url_file`](configuration.md#notifications) the dispatcher sends a short message when an item needs a person, a secret scanning alert is new, a base stays red or the [instance is idle](#idle-instance), so nobody has to watch GitHub or `partition status`. It is off by default. On `server`:
+With [`notify.url_file`](configuration.md#notifications) the dispatcher sends a short message when an item needs a person, a base stays red or the [instance is idle](#idle-instance), so nobody has to watch GitHub or `partition status`. It is off by default. On `server`:
 
 ```sh
 mkdir -p ~/.config/partition
@@ -169,11 +124,10 @@ mkdir -p ~/.config/partition
 partition notify test --config partition.yaml
 ```
 
-The message leaves the machine: it names the repository and the number of the item, release pull request or collecting issue, a reason code, the link to the issue and for `refinement` the number of open questions, for `secret_scanning` only the repository, the code and the link to its alerts, for `base_red` and `base_green` only the repository, the code and the link to the branch, or for `many` only a count. What each code means is in [configuration.md](configuration.md#notifications).
+The message leaves the machine: it names the repository and the number of the item, release pull request or collecting issue, a reason code, the link to the issue and for `refinement` the number of open questions, for `base_red` and `base_green` only the repository, the code and the link to the branch, or for `many` only a count. What each code means is in [configuration.md](configuration.md#notifications).
 
 - A [conflicting release pull request](flow.md#a-conflicting-release-pull-request) that no session takes on, or whose solution partition does not merge, is told once each, with the reason `release_conflict`.
 - A [collecting issue](github-app.md#the-collecting-issue) of a refine run is told once, when it was first written, with the reason `refinement`: the number and link are those of the collecting issue, and the message names the number of open questions.
-- New [secret scanning alerts](github-app.md#secret-scanning-alerts) of a repository are told with the reason `secret_scanning`: one message for those of one read, with the repository and the link to its list of alerts, and nothing of an alert.
 - An [idle instance](#idle-instance) is told once per idle time with the reason `idle`, the number and link those of the item that holds up the most (if all blockers are in work, of the first released issue that waits). The next message needs a session in between, also after a pause ended the idle time.
 - A base that has been [red](github-app.md#the-base) for 10 minutes is told once with the reason `base_red`, and once with `base_green` when it is green again, with the repository and the link to the branch and no name of a check. A shorter red phase is not told, and `base_green` follows only a `base_red` that was sent.
 - A handover is told once; a second handover of the same item is a new message. Handovers older than an hour, for example from before the section was added, are not told.

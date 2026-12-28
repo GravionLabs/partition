@@ -1,33 +1,19 @@
 package flow
 
-import (
-	"slices"
-	"time"
-)
+import "slices"
 
 const (
-	// EventPathsAllowed is appended when an admin allows an issue every
-	// protected path in the web app; the payload is a PathsAllowed. The
-	// dispatcher reads it at the merge, for items of every version.
+	// EventPathsAllowed was appended until 2026-12-27, when an admin allowed an
+	// issue every protected path (ADR 0009). Nothing writes it any more; the
+	// flows from v14 on still decide on it, so that a log with one replays.
 	EventPathsAllowed = "item.paths_allowed"
-	// EventPathsDisallowed takes that back, with the same payload.
+	// EventPathsDisallowed took that back.
 	EventPathsDisallowed = "item.paths_disallowed"
 )
 
-// PathsAllowed is the payload of EventPathsAllowed and EventPathsDisallowed.
-type PathsAllowed struct {
-	By  string `json:"by"`
-	Via string `json:"via"`
-	// BodySHA256 is that of the accepted text the permission is for: another
-	// text ends it.
-	BodySHA256 string `json:"body_sha256"`
-	// At is when the person gave it.
-	At time.Time `json:"at"`
-}
-
 // DefaultV14 is the flow "default" v14. It decides like v13, except that an
 // item handed over because its pull request changes a protected path goes on
-// with the merge when an admin allows its issue every path: without another
+// with the merge when an admin allowed its issue every path: without another
 // review, as long as the head is the approved one.
 type DefaultV14 struct{ DefaultV13 }
 

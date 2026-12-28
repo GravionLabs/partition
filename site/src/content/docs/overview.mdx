@@ -14,9 +14,9 @@ import Workflow from '../../components/Workflow.astro';
 | Store, Postgres | holds the event log, the state of each issue, the jobs and the leases |
 | Worker, `partition worker` | takes jobs of its user and runs each as a session of Claude Code in a git worktree |
 | [Web app](/web-app#web-app), optional | shows in a browser what runs, waits and needs a person; served by the dispatcher on a listener of its own |
-| [Sign-in](/web-setup#sign-in-keycloak-on-server), optional | an identity provider, such as Keycloak; the web app and `partition mcp --write` need it |
+| [Sign-in](/web-setup#sign-in-keycloak-on-server), optional | an identity provider, such as Keycloak; the web app needs it |
 | [Log viewer](/logs#logs-seq-on-server), optional | Seq takes the log lines of dispatcher and workers and the events |
-| [MCP server](/watching#ask-from-a-coding-agent), `partition mcp`, optional | lets a coding agent ask for the state and, signed in with `--write`, make a few changes such as a pause |
+| [MCP server](/watching#ask-from-a-coding-agent), `partition mcp`, optional | lets a coding agent ask for the state; it changes nothing |
 | [Notifier](/watching#notifications), optional | part of the dispatcher; sends a short message when an item needs a person or a worker is silent |
 
 What each word means is in the [glossary](/glossary).

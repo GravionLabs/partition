@@ -128,7 +128,15 @@ func (s *Server) writeState(w http.ResponseWriter, r *http.Request, reader store
 	out := readState(state, s.now())
 	addVersions(&out, s.version)
 	addTakeOver(&out, s.flows)
-	out.Backup = readBackup(state.LastBackup, s.backupWarn, s.now())
+	if err := addTrains(&out, state, reader, users); err != nil {
+		s.internal(w, r, err)
+		return
+	}
+	s.addRefusedBreakdowns(&out, reader, users)
+	if out.Backup, err = readBackup(r.Context(), s.store, state.LastBackup, s.now()); err != nil {
+		s.internal(w, r, err)
+		return
+	}
 	// After the database: an issue accepted in between shows as an event after
 	// the position of the state.
 	s.addBlocked(&out, reader, set, users)
@@ -146,10 +154,6 @@ func (s *Server) writeState(w http.ResponseWriter, r *http.Request, reader store
 		})
 	}, s.now())
 	if err != nil {
-		s.internal(w, r, err)
-		return
-	}
-	if out.SecretAlerts, err = secretAlerts(r.Context(), s.store, reader, set, users); err != nil {
 		s.internal(w, r, err)
 		return
 	}
@@ -176,26 +180,6 @@ func priorityOf(priorities []store.IssuePriority, repo string, number int) (prio
 		}
 	}
 	return "", ""
-}
-
-// addVersions names the version of the dispatcher and marks the workers with
-// another one. A worker of an unknown version is not marked.
-func addVersions(out *protocol.ReadState, version string) {
-	out.DispatcherVersion = version
-	for i, w := range out.Workers {
-		out.Workers[i].VersionDiffers = version != "" && w.Version != "" && w.Version != version
-	}
-}
-
-// readBackup is the last good backup as the state names it. It is too old when
-// it ended longer ago than warnAfter; without one, or with a zero warnAfter,
-// nothing is.
-func readBackup(last *time.Time, warnAfter time.Duration, now time.Time) *protocol.ReadBackup {
-	if last == nil {
-		return &protocol.ReadBackup{}
-	}
-	at := last.UTC()
-	return &protocol.ReadBackup{At: &at, TooOld: warnAfter > 0 && now.Sub(at) > warnAfter}
 }
 
 // addBlocked adds to the state what the reader may see of the blocked issues,
@@ -267,12 +251,8 @@ func readState(st store.State, now time.Time) protocol.ReadState {
 		Version: protocol.ReadVersion, Position: st.Position, ReadAt: now.UTC(),
 		Workers: []protocol.ReadWorker{}, Items: []protocol.ReadItem{},
 		WaitingJobs: []protocol.ReadWaitingJob{}, Leases: []protocol.ReadLease{}, Pauses: []protocol.ReadPause{},
-		Tasks: []protocol.ReadTask{}, Releases: readReleases(st.Releases), RedBases: []protocol.ReadRedBase{},
-	}
-	for _, b := range st.RedBases {
-		out.RedBases = append(out.RedBases, protocol.ReadRedBase{
-			Repo: b.Repo, Branch: b.Branch, Commit: b.Commit, Since: b.Since.UTC(), URL: b.URL,
-		})
+		Tasks: []protocol.ReadTask{}, Releases: readReleases(st.Releases), RedBases: readRedBases(st.RedBases),
+		UntoldReleases: readUntoldReleases(st.UntoldReleases),
 	}
 	for _, p := range st.Pauses {
 		out.Pauses = append(out.Pauses, protocol.ReadPause{Repo: p.Repo, Kind: p.Kind, Reason: p.Reason, By: p.By, Since: p.Since.UTC()})
@@ -317,7 +297,7 @@ func readState(st store.State, now time.Time) protocol.ReadState {
 		if w.Applied != nil {
 			current := *w.Applied == w.Revision
 			worker.FollowsSettings, worker.SettingsRevision, worker.SettingsCurrent = true, w.Applied, &current
-			worker.MaxSlots, worker.RefusedSettings = w.MaxSlots, w.Refused
+			worker.RefusedSettings = w.Refused
 		}
 		if !w.Until.IsZero() {
 			until := w.Until.UTC()
@@ -400,69 +380,6 @@ func readState(st store.State, now time.Time) protocol.ReadState {
 	return out
 }
 
-// readReleases keeps of each repository its open release and the last ended
-// one. The rows are the two newest of each, the newest first, so the second of a
-// repository counts only behind an open one.
-func readReleases(rows []store.ReleaseRow) []protocol.ReadRelease {
-	out := []protocol.ReadRelease{}
-	for _, row := range rows {
-		if n := len(out); n > 0 && strings.EqualFold(out[n-1].Repo, row.Ref.Repo) && !out[n-1].Open {
-			continue
-		}
-		out = append(out, readRelease(row))
-	}
-	return out
-}
-
-func readRelease(row store.ReleaseRow) protocol.ReadRelease {
-	release := protocol.ReadRelease{
-		Repo: row.Ref.Repo, Number: row.Ref.Number, User: row.User, Step: row.Step,
-		Open: !slices.Contains(flow.ReleaseEndSteps(), row.Step), Items: []int{},
-	}
-	var st flow.ReleaseState
-	// A state that cannot be read ends the release at its next event.
-	// No command takes it either.
-	readable := true
-	if len(row.State) > 0 && json.Unmarshal(row.State, &st) != nil {
-		st, readable = flow.ReleaseState{}, false
-	}
-	if release.Open && readable {
-		release.Commands = flow.ReleaseCommands(row.Step, st)
-	}
-	if !release.Open && row.StepChangedAt != nil {
-		at := row.StepChangedAt.UTC()
-		release.EndedAt = &at
-	}
-	release.Commit = st.Commit
-	if m := st.Milestone; m != nil {
-		release.Milestone = &protocol.ReadMilestone{Number: m.Number, Title: m.Title}
-		release.Left = st.Left
-	}
-	release.Items = append(release.Items, st.Items...)
-	if c := st.Candidate; c != nil {
-		release.Candidate = &protocol.ReadCandidate{Commit: c.Commit, Version: c.Version, URL: c.URL}
-	}
-	if st.Run != nil {
-		release.RunURL = st.Run.URL
-	}
-	// After the merge the release run is the one to look at.
-	if st.Deploy != nil {
-		release.RunURL = st.Deploy.URL
-	}
-	switch {
-	case !release.Open:
-		release.Reason = st.Reason
-		if row.Step == flow.StepReleased {
-			release.ReleasedVersion = st.Version
-		}
-	case row.Step == flow.StepNew:
-		release.Waiting = "the dispatcher"
-	default:
-		release.Waiting, release.NeedsPerson = st.Waiting, flow.ReleaseNeedsPerson(row.Step)
-	}
-	return release
-}
-
 func readWaitingJob(j store.WaitingJob) protocol.ReadWaitingJob {
 	overlaps := ""
 	if j.Overlaps != nil {
@@ -517,7 +434,7 @@ func (s *Server) writeFindings(w http.ResponseWriter, r *http.Request, reader st
 			Job: jobPrefix + strconv.FormatInt(review.JobID, 10), Time: review.Time.UTC(),
 			Verdict: review.Result.Verdict, Commit: review.Result.Commit,
 			Findings: append([]protocol.Finding{}, review.Result.Findings...),
-			Evidence: review.Result.Evidence,
+			Evidence: review.Result.Evidence, Notes: review.Result.Notes,
 		})
 	}
 	data, err := json.Marshal(out)

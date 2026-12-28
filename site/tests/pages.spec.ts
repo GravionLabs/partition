@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { page, pages, source, target } from '../pages.mjs';
+import { linked } from '../pictures.mjs';
 
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8');
 
@@ -67,5 +68,15 @@ describe('the pages from docs/', () => {
       expect(page(read(`../../${source(name)}`), description, source(name))).not.toMatch(/^\s*(```|~~~)\s*mermaid/m);
     }
     expect(page(read('../../docs/flow.md'), 'D', 'docs/flow.md')).toContain('[Diagram on GitHub](');
+  });
+
+  it('shows the diagrams of the architecture page as pictures of a release, with no link in their place', () => {
+    const text = page(read('../../docs/architecture.md'), pages.architecture, source('architecture'));
+    expect(text).not.toContain('Diagram on GitHub');
+    for (const name of ['parts', 'events', 'job-and-lease', 'item-way', 'handover', 'seams']) {
+      expect(text).toContain(`](https://gravionlabs.github.io/partition/pictures/diagram-${name}-light.png)`);
+      expect(linked()).toContain(`diagram-${name}-dark.png`);
+      expect(text).toContain(`](https://github.com/GravionLabs/partition/blob/main/docs/diagrams/${name}.uml.yaml)`);
+    }
   });
 });

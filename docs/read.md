@@ -37,7 +37,7 @@ curl --cacert dispatcher.crt -H "Authorization: Bearer $(cat alice.read-token)" 
 - **`GET /v1/state`** answers with the workers, items, waiting jobs and leases, and the `position` of the stream they were read at, all from one read-only transaction. It also names the [issues that wait for a blocker](#issues-that-wait-for-a-blocker), which come from the memory of the dispatcher.
 - **`GET /v1/events?after=<position>`** answers with a `text/event-stream` of the events after the position. The header `Last-Event-ID` wins over `after`. `after=0` is the whole log. A request without a position is 400; a position beyond the last one, as after a restored database, is 409: read the state again.
 
-- **`GET /v1/findings?repo=<owner/repo>&number=<n>`** answers with the findings of the reviews of one item: every succeeded `review` session with its verdict and reviewed commit, the oldest first, each finding with its text and, when it names them, path, line and [`kind`](protocol.md#kind-of-a-finding), one of a fixed list. A finding without a `kind` counts as `unknown`. The verdicts of other roles are no reviews. A reader sees the findings of the items it sees in the state; for any other item the answer is 404, the same as for one that does not exist. Findings can quote code, so only this exchange carries them: the stream leaves them out. A review also has its [`evidence`](protocol.md#evidence) for the acceptance criteria, when it gave one: each entry with `criterion`, `met` and, when it names them, `test`, `path`, `symbol` and `note`. A stored result can have evidence of any shape; an entry that cannot be read is left out and the verdict and the findings are still returned. Evidence can quote code too, so it goes the same way as the findings.
+- **`GET /v1/findings?repo=<owner/repo>&number=<n>`** answers with the findings of the reviews of one item: every succeeded `review` session with its verdict and reviewed commit, the oldest first, each finding with its text and, when it names them, path, line and [`kind`](protocol.md#kind-of-a-finding), one of a fixed list. A finding without a `kind` counts as `unknown`. The verdicts of other roles are no reviews. A reader sees the findings of the items it sees in the state; for any other item the answer is 404, the same as for one that does not exist. Findings can quote code, so only this exchange carries them: the stream leaves them out. A review also has its [`evidence`](protocol.md#evidence) for the acceptance criteria, when it gave one: each entry with `criterion`, `met` and, when it names them, `test`, `path`, `symbol` and `note`. A stored result can have evidence of any shape; an entry that cannot be read is left out and the verdict and the findings are still returned. Its [`notes`](protocol.md#notes-of-a-review), what it saw that does not block, stand beside the findings, each with its text and, when it names one, the path; a note that cannot be read is left out, and `notes` with it when none is left. Evidence and notes can quote code too, so they go the same way as the findings.
 
 - **`GET /v1/item-events?repo=<owner/repo>&number=<n>`** answers with the [events of one item](#the-past-of-an-item), in parts, as the messages of the stream.
 - **`GET /v1/totals?since=<time>&until=<time>`**, with an optional `repo=<owner/repo>`, answers with the [figures of the period](#figures-of-a-period).
@@ -47,11 +47,11 @@ curl --cacert dispatcher.crt -H "Authorization: Bearer $(cat alice.read-token)" 
 - **`GET /v1/intake`** answers with the [intake](#intake): the open proposals and the issues with the accept label that are not accepted, each with the reason.
 - **`GET /v1/open-issues?repo=<owner/repo>`** answers with the [open issues partition does not have yet](#open-issues), and **`GET /v1/open-issue?repo=<owner/repo>&number=<n>`** with the text of an open issue.
 
-[`partition mcp`](watching.md#ask-from-a-coding-agent) is a reader for a coding agent: it asks the state, the findings, the events of an item and the totals with a read token, not the stream, the trends, the report of a period or the flows, and answers the tool calls of the Model Context Protocol. With `--write` it also calls the [web listener](#a-signed-in-person), as the signed-in person, for its writes and what they need to read.
+[`partition mcp`](watching.md#ask-from-a-coding-agent) is a reader for a coding agent: it asks the state, the findings, the events of an item and the totals with a read token, not the stream, the trends, the report of a period or the flows, and answers the tool calls of the Model Context Protocol.
 
 ## Backups
 
-`backup` of the state says how old the last good [backup](updating.md#back-up-the-database) is: `at` is when the last run of `backup.command` that succeeded ended, and `too_old` is true when that is longer ago than [`backup.warn_after`](configuration.md#backup). A failed run and one without an end change nothing. Without a good backup `at` is absent; `too_old` is false then, and without `warn_after`. Every reader gets it. A dispatcher of an older release sends no `backup`.
+`backup` of the state says how old the last good [backup](updating.md#back-up-the-database) is: `at` is when the last run of `backup.command` that succeeded ended, and `too_old` is true when that is longer ago than [`warn_after`](configuration.md#backup) of the setting `backup`. A failed run and one without an end change nothing. Without a good backup `at` is absent; `too_old` is false then, and without `warn_after`. Every reader gets it. A dispatcher of an older release sends no `backup`.
 
 The events `backup.started` and `backup.finished` belong to no item, so the stream sends them to a reader with `--all` only; others see the new time with their next read of the state.
 
@@ -81,7 +81,7 @@ The event log has them too, so figures can be read against versions: `dispatcher
 
 ## Settings of the workers
 
-Each worker of the state has `follows_settings`: whether it named, at its last registration, the revision of the [settings](configuration.md#settings-of-the-workers) it applies. A worker of an older version of partition does not follow settings: it is `false`, and the worker has none of the fields below. A follower has `settings_revision`, the applied one, `settings_current`, whether that is the one that holds now, and, when it has them, `max_slots` and `refused_settings`, a list of `key` and `reason`. A worker whose file lists [`models`](worker.md#model-and-effort) also has `harnesses`, each with `harness`, `models`, `tiers` and `efforts` as its last registration named them. `slots`, `used` and `free` are those of its registration, whatever the store says. A dispatcher of an older version of partition sends none of these fields.
+Each worker of the state has `follows_settings`: whether it named, at its last registration, the revision of the [settings](configuration.md#settings-of-the-workers) it applies. A worker of an older version of partition does not follow settings: it is `false`, and the worker has none of the fields below. A follower has `settings_revision`, the applied one, `settings_current`, whether that is the one that holds now, and, when it refused some, `refused_settings`, a list of `key` and `reason`. `harnesses` has the harnesses whose [model and effort](worker.md#model-and-effort) the settings choose, each with `harness`, `tiers` and `efforts` as the last registration named them; a worker of the release before is listed there only with a harness for which its file has `models`. `slots`, `used` and `free` are those of its registration, whatever the store says. A dispatcher of an older version of partition sends none of these fields.
 
 ## Kept worktrees
 
@@ -227,7 +227,7 @@ The report has the quality and disturbance figures of [`partition report`](repor
     "versions": [{
       "version": 1,
       "steps": [{"name": "new", "kind": "start"}, {"name": "implement", "kind": "session", "role": "implement"}],
-      "transitions": [{"from": "new", "to": "implement", "cause": "the item is accepted"}]
+      "transitions": [{"from": "new", "to": "implement", "cause": "the item is accepted", "main": true}]
     }]
   }],
   "routes": [
@@ -237,7 +237,7 @@ The report has the quality and disturbance figures of [`partition report`](repor
 }
 ```
 
-- **`flows`** are all registered flows, those of tasks and releases too, by name. `versions` are ascending, `latest` is the highest. Each has its `steps` and `transitions`; a step has a `kind` (`start`, `session`, `wait`, `merge`, `person` or `end`), a `role` when a session runs in it, `other_roles` when that session may have another role instead, and `optional` when a policy may switch it off. A transition from `*` leads there from every step but that one and those that end an item. `disturbance` marks what is not the normal way.
+- **`flows`** are all registered flows, those of tasks and releases too, by name. `versions` are ascending, `latest` is the highest. Each has its `steps` and `transitions`; a step has a `kind` (`start`, `session`, `wait`, `merge`, `person` or `end`), a `role` when a session runs in it, `other_roles` when that session may have another role instead, and `optional` when a policy may switch it off. A transition from `*` leads there from every step but that one and those that end an item. `disturbance` marks what is not the normal way. `main` marks the ways of the main way, one chain from the `start` of the flow to an end, or to `handover` where the flow leads to no other end; no disturbance is one, and a dispatcher of an older version sends none.
 - **`routes`** are those of `partition.yaml`, in the order they are tried: the first that matches applies. Each names its `repo` or `label` (both absent for the default route), the `policy`, the `flow`, the `version` new items start on, the steps switched off (`steps_off`) and the additional `gates`. An item keeps the version it started on, so it can differ from that of its route.
 - A route by repository is in the answer only for a reader who may see that repository: the user of the repository, or a reader of every user. One of a repository that is not configured is shown to the latter only. A route without a repository, so also the default route, is shown to every reader.
 - Prompts, paths of files and secrets are not part of the answer.
@@ -248,7 +248,7 @@ The [web listener](web-setup.md#web-listener) serves the same `GET /v1/state`, `
 
 The `roles` of `GET /v1/me` are `admin`, `operator` and `prompt_editor`, whatever the provider calls them.
 
-Two requests are on the web listener only. `GET /config.json` needs no token and answers what a sign-in needs: `issuer`, `client_id`, when one is configured, `cli_client_id`, and `docs_url`, the address of the documentation the app links into ([`web.docs_url`](configuration.md#web-app)); it is not there when the links are off. `GET /v1/me` answers who is signed in, with `user` and the `roles` of the token, and, when [`web.log_viewer_url`](configuration.md#web-app) is set, `log_viewer_url`, the address of the log viewer without a slash at its end. Only a signed-in person gets it: `GET /config.json` does not have it. A dispatcher without the key, or of an older version, does not send the field. With it the app [links into the viewer](web-app.md#open-the-logs-of-an-item), which asks for its own login.
+Two requests are on the web listener only. `GET /config.json` needs no token and answers what a sign-in needs: `issuer`, `client_id` and `docs_url`, the address of the documentation the app links into ([`web.docs_url`](configuration.md#web-app)); it is not there when the links are off. `GET /v1/me` answers who is signed in, with `user` and the `roles` of the token, for an admin or operator with grants `repos`, the repositories granted to the user that accept new items, and, when [`web.log_viewer_url`](configuration.md#web-app) is set, `log_viewer_url`, the address of the log viewer without a slash at its end. Only a signed-in person gets it: `GET /config.json` does not have it. A dispatcher without the key, or of an older version, does not send the field. With it the app [links into the viewer](web-app.md#open-the-logs-of-an-item), which asks for its own login.
 
 On this page `partition-admin`, `partition-operator` and `partition-prompt-editor` stand for the roles that [`web.admin_role`, `web.operator_role` and `web.prompt_editor_role`](configuration.md#web-app) name; those are the names of the example, and the last one is also the name without the key. `partition-prompt-editor` is given to a person, not for a repository, and only [changes prompts](#read-and-change-prompts).
 
@@ -432,22 +432,9 @@ The answer is `{"version":1,"user":"alice","worker":"laptop","max":2,"used":0,"l
 | 409 | `session_running` | a session of the item still runs |
 | 409 | `given_back_already` | it was given back, and the dispatcher has not taken that yet |
 
-### Allow an issue protected paths
-
-`GET /v1/allowed-paths?repo=owner/name&number=7` says whether an issue has the [permission for every protected path](flow.md#the-permission-for-one-issue), to everybody who may see the item: `allowed`, with `by` and `since`; `body_sha256`, that of the accepted text; `never`, the paths a person merges in any case; `merged` and `merged_by`, the paths a merge changed by a permission; and `may_change`, whether the reader may give or take it back now.
-
-`POST /v1/allowed-paths` with `{"repo":"owner/name","number":7,"allow":true,"body_sha256":"…"}` gives it for the text the person read, and with `"allow":false` takes it back. It answers like the GET; a request that changes nothing writes no event. It needs `partition-admin` and an access token of the web app (`web.client_id`): one of `partition login`, one that names no client, and any token when `web.cli_client_id` is the same client get 403 `no_right`. No command, no label and no comment gives it, and `partition mcp` has no tool for it.
-
-| Status | `error` | Means |
-| :-- | :-- | :-- |
-| 404 | `no_item` | there is no such item, or the person may not see it |
-| 409 | `no_permission_possible` | the item is merged or closed, or it is not of the repository of partition |
-| 409 | `withdrawn` | the issue is closed or no longer ready |
-| 409 | `issue_changed` | the accepted text is another one than the person read |
-
 ## Hand an issue over
 
-`POST /v1/ready` and `POST /v1/refine` of the web listener hand an issue that is no item to partition ([ADR 0014](adr/0014-what-a-person-may-do-in-the-web-app.md)): as ready, or to the refinement. The rights are those of the [priority of an issue](#priority-of-an-issue): `partition-admin` in every repository, `partition-operator` in their own, nobody else. An operator gets 403 `no_right` also for a repository that is not known; an admin gets 404 `no_repo` for it. Whoever has the role can release an issue, also without write access to the repository on GitHub. Each request names one issue, and `partition mcp` has no tool for either.
+`POST /v1/ready` and `POST /v1/refine` of the web listener hand an issue that is no item to partition ([ADR 0014](adr/0014-what-a-person-may-do-in-the-web-app.md)): as ready, or to the refinement. `partition-admin` may in every repository, `partition-operator` in their own and in one they have a grant for, nobody else. The released item [belongs to the person](items.md#whom-an-item-belongs-to) who asked. An operator gets 403 `no_right` also for a repository that is not known; an admin gets 404 `no_repo` for it. Whoever has the role can release an issue, also without write access to the repository on GitHub. Each request names one issue, and `partition mcp` has no tool for either.
 
 **Ready.** `{"repo":"owner/name","number":12,"title":"...","body_sha256":"..."}` releases the text the person saw: the title exactly, and the SHA-256 of the body with LF line endings, in lower case hex, as the `body_sha256` of an [open issue](#open-issues) gives it. When GitHub has another title or text, the answer is 409 `issue_changed` and nothing is recorded or written. Else the dispatcher records the release with the person, then the app writes the accept label and the [ready mark](github-app.md#a-mark-of-the-app); an issue with the label `interactive` gets no accept label. The answer is
 
@@ -478,31 +465,31 @@ A refusal writes nothing, but for `release_ended`:
 
 ## Read and change settings
 
-`GET /v1/settings` and `POST /v1/settings` on the [web listener](web-setup.md#web-listener) read and change, for the signed-in person, the [cost limit of the day](configuration.md#daily-cost-limit), the [schedules of the slots](configuration.md#schedule-of-the-slots), the [settings of the workers](configuration.md#settings-of-the-workers) and the [repositories and labels of the instance](configuration.md#settings-in-the-store), as [`partition settings`](commands.md) does on `server`. The access token is read from the header `Authorization` only; a read token and a worker token are refused with 401, and the listener of the workers has neither exchange.
+`GET /v1/settings` and `POST /v1/settings` on the [web listener](web-setup.md#web-listener) read and change, for the signed-in person, the [cost limit of the day](configuration.md#daily-cost-limit), the [schedules of the slots](configuration.md#schedule-of-the-slots), the [settings of the workers](configuration.md#settings-of-the-workers), the [repositories and labels of the instance](configuration.md#settings-in-the-store), the [limits of the policies of flows](configuration.md#limits-of-a-flow), the [limits of the kinds of task](configuration.md#tasks) and the [times of the backup](configuration.md#backup), as [`partition settings`](commands.md) does on `server`. The access token is read from the header `Authorization` only; a read token and a worker token are refused with 401, and the listener of the workers has neither exchange.
 
 | Roles of the person | Reads | Changes |
 | :-- | :-- | :-- |
-| `partition-admin` | every setting | every setting; only they add or remove a repository and change its `user` and `base` and the labels of the instance |
-| `partition-operator` | the schedules and settings of their own workers and their own repositories | the schedules and settings of their own workers, not the defaults; of their own repositories the labels, the switches, the release section and `on` |
+| `partition-admin` | every setting | every setting; only they add or remove a repository and change its `user` and `base`, the labels of the instance, the limits of a flow and of a kind of task and the times of the backup |
+| `partition-operator` | the schedules and settings of their own workers, their own repositories, the limits of the flows and of the kinds of task and the times of the backup | the schedules and settings of their own workers, not the defaults; of their own repositories the labels, the switches, the release section and `on` |
 | none | the schedules and settings of their own workers and their own repositories | nothing |
 
 A repository is a person's own when its `user` is the user of their account. An account without a link to a user reads and changes nothing (403 `account_not_linked`).
 
-The answer of `GET` is `{"version":1,"settings":[...]}` with the settings the person may see that the store holds. Each has `name` (`daily_cost_limit`, `schedule`, `repository`, `accept_label`, `skip_labels`, `worker_defaults` or `worker`), for a schedule and for `worker` `user` and `worker`, for a repository `repo`, then `value`, `revision`, `by` and `at` of its last change. `value` is `null` for a limit or schedule that was removed, else `{"usd":10,"time_zone":"UTC"}` or `{"time_zone":"Europe/Berlin","schedule":[{"days":["mon"],"from":"22:00","to":"06:00","slots":1}]}`. The value of `worker_defaults` and of `worker` is an object with any of the [keys of the settings of workers](configuration.md#settings-of-the-workers), `shares` in `worker` only, such as `{"slots":2,"time_limit":"2h"}`, and `null` after a removal. A setting that was never set is not listed; its revision is 0. The workers are in the [state](#exchanges).
+The answer of `GET` is `{"version":1,"settings":[...]}` with the settings the person may see that the store holds. Each has `name` (`daily_cost_limit`, `schedule`, `repository`, `accept_label`, `skip_labels`, `worker_defaults`, `worker`, `flow:<policy>`, `task:<kind>` or `backup`), for a schedule and for `worker` `user` and `worker`, for a repository `repo`, then `value`, `revision`, `by` and `at` of its last change. `value` is `null` for a limit or schedule that was removed, else `{"usd":10,"time_zone":"UTC"}` or `{"time_zone":"Europe/Berlin","schedule":[{"days":["mon"],"from":"22:00","to":"06:00","slots":1}]}`. The value of `worker_defaults` and of `worker` is an object with any of the [keys of the settings of workers](configuration.md#settings-of-the-workers), `shares` in `worker` only, such as `{"slots":2,"time_limit":"2h"}`, and `null` after a removal. The value of `flow:<policy>` is an object with any of the [limits of a flow](configuration.md#limits-of-a-flow), the tiers below `roles`, such as `{"budget":8,"pictures":["web/"],"roles":{"review":{"tier":"strong"}}}`; a key that is left out has its default. A change replaces the whole object, `null` sets every key back, and it applies to the items accepted after it. The dispatcher checks it against its `partition.yaml`, so what the flow of a policy it names does not know is refused. The value of `task:<kind>` is an object with any of `tier`, `budget`, `run_cost_usd` and `week_cost_usd` ([tasks](configuration.md#tasks)), that of `backup` one with any of `at`, `time_zone` and `warn_after` ([backup](configuration.md#backup)); both are replaced whole by a change. A setting that was never set is not listed; its revision is 0. The workers are in the [state](#exchanges).
 
 `accept_label` and `skip_labels` are the labels of the instance: a string and a list, `null` for the default, and an empty list skips nothing. The `value` of a `repository` is everything the store holds of it, and a change sends all of these keys:
 
 ```json
 {"on":false,"base":"main","user":"alice","accept_label":null,"skip_labels":null,
- "close_issues":false,"flaky_issues":false,"red_base_issues":false,"red_base_repairs":false,"dependency_issues":false,"proposals":false,
+ "close_issues":false,"flaky_issues":false,"red_base_issues":false,"red_base_repairs":false,"red_base_revert":false,"red_base_revert_after":null,"dependency_issues":false,"proposals":false,
  "plan_issues":false,"plan_label":null,
  "rhythms":{"project-review":{"every_weeks":4,"at":"02:00","time_zone":"Europe/Berlin"}},
  "release":{"candidate_workflow":"","release_workflow":"release.yml","test":null,"test_needs":null}}
 ```
 
-`dependency_issues`, `refine_issues`, `refine_proposals`, `refine_on_label` and `old_labels_ended` may be absent, in a stored value and in a change, and are `false` then; `rhythms` may be absent too, and is then no [rhythm](configuration.md#rhythm-of-project-reviews), as `null` is. Its keys are `project-review`, [`observe` and `learn`](configuration.md#rhythms-of-observe-and-learn), each with `at`, `time_zone` and one of `every_weeks` or, not for `project-review`, `every_days`; `refine_clears` may be absent too, and is then empty; `refine_label`, `refine_limit`, `review_proposals_limit` and `refine_at` (`HH:MM` and a time zone) may be absent too, and are then the default, as `null` is; `old_labels_ended` ends the changeover to the [new label names](configuration.md#the-old-names-of-the-labels). `code_scanning` may be absent or `null`, which writes no [issue of code scanning alerts](github-app.md#code-scanning-alerts); it is an object with `severity` (`low`, `medium`, `high` or `critical`, default `high`), `days` (1 to 365, default 7) and `label` (default `security`), each of which may be absent. A change that switches it on is refused, with `invalid_value`, unless the GitHub App has the permission Code scanning alerts: read. `secret_scanning` may be absent, and is `false` then; `true` [notifies and counts the secret scanning alerts](github-app.md#secret-scanning-alerts), and a change that switches it on is refused, with `invalid_value`, unless the GitHub App has the permission Secret scanning alerts: read. Every other key is required.
+`item_user` (`releaser` or `repository`, [whom an item belongs to](configuration.md#settings-in-the-store)) may be absent or empty, and is then `releaser`; `dependency_issues`, `refine_issues`, `refine_proposals`, `refine_on_label`, `old_labels_ended`, `sandbox` and `red_base_revert` may be absent, in a stored value and in a change, and are `false` then; `red_base_revert` `true` lets the dispatcher [take back the merge](flow.md#the-revert-of-a-red-base) that turned the base red, and `red_base_revert_after` is the minutes the repair has before that, 1 to 10080; it may be absent too, is then 60, as `null` is, and is refused, with `invalid_value`, without `red_base_revert`; `rhythms` may be absent too, and is then no [rhythm](configuration.md#rhythm-of-project-reviews), as `null` is. Its keys are `project-review`, [`observe` and `learn`](configuration.md#rhythms-of-observe-and-learn), each with `at`, `time_zone` and one of `every_weeks` or, not for `project-review`, `every_days`; `refine_clears` may be absent too, and is then empty; `refine_label`, `refine_limit`, `review_proposals_limit` and `refine_at` (`HH:MM` and a time zone) may be absent too, and are then the default, as `null` is; `old_labels_ended` ends the changeover to the [new label names](configuration.md#the-old-names-of-the-labels). `sandbox` `true` marks a [sandbox of replays](replay.md); only an admin changes it, and a change of another person that differs in it is refused with `no_right`. Every other key is required.
 
-A label that is `null` is that of the instance or the default, `release` `null` makes no releases. A new repository, of `revision` 0, has `on` `false`; it is switched on by a later change, once its user has the grant (`partition user grant` on `server`). An admin removes a repository with the `value` `null` and the `revision` it has, as [`partition settings repo remove`](configuration.md#repositories-and-labels) does; it is refused with 400 `invalid_value` and a `message` that names what is open while the repository is switched on or has an issue, task or release in work. The answer, as that of a removal of a repository the store does not hold from `revision` 0, has `value` `null` and `revision` 0. `GET` does not list a removed repository, and it is added again from `revision` 0. `release.faults` and every other key that [stays in the file](configuration.md#settings-in-the-store) are unknown here.
+A label that is `null` is that of the instance or the default, `release` `null` makes no releases. A new repository, of `revision` 0, has `on` `false`; it is switched on by a later change, once its user has the grant (`partition user grant` on `server`). An admin removes a repository with the `value` `null` and the `revision` it has, as [`partition settings repo remove`](configuration.md#repositories-and-labels) does; it is refused with 400 `invalid_value` and a `message` that names what is open while the repository is switched on or has an issue, task or release in work. The answer, as that of a removal of a repository the store does not hold from `revision` 0, has `value` `null` and `revision` 0. `GET` does not list a removed repository, and it is added again from `revision` 0. Every key that [stays in the file](configuration.md#settings-in-the-store) are unknown here.
 
 ```sh
 curl --cacert ca.crt -H "Authorization: Bearer <access token>" -H 'Content-Type: application/json' \
@@ -525,18 +512,22 @@ A refusal changes nothing:
 | 413 | `too_large` | the body is larger than 16 KiB |
 | 415 | `invalid` | the content type is not `application/json` |
 
+### Limits
+
+`GET /v1/limits` on the web listener says what the pages [Flows and Tasks and backup](web-app.md#flows-tasks-and-backup) show, to a person with the role `partition-operator` or `partition-admin`; without one it answers 403 `no_right`. Its shape is [`read-limits.schema.json`](../schema/protocol/read-limits.schema.json). `policies` are those of `flows` in `partition.yaml`, `tasks` the kinds of task and `backup` the times of the backup. Each has the `name` of its setting, the `revision` and `value` that `POST /v1/settings` takes, and `keys`: every key that can be set, with its `default`, empty when nothing holds without it, and, when it is set, `by` and `at` of the change that set it, not of a change of another key. A key that is `unused` is set in the store and not known by the flow of the policy. `may_change` says that the person is an admin. `backup_command` says whether the dispatcher has a `backup.command`, and is absent before one said so.
+
 ## Read and change prompts
 
-`GET /v1/prompts` and `POST /v1/prompts` on the [web listener](web-setup.md#web-listener) read and change the prompts of the roles of the sessions. Every signed-in person with a linked account reads them. A change needs the role `partition-prompt-editor`; `partition-admin` alone, `partition-operator` alone or both do not change a prompt. A worker token and a read token are refused with 401, the listener of the workers has neither exchange, and no [tool of the MCP server](watching.md#let-the-agent-change-something) calls them. A change is also refused, with 403 `no_right`, with a token that names another client than [`web.client_id`](configuration.md#web-app) in `azp`, `client_id` or `appid`: the sign-in that `partition login` keeps on a machine could otherwise be read by a session there and change what later sessions are told. A token that names no client is not refused for that.
+`GET /v1/prompts` and `POST /v1/prompts` on the [web listener](web-setup.md#web-listener) read and change the prompts of the roles of the sessions, and the texts a [flow adds](flow.md#the-texts-the-flow-adds) to them. Every signed-in person with a linked account reads them. A change needs the role `partition-prompt-editor`; `partition-admin` alone, `partition-operator` alone or both do not change a prompt. A worker token and a read token are refused with 401, the listener of the workers has neither exchange, and no [tool of the MCP server](mcp-tools.md) calls them. A change is also refused, with 403 `no_right`, with a token that names another client than [`web.client_id`](configuration.md#web-app) in `azp`, `client_id` or `appid`: a token that a program keeps on a machine could otherwise be read by a session there and change what later sessions are told. A token that names no client is not refused for that.
 
-`GET` answers `may_change`, `required_role` (the name of the role in the configuration) and `prompts`, one for each role that has a prompt. Each has `role`, `placeholders` (those a stored text must hold), `source` (`default`, `file` or `stored`), `texts` (what is in force: the stored text alone, else the files of the configuration with the entries that name them in `where`, and the default when an entry names no file), `otherwise` (what a removal brings back, only while a text is stored), `revision`, `by` and `at`. With `?role=<role>` the answer has that role only, with `versions`, the newest first: `version`, `text` (`null` for a removal), `by` and `at`. A role without a prompt is 404.
+`GET` answers `may_change`, `required_role` (the name of the role in the configuration) and `prompts`, one for each role that has a prompt and one for each text a flow adds. Each has `role` (the name of the role or of the text), `placeholders` (those a stored text must hold), `source` (`default`, `file` or `stored`), `texts` (what is in force: the stored text alone, else the files of the configuration with the entries that name them in `where`, and the default when an entry names no file), `otherwise` (what a removal brings back, only while a text is stored), `revision`, `by` and `at`. A text a flow adds also has `part`: the `roles` whose sessions get it, `when`, and, for one used in place of the prompt of a role, that role in `replaces` and `yields` while a text of its own of that role is used instead; and `fields`, those of the result a stored text must ask for. With a stored text `default_changed` says whether the built-in text is another than when the text was stored; it is absent for a text stored by a version that did not record that. With `?role=<name>` the answer has that prompt only, with `default`, the built-in text, and `versions`, the newest first: `version`, `text` (`null` for a removal), `by` and `at`. A name without a prompt is 404.
 
 The body of `POST` is `{"role":"review","revision":0,"text":"..."}` and nothing else, at most 200 KiB, sent as `application/json`. `revision` is that of the prompt as it was read, 0 for one nobody changed. `text` `null` removes the stored prompt. The answer is `{"version":1,"prompt":{...}}`. The text in force again is no new version, and a removal of nothing is none either.
 
 | Status | `error` | Means |
 | :-- | :-- | :-- |
 | 400 | `invalid` | the body is not JSON, has unknown fields or another shape |
-| 400 | `invalid_value` | the text is empty, larger than 32 KiB, has a NUL character or lacks a placeholder of the role, or there is no such role; `message` says which |
+| 400 | `invalid_value` | the text is empty, larger than 32 KiB, has a NUL character, lacks a placeholder of the prompt or does not name a field of the result the flow reads, or there is no such prompt; `message` says which |
 | 403 | `no_right` | the role `partition-prompt-editor` is missing, or the token is of another client |
 | 403 | `account_not_linked` | the account is linked to no user |
 | 409 | `changed_since` | the prompt changed since `revision`; `version` and `prompt` are the current state |
@@ -544,9 +535,11 @@ The body of `POST` is `{"role":"review","revision":0,"text":"..."}` and nothing 
 | 415 | `invalid` | the content type is not `application/json` |
 
 - **Placeholders.** A role needs those its default prompt holds, except the ones the flow appends by itself when a text leaves them out: `{input}` and `{findings}` of `project-review`, `project-review-check`, `breakdown` and `breakdown-check`, and `{findings}` of `check-report`.
-- **What cannot be edited.** What a flow appends to a prompt, such as the [check before the end](flow.md#check-before-the-end) or the request for evidence, is no role. It is appended to a stored text as to any other.
+- **What a flow adds.** The [check before the end](flow.md#check-before-the-end), the request for the evidence and the texts of the special cases are prompts with [names of their own](flow.md#the-texts-the-flow-adds), read and changed like that of a role. They are added to a stored text of a role as to any other. `conflict` is used in place of the prompt of `fix`: the stored `conflict`, else a text of its own for `fix`, else the built-in `conflict`.
+- **Fields.** `evidence`, `kind`, `reproduction` and `pictures-review` ask for fields of the result that the flow reads, so a stored text has to name each of them in quotes or backticks. The other fields the worker names to every session itself.
+- **The built-in text.** The event of a change has in `built_in` the SHA-256 of the built-in text of that time. A later version with another one says so in `default_changed`, until the stored text is changed or removed.
 - **Where it holds.** A stored prompt holds for the whole instance, takes precedence over the files of the configuration and the default, and applies to every job made after the change, also of items accepted before. A session that runs again gets the prompt it had. The dispatcher does not write it into the policy of an item, so removing it brings back the file or default.
-- **Versions.** Each change is the event [`setting.changed`](#settings) with the name `prompt:<role>`, the text in `old` and `new` and the user in `by`. The version of a prompt is the position of that event. A job made from a stored prompt records it as `prompt_version`, in its arguments and in its event `job.leased`; a job of a default or a file records none. A former version is brought back by sending its text again.
+- **Versions.** Each change is the event [`setting.changed`](#settings) with the name `prompt:<role>`, the text in `old` and `new` and the user in `by`. The version of a prompt is the position of that event. A job made from a stored prompt records it as `prompt_version`, and those of the stored texts the flow added as `part_versions`, an object by name, in its arguments and in its event `job.leased`; a default or a file is not recorded. A former version is brought back by sending its text again.
 
 ## Add and remove workers
 
@@ -604,11 +597,27 @@ An item whose merge waits for the red base of its repository has `waits_for_red_
 
 The two events belong to no item, so only a token with `--all` gets them on the stream; the others see the change with the next read of the state.
 
-## Secret scanning alerts
+## Release pull requests nobody was told about
 
-`secret_alerts` of the state counts the open [secret scanning alerts](github-app.md#secret-scanning-alerts) of the reader's repositories that have the setting on and are switched on: each entry has `repo` and `open`, at least 1. A reader sees those of the repositories of its user, with `--all` every one. It says nothing of an alert: no secret, type, place or number. The field is absent when no alert is open, and from a dispatcher of an older version of partition. The count is that of the last read that succeeded, at most an hour old while the reads succeed.
+`untold_releases` of the state lists the open release pull requests of the reader's repositories that [need a person](flow.md#a-conflicting-release-pull-request) and on which GitHub [refuses the comment](github-app.md#the-comment-on-a-release-pull-request) that says so. A reader sees those of the repositories of its user, with `--all` every one. Each has `repo`, `pull`, `text` (what the comment would have said), `code` (`forbidden` or `not_found`), `reason` (the sentence of the code) and `since`, when partition stopped to try. A pull request is listed once, with its newest comment, and leaves the list when it is merged, closed or clean again. The field is left out when there is none, and by a dispatcher of an older version of partition.
 
-The events `secret_scanning.read` and `secret_scanning.open` belong to no item, so only a token with `--all` gets them on the stream, without the numbers of the alerts; the others see the change with the next read of the state.
+`partition status` lists them too, the tool `state` of [`partition mcp`](watching.md#ask-from-a-coding-agent) has them under `needs_person`, and the web app under [Needs you](web-app.md#what-needs-you).
+
+## Merge trains
+
+`trains` of the state lists the [merge trains](flow.md#merge-train) of the reader's repositories that run or wait. A reader sees those of the repositories of its user, with `--all` every one. Each has `repo`, `base`, `state`, `pulls` (the numbers of its pull requests) and, for a train that runs, `number` and, once a run of CI is there, `ci_url`. The `state` is `building`, `testing` or `merging` of the train that runs, whose `pulls` include the halves of a split that follow, and `waiting` of the pull requests that got on and wait for the next train. The field is left out when no train runs or waits, and by a dispatcher of an older version of partition.
+
+An item with a pull request that merges through a train has `train` when it is in the step `merge`, on a train, or a train has said something about it. An item of `merge: direct` never has it. Its fields are all optional:
+
+| Field | Meaning |
+| :-- | :-- |
+| `base` | the base of the train; absent when no train has said anything |
+| `number` | the train it is on or left |
+| `state` | as above, of the train it is on or waits for; absent when it is on none |
+| `reason` | why it waits, or why it is on none, in the words of the train: left out (a conflict, failed checks, a changed head, a withdrawal), a base that changed, a refused merge, no CI for trains, or merged |
+| `ci_url` | the run of CI of that train, a failed one if it has one |
+
+A train keeps the reasons of the newest 200 pull requests of its base. The events `train.*` belong to no item, so only a token with `--all` gets them on the stream; the others see a change with the next read of the state.
 
 ## Issues that wait for a blocker
 
@@ -633,6 +642,10 @@ While the [instance is idle](watching.md#idle-instance) the state has `idle`: `s
 | `merged_open` | a blocker whose item is merged, while its issue is still open |
 
 A reader gets the holders of the repositories of its user and, without their title, the direct blockers of the blocked issues it sees; with `--all` every one. `idle` is left out while the instance is not idle, also by a dispatcher of an older version of partition. The events `instance.idle_started` and `instance.idle_ended` say that it changed.
+
+## Breakdown labels that start nothing
+
+`refused_breakdowns` of the state names each open issue that has the [breakdown label](github-app.md#the-breakdown-label) and is no Feature: `repo`, `number` and `reason`. It is left out when there is none, also by a dispatcher of an older version of partition. A reader sees those of the repositories of its user, with `--all` every one.
 
 ## Repositories that cannot be read
 
@@ -691,6 +704,8 @@ A reader sees the repositories of its user, with `--all` every one, in `issues` 
 
 `GET /v1/open-issues?repo=<owner/repo>` lists the open issues of one repository that partition does not have yet, so that a person can read one before handing it over. `GET /v1/open-issue?repo=<owner/repo>&number=<n>` gives the text of one of them. The shapes are [`read-open-issues.schema.json`](../schema/protocol/read-open-issues.schema.json) and [`read-open-issue.schema.json`](../schema/protocol/read-open-issue.schema.json).
 
+A person reads the lists of the repositories of their own user, and an operator also of those granted to them.
+
 Left out of the list are the pull requests and every issue partition has:
 
 - an item, ended or not
@@ -735,7 +750,7 @@ A reader sees the repositories of its user, with `--all` every one. A repository
 
 ## Tasks
 
-`tasks` of the state lists the [tasks](flow.md#tasks), apart from the items; a dispatcher of an older version of partition does not send it. Each has its `repo`, `number`, `kind`, `user`, `step` (`new`, `running`, `done`, `failed` or `dropped`), `sessions_used`, `budget` and `flow`, the `reason` of a failed one, and its session as `waiting` or `lease` when there is one. It has `requested_at` and, once it ended, `ended_at`, and `wrote`, the issues and pull requests of its repository that the log names as written by it, each with `type` (`issue` or `pull`) and `number`; all three are optional. `wrote` is read from: for `observe`, `learn`, `project-review` and `release-check` the `proposal.written` of its entries; for a `plan` that is `done` the issue of its request; for a `refine` that is `done` the issue of its `refine.ended`; for `sync` the pull request of its session; for a `candidate` that is `done` the issues of `release.fault_recorded` of its candidate. The issues a `red-base` or `acceptance` session writes are named by no event, and `answer` and `refine-answers` write none. A task number is not an issue number, so these sessions are **not** in `waiting_jobs` and `leases`, and a reader of the first version, which ignores `tasks`, shows them nowhere; the `used` slots of a worker count them. A reader sees tasks by the rule of the items. The stream and the past of an item hold no event of a task, so read the state again for them.
+`tasks` of the state lists the [tasks](flow.md#tasks), apart from the items; a dispatcher of an older version of partition does not send it. Each has its `repo`, `number`, `kind`, `user`, `step` (`new`, `running`, `done`, `failed` or `dropped`), `sessions_used`, `budget` and `flow`, the `reason` of a failed one, and its session as `waiting` or `lease` when there is one. It has `requested_at` and, once it ended, `ended_at`, and `wrote`, the issues and pull requests of its repository that the log names as written by it, each with `type` (`issue` or `pull`) and `number`; all three are optional. `wrote` is read from: for `observe`, `learn`, `project-review` and `release-check` the `proposal.written` of its entries; for a `plan` that is `done` the issue of its request; for a `refine` that is `done` the issue of its `refine.ended`; for `sync` the pull request of its session; for a `candidate` that is `done` the issues of `release.fault_recorded` of its candidate. The issues a `red-base` or `acceptance` session writes are named by no event, and `refine-answers` writes none. A task number is not an issue number, so these sessions are **not** in `waiting_jobs` and `leases`, and a reader of the first version, which ignores `tasks`, shows them nowhere; the `used` slots of a worker count them. A reader sees tasks by the rule of the items. The stream and the past of an item hold no event of a task, so read the state again for them.
 
 A `failed` task that [asks nothing of a person anymore](flow.md#failed-tasks) says why, with one or more of these; a task without them still waits for a person, and a dispatcher of an older version of partition sends none:
 
@@ -766,21 +781,23 @@ A waiting job names the tags it `needs` and a `reason`, the first of these that 
 | `user_disabled` | its user is [switched off](running.md#take-a-right-away) |
 | `not_granted` | its repository is not granted to its user |
 | `open_items_limit` | its repository has as many items in work as [its limit](queue.md#limit-the-items-in-work), and no session of the item was started yet |
-| `no_worker` | no worker of its user, not revoked, may work in its repository |
+| `no_worker` | no worker of its user, not revoked, may work in its repository and, for a [session without tools](worker.md#a-session-without-tools), run one |
 | `no_worker_seen` | none of them was seen in the last two minutes |
 | `no_worker_with_tags` | none of those has every tag the job needs |
 | `no_free_slot` | none of those has a free slot |
 | `accounts_at_limit` | none of those has an account of the job's harness that is not at its limit, also when none runs that harness |
 | `slot_limit` | only a [limit of the slots](#slot-limits) keeps the job from one of them |
-| `queued` | none of the above: the job was just queued, or waits for another job of its item |
+| `queued` | none of the above: the job was just queued, waits for another job of its item, or is held by its [replay run](replay.md#one-session-at-a-time-up-to-the-limit) |
 
 The reason is judged by the rules of the claim on what each worker last reported. A worker that restricts its pulls to some repositories says so only when it pulls, so that is not part of it. Overlapping `Touches:` only change the order of the jobs and are no reason.
+
+A job that its replay run holds has no reason of its own: it shows the one the workers give, so `queued` when a worker could take it at once, and it has no [place](#places-of-the-waiting-jobs). A run holds all its jobs while a session of it runs, once it has ended, and when the next claim would stop it; else all but the first of them.
 
 ## Places of the waiting jobs
 
 A waiting job has a `place`, from 1, when all it waits for is a free slot: its turn among such jobs of its user. It is the order in which successive claims of a worker that can take every one of them would take them, by the rules of [the order of the jobs](queue.md#priority-of-an-issue), in which the session that tries a release candidate comes first, and of overlapping `Touches:`, as long as nothing else starts, ends or arrives. So it is no promise: a worker without the tags of place 1 takes a later one, and so does one whose pulls are restricted to some repositories.
 
-A job has no `place` when it waits for more than a slot: with the `reason` `paused`, `daily_cost_limit`, `user_disabled`, `not_granted`, `open_items_limit`, `no_worker`, `no_worker_seen`, `no_worker_with_tags` or `accounts_at_limit`, also with `no_free_slot` when no worker with the tags could run it with a free one, and while a session of its own item runs. Places are counted over all jobs of a user, those of [tasks](#tasks) included, so the places of `waiting_jobs` alone can have gaps.
+A job has no `place` when it waits for more than a slot: with the `reason` `paused`, `daily_cost_limit`, `user_disabled`, `not_granted`, `open_items_limit`, `no_worker`, `no_worker_seen`, `no_worker_with_tags` or `accounts_at_limit`, also with `no_free_slot` when no worker with the tags could run it with a free one, while a session of its own item runs, and while its [replay run](#why-a-job-waits) holds it. Places are counted over all jobs of a user, those of [tasks](#tasks) included, so the places of `waiting_jobs` alone can have gaps.
 
 `overlaps` names, as `owner/repo#n`, the item whose overlap put a later job before this one: an item in work or one at an earlier place, the one it shares most with. It is absent when the overlap moves nothing, and when the reader may not see that item. A dispatcher of an older version of partition sends neither field.
 
@@ -822,13 +839,16 @@ A dot names a field of an object, or of each object of a list. Events of the sou
 
 | Type | Fields of `data` |
 | :-- | :-- |
-| `job.leased`, `job.lease_lost`, `job.dropped` | `job`, `lease`, `worker`, `expires_at` |
+| `job.leased`, `job.lease_lost`, `job.dropped` | `job`, `lease`, `worker`, `expires_at`, `tier`; the last only of a lease |
 | `job.result`, `job.result_refused` | `job`, `lease`, `outcome`, `summary`, `result.number`, `result.head_commit`, `result.branch`, `result.commit`, `result.verdict`, `usage.duration_ms`, `usage.turns`, `usage.cost_usd`, `usage.models.model`, `usage.models.input_tokens`, `usage.models.output_tokens`, `usage.models.cache_read_tokens`, `usage.models.cache_write_tokens`, `usage.models.cost_usd` |
 | `item.step_changed` | `from`, `to` |
 | `item.merge_requested`, `item.merge_refused`, `item.merge_failed`, `item.merge_held` | `pull`, `head`, `commit`, `reason` |
 | `item.merge_done` | `pull`, `head`, `commit`, `reason`, `allowed_paths`, `allowed_by` |
 | `item.paths_allowed`, `item.paths_disallowed` | `by` |
 | `item.merge_waits` | `pull`, `head`, `behind` |
+| `breakdown.issues_due` | `feature` |
+| `breakdown.issues_written` | `feature`, `issues`, `notes` |
+| `breakdown.issues_skipped` | `feature`, `issues`, `reason` |
 | `item.pull_read_requested`, `item.pull_read` | `pull`, `head`, `conflict` |
 | `item.conflict_session`, `item.repair_session` | `pull`, `head`, `conflicts`, `repairs`, `budget`, `cause`, `reason` |
 | `item.claimed`, `item.claim_refused`, `item.claim_released` | `name`, `until` |
@@ -846,7 +866,7 @@ A dot names a field of an object, or of each object of a list. Events of the sou
 
 | Type | Fields of `data` |
 | :-- | :-- |
-| `item.accepted`, `item.withdrawn` | `number`, `required_tags`, `waiting` |
+| `item.accepted`, `item.withdrawn` | `number`, `required_tags`, `waiting`, `tier`; the last only of an acceptance |
 | `pull_request.opened`, `pull_request.head_changed`, `pull_request.merged`, `pull_request.closed` | `pull`, `head`, `head_ref`, `base_ref` |
 | `checks.completed` | `pull`, `head`, `conclusion` |
 

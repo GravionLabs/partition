@@ -8,7 +8,9 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"maps"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -16,6 +18,7 @@ import (
 	"github.com/GravionLabs/partition/internal/config"
 	"github.com/GravionLabs/partition/internal/dispatcher"
 	"github.com/GravionLabs/partition/internal/flow"
+	"github.com/GravionLabs/partition/internal/protocol"
 	"github.com/GravionLabs/partition/internal/store"
 	"go.yaml.in/yaml/v3"
 )
@@ -25,7 +28,7 @@ const (
 	settingsLimitUsage  = "partition settings cost-limit (<usd> [--time-zone <zone>] | --clear) --by <user>"
 	settingsTargetUsage = "partition settings targets [lead-p85|handover-rate|conflicts-per-item|release-success-rate (<value> | --clear) --by <user>]"
 	settingsSchedUsage  = "partition settings schedule <user> <worker> [(<file> | --clear) --by <user>]"
-	settingsWorkerUsage = "partition settings worker <user> <worker> [(<file> | --clear) --by <user>]"
+	settingsWorkerUsage = "partition settings worker <user> <worker> [(<file> | --from <worker.yaml> | --clear) --by <user>]"
 	settingsDfltUsage   = "partition settings worker-defaults [(<file> | --clear) --by <user>]"
 	configImportUsage   = "partition config import <file> --by <user>"
 	noCostLimitToEndMsg = "Nothing changed: there is no limit."
@@ -88,6 +91,12 @@ func settingsCommand(args []string, stdout, stderr io.Writer) int {
 	switch {
 	case len(args) == 1 && args[0] == "show":
 		return withStore(stderr, func(ctx context.Context, s *store.Store) error { return showSettings(ctx, s, stdout) })
+	case len(args) > 0 && args[0] == "flow":
+		return flowSettingsCommand(args[1:], stdout, stderr)
+	case len(args) > 0 && args[0] == "task":
+		return taskSettingsCommand(args[1:], stdout, stderr)
+	case len(args) > 0 && args[0] == "backup":
+		return backupSettingsCommand(args[1:], stdout, stderr)
 	case len(args) > 0 && args[0] == "schedule":
 		return scheduleSettingCommand(args[1:], stdout, stderr)
 	case len(args) > 0 && (args[0] == "worker" || args[0] == "worker-defaults"):
@@ -100,7 +109,7 @@ func settingsCommand(args []string, stdout, stderr io.Writer) int {
 	case len(args) > 0 && args[0] == "labels":
 		return labelsCommand(args[1:], stdout, stderr)
 	default:
-		return usageError(strings.Join([]string{settingsShowUsage, settingsLimitUsage, settingsTargetUsage, settingsSchedUsage, settingsWorkerUsage, settingsDfltUsage, settingsRepoUsage, settingsLabelsUsage}, "\n       "))
+		return usageError(strings.Join([]string{settingsShowUsage, settingsLimitUsage, settingsTargetUsage, settingsSchedUsage, settingsWorkerUsage, settingsDfltUsage, settingsRepoUsage, settingsLabelsUsage, settingsFlowUsage, settingsTaskUsage, settingsBackupUsage}, "\n       "))
 	}
 
 	flags := flag.NewFlagSet("settings cost-limit", flag.ContinueOnError)
@@ -180,6 +189,10 @@ func showSettings(ctx context.Context, s *store.Store, stdout io.Writer) error {
 	}
 	for _, set := range settings {
 		name := set.Name
+		// The limits of the flows are printed key by key below.
+		if _, ok := protocol.FlowSettingPolicy(name); ok {
+			continue
+		}
 		switch {
 		case set.Scope.Repo != "":
 			name = set.Scope.Repo + " " + name
@@ -189,6 +202,15 @@ func showSettings(ctx context.Context, s *store.Store, stdout io.Writer) error {
 		fmt.Fprintf(stdout, "%s: %s, changed by %s at %s\n",
 			clean(name), clean(string(set.Value)), clean(set.By), set.At.Format(time.RFC3339))
 	}
+	for _, set := range settings {
+		if policy, ok := protocol.FlowSettingPolicy(set.Name); ok {
+			if err := showFlowLimits(ctx, s, policy, stdout); err != nil {
+				return err
+			}
+		}
+	}
+	fmt.Fprintln(stdout, "A policy the store holds no limit for has the defaults:")
+	printDefaults(stdout, "flows.<policy>")
 	return nil
 }
 
@@ -343,12 +365,46 @@ func configImport(args []string, stdout, stderr io.Writer) int {
 		return fail(err)
 	}
 	keys := strings.Join(file.MovedKeys(), ", ")
-	var moved []store.Setting
-	var values []string
+	moved, values, err := movedSettings(file)
+	if err != nil {
+		return fail(err)
+	}
+	if len(moved) == 0 {
+		fmt.Fprintf(stdout, "%s has no setting to import.\n", path)
+		if keys != "" {
+			fmt.Fprintf(stdout, "Delete these keys from it: %s\n", keys)
+		}
+		return 0
+	}
+	return withStore(stderr, func(ctx context.Context, s *store.Store) error {
+		// The check of the workers that the start of the dispatcher made.
+		if err := file.CheckWorkers(ctx, s.WorkerExists); err != nil {
+			return err
+		}
+		err := dispatcher.ImportRepositories(ctx, s, moved, *by)
+		var held *store.HeldError
+		if errors.As(err, &held) {
+			return heldRefusal(path, file, held, len(moved))
+		}
+		if err != nil {
+			return err
+		}
+		for _, v := range values {
+			fmt.Fprintf(stdout, "Imported %s\n", v)
+		}
+		fmt.Fprintf(stdout, "%s is unchanged. Delete these keys from it: %s\n"+
+			"Then run partition restart --pid-file <file> of the dispatcher.\n", path, keys)
+		return nil
+	})
+}
+
+// movedSettings are the settings a file holds for the store, each with what the
+// import says of it.
+func movedSettings(file *config.File) (moved []store.Setting, values []string, err error) {
 	if l := file.DailyCostLimit; l != nil {
 		value, err := store.CostLimitValue(l.USD, l.Location.String())
 		if err != nil {
-			return fail(err)
+			return nil, nil, err
 		}
 		moved = append(moved, store.Setting{Name: store.SettingCostLimit, Value: value})
 		values = append(values, store.SettingCostLimit+": "+costLimitText(l.USD, l.Location))
@@ -356,7 +412,7 @@ func configImport(args []string, stdout, stderr io.Writer) int {
 	for _, w := range file.Workers {
 		value, err := store.ScheduleValue(w.WorkerSchedule)
 		if err != nil {
-			return fail(err)
+			return nil, nil, err
 		}
 		moved = append(moved, store.Setting{
 			Scope: store.SettingScope{User: w.User, Worker: w.Worker}, Name: store.SettingSchedule, Value: value,
@@ -377,58 +433,31 @@ func configImport(args []string, stdout, stderr io.Writer) int {
 			}
 			value, err := json.Marshal(l.value)
 			if err != nil {
-				return fail(err)
+				return nil, nil, err
 			}
 			moved = append(moved, store.Setting{Name: l.name, Value: value})
 			values = append(values, l.name+": "+string(value))
 		}
 	}
+	if err := addInstanceLimits(file, &moved, &values); err != nil {
+		return nil, nil, err
+	}
+	limits := file.FlowLimits()
+	for _, policy := range slices.Sorted(maps.Keys(limits)) {
+		value, err := json.Marshal(limits[policy])
+		if err != nil {
+			return nil, nil, err
+		}
+		moved = append(moved, store.Setting{Name: protocol.FlowSetting(policy), Value: value})
+		values = append(values, "flows."+policy+": "+string(value))
+	}
 	for _, r := range file.Repos {
 		set, err := dispatcher.RepositorySetting(r)
 		if err != nil {
-			return fail(err)
+			return nil, nil, err
 		}
 		moved = append(moved, set)
 		values = append(values, "repository "+r.Repo+", switched on")
 	}
-	if len(moved) == 0 {
-		fmt.Fprintf(stdout, "%s has no setting to import.\n", path)
-		if keys != "" {
-			fmt.Fprintf(stdout, "Delete these keys from it: %s\n", keys)
-		}
-		return 0
-	}
-	for _, r := range file.Repos {
-		if r.CodeScanning != nil {
-			if err := scanningRefusalOf(context.Background(), file, r.Repo, dispatcher.CodeScanningRefusal); err != nil {
-				return fail(err)
-			}
-		}
-		if r.SecretScanning {
-			if err := scanningRefusalOf(context.Background(), file, r.Repo, dispatcher.SecretScanningRefusal); err != nil {
-				return fail(err)
-			}
-		}
-	}
-	return withStore(stderr, func(ctx context.Context, s *store.Store) error {
-		// The check of the workers that the start of the dispatcher made.
-		if err := file.CheckWorkers(ctx, s.WorkerExists); err != nil {
-			return err
-		}
-		err := dispatcher.ImportRepositories(ctx, s, moved, *by)
-		var held *store.HeldError
-		if errors.As(err, &held) {
-			return fmt.Errorf("nothing is imported: the store holds %s already, see `%s`; delete these keys from %s: %s",
-				strings.Join(held.Names, ", "), settingsShowUsage, path, keys)
-		}
-		if err != nil {
-			return err
-		}
-		for _, v := range values {
-			fmt.Fprintf(stdout, "Imported %s\n", v)
-		}
-		fmt.Fprintf(stdout, "%s is unchanged. Delete these keys from it: %s\n"+
-			"Then run partition restart --pid-file <file> of the dispatcher.\n", path, keys)
-		return nil
-	})
+	return moved, values, nil
 }

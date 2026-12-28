@@ -249,16 +249,18 @@ func TestTheNarrowerSelectionOfASession(t *testing.T) {
 	embedded := map[string]string{
 		"internal/web": "all", "internal/browsertest": "all",
 		"internal/dispatcher": app["internal/dispatcher"], "cmd/partition": app["cmd/partition"],
-		"internal/demo": "left", "internal/mcp": "left", "deploy": "left", "scripts": "left",
+		"internal/demo": "left", "deploy": "left", "scripts": "left",
 		// The limit of lines reads every file of web/.
 		"scripts/filesize": "all",
+		// As the size reads web/src/.
+		"scripts/complexity": "all",
 	}
 	// What the checks test for a spec, and a session does not.
 	spec := map[string]string{}
 	for folder := range embedded {
 		spec[folder] = "left"
 	}
-	spec["scripts/filesize"] = "all"
+	spec["scripts/filesize"], spec["scripts/complexity"] = "all", "all"
 	// The same for the report and the searches, but for the package that runs one.
 	besides := func(folder, run string) map[string]string {
 		got := maps.Clone(spec)
@@ -276,7 +278,7 @@ func TestTheNarrowerSelectionOfASession(t *testing.T) {
 	}{
 		{name: "the web app", files: []string{"web/src/app/app.ts"}, web: "all", want: embedded},
 		{name: "the embedded stand-in", files: []string{"internal/web/static/standin.html"}, web: "build",
-			has: map[string]string{"internal/dispatcher": app["internal/dispatcher"], "internal/mcp": "left", "deploy": "left"}},
+			has: map[string]string{"internal/dispatcher": app["internal/dispatcher"], "deploy": "left"}},
 		{name: "a spec", files: []string{"web/src/app/app.spec.ts"}, web: "all", want: spec},
 		{name: "testing of the app", files: []string{"web/src/testing/other.ts"}, web: "all", want: spec},
 		{name: "the report of the demo", files: []string{"web/src/testing/demo-report.json"}, web: "all",
@@ -296,7 +298,7 @@ func TestTheNarrowerSelectionOfASession(t *testing.T) {
 		{name: "the flow and the app", files: []string{"internal/flow/default.go", "web/src/app/app.ts"}, web: "all",
 			has: map[string]string{"internal/dispatcher": "all", "cmd/partition": "all", "internal/web": "all"}},
 		{name: "Go of the web package", files: []string{"internal/web/web.go", "web/src/app/app.ts"}, web: "all",
-			has: map[string]string{"internal/dispatcher": "all", "cmd/partition": "all", "internal/mcp": "all", "deploy": "left"}},
+			has: map[string]string{"internal/dispatcher": "all", "cmd/partition": "all", "deploy": "left"}},
 		{name: "a file of deploy", files: []string{"deploy/compose.yaml", "web/src/app/app.ts"}, web: "all",
 			has: map[string]string{"deploy": "all", "scripts": "left"}},
 		{name: "a file a rule names for scripts", files: []string{"scripts/try-candidate.sh"}, web: "build",

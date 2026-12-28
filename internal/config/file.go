@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/GravionLabs/partition/internal/flow"
+	"github.com/GravionLabs/partition/internal/protocol"
 	"go.yaml.in/yaml/v3"
 )
 
@@ -31,7 +32,7 @@ type File struct {
 	// Notify sends messages to the owner; nil sends none.
 	Notify *Notify `yaml:"notify"`
 	// Backup is how the database is backed up: by partition db backup and by
-	// the dispatcher, once a day with backup.at and before it migrates in an
+	// the dispatcher, once a day at the time of the setting backup and before it migrates in an
 	// exchange; without it the dispatcher does not migrate by itself.
 	Backup *Backup `yaml:"backup"`
 	// DailyCostLimit is a moved key: the limit is in the store (ADR 0010). Only
@@ -63,11 +64,16 @@ type File struct {
 	skip     []string
 	stored   bool
 	policies map[string]resolved
+	// limits are those of the store, by policy, taskLimits by kind of task;
+	// WithStored sets them.
+	limits     map[string]protocol.FlowLimits
+	taskLimits map[string]protocol.TaskLimits
 	// tasks holds the policy per kind of task, without user and base.
 	tasks map[string]flow.Policy
 }
 
-// Backup is backup of partition.yaml.
+// Backup is backup of partition.yaml. Only Command stays there: WarnAfter, At
+// and TimeZone are moved keys, which only a file of LoadMoved has.
 type Backup struct {
 	// Command is run by /bin/sh in the directory of partition.yaml.
 	Command string `yaml:"command"`
@@ -85,33 +91,7 @@ func (b *Backup) check() error {
 	if strings.TrimSpace(b.Command) == "" {
 		return errors.New("backup.command: is required")
 	}
-	if b.At != "" {
-		if _, err := clock(b.At, false); err != nil {
-			return fmt.Errorf("backup.at: %w", err)
-		}
-		if b.TimeZone == "" {
-			return errors.New("backup.time_zone: is required with backup.at")
-		}
-	}
-	// Local would make the time depend on the machine.
-	if b.TimeZone == "Local" {
-		return errors.New("backup.time_zone: name a time zone such as Europe/Berlin, not Local")
-	}
-	if _, err := time.LoadLocation(b.TimeZone); err != nil {
-		return fmt.Errorf("backup.time_zone: %w", err)
-	}
-	return nil
-}
-
-// LastDue is the last time of At that is not after now. It is meant for a
-// section with At that was checked. A time the change to summer time skips is
-// the one an hour later.
-func (b *Backup) LastDue(now time.Time) time.Time {
-	daily := Rhythm{At: b.At, TimeZone: b.TimeZone}
-	if due := daily.on(now, 0); !due.After(now) {
-		return due
-	}
-	return daily.on(now, -1)
+	return CheckBackupTimes(protocol.BackupTimes{At: b.At, TimeZone: b.TimeZone})
 }
 
 // Dir is the directory of the file.
@@ -146,7 +126,10 @@ func (l *DailyCostLimit) Check() error {
 }
 
 // movedKeys are the keys of partition.yaml whose settings are in the store.
-var movedKeys = []string{"daily_cost_limit", "workers", "repos", "github.accept_label", "github.skip_labels"}
+var movedKeys = []string{
+	"daily_cost_limit", "workers", "repos", "github.accept_label", "github.skip_labels",
+	"backup.at", "backup.time_zone", "backup.warn_after",
+}
 
 // KeysOfTheStore are the keys a partition.yaml is refused with, because their
 // settings are in the store.
@@ -164,7 +147,7 @@ func Load(path string, flows *flow.Registry) (*File, error) {
 	}
 	if len(f.moved) != 0 {
 		keys := strings.Join(f.moved, ", ")
-		return nil, fmt.Errorf("config %s: %s: is kept in the store now (ADR 0010): run `partition config import %s --by <user>`, "+
+		return nil, fmt.Errorf("config %s: %s: is kept in the store now (ADR 0010, ADR 0018): run `partition config import %s --by <user>`, "+
 			"then delete %s from the file", path, keys, path, keys)
 	}
 	return f, nil
@@ -178,6 +161,11 @@ func LoadMoved(path string, flows *flow.Registry) (*File, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return nil, fmt.Errorf("config: %w", err)
+	}
+	// Before the decoder, which would call them unknown fields.
+	if keys := removedKeys(data); len(keys) != 0 {
+		return nil, fmt.Errorf("config %s: %s: partition no longer has this; delete it from the file (docs/updating.md, \"Removed keys\")",
+			path, strings.Join(keys, ", "))
 	}
 	f := &File{path: path, policies: map[string]resolved{}, tasks: map[string]flow.Policy{}}
 	dec := yaml.NewDecoder(bytes.NewReader(data))
@@ -206,6 +194,20 @@ func LoadMoved(path string, flows *flow.Registry) (*File, error) {
 		if ok {
 			f.moved = append(f.moved, key)
 		}
+	}
+	if node, ok := keys["flows"]; ok {
+		limits, err := movedFlowKeys(node)
+		if err != nil {
+			return nil, fmt.Errorf("config %s: %w", path, err)
+		}
+		f.moved = append(f.moved, limits...)
+	}
+	if node, ok := keys["tasks"]; ok {
+		limits, err := movedTaskKeys(node)
+		if err != nil {
+			return nil, fmt.Errorf("config %s: %w", path, err)
+		}
+		f.moved = append(f.moved, limits...)
 	}
 	if f.GitHub != nil {
 		f.accept, f.skip = f.GitHub.AcceptLabel, f.GitHub.SkipLabels

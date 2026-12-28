@@ -1,0 +1,138 @@
+// The delivery of a replay run (docs/replay.md): for each issue of its set a
+// branch at the start commit and a new issue, which is released in the name of
+// the person who started the run. Every write is recorded, and one that a stop
+// cut off is found again, so each happens once.
+
+package dispatcher
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/GravionLabs/partition/internal/events"
+	"github.com/GravionLabs/partition/internal/flow"
+	"github.com/GravionLabs/partition/internal/store"
+)
+
+// RefusedReplayBase is the reason of a merge refused for a replay run: another
+// base than the branch of the item, or a repository that is no sandbox any more.
+const RefusedReplayBase = "replay_base"
+
+// ReplayHost writes what a replay run needs on the code host. A repeated call
+// writes nothing again.
+type ReplayHost interface {
+	// CreateReplayBranch creates the branch at the commit; one that is there
+	// at that commit is done, one at another is an error.
+	CreateReplayBranch(ctx context.Context, repo, branch, commit string) error
+	// CreateReplayIssue returns the issue of the app whose text ends with mark,
+	// written since the time since, else it creates it with the title and body.
+	CreateReplayIssue(ctx context.Context, repo, mark, title, body string, since time.Time) (int, error)
+}
+
+// runReplay writes what the running replay run still lacks. A run whose
+// repository lost the mark of a sandbox is stopped; a pause holds it back.
+func (r *Reactor) runReplay(ctx context.Context) error {
+	run, items, err := r.store.RunningReplay(ctx)
+	if err != nil || run == nil {
+		return err
+	}
+	var marked bool
+	if err := r.store.InTx(ctx, func(ctx context.Context, tx store.Tx) error {
+		marked, err = r.store.SandboxTx(ctx, tx, run.Repo)
+		return err
+	}); err != nil {
+		return err
+	}
+	if !marked {
+		return r.store.StopReplay(ctx, run.Name, store.ReplayNoSandbox)
+	}
+	pauses, err := r.store.Pauses(ctx)
+	if err != nil {
+		return err
+	}
+	if _, paused := pauses.Covering(run.Repo); paused {
+		return nil
+	}
+	if r.replays != nil && r.marks != nil {
+		for _, item := range items {
+			released, err := r.writeReplayItem(ctx, *run, item)
+			if err != nil {
+				return fmt.Errorf("replay run %s, issue %d of the set: %w", run.Name, item.Source, err)
+			}
+			if !released {
+				return nil
+			}
+		}
+	}
+	return r.store.FinishReplay(ctx, run.Name, InWork().Ended)
+}
+
+// writeReplayItem writes the branch, the issue and the release of an item, each
+// that is not written yet. It says whether the issue is released: when not, the
+// run is stopped or the release is still open and may yet stop it, so nothing
+// of the items behind is written.
+func (r *Reactor) writeReplayItem(ctx context.Context, run store.ReplayRun, item store.ReplayItem) (released bool, err error) {
+	if !item.Branched {
+		if err := r.replays.CreateReplayBranch(ctx, run.Repo, item.Branch(), item.Commit); err != nil {
+			return false, err
+		}
+		if err := r.store.SetReplayBranched(ctx, run.Name, item.N); err != nil {
+			return false, err
+		}
+	}
+	mark := fmt.Sprintf("<!-- partition:replay run=%s n=%d -->", run.Name, item.N)
+	body := item.Body + "\n\n" + mark
+	if item.Issue == 0 {
+		// The clock of GitHub may differ from that of the dispatcher.
+		number, err := r.replays.CreateReplayIssue(ctx, run.Repo, mark, item.Title, body, run.CreatedAt.Add(-time.Hour))
+		if err != nil {
+			return false, err
+		}
+		if err := r.store.SetReplayIssue(ctx, run.Name, item.N, number); err != nil {
+			return false, err
+		}
+		item.Issue = number
+	}
+	sum := sha256.Sum256([]byte(strings.ReplaceAll(body, "\r\n", "\n")))
+	hash := hex.EncodeToString(sum[:])
+	// finishReleases writes an open record, and that may end the release too.
+	open, marked, err := r.releaseState(ctx, run.Repo, item.Issue, hash, 0)
+	if err == nil && !open && !marked {
+		err = r.ReleaseIssue(ctx, events.Release{
+			Repo: run.Repo, Issue: item.Issue, BodySHA256: hash, By: run.StartedBy, Reason: "replay run " + run.Name,
+		})
+	}
+	if errors.Is(err, events.ErrReleaseEnded) || errors.Is(err, events.ErrRefineRefused) {
+		return false, r.store.StopReplay(ctx, run.Name, fmt.Sprintf("issue #%d cannot be released", item.Issue))
+	}
+	return err == nil && !open, err
+}
+
+// replayPolicy gives an item of a replay run that has none its flow and policy.
+func (r *Reactor) replayPolicy(ctx context.Context, tx store.Tx, item *store.Item) error {
+	if len(item.Policy) > 0 {
+		return nil
+	}
+	replay, err := r.store.ReplayItemTx(ctx, tx, item.Ref)
+	if err != nil || replay == nil {
+		return err
+	}
+	var policy flow.Policy
+	if err := json.Unmarshal(replay.Policy, &policy); err != nil {
+		return fmt.Errorf("the policy of the replay run %s: %w", replay.Run, err)
+	}
+	item.Policy = replay.Policy
+	if item.Owner == "" {
+		item.Owner = policy.User
+	}
+	if item.Step == flow.StepNew {
+		item.FlowName, item.FlowVersion = replay.FlowName, replay.FlowVersion
+	}
+	return nil
+}

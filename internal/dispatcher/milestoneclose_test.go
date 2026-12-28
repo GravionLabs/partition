@@ -215,7 +215,7 @@ func TestAReleaseStartedByAnyoneClosesItsMilestones(t *testing.T) {
 }
 
 func TestWithAReleaseWorkflowTheMilestoneIsClosedAfterItsRun(t *testing.T) {
-	e, _, pull := preparedWith(t, flow.ReleaseSettings{ReleaseWorkflow: "release.yml", Faults: "propose"})
+	e, _, pull := preparedWith(t, flow.ReleaseSettings{ReleaseWorkflow: "release.yml"})
 	e.opts.ReleaseRepos, e.opts.MilestoneRepos = []string{repo}, []string{repo}
 	e.restart()
 	e.host.SetMilestones(repo, doneMilestone(3, commitA))

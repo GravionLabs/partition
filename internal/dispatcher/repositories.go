@@ -3,9 +3,12 @@ package dispatcher
 import (
 	"maps"
 	"slices"
+	"strings"
+	"time"
 
 	"github.com/GravionLabs/partition/internal/config"
 	"github.com/GravionLabs/partition/internal/flow"
+	"github.com/GravionLabs/partition/internal/protocol"
 )
 
 // ReactorRepositories is one state of the repositories and their settings, as
@@ -32,15 +35,17 @@ type ReactorRepositories interface {
 	RedBaseRepositories() []string
 	// RedBaseRepairs is that of *config.File.
 	RedBaseRepairs(repo string) bool
+	// RedBaseRevert and RedBaseRevertRepositories are those of *config.File.
+	RedBaseRevert(repo string) (time.Duration, bool)
+	RedBaseRevertRepositories() []string
 	// Base is the base branch of a repository.
 	Base(repo string) string
 	DependencyRepositories() []string
-	// CodeScanningRepositories and CodeScanning are those of *config.File.
-	CodeScanningRepositories() []string
-	CodeScanning(repo string) (config.CodeScanning, bool)
-	// SecretScanningRepositories is that of *config.File.
-	SecretScanningRepositories() []string
 	ProposalRepositories() []string
+	// BreakdownIssues is that of *config.File.
+	BreakdownIssues(repo string) bool
+	// BreakdownLabel is that of *config.File.
+	BreakdownLabel(repo string) string
 	// PatternRepositories is that of *config.File.
 	PatternRepositories() []string
 	// Labels are the accept and skip labels of a repository.
@@ -74,6 +79,12 @@ type ReadRepositories interface {
 	Accepted() []string
 	// ReleaseRepositories are those a release can start for.
 	ReleaseRepositories() []string
+	// CheckFlowLimits is that of *config.File, for a change of the limits.
+	CheckFlowLimits(policy string, l protocol.FlowLimits) error
+	// PolicyNames and FlowLimitFields are those of *config.File, for the pages
+	// of the limits.
+	PolicyNames() []string
+	FlowLimitFields(policy string) (string, []protocol.ReadLimitKey)
 	// RouteStarts are the routes of partition.yaml in the order they are tried.
 	RouteStarts() []config.RouteStart
 	// PromptFiles are the prompts of partition.yaml for the roles of flows.
@@ -86,8 +97,6 @@ type ReadRepositories interface {
 	Refinement(repo string) (config.Refinement, bool)
 	// Rhythms are those of a kind of task, as of ReactorRepositories.
 	Rhythms(kind string) []config.RepoRhythm
-	// SecretScanningRepositories is that of *config.File.
-	SecretScanningRepositories() []string
 }
 
 // fixedReactor are the repositories of ReactorOptions, which do not change.
@@ -142,14 +151,6 @@ func (f fixedReactor) Labels(string) config.Labels {
 func (f fixedReactor) DependencyRepositories() []string {
 	return f.r.dependencyRepos
 }
-func (f fixedReactor) CodeScanningRepositories() []string {
-	return slices.Sorted(maps.Keys(f.r.codeScanningRepos))
-}
-func (f fixedReactor) CodeScanning(repo string) (config.CodeScanning, bool) {
-	c, ok := f.r.codeScanningRepos[repo]
-	return c.WithDefaults(), ok
-}
-func (f fixedReactor) SecretScanningRepositories() []string { return f.r.secretRepos }
 func (f fixedReactor) Base(repo string) string {
 	if f.r.dependencyBase == nil {
 		return ""
@@ -161,8 +162,20 @@ func (f fixedReactor) RedBaseRepositories() []string { return f.r.redBaseRepos }
 func (f fixedReactor) RedBaseRepairs(repo string) bool {
 	return slices.Contains(f.r.redRepairRepos, repo)
 }
+func (f fixedReactor) RedBaseRevert(repo string) (time.Duration, bool) {
+	after, ok := f.r.redRevertRepos[repo]
+	return after, ok
+}
+func (f fixedReactor) RedBaseRevertRepositories() []string {
+	return slices.Sorted(maps.Keys(f.r.redRevertRepos))
+}
 func (f fixedReactor) ProposalRepositories() []string { return f.r.proposalRepos }
-func (f fixedReactor) PatternRepositories() []string  { return f.r.patternRepos }
+func (f fixedReactor) BreakdownLabel(string) string   { return "" }
+
+func (f fixedReactor) BreakdownIssues(repo string) bool {
+	return slices.ContainsFunc(f.r.breakdownRepos, func(on string) bool { return strings.EqualFold(on, repo) })
+}
+func (f fixedReactor) PatternRepositories() []string { return f.r.patternRepos }
 func (f fixedReactor) ProposalLabels(string) []string {
 	return config.LabelNames(config.ProposalLabel, false)
 }
@@ -185,9 +198,6 @@ func (f *fixedRead) OpenItemsLimits() map[string]int { return nil }
 func (f *fixedRead) Accepted() []string              { return slices.Sorted(maps.Keys(f.users)) }
 func (f *fixedRead) ReleaseRepositories() []string   { return f.releases }
 
-// SecretScanningRepositories are none: Options set none.
-func (f *fixedRead) SecretScanningRepositories() []string { return nil }
-
 // Rhythms are none: Options set none.
 func (f *fixedRead) Rhythms(string) []config.RepoRhythm { return nil }
 
@@ -205,4 +215,14 @@ func (f *fixedRead) ProposalLabels(string) []string {
 func (f *fixedRead) RefineLabels(string) (string, []string) { return config.DefaultRefineLabel, nil }
 func (f *fixedRead) Refinement(string) (config.Refinement, bool) {
 	return config.Refinement{}, false
+}
+
+func (f *fixedRead) PolicyNames() []string { return nil }
+func (f *fixedRead) FlowLimitFields(string) (string, []protocol.ReadLimitKey) {
+	return "", nil
+}
+
+// CheckFlowLimits checks the values only: Options name no flows.
+func (f *fixedRead) CheckFlowLimits(policy string, l protocol.FlowLimits) error {
+	return new(config.File).CheckFlowLimits(policy, l)
 }

@@ -7,6 +7,7 @@ import (
 	"path"
 	"slices"
 	"strings"
+	"time"
 )
 
 // Repo is one entry of repos.
@@ -18,6 +19,9 @@ type Repo struct {
 	// User owns the items of the repository: the user whose workers take
 	// their jobs.
 	User string `yaml:"user" json:"user"`
+	// ItemUser says whom an item belongs to: ItemUserReleaser, the default
+	// for "", the user who released its issue, or ItemUserRepository, User.
+	ItemUser string `yaml:"item_user" json:"item_user,omitempty"`
 	// AcceptLabel overrides github.accept_label.
 	AcceptLabel *string `yaml:"accept_label" json:"accept_label"`
 	// SkipLabels replaces github.skip_labels.
@@ -37,16 +41,14 @@ type Repo struct {
 	// RedBaseRepairs makes the dispatcher write and release the repair of a
 	// red base itself (ADR 0017). It needs RedBaseIssues.
 	RedBaseRepairs bool `yaml:"red_base_repairs" json:"red_base_repairs,omitempty"`
-	// DependencyIssues makes the dispatcher write an issue for a dependency
-	// update pull request of a bot whose checks are red, and one for the
-	// dependency alerts that stayed open.
+	// RedBaseRevert makes the dispatcher take back the one merge that turned
+	// the base red when its repair takes too long.
+	RedBaseRevert bool `yaml:"red_base_revert" json:"red_base_revert,omitempty"`
+	// RedBaseRevertAfter is how many minutes the repair has; nil is 60.
+	RedBaseRevertAfter *int `yaml:"red_base_revert_after" json:"red_base_revert_after,omitempty"`
+	// DependencyIssues makes the dispatcher write an issue for the dependency
+	// alerts that stayed open.
 	DependencyIssues bool `yaml:"dependency_issues" json:"dependency_issues"`
-	// CodeScanning is the section code_scanning; nil writes no issue of code
-	// scanning alerts.
-	CodeScanning *CodeScanning `yaml:"code_scanning" json:"code_scanning,omitempty"`
-	// SecretScanning makes the dispatcher tell the owner of new secret
-	// scanning alerts and count the open ones; it writes no issue.
-	SecretScanning bool `yaml:"secret_scanning" json:"secret_scanning,omitempty"`
 	// PlanIssues makes the plan label start a planning session.
 	PlanIssues bool `yaml:"plan_issues" json:"plan_issues"`
 	// PlanLabel is that label; nil is DefaultPlanLabel.
@@ -75,6 +77,12 @@ type Repo struct {
 	// report of a watching session and each confirmed finding of a published
 	// report, without releasing it.
 	Proposals bool `yaml:"proposals" json:"proposals"`
+	// BreakdownIssues makes the dispatcher write the issues of a done
+	// breakdown as sub-issues of its Feature, proposals that nothing releases.
+	BreakdownIssues bool `yaml:"breakdown_issues" json:"breakdown_issues,omitempty"`
+	// BreakdownLabel is the label that starts the breakdown of a Feature where
+	// BreakdownIssues is on; nil is DefaultBreakdownLabel.
+	BreakdownLabel *string `yaml:"breakdown_label" json:"breakdown_label,omitempty"`
 	// ObservePatterns makes the dispatcher notice a pattern of conflicts, red
 	// bases and idle times, start one observe task about it and write one
 	// proposal from its report.
@@ -90,6 +98,9 @@ type Repo struct {
 	RefineProposals bool `yaml:"refine_proposals" json:"refine_proposals,omitempty"`
 	// Release is the section release (ADR 0008); nil makes no releases.
 	Release *ReleaseSpec `yaml:"release" json:"release"`
+	// Sandbox marks a repository whose closed issues may be delivered again as
+	// a replay (docs/replay.md); only an admin changes it in the web app.
+	Sandbox bool `yaml:"sandbox" json:"sandbox,omitempty"`
 	// Rhythms are, by kind of task, how often the dispatcher starts one by
 	// itself; a kind without an entry starts by command only.
 	Rhythms map[string]Rhythm `yaml:"rhythms" json:"rhythms,omitempty"`
@@ -101,12 +112,28 @@ type Repo struct {
 	Off bool `yaml:"-" json:"-"`
 }
 
+// The values of Repo.ItemUser.
+const (
+	ItemUserReleaser   = "releaser"
+	ItemUserRepository = "repository"
+)
+
+// ItemsOfReleaser reports whether an item of the repository belongs to who
+// released its issue, and not to the user of the repository.
+func (f *File) ItemsOfReleaser(repo string) bool {
+	i := slices.IndexFunc(f.Repos, func(r Repo) bool { return strings.EqualFold(r.Repo, repo) })
+	return i < 0 || f.Repos[i].ItemUser != ItemUserRepository
+}
+
 // ProposalLabel is the only label of a proposal of the dispatcher. It releases
 // nothing.
 const ProposalLabel = "partition:proposal"
 
 // DefaultPlanLabel is the plan label when a repository names none.
 const DefaultPlanLabel = "partition:plan"
+
+// DefaultBreakdownLabel is the breakdown label when a repository names none.
+const DefaultBreakdownLabel = "partition:breakdown"
 
 // checkRepos checks repos and returns the lower-case names it lists.
 func (f *File) checkRepos() (map[string]bool, error) {
@@ -131,6 +158,8 @@ func (f *File) checkRepos() (map[string]bool, error) {
 			return nil, fmt.Errorf("%s.base: is required", key)
 		case r.User == "":
 			return nil, fmt.Errorf("%s.user: is required", key)
+		case r.ItemUser != "" && r.ItemUser != ItemUserReleaser && r.ItemUser != ItemUserRepository:
+			return nil, fmt.Errorf("%s.item_user: %q is not %s or %s", key, r.ItemUser, ItemUserReleaser, ItemUserRepository)
 		case emptyLabel(r.AcceptLabel):
 			return nil, fmt.Errorf("%s.accept_label: is empty", key)
 		}
@@ -143,6 +172,10 @@ func (f *File) checkRepos() (map[string]bool, error) {
 		switch {
 		case r.RedBaseRepairs && !r.RedBaseIssues:
 			return nil, fmt.Errorf("%s.red_base_repairs: has no effect without red_base_issues: true", key)
+		case r.RedBaseRevertAfter != nil && !r.RedBaseRevert:
+			return nil, fmt.Errorf("%s.red_base_revert_after: has no effect without red_base_revert: true", key)
+		case r.RedBaseRevertAfter != nil && (*r.RedBaseRevertAfter < 1 || *r.RedBaseRevertAfter > maxRevertAfter):
+			return nil, fmt.Errorf("%s.red_base_revert_after: must be 1 to %d minutes", key, maxRevertAfter)
 		case emptyLabel(r.PlanLabel):
 			return nil, fmt.Errorf("%s.plan_label: is empty", key)
 		case r.PlanLabel != nil && !r.PlanIssues:
@@ -159,10 +192,10 @@ func (f *File) checkRepos() (map[string]bool, error) {
 		if err := cmp.Or(r.checkRefine(key, labels), r.checkRefineClears(key, labels)); err != nil {
 			return nil, err
 		}
-		if err := r.checkReviewProposals(key, labels); err != nil {
+		if err := r.checkBreakdownIssues(key, labels); err != nil {
 			return nil, err
 		}
-		if err := r.checkCodeScanning(key, labels); err != nil {
+		if err := r.checkReviewProposals(key, labels); err != nil {
 			return nil, err
 		}
 		if r.Release != nil {
@@ -272,8 +305,8 @@ func (f *File) FlakyIssues(repo string) bool {
 	return i >= 0 && f.Repos[i].FlakyIssues
 }
 
-// DependencyIssues reports whether the dispatcher writes issues for the red
-// dependency updates and the dependency alerts of a repository; false for one that is not listed.
+// DependencyIssues reports whether the dispatcher writes issues for the
+// dependency alerts of a repository; false for one that is not listed.
 func (f *File) DependencyIssues(repo string) bool {
 	i := slices.IndexFunc(f.Repos, func(r Repo) bool { return strings.EqualFold(r.Repo, repo) })
 	return i >= 0 && f.Repos[i].DependencyIssues
@@ -296,6 +329,38 @@ func (f *File) DependencyRepositories() []string {
 func (f *File) RedBaseRepairs(repo string) bool {
 	i := slices.IndexFunc(f.Repos, func(r Repo) bool { return strings.EqualFold(r.Repo, repo) })
 	return i >= 0 && f.Repos[i].RedBaseIssues && f.Repos[i].RedBaseRepairs
+}
+
+// maxRevertAfter is the most minutes of red_base_revert_after, one week.
+const maxRevertAfter = 7 * 24 * 60
+
+// defaultRevertAfter is red_base_revert_after when it is left out.
+const defaultRevertAfter = 60 * time.Minute
+
+// RedBaseRevert returns how long the repair of a red base has before the merge
+// that caused it is taken back, and false when it is not taken back.
+func (f *File) RedBaseRevert(repo string) (time.Duration, bool) {
+	i := slices.IndexFunc(f.Repos, func(r Repo) bool { return strings.EqualFold(r.Repo, repo) })
+	if i < 0 || !f.Repos[i].RedBaseRevert {
+		return 0, false
+	}
+	after := defaultRevertAfter
+	if m := f.Repos[i].RedBaseRevertAfter; m != nil {
+		after = time.Duration(*m) * time.Minute
+	}
+	return after, true
+}
+
+// RedBaseRevertRepositories returns the names of the repositories with
+// red_base_revert.
+func (f *File) RedBaseRevertRepositories() []string {
+	var names []string
+	for _, r := range f.Repos {
+		if r.RedBaseRevert {
+			names = append(names, r.Repo)
+		}
+	}
+	return names
 }
 
 // RedBaseRepositories returns the names of the repositories with
@@ -322,6 +387,12 @@ func (f *File) PatternRepositories() []string {
 	return names
 }
 
+// BreakdownIssues reports whether the dispatcher writes the issues of a
+// breakdown of the repository.
+func (f *File) BreakdownIssues(repo string) bool {
+	return slices.ContainsFunc(f.Repos, func(r Repo) bool { return r.BreakdownIssues && strings.EqualFold(r.Repo, repo) })
+}
+
 // ProposalRepositories returns the names of the repositories with proposals.
 func (f *File) ProposalRepositories() []string {
 	var names []string
@@ -331,6 +402,24 @@ func (f *File) ProposalRepositories() []string {
 		}
 	}
 	return names
+}
+
+func (r Repo) breakdownLabel() string {
+	if r.BreakdownLabel != nil {
+		return *r.BreakdownLabel
+	}
+	return DefaultBreakdownLabel
+}
+
+// BreakdownLabel is the label that starts the breakdown of a Feature of a
+// repository; empty when it has breakdown_issues off, is switched off or is not
+// listed.
+func (f *File) BreakdownLabel(repo string) string {
+	i := slices.IndexFunc(f.Repos, func(r Repo) bool { return strings.EqualFold(r.Repo, repo) })
+	if i < 0 || !f.Repos[i].BreakdownIssues || f.Repos[i].Off {
+		return ""
+	}
+	return f.Repos[i].breakdownLabel()
 }
 
 func (r Repo) planLabel() string {

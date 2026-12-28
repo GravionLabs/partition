@@ -117,19 +117,35 @@ func TestTheUsageTextNamesTheFlagsOfEveryCommand(t *testing.T) {
 	}
 }
 
+func TestTheUsageTextDescribesEachReplayCommand(t *testing.T) {
+	t.Parallel()
+	const readOnly = "reads and changes nothing"
+	blocks := commandBlocks()
+	if block := blocks["replay check"]; !strings.Contains(block, readOnly) {
+		t.Errorf("replay check is not described as read-only:\n%s", block)
+	}
+	block := blocks["replay start"]
+	if !strings.Contains(block, "deliver the set again") || strings.Contains(block, readOnly) {
+		t.Errorf("replay start is not described as a delivery:\n%s", block)
+	}
+}
+
 func TestTheGuideListsTheSectionsOfStatus(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 12, 24, 12, 0, 0, 0, time.UTC)
 	state := protocol.ReadState{
-		ReadAt:          now,
-		Pauses:          []protocol.ReadPause{{Since: now, By: "alice"}},
-		CostLimit:       &protocol.ReadCostLimit{Day: "2026-12-24", TimeZone: "UTC", LimitUSD: 1},
-		Releases:        []protocol.ReadRelease{{Repo: "o/r", Number: 1, Open: true}},
-		BlockedIssues:   []protocol.ReadBlockedIssue{},
-		UnreadRepos:     []string{"o/r"},
-		UnreadableRepos: []protocol.ReadUnreadableRepo{{Repo: "o/r"}},
-		Tasks:           []protocol.ReadTask{{Repo: "o/r", Number: 1}},
-		Idle:            &protocol.ReadIdle{Since: now},
+		ReadAt:            now,
+		RefusedBreakdowns: []protocol.ReadRefusedBreakdown{{Repo: "o/r", Number: 2}},
+		Pauses:            []protocol.ReadPause{{Since: now, By: "alice"}},
+		CostLimit:         &protocol.ReadCostLimit{Day: "2026-12-24", TimeZone: "UTC", LimitUSD: 1},
+		Releases:          []protocol.ReadRelease{{Repo: "o/r", Number: 1, Open: true}},
+		BlockedIssues:     []protocol.ReadBlockedIssue{},
+		UnreadRepos:       []string{"o/r"},
+		UnreadableRepos:   []protocol.ReadUnreadableRepo{{Repo: "o/r"}},
+		UntoldReleases:    []protocol.ReadUntoldRelease{{Repo: "o/r", Pull: 90}},
+		Tasks:             []protocol.ReadTask{{Repo: "o/r", Number: 1}},
+		Idle:              &protocol.ReadIdle{Since: now},
+		Trains:            []protocol.ReadTrain{{Repo: "o/r", Base: "main", State: protocol.TrainWaiting, Pulls: []int{1}}},
 	}
 	var out bytes.Buffer
 	if err := printStatus(&out, state); err != nil {

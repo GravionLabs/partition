@@ -8,9 +8,10 @@ partition slots <user> <worker>
 partition settings schedule <user> <worker>
 partition settings worker <user> <worker>
 partition settings worker-defaults
+partition settings flow <policy>
+partition settings task <kind>
+partition settings backup
 ```
-
-With the [write tools](../SKILL.md#mcp-tools) a signed-in person's agent can do a part of this from elsewhere: `pause`, `unpause`, `set_slots`, `set_cost_limit` and `set_schedule`. They need the same yes.
 
 ## Slots of a worker
 
@@ -23,6 +24,25 @@ partition slots <user> <worker> --clear
 ```
 
 The maximum itself is `slots` in the configuration of the worker, which only the person changes, followed by a restart of the worker.
+
+## Limits of a flow
+
+Budget, conflict budget, the two timeouts, `repeat_review`, `reproduction`, `pictures` and the tier of a role, per policy of `partition.yaml` ([limits of a flow](https://github.com/GravionLabs/partition/blob/main/docs/configuration.md#limits-of-a-flow)). A change holds for items accepted after it. Show the values first and ask for a yes.
+
+```sh
+partition settings flow <policy> --budget <n> --by <user>
+partition settings flow <policy> --default budget --by <user>
+```
+
+## Limits of a kind of task and the backup
+
+Tier, budget and the two cost limits of a kind of task ([tasks](https://github.com/GravionLabs/partition/blob/main/docs/configuration.md#tasks)), and the time of the backup of the day and when the last one is too old ([backup](https://github.com/GravionLabs/partition/blob/main/docs/configuration.md#backup)). A change holds without a restart. Show the values first and ask for a yes.
+
+```sh
+partition settings task <kind> --run-cost-usd <usd> --by <user>
+partition settings task <kind> --default budget --by <user>
+partition settings backup --at <HH:MM> --time-zone <zone> --by <user>
+```
 
 ## Schedule
 
@@ -85,7 +105,7 @@ partition settings cost-limit <usd> --time-zone <zone> --by <user>
 partition settings cost-limit --clear --by <user>
 ```
 
-Without `--time-zone` the day is that of UTC, also when the limit before had another zone: read it in `partition settings show` and pass it again. The tool `set_cost_limit` without `time_zone` keeps the zone of the limit before, and takes UTC when there is none.
+Without `--time-zone` the day is that of UTC, also when the limit before had another zone: read it in `partition settings show` and pass it again.
 
 ## Targets of the report
 
@@ -101,4 +121,4 @@ The person chooses the values; do not propose a change as a way to make a missed
 
 ## Only after a yes
 
-Unpause, and every other change here, by command or by write tool: it starts or stops work, or spends money. Say what will start or stop with it.
+Unpause, and every other change here: it starts or stops work, or spends money. Say what will start or stop with it.

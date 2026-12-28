@@ -26,6 +26,7 @@ export const pages = {
   figures: 'Every figure of Today and of the dashboard: what it counts, which way is better and how to read it.',
   tasks: 'Start a task, a session that delivers no issue: observe, learn, refine, review and try out.',
   refinement: 'A guide to refinement and project reviews: what to switch on, what partition does, where it waits for you and how to release.',
+  replay: 'Mark a repository as a sandbox and check a set of its closed issues that is to be delivered again.',
   report: 'The figures of a period from the event log, by flow or model and compared with another period.',
   issues: 'Every label, line and mark partition reads from an issue, and the kinds of work.',
   commands: 'Every command of partition, with its purpose.',
@@ -35,6 +36,7 @@ export const pages = {
   'github-app': 'The GitHub App, the events of GitHub and their keys.',
   gate: 'The checks of the partition repository, for a person, a session and CI.',
   worker: 'The headless worker for Claude Code.',
+  'worker-account': 'Run the worker and its sessions under a user of the system of their own, with the session app and a ruleset.',
   flow: 'How a flow decides what follows an event, and the flows there are.',
   protocol: 'The contract between the dispatcher and a worker.',
   read: 'The state and the event stream a display reads, and its token.',
@@ -42,7 +44,7 @@ export const pages = {
   security: 'What partition enforces at each trust boundary, and what it does not.',
   events: 'Every event type, with its source, key, payload, writer and reader.',
   endpoints: 'Every HTTP route of the dispatcher, who may call it and its schemas.',
-  'mcp-tools': 'The tools of partition mcp, whether each reads or writes and what it calls.',
+  'mcp-tools': 'The tools of partition mcp, what each reads and what it calls.',
 };
 
 /**
@@ -54,7 +56,7 @@ export const groups = [
   { label: 'Start', items: ['quick-start', 'running', 'github-app', 'web-setup'] },
   {
     label: 'Operation',
-    items: ['handover', 'items', 'queue', 'watching', 'web-app', 'tasks', 'refinement', 'releases', 'report', 'figures', 'updating', 'services', 'container', 'logs', 'worker'],
+    items: ['handover', 'items', 'queue', 'watching', 'web-app', 'tasks', 'refinement', 'releases', 'replay', 'report', 'figures', 'updating', 'services', 'container', 'logs', 'worker', 'worker-account'],
   },
   { label: 'Contributing', items: ['gate', 'protocol', 'read', 'store'] },
   { label: 'Reference', items: ['commands', 'configuration', 'environment', 'ports', 'issues', 'events', 'endpoints', 'mcp-tools'] },

@@ -64,6 +64,12 @@ You need not wait for a handover. `partition item take <user> <owner/repo#n>`, o
 
 When the change is not wanted: close the issue. The item ends as `closed`, the label goes, and there is nothing to give back or clean up. The pull request and its branch stay; close and delete them as you like ([a closed issue](flow.md#a-closed-issue)).
 
+## A merge that was taken back
+
+With [`--red-base-revert`](flow.md#the-revert-of-a-red-base) the dispatcher hands you the issue of a merge it took back because it turned the base red. The issue is open again, without the accept label and `ready`, with the label `agent:handover`; the comment names the failed check and the pull request of the revert. Look at why the check failed, change the issue if need be, remove `agent:handover` and [mark it as ready](items.md#mark-an-issue-as-ready) again. The item then starts anew.
+
+When the message is `revert_asks`, nothing was merged, or the base is still red after the revert: the number is the pull request of the revert, or of the merge that is the cause. The event log has `red_revert.asked` with the reason. Repair the base, or take the merge back with [`partition item revert`](items.md#take-a-merge-back).
+
 ## Reasons by code
 
 The web app offers for each code [the step that solves it](web-app.md#the-action-of-a-handover). The reason of a handover is a sentence of the dispatcher. Beside it every handover carries a code, which names the kind of the reason; the event `tracker.write` holds it as `code` ([events](events.md#merges-and-writes)). The web app shows one short sentence per code, with the reason behind **more**. The comment on the issue and `partition status` show the reason only, and a handover recorded before there were codes has none. Find the sentence in a section below; `<n>` and `<commit>` stand for what yours names. When each one happens is in [the default flow](flow.md#the-default-flow) and [repair sessions](flow.md#repair-sessions).
@@ -80,7 +86,7 @@ A reason may go on after a semicolon or colon with what a repair session found o
 Only for items on `default` v12 or later, of the repository of partition itself and of a repository that names `protected_paths` in `partition.yaml` ([protected paths](flow.md#protected-paths), [the setting](configuration.md#protected-paths)).
 
 - The reason says: `changes protected paths a person has to merge`
-- What to do: read the change of the paths the reason names and merge the pull request yourself. Giving the item back leads to the same handover while the pull request changes them. When the `Touches:` line should have named a path, change the issue and [mark it as ready](items.md#mark-an-issue-as-ready) anew: the item starts again with that line. In the repository of partition an admin can also [allow the issue all protected paths](web-app.md#allow-protected-paths) on the page of the item: from `default` v14 on the approved head is then merged without another review, on an earlier version give the item back afterwards. There you always merge workflow files, `docs/adr/`, the list of protected paths and `scripts/verify.sh` yourself.
+- What to do: read the change of the paths the reason names and merge the pull request yourself. Giving the item back leads to the same handover while the pull request changes them. When the `Touches:` line should have named a path, change the issue and [mark it as ready](items.md#mark-an-issue-as-ready) anew: the item starts again with that line. In the repository of partition you always merge workflow files, `docs/adr/`, the list of protected paths, `scripts/verify.sh` and `templates/` yourself.
 
 ### `merge_refused`
 
@@ -155,6 +161,11 @@ Only for items on `default` v15 or later ([fixes that change nothing](flow.md#fi
 
 - The reason says: `the checks of <commit> did not finish within <n> minutes`
 - What to do: find out why the checks do not end, run them again, then give back or merge.
+
+### `checks_not_started`
+
+- The reason says: `GitHub did not start these checks of`, the names of the checks, and what GitHub said, such as a failed payment or a spending limit that is reached.
+- What to do: read the message of GitHub, fix the billing or the limit, run the failed jobs again, then give the item back. The approval of the head still counts: the merge is asked for again with a new read of the checks, without another review. Given back before the jobs ran again, the item is handed over again.
 
 ### `base_red`
 

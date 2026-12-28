@@ -25,7 +25,10 @@ func keyTypes(t reflect.Type, prefix string, types map[string]string) {
 			continue
 		}
 		key := prefix + name
-		if slices.Contains(movedKeys, key) {
+		// Those of the store are moved keys too.
+		limit, of := strings.CutPrefix(key, "flows.<name>.")
+		task, ofTask := strings.CutPrefix(key, "tasks.<kind>.")
+		if slices.Contains(movedKeys, key) || ofTask && slices.Contains(taskLimitKeys, task) || of && (slices.Contains(flowLimitKeys, limit) || limit == "roles.<role>.tier") {
 			continue
 		}
 		typ := field.Type
@@ -94,39 +97,19 @@ func keyDefaults() map[string]string {
 		return "`" + v.(string) + "`"
 	}
 	policy := flow.DefaultPolicy("", "")
-	var strong []string
-	var task flow.Policy
-	for _, fl := range flow.Builtin().All() {
-		if t, ok := fl.(flow.TaskFlow); ok {
-			task = flow.DefaultTaskPolicy("", "", t.TaskKind())
-			if task.Tier != policy.Tier && !slices.Contains(strong, code(t.TaskKind())) {
-				strong = append(strong, code(t.TaskKind()))
-			}
-		}
-	}
-	slices.Sort(strong)
+	task := flow.DefaultTaskPolicy("", "", flow.KindAcceptance)
 	defaults := map[string]string{
-		"request_timeout":  code(DefaultRequestTimeout),
-		"github.reconcile": code(DefaultReconcile),
-		"github.reader":    code(ReaderREST),
-		"repositories.<owner/repo>.release.faults": code(FaultsPropose),
-		"flows.<name>.version":                     "latest",
-		"flows.<name>.roles.<role>.prompt":         "of the flow",
-		"flows.<name>.roles.<role>.tier":           "of the flow",
-		"flows.<name>.roles.<role>.harness":        code(policy.Harness),
-		"flows.<name>.roles.<role>.model":          "of the tier",
-		"flows.<name>.budget":                      code(policy.Budget),
-		"flows.<name>.conflict_budget":             code(policy.ConflictBudget),
-		"flows.<name>.merge_method":                code(policy.MergeMethod),
-		"flows.<name>.checks_timeout_minutes":      code(policy.ChecksTimeoutMinutes),
-		"flows.<name>.base_timeout_minutes":        code(policy.BaseTimeoutMinutes),
-		"flows.<name>.steps.<step>":                code("on"),
-		"tasks.<kind>.prompt":                      "built-in",
-		"tasks.<kind>.tier":                        code(policy.Tier) + "; " + code(policy.StrongTier) + " for " + strings.Join(strong, ", "),
-		"tasks.<kind>.harness":                     code(task.Harness),
-		"tasks.<kind>.budget":                      code(task.Budget),
-		"tasks.<kind>.run_cost_usd":                code(flow.DefaultObserveRunCostUSD) + "; " + code(flow.DefaultProjectReviewRunCostUSD) + " for " + code(flow.KindProjectReview) + " and " + code(flow.KindBreakdown),
-		"tasks.<kind>.week_cost_usd":               code(flow.DefaultObserveWeekCostUSD) + "; " + code(flow.DefaultProjectReviewWeekCostUSD) + " for " + code(flow.KindProjectReview) + " and " + code(flow.KindBreakdown),
+		"request_timeout":                   code(DefaultRequestTimeout),
+		"github.reconcile":                  code(DefaultReconcile),
+		"github.reader":                     code(ReaderREST),
+		"flows.<name>.version":              "latest",
+		"flows.<name>.roles.<role>.prompt":  "of the flow",
+		"flows.<name>.roles.<role>.harness": code(policy.Harness),
+		"flows.<name>.roles.<role>.model":   "of the tier",
+		"flows.<name>.merge_method":         code(policy.MergeMethod),
+		"flows.<name>.steps.<step>":         code("on"),
+		"tasks.<kind>.prompt":               "built-in",
+		"tasks.<kind>.harness":              code(task.Harness),
 	}
 	defaults["web.prompt_editor_role"] = code(DefaultPromptEditorRole)
 	defaults["web.docs_url"] = code(DefaultDocsURL)

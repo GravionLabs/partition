@@ -356,6 +356,27 @@ func TestPrintStatusNamesBlockedIssuesAndUnreadRepositories(t *testing.T) {
 	}
 }
 
+func TestPrintStatusNamesTheIssuesWhoseBreakdownLabelStartsNothing(t *testing.T) {
+	state := protocol.ReadState{RefusedBreakdowns: []protocol.ReadRefusedBreakdown{
+		{Repo: "o/r", Number: 6, Reason: "the issue is not a Feature"}, {Repo: "o/other", Number: 1, Reason: "x"},
+	}}
+	var out bytes.Buffer
+	if err := printStatus(&out, state); err != nil {
+		t.Fatal(err)
+	}
+	inOrder(t, out.String(), "Breakdown label starts nothing (2)", "o/r#6", "the issue is not a Feature", "o/other#1")
+	if one := onlyRepo(state, "O/R"); len(one.RefusedBreakdowns) != 1 || one.RefusedBreakdowns[0].Number != 6 {
+		t.Errorf("only o/r: %+v", one.RefusedBreakdowns)
+	}
+	out.Reset()
+	if err := printStatus(&out, protocol.ReadState{}); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(out.String(), "Breakdown label") {
+		t.Errorf("status:\n%s", out.String())
+	}
+}
+
 func TestPrintStatusNamesOpenReleases(t *testing.T) {
 	state := protocol.ReadState{Releases: []protocol.ReadRelease{
 		{Repo: "o/r", Number: 2, Step: "testing", Open: true, Waiting: "a person\x1b[31m", NeedsPerson: true},
@@ -408,7 +429,7 @@ func TestStatusShowsTheLastBackup(t *testing.T) {
 	}{
 		"none":    {&protocol.ReadBackup{}, "Last backup: none recorded\n\n"},
 		"a good":  {&protocol.ReadBackup{At: &at}, "Last backup: 2030-01-02 08:00Z (2h0m0s ago)\n\n"},
-		"too old": {&protocol.ReadBackup{At: &at, TooOld: true}, "Last backup: 2030-01-02 08:00Z (2h0m0s ago)  WARNING: older than backup.warn_after\n\n"},
+		"too old": {&protocol.ReadBackup{At: &at, TooOld: true}, "Last backup: 2030-01-02 08:00Z (2h0m0s ago)  WARNING: older than warn_after of settings backup\n\n"},
 		// A dispatcher of an older release.
 		"nothing said": {nil, ""},
 	} {
@@ -532,5 +553,28 @@ func TestPrintStatusSaysSinceWhenTheInstanceIsIdle(t *testing.T) {
 	}
 	if strings.Contains(out.String(), "Idle") {
 		t.Errorf("not idle:\n%s", out.String())
+	}
+}
+
+func TestPrintStatusNamesTheMergeTrains(t *testing.T) {
+	state := protocol.ReadState{Trains: []protocol.ReadTrain{
+		{Repo: "o/r", Base: "main", Number: 3, State: protocol.TrainTesting, Pulls: []int{12, 13}},
+		{Repo: "o/r", Base: "main", State: protocol.TrainWaiting, Pulls: []int{14}},
+		{Repo: "o/other", Base: "main", Number: 1, State: protocol.TrainBuilding, Pulls: []int{15}},
+	}}
+	var out bytes.Buffer
+	if err := printStatus(&out, onlyRepo(state, "o/r")); err != nil {
+		t.Fatal(err)
+	}
+	got := strings.Join(strings.Fields(out.String()), " ")
+	if !strings.Contains(got, "Trains (2) o/r main train 3 testing #12, #13 o/r main next train waiting #14") {
+		t.Errorf("status:\n%s", out.String())
+	}
+	out.Reset()
+	if err := printStatus(&out, protocol.ReadState{}); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(out.String(), "Trains") {
+		t.Errorf("status without a train:\n%s", out.String())
 	}
 }

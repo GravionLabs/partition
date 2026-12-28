@@ -19,7 +19,7 @@ func TestAWorkerHoldsAnIssueAndATaskOfOneNumber(t *testing.T) {
 	e.enqueue(7)
 	if err := e.store.InTx(e.ctx, func(ctx context.Context, tx store.Tx) error {
 		_, err := e.store.EnqueueJob(ctx, tx, store.JobSpec{User: "owner", Item: task, Session: protocol.Session{
-			Role: "answer", Prompt: "p", Ref: "agent/task-7", Base: "main",
+			Role: "acceptance", Prompt: "p", Ref: "agent/task-7", Base: "main",
 			Tier: "standard", Harness: "claude", ResultSchema: protocol.ResultVerdict,
 		}})
 		return err

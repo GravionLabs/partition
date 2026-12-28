@@ -102,7 +102,7 @@ Set these in `deploy/.env` (mode 0600, made in step 1). `openssl rand -hex 24` m
 | `KEYCLOAK_ADMIN_PASSWORD` | the password of the first administrator |
 | `PARTITION_WEB_URL` | the address of the web app, `https://<server name>:<port>`, without a path; the sign-in returns there and nowhere else |
 
-Optional are `KEYCLOAK_PORT` (8445), `KEYCLOAK_ADMIN_USER` (`partition-bootstrap-admin`) and `PARTITION_NETWORK`, the network of the project of `compose.yaml` (`deploy_default`; `docker network ls` shows it).
+Optional are `KEYCLOAK_PORT` (8445), `KEYCLOAK_ADMIN_USER` (`partition-bootstrap-admin`) and `PARTITION_NETWORK`, the network of the project of `compose.yaml` (`deploy_default`; `docker network ls` shows it). `KEYCLOAK_BACKUP_DIR` is needed only to [switch the second factor on in a realm that exists](#a-realm-that-exists).
 
 ```sh
 docker compose -f deploy/compose.keycloak.yaml up -d
@@ -134,7 +134,7 @@ kc delete users/<id of that answer> -r master
 
 ### First account
 
-As the administrator, with `kc` as above. The password is temporary: the person sets their own at the first sign-in, at least 12 characters.
+As the administrator, with `kc` as above. The password is temporary: the person sets their own at the first sign-in, at least 12 characters, and sets up their [second factor](#second-factor).
 
 ```sh
 kc create users -r partition -s username=alice -s enabled=true \
@@ -143,7 +143,7 @@ kc set-password -r partition --username alice --temporary
 kc add-roles -r partition --uusername alice --rolename partition-operator
 ```
 
-`partition-operator` may [take an item over](read.md#take-an-item-over); `partition-admin` sees the items of all users; `partition-prompt-editor` [changes prompts](web-app.md#prompts), give it with `--rolename partition-prompt-editor` to who should. An account without a role sees its own items and workers. Five wrong passwords lock an account for a while, longer each time.
+`partition-operator` may [take an item over](read.md#take-an-item-over); `partition-admin` sees the items of all users; `partition-prompt-editor` [changes prompts](web-app.md#prompts), give it with `--rolename partition-prompt-editor` to who should. An account without a role sees its own items and workers. Five wrong passwords or one-time passwords lock an account for a while, longer each time.
 
 The account page is `https://<server name>:8445/realms/partition/account/`; a person on a device with the [CA](#install-the-ca-on-a-device) signs in there.
 
@@ -152,6 +152,44 @@ End the session of `kcadm.sh` when you are done:
 ```sh
 docker compose -f deploy/compose.keycloak.yaml exec keycloak rm -f /opt/keycloak/.keycloak/kcadm.config
 ```
+
+### Second factor
+
+Every account of the realm signs in with its password and then a **one-time password** (TOTP: six digits that change every 30 seconds), from an authenticator app on a phone or from a password manager. An account that has none is asked at its next sign-in to set it up: scan the code of the page and enter the first number. It is not locked out. From then on every sign-in asks for one, in the web app and on the account page; a session that is signed in asks for nothing until it ends.
+
+The flow `partition browser` of the realm does this. The administrator of the realm `master`, who uses `kcadm.sh`, is not part of it ([security](security.md#sign-in)).
+
+#### A realm that exists
+
+The realm file is imported only while the realm does not exist, so an update of partition changes nothing in a realm that does. Switch it on once. Set `KEYCLOAK_BACKUP_DIR` in `deploy/.env` to the full path of a directory outside the repository, make it, and run, with Keycloak running, as an [administrator](#first-administrator):
+
+```sh
+mkdir -m 700 <directory of KEYCLOAK_BACKUP_DIR>
+docker compose -f deploy/compose.keycloak.yaml run --rm second-factor <admin name>
+```
+
+It first saves the database of Keycloak as `keycloak-<time>-<random>.dump`, mode 0600, into that directory; without the dump it changes nothing. [Restore](#backup-and-restore) reads the file. Then it asks for the password of the administrator and brings the realm to the flow. Accounts, passwords, roles, links and sessions stay, and running it again changes nothing. It works with and without [further identity providers](#further-identity-providers), in either order.
+
+It sets the sign-in of the realm to `partition browser`, so a sign-in flow you chose yourself is no longer used. In that flow it switches off the step of Keycloak that asked for a second factor only of accounts that had one: a security key or recovery codes are not asked for, and an account that used only those sets up a one-time password.
+
+A session from before stays signed in without a second factor. To have everyone sign in again at once: `kc create logout-all -r partition`.
+
+#### A lost device
+
+An admin of the realm, with `kc` as above, removes the second factor of the account and ends its sessions. Make sure first that it is really the person who asks:
+
+```sh
+kc get users -r partition -q username=<name> -q exact=true --fields id
+kc get users/<id>/credentials -r partition          # the entry of "type" : "otp"
+kc delete users/<id>/credentials/<id of that entry> -r partition
+kc create users/<id>/logout -r partition
+```
+
+The account is asked to set up a new one at its next sign-in, with its password. If the device may be in other hands, set a new temporary password too (`kc set-password … --temporary`).
+
+#### Accounts of a further identity provider
+
+An account that signs in through a [further identity provider](#further-identity-providers) does not pass this flow: **its second factor is set up and required at the provider**. partition cannot check it: the token it gets says nothing it relies on about how the person signed in there. Require multi-factor sign-in in the provider, in Entra ID with a conditional access policy or the security defaults.
 
 ### Further identity providers
 
@@ -188,7 +226,7 @@ docker compose -f deploy/compose.keycloak.yaml run --rm provider <admin name>
 It asks for the password of the administrator. It refuses incomplete settings, adds or updates the providers, and reads each discovery document, so Keycloak must reach the provider. Running it again changes nothing; accounts, links and sessions stay. Run it again after a change of a setting, for example a renewed secret. Besides the providers it puts into the realm:
 
 - the flow `partition first broker login`: the first sign-in through a provider makes a new account. If an account with the same email or user name exists, the sign-in is refused; accounts are never joined by email. To let such a person in, change or remove one of the two accounts, or [link them by hand](#link-an-account-of-a-provider).
-- the role `partition-provider-account` and the flow `partition browser`: an account that signs in through a provider has the role and cannot sign in with a password of Keycloak, even if one is set. So nobody keeps a way in after they left the organization. This also holds for a local account whose owner links it to a provider on the account page.
+- the role `partition-provider-account` and, in the flow `partition browser`, a step that denies it: an account that signs in through a provider has the role and cannot sign in with a password of Keycloak, even if one is set. So nobody keeps a way in after they left the organization. This also holds for a local account whose owner links it to a provider on the account page.
 
 #### Groups and roles
 
@@ -226,17 +264,17 @@ The button is gone and its accounts cannot sign in. The accounts and their links
 
 #### What only a real tenant can show
 
-The sign-in is tested against a stand-in, the realm `entra-stub` of `deploy/standin/`, which is Keycloak itself. It starts a Keycloak of its own on `127.0.0.1:18480`, is no part of `scripts/verify.sh`, and is never started with the setup for operation:
+The sign-in is tested against a stand-in, the realm `entra-stub` of `deploy/standin/`, which is Keycloak itself; the tests of the second factor use the same Keycloak. It starts a Keycloak of its own on `127.0.0.1:18480`, is no part of `scripts/verify.sh`, and is never started with the setup for operation:
 
 ```sh
-PARTITION_STANDIN=1 go test -count=1 -v -run StandIn ./deploy
+PARTITION_STANDIN=1 go test -count=1 -v -run 'StandIn|Keycloak' ./deploy
 ```
 
 Check these once with your tenant: the redirect address and the consent screen; that the groups claim arrives with object ids; what happens without an `email` claim (Keycloak asks the person for the missing details); conditional access and multi-factor sign-in; and that someone removed from a group loses the role.
 
 ### Backup and restore
 
-The database holds the accounts, their password hashes and the signing keys of the realm. Keep a backup at mode 0600, outside the repository:
+The database holds the accounts, their password hashes, the secrets of their one-time passwords and the signing keys of the realm. Keep a backup at mode 0600, outside the repository:
 
 ```sh
 (umask 077; docker compose -f deploy/compose.yaml exec -T postgres \
@@ -266,7 +304,7 @@ docker compose -f deploy/compose.keycloak.yaml restart proxy
 
 ### Change the realm later
 
-The realm file is imported only while the realm does not exist. [Further identity providers](#further-identity-providers) have a step of their own. A change of the file, or of `PARTITION_WEB_URL`, changes nothing by itself. Make the change with `kc`, for example a new address of the web app:
+The realm file is imported only while the realm does not exist. [Further identity providers](#further-identity-providers) and the [second factor](#a-realm-that-exists) have steps of their own. A change of the file, or of `PARTITION_WEB_URL`, changes nothing by itself. Make the change with `kc`, for example a new address of the web app:
 
 ```sh
 kc get clients -r partition -q clientId=partition-web --fields id
@@ -323,7 +361,6 @@ web:
   issuer: https://<server name>:8445/realms/partition
   audience: partition-dispatcher
   client_id: partition-web
-  cli_client_id: partition-cli
   keys_url: https://<server name>:8445/realms/partition/protocol/openid-connect/certs
   ca_file: ca.crt
   roles_claim: realm_access.roles
@@ -334,4 +371,4 @@ web:
 
 ## Open the app
 
-On a device with the [CA installed](#install-the-ca-on-a-device), open `https://<server name>:8446/`, the address of `--web-listen`, which `PARTITION_WEB_URL` of [Keycloak](#sign-in-keycloak-on-server) has to name. Sign in with your [account](#first-account); the account needs a [link to a user](configuration.md#web-app). After the sign-in you are at the address you asked for.
+On a device with the [CA installed](#install-the-ca-on-a-device), open `https://<server name>:8446/`, the address of `--web-listen`, which `PARTITION_WEB_URL` of [Keycloak](#sign-in-keycloak-on-server) has to name. Sign in with your [account](#first-account) and its [second factor](#second-factor); the account needs a [link to a user](configuration.md#web-app). After the sign-in you are at the address you asked for.

@@ -107,37 +107,6 @@ const (
 	RefusedProtectedPath = "protected_path"
 )
 
-// MergeOutcome is the payload of the outcomes of a merge action.
-type MergeOutcome struct {
-	// Request is the position of the event whose decision asked for the
-	// merge.
-	Request int64 `json:"request"`
-	Pull    int   `json:"pull"`
-	// Head is the head of the pull request the read found.
-	Head string `json:"head,omitempty"`
-	// Commit is the commit the merge made, when it was this dispatcher's.
-	Commit string `json:"commit,omitempty"`
-	// Reason is one of the Refused reasons.
-	Reason string `json:"reason,omitempty"`
-	// BaseChecks is the conclusion of the checks of the base: success,
-	// failure or empty while unknown.
-	BaseChecks string `json:"base_checks,omitempty"`
-	// FailedChecks names the checks of the head that failed, and
-	// BaseFailedChecks those of the base, both from the read that found the
-	// checks red. Only a refusal with RefusedChecksFailed has them. They are
-	// absent when they are not known.
-	FailedChecks     []string `json:"failed_checks,omitempty"`
-	BaseFailedChecks []string `json:"base_failed_checks,omitempty"`
-	// BaseRef is the branch the pull request goes into, as the read found it.
-	BaseRef string `json:"base_ref,omitempty"`
-	// Error says why a call failed or why a gate does not hold.
-	Error string `json:"error,omitempty"`
-	// Allowed are the protected paths a merge changed that only the permission
-	// of an admin covered, see PathsAllowed, and AllowedBy is who gave it.
-	Allowed   []string `json:"allowed_paths,omitempty"`
-	AllowedBy string   `json:"allowed_by,omitempty"`
-}
-
 // PullRead is the payload of EventPullRead.
 type PullRead struct {
 	// Request is the position of the event whose decision asked for the read.
@@ -242,11 +211,7 @@ func (p Policy) Prompt(role string) string {
 	if text := p.Prompts[role]; text != "" || !p.PromptsAtJob {
 		return text
 	}
-	data, err := fs.ReadFile(promptFiles, "prompts/"+role+".md")
-	if err != nil {
-		return ""
-	}
-	return string(data)
+	return BuiltInPrompt(role)
 }
 
 // DefaultPrompts returns the prompts of internal/flow/prompts by role.
@@ -453,6 +418,9 @@ type defaultState struct {
 	// Repair is the disturbance the repair session in flight looks at. Only v5
 	// sets it and the fields below.
 	Repair *repairState `json:"repair,omitempty"`
+	// Unstarted is the approved head whose merge was refused as GitHub did not
+	// start a check of it. Only v18 sets it.
+	Unstarted string `json:"unstarted,omitempty"`
 	// Repaired are the causes a repair session was started for, RepairSessions
 	// is the number of these sessions. RepairNote says what became of the last
 	// one after which the item went on.
@@ -491,6 +459,9 @@ type defaultState struct {
 	// Touches are the paths of the Touches: line of the accepted text. Only
 	// v12 sets them.
 	Touches []string `json:"touches,omitempty"`
+	// Tier is that of the Tier: line of the accepted text; empty for an item
+	// accepted before the event carried it.
+	Tier string `json:"tier,omitempty"`
 	// Looked are the pictures the latest approval names, Unseen says why one
 	// did not count for them, until a review asks for changes. Only v13 sets
 	// them, for a policy that needs pictures.
@@ -519,6 +490,7 @@ type (
 	acceptedPayload struct {
 		RequiredTags []string `json:"required_tags"`
 		Paths        []string `json:"paths"`
+		Tier         string   `json:"tier"`
 	}
 	pullPayload struct {
 		Pull       int    `json:"pull"`
@@ -538,10 +510,10 @@ type (
 		Verdict    string             `json:"verdict"`
 		Commit     string             `json:"commit"`
 		Findings   []protocol.Finding `json:"findings"`
-		// Evidence is raw, so no shape of it makes the result unreadable.
-		Evidence json.RawMessage `json:"evidence"`
-		// Reproduction is raw for the same reason.
+		// These are raw, so no shape of them makes the result unreadable.
+		Evidence     json.RawMessage `json:"evidence"`
 		Reproduction json.RawMessage `json:"reproduction"`
+		Faults       json.RawMessage `json:"faults"`
 	}
 )
 
@@ -756,18 +728,6 @@ func (d *decider) costHandover(role string) Decision {
 		d.st.CostLimit, d.st.Cost, role))
 }
 
-// tier is the tier of a session of a role before StrongFrom: that of the role,
-// else the strong tier for a review, a repair or the check of a report and the policy's tier for the others.
-func (d *decider) tier(role string) string {
-	if t := d.policy.Roles[role].Tier; t != "" {
-		return t
-	}
-	if role == RoleReview || role == RoleRepair || role == RoleCheckReport {
-		return d.policy.StrongTier
-	}
-	return d.policy.Tier
-}
-
 // harness is the harness of the sessions of a role.
 func (d *decider) harness(role string) string {
 	if h := d.policy.Roles[role].Harness; h != "" {
@@ -778,7 +738,11 @@ func (d *decider) harness(role string) string {
 
 // job builds a session of a role with the prompt of the policy.
 func (d *decider) job(role, ref, resultSchema, findings string) (Job, bool) {
-	text := d.policy.Prompt(role)
+	return d.jobOf(d.policy.Prompt(role), role, ref, resultSchema, findings)
+}
+
+// jobOf builds a session of a role from the text of a prompt.
+func (d *decider) jobOf(text, role, ref, resultSchema, findings string) (Job, bool) {
 	if strings.TrimSpace(text) == "" {
 		return Job{}, false
 	}
@@ -786,35 +750,27 @@ func (d *decider) job(role, ref, resultSchema, findings string) (Job, bool) {
 	if d.st.Pull > 0 {
 		pull = strconv.Itoa(d.st.Pull)
 	}
-	replace := d.replacer(pull, findings)
-	prompt := replace.Replace(text)
-	if d.version >= 9 && role == RoleImplement {
-		prompt += checkScope()
-	}
-	if d.reproduces() && role == RoleImplement {
-		prompt += d.implementReproduction()
-	}
-	if d.needsPictures() && (role == RoleImplement || role == RoleFix) {
-		prompt += "\n" + replace.Replace(strings.TrimSpace(picturesPrompt)) + "\n"
-	}
 	priority := 0
 	if d.version >= 2 {
 		priority = priorities[role]
 	}
-	return Job{
+	job := Job{
 		Priority: priority,
-		Role:     role, Prompt: prompt, PromptVersion: d.policy.PromptVersions[role], Ref: ref, Base: d.policy.Base, Tier: d.tier(role),
+		Role:     role, PromptVersion: d.policy.PromptVersions[role], Ref: ref, Base: d.policy.Base, Tier: d.tier(role),
 		Harness: d.harness(role), Model: d.policy.Roles[role].Model, ResultSchema: resultSchema, RequiredTags: d.requiredTags(role),
 		User: d.user(), Counted: role != RoleReview && role != RoleRepair,
-	}, true
+	}
+	replace := strings.NewReplacer(append(d.placeholders(pull), "{findings}", findings)...)
+	job.Prompt = d.withAdded(&job, role, text, replace)
+	return job, true
 }
 
-// replacer fills the placeholders of a prompt.
-func (d *decider) replacer(pull, findings string) *strings.Replacer {
-	return strings.NewReplacer(
+// placeholders are those every prompt of the flow may hold, with their values.
+func (d *decider) placeholders(pull string) []string {
+	return []string{
 		"{repo}", d.item.Repo, "{item}", strconv.Itoa(d.item.Number), "{base}", d.policy.Base,
-		"{branch}", d.st.Branch, "{pull}", pull, "{head}", d.st.Head, "{findings}", findings,
-	)
+		"{branch}", d.st.Branch, "{pull}", pull, "{head}", d.st.Head,
+	}
 }
 
 // start enqueues a session of a role, or hands over when the policy has no
@@ -844,30 +800,28 @@ func (d *decider) startReview() Decision {
 		return d.handover(CodeNoPrompt, "the policy has no prompt for the "+RoleReview+" session")
 	}
 	if d.version >= 2 {
-		job.Prompt = strings.TrimRight(job.Prompt, "\n") + "\n\n" + d.reviewScope()
+		job.Prompt = strings.TrimRight(job.Prompt, "\n") + "\n\n" + d.reviewScope(&job)
 	}
 	if d.version >= 6 {
-		job.Prompt += d.evidenceScope()
+		job.Prompt += d.evidenceScope(&job)
 	}
 	if d.version >= 8 {
-		job.Prompt += kindScope()
+		job.Prompt += "\n" + d.part(&job, partKind) + "\n"
 	}
 	if d.reproduces() {
-		job.Prompt += d.reviewReproduction()
+		job.Prompt += d.reviewReproduction(&job)
 	}
-	job.Prompt += d.repeatScope()
-	job.Prompt += d.reviewPictures(d.replacer(strconv.Itoa(d.st.Pull), ""))
+	job.Prompt += d.repeatScope(&job)
+	job.Prompt += d.reviewPictures(&job)
 	return d.session(StepReview, job)
 }
 
 // reviewScope tells a review of v2 what the flow takes care of itself, and
 // what an earlier review approved already.
-func (d *decider) reviewScope() string {
-	text := "A conflict with " + d.policy.Base + " is not a finding: it is solved before the merge.\n"
+func (d *decider) reviewScope(job *Job) string {
+	text := d.part(job, partReviewConflict) + "\n"
 	if d.st.Settled != "" {
-		text += "\nA review approved this pull request at commit " + d.st.Settled + "; only a conflict with " + d.policy.Base +
-			" kept it from being merged. Do not review again what was approved. Look at what the branch changed since then that does not come from " +
-			d.policy.Base + ", at how the conflict was solved, and at whether both sides still fit together: nothing of either side is lost, and nothing is there twice.\n"
+		text += "\n" + d.part(job, partReviewAfterConflict, "{commit}", d.st.Settled) + "\n"
 	}
 	return text
 }
@@ -889,36 +843,6 @@ func (d *decider) pullRead() Decision {
 		return d.solveConflict()
 	}
 	return d.startReview()
-}
-
-// solveConflict starts a session that brings the base into the branch. It
-// counts against the conflict budget: other merges caused it, not the work.
-func (d *decider) solveConflict() Decision {
-	d.leaveMerge()
-	budget := d.policy.ConflictBudget
-	if budget <= 0 {
-		budget = DefaultConflictBudget
-	}
-	if d.st.Conflicts >= budget {
-		return d.repair(causeConflict, fmt.Sprintf("conflict: #%d conflicts with %s again after %d sessions that solved conflicts",
-			d.st.Pull, d.policy.Base, d.st.Conflicts))
-	}
-	job, ok := d.job(RoleFix, d.st.Branch, resultCommits, "- the pull request conflicts with "+d.policy.Base+"; merge "+
-		d.policy.Base+" into "+d.st.Branch+" and resolve the conflict. Keep what both sides meant, remove what is there twice after the merge, and change nothing else\n")
-	if !ok {
-		return d.handover(CodeNoPrompt, "the policy has no prompt for the "+RoleFix+" session")
-	}
-	job.Counted = false
-	d.beginFix(d.st.Head, false)
-	d.st.Conflicts++
-	d.st.Solving = true
-	dec := d.session(StepFix, job)
-	payload, err := json.Marshal(map[string]any{"pull": d.st.Pull, "head": d.st.Head, "conflicts": d.st.Conflicts, "budget": budget})
-	if err != nil {
-		panic(err)
-	}
-	dec.Events = append(dec.Events, NewEvent{Type: EventConflictSession, Key: "conflict_session", Payload: payload})
-	return dec
 }
 
 func (d *decider) fix(findings string) Decision {
@@ -944,7 +868,7 @@ func (d *decider) accepted() Decision {
 		return d.stay()
 	}
 	d.st = defaultState{RequiredTags: p.RequiredTags, Branch: d.ownBranch()}
-	d.keepTouches(p)
+	d.keepText(p)
 	return d.start(StepImplement, RoleImplement, d.st.Branch, resultPullRequest, "")
 }
 
@@ -1382,8 +1306,7 @@ func (d *decider) mergeOutcome() Decision {
 			d.st.Settled = d.st.Approved
 			return d.solveConflict()
 		}
-		return d.fix("- the pull request conflicts with " + d.policy.Base + "; merge " + d.policy.Base +
-			" into " + d.st.Branch + " and resolve the conflict\n")
+		return d.conflictOfV1()
 	case RefusedClosed:
 		return d.closed()
 	case RefusedNoPictures:
@@ -1597,7 +1520,7 @@ func (d *decider) ended() Decision {
 			return d.accepted()
 		}
 		d.st.Withdrawn, d.st.Again, d.st.Running, d.st.RequiredTags = false, false, false, p.RequiredTags
-		d.keepTouches(p)
+		d.keepText(p)
 		return d.resumed()
 	}
 	if d.version < 3 {
@@ -1689,7 +1612,7 @@ func (d *decider) acceptedAgain() Decision {
 		return d.stay()
 	}
 	d.st.Withdrawn, d.st.RequiredTags = false, p.RequiredTags
-	d.keepTouches(p)
+	d.keepText(p)
 	return d.startAgain()
 }
 
@@ -1757,6 +1680,8 @@ func (d *decider) adoptOpened() bool {
 // The budgets start anew, and what was approved before is reviewed in full.
 func (d *decider) resumed() Decision {
 	d.reset, d.item.SessionsUsed = true, 0
+	again, approved, looked := d.unstartedGivenBack(), d.st.Approved, d.st.Looked
+	d.st.Unstarted = ""
 	d.st.Job, d.st.Read, d.st.Cancelled, d.st.Conflicts, d.st.Solving = nil, 0, 0, 0, false
 	d.st.Failure, d.st.Unproven, d.st.Unreproduced = "", "", ""
 	d.st.Looked, d.st.Unseen = nil, ""
@@ -1772,6 +1697,8 @@ func (d *decider) resumed() Decision {
 		dec = d.start(StepImplement, RoleImplement, d.st.Branch, resultPullRequest, "")
 	case d.reviewOff():
 		dec = d.unreviewed()
+	case again:
+		dec = d.mergeApproved(approved, looked)
 	default:
 		dec = d.review()
 	}

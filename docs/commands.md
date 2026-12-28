@@ -2,7 +2,7 @@
 
 Every command of the `partition` binary, with [its flags](#flags). `partition help` prints them with their arguments. What the words mean is in the [glossary](../GLOSSARY.md), such as [version](../GLOSSARY.md#version) of partition and [release](../GLOSSARY.md#release) of software.
 
-`db`, `user`, `token`, `item`, `release`, `task`, `pause`, `unpause`, `priority`, `redbase`, `slots`, `settings`, `labels`, `repo check`, `config import`, `report`, `demo` and `dispatch` use the database of `PARTITION_DATABASE_URL` (`release withdraw` does not), and `config check` uses it for the repositories of the store and their users when it is set; `issue ready` reads the labels there; they run on `server`. `dispatch` and `worker` also [send their log lines](logs.md#send-the-log-lines) to the viewer with `--logs-url`, `--logs-key-file` and `--logs-fingerprint`.
+`db`, `user`, `token`, `item`, `release`, `task`, `pause`, `unpause`, `priority`, `redbase`, `slots`, `settings`, `labels`, `repo check`, `replay check`, `replay start`, `config import`, `report`, `demo` and `dispatch` use the database of `PARTITION_DATABASE_URL` (`release withdraw` does not), and `config check` uses it for the repositories of the store and their users when it is set; `issue ready` reads the labels there; they run on `server`. `dispatch` and `worker` also [send their log lines](logs.md#send-the-log-lines) to the viewer with `--logs-url`, `--logs-key-file` and `--logs-fingerprint`.
 
 The [image of the dispatcher](container.md#the-dispatcher-in-a-container) has this binary as its entry point, so a command follows the name of the service: `docker compose -f deploy/compose.dispatcher.yaml run --rm dispatcher db migrate`. `update` and `restart` are for the binary, not the container; `worker` runs on its machine; `db backup` needs a shell and the tools of your command, which the image does not have; `issue ready`, `labels rename`, `item revert` and `release withdraw` need the `gh` login of a person, which the image does not have.
 
@@ -40,16 +40,21 @@ The [image of the dispatcher](container.md#the-dispatcher-in-a-container) has th
 | `partition demo load` | fill an empty database with the invented data of the demo; it refuses one that holds any event, item or user, with `--once` it leaves one that holds the demo; for the demo only, never for operation | [demo](running.md#a-demo) |
 | `partition config check` | check a `partition.yaml` as `dispatch` does, without starting; for `worker.yaml` it is `partition worker --check` | [checks](configuration.md#checks) |
 | `partition repo check` | list what a repository lacks to be delivered; it reads GitHub with the app and the database, and changes nothing | [check a repository](running.md#check-a-repository) |
+| `partition replay check` | say whether a [replay set](replay.md) can be delivered again; it reads the database and GitHub with the app, and writes nothing | [replay](replay.md#check-a-set) |
+| `partition replay start` | deliver a [replay set](replay.md) again under a configuration, with a cost limit | [replay](replay.md#start-a-run) |
 | `partition config import` | write the settings of a `partition.yaml` that moved into the store, all or none, without changing the file | [take the settings over](updating.md#take-the-settings-over-into-the-store) |
-| `partition settings show` | print the settings of the store, with who changed each and when | [settings in the store](configuration.md#settings-in-the-store) |
+| `partition settings show` | print the settings of the store, with who changed each and when, and every limit of a flow with its value and `default` or who set it | [settings in the store](configuration.md#settings-in-the-store) |
 | `partition settings cost-limit` | set or end the cost limit of a day, without a restart | [daily cost limit](configuration.md#daily-cost-limit) |
 | `partition settings targets` | show, set or clear the targets of four figures of the report | [targets](report.md#targets) |
 | `partition settings schedule` | show, set from a file or clear the schedule of the slots of a worker, without a restart | [schedule of the slots](configuration.md#schedule-of-the-slots) |
-| `partition settings worker` | show, set from a file or clear the settings of one worker | [settings of the workers](configuration.md#settings-of-the-workers) |
+| `partition settings worker` | show, set from a file, take over from its `worker.yaml` or clear the settings of one worker | [settings of the workers](configuration.md#settings-of-the-workers) |
 | `partition settings worker-defaults` | show, set from a file or clear the defaults of all workers | [settings of the workers](configuration.md#settings-of-the-workers) |
+| `partition settings flow` | show or change the limits of a policy of flows, without a restart | [limits of a flow](configuration.md#limits-of-a-flow) |
+| `partition settings task` | show or change the tier, budget and cost limits of a kind of task, without a restart | [tasks](configuration.md#tasks) |
+| `partition settings backup` | show or change the time of the backup of the day and when the last one is too old, without a restart | [backup](configuration.md#backup) |
 | `partition settings labels` | print or set the accept and skip labels of the instance | [repositories and labels](configuration.md#repositories-and-labels) |
 | `partition settings repo add` | add a repository, switched off | [repositories and labels](configuration.md#repositories-and-labels) |
-| `partition settings repo set` | change the keys of a repository, such as `--dependency-issues` for [issues of red dependency updates](github-app.md#dependency-updates) and [of dependency alerts](github-app.md#dependency-alerts) | [repositories and labels](configuration.md#repositories-and-labels) |
+| `partition settings repo set` | change the keys of a repository, such as `--dependency-issues` for [issues of dependency alerts](github-app.md#dependency-alerts) | [repositories and labels](configuration.md#repositories-and-labels) |
 | `partition settings repo on` | switch a repository on; its user needs the grant | [repositories and labels](configuration.md#repositories-and-labels) |
 | `partition settings repo off` | switch a repository off: no new item and no new task but `onboard`, items in work go on | [repositories and labels](configuration.md#repositories-and-labels) |
 | `partition settings repo remove` | take a repository that is switched off and has nothing in work out of the store; its history stays | [repositories and labels](configuration.md#repositories-and-labels) |
@@ -87,9 +92,7 @@ The [image of the dispatcher](container.md#the-dispatcher-in-a-container) has th
 | `partition refine discard` | discard the open refine run of a repository | [refine several issues](tasks.md#refine-several-issues) |
 | `partition health` | ask a dispatcher whether it works and end with 0, or with 1 and the failing parts; it needs no token | [health](watching.md#health) |
 | `partition status` | print what needs a person, what runs, what waits and which workers live | [read the state](watching.md#read-the-state) |
-| `partition mcp` | speak MCP over stdio, so a coding agent reads the state, one item and the figures of a period; with `--write` and a sign-in it also pauses and unpauses, limits the slots of a worker, gives an item back and sets the cost limit and schedules | [ask from a coding agent](watching.md#ask-from-a-coding-agent), [changes](watching.md#let-the-agent-change-something) |
-| `partition login` | sign a person in at the identity provider with a code in the browser and keep the refresh token in a file with mode 0600 | [sign in](watching.md#sign-in-at-the-command-line) |
-| `partition logout` | end that sign-in at the provider and remove its file | [sign in](watching.md#sign-in-at-the-command-line) |
+| `partition mcp` | speak MCP over stdio, so a coding agent reads the state, one item and the figures of a period | [ask from a coding agent](watching.md#ask-from-a-coding-agent) |
 | `partition report` | print time, sessions, outcome, cost and review findings of the items of a period | [report](report.md#report) |
 
 ## The binary
@@ -204,6 +207,25 @@ It takes one `<job>-<lease>` or `--older-than`.
 | `--config <file>` | [`partition.yaml`](configuration.md) with the GitHub App; required |
 | `--base <branch>` | the base branch to check, needed for a repository the store does not hold yet; for one it holds it replaces the stored base |
 
+### `partition replay check`
+
+It takes the file of a [replay set](replay.md).
+
+| Flag | Meaning |
+| :-- | :-- |
+| `--config <file>` | [`partition.yaml`](configuration.md) with the GitHub App; without it `PARTITION_GITHUB_APP_ID` and `PARTITION_GITHUB_APP_KEY_FILE` name the app |
+
+### `partition replay start`
+
+It takes the file of a [replay set](replay.md). All flags are required.
+
+| Flag | Meaning |
+| :-- | :-- |
+| `--config <file>` | the partition.yaml with the flows, models and prompts of the run; its `github` section or `PARTITION_GITHUB_APP_ID` and `PARTITION_GITHUB_APP_KEY_FILE` name the app |
+| `--name <run>` | the name of the run, not used before |
+| `--cost-limit <usd>` | above 0 and at most 10; see [the limit](replay.md#one-session-at-a-time-up-to-the-limit) |
+| `--by <user>` | who starts the run and releases the texts |
+
 ### `partition user revoke`, `partition user disable`, `partition user enable`, `partition user link-github`, `partition user unlink-github`
 
 | Flag | Meaning |
@@ -238,11 +260,62 @@ It takes one `<job>-<lease>` or `--older-than`.
 | `--clear` | remove the schedule |
 | `--by <user>` | the user who makes the change; required for one |
 
-### `partition settings worker`, `partition settings worker-defaults`
+### `partition settings worker`
 
 | Flag | Meaning |
 | :-- | :-- |
 | `--clear` | remove the settings |
+| `--from <worker.yaml>` | [take the values](updating.md#take-the-settings-of-a-worker-over) of this file over that the store does not have |
+| `--by <user>` | the user who makes the change; required for one |
+
+### `partition settings worker-defaults`
+
+| Flag | Meaning |
+| :-- | :-- |
+| `--clear` | remove the settings |
+| `--by <user>` | the user who makes the change; required for one |
+
+### `partition settings flow`
+
+Without a flag that changes something it prints every key of the policy with its value and `default` or who set it.
+
+| Flag | Meaning |
+| :-- | :-- |
+| `--budget <n>` | worker sessions an item may use, 1 to 1000 |
+| `--conflict-budget <n>` | sessions an item may use to solve conflicts with the base, 1 to 1000 |
+| `--checks-timeout-minutes <n>` | the wait for the checks of an approved head, 1 to 10080 |
+| `--base-timeout-minutes <n>` | the wait for a red base to turn green, 1 to 10080 |
+| `--repeat-review <changes>` | the review after a fix looks at the findings and what changed since |
+| `--reproduction <required>` | a session shows that its test fails without the fix |
+| `--pictures <a,b>` | the paths whose change needs pictures |
+| `--tier <role>=<tier>` | the tier of a role; may be given several times |
+| `--default <key,...>` | set keys back to their default, such as `budget,roles.review.tier` |
+| `--config <file>` | `partition.yaml`, to refuse also what the flow of the policy does not know |
+| `--by <user>` | the user who makes the change; required for one |
+
+### `partition settings task`
+
+Without a flag that changes something it prints every key of the kind with its value and `default` or who set it.
+
+| Flag | Meaning |
+| :-- | :-- |
+| `--tier <tier>` | the tier of the sessions |
+| `--budget <n>` | the sessions of a task that count, 1 to 1000 |
+| `--run-cost-usd <usd>` | the known cost of one run past which a start needs `--allow-cost` |
+| `--week-cost-usd <usd>` | the same for the runs of 7 days |
+| `--default <key,...>` | set keys back to their default, such as `tier,budget` |
+| `--by <user>` | the user who makes the change; required for one |
+
+### `partition settings backup`
+
+Without a flag that changes something it prints every key with its value and `default` or who set it, and says when no backup runs.
+
+| Flag | Meaning |
+| :-- | :-- |
+| `--at <HH:MM>` | the time of day of the backup |
+| `--time-zone <zone>` | the IANA time zone of `--at` |
+| `--warn-after <duration>` | the age of the last good backup above which the state warns, such as `26h` |
+| `--default <key,...>` | take keys out, such as `at,time_zone` |
 | `--by <user>` | the user who makes the change; required for one |
 
 ### `partition settings labels`
@@ -259,7 +332,8 @@ It takes one `<job>-<lease>` or `--older-than`.
 | Flag | Meaning |
 | :-- | :-- |
 | `--base <branch>` | the branch the work is meant for; required for `add` |
-| `--user <name>` | the user who owns the items; required for `add` |
+| `--user <name>` | the user of the repository; required for `add` |
+| `--item-user releaser\|repository` | whom an item belongs to: who released its issue (default), or the user of the repository ([details](items.md#whom-an-item-belongs-to)) |
 | `--accept-label <label>` | the accept label of the repository |
 | `--skip-labels <a,b>` | the skip labels of the repository; empty names none |
 | `--close-issues` | close the issue after a merge; default `false` |
@@ -267,14 +341,13 @@ It takes one `<job>-<lease>` or `--older-than`.
 | `--flaky-issues` | create an issue for a flaky check; default `false` |
 | `--red-base-issues` | look into a base that turns red; default `false` |
 | `--red-base-repairs` | release the repair of a red base without a person; needs `--red-base-issues`; default `false` |
-| `--dependency-issues` | write issues for red dependency updates and open dependency alerts; default `false` |
-| `--code-scanning-issues` | write an issue for code scanning alerts that stayed open; `false` removes it; default off; needs `--config` to switch on |
-| `--code-scanning-severity` | the lowest severity that counts; default `high` |
-| `--code-scanning-days` | days an alert stays open before it counts; default 7 |
-| `--code-scanning-label` | the label of that issue; default `security` |
-| `--secret-scanning-alerts` | notify new secret scanning alerts and count the open ones; default `false`; needs `--config` to switch on |
-| `--config` | `partition.yaml`, to check the permission of `--code-scanning-issues` and `--secret-scanning-alerts` |
+| `--red-base-revert` | take back the merge that turned the base red when its repair takes too long; default `false` |
+| `--red-base-revert-after` | how many minutes the repair has; needs `--red-base-revert`; default 60 |
+| `--dependency-issues` | write issues for open dependency alerts; default `false` |
+| `--sandbox <on\|off>` | mark the repository as a sandbox of [replays](replay.md), or end the mark; default `off` |
 | `--proposals` | write proposals as issues; default `false` |
+| `--breakdown-issues` | write the issues of a done breakdown as proposed sub-issues of its Feature; default `false` |
+| `--breakdown-label <label>` | the label that starts a breakdown, default `partition:breakdown` |
 | `--observe-patterns` | a pattern of disturbances starts an observation and leads to one proposal; default `false` |
 | `--review-proposals-limit <n>` | the most open proposals of project reviews, 1 to 50, default 10 |
 | `--open-items-limit <n>` | how many items may be in work before no new one is started, 0 to 100; `0` starts none; default no limit |
@@ -294,7 +367,7 @@ It takes one `<job>-<lease>` or `--older-than`.
 | `--release-check <file>` | the file with the instructions of the check after a release; empty for none |
 | `--test` | a session tries the candidate; default `true` |
 | `--test-needs <a,b>` | the tags of a worker that tries a candidate |
-| `--inherit <keys>` | take `accept-label`, `skip-labels`, `plan-label`, `refine-label`, `refine-limit`, `refine-at`, `review-proposals-limit` or `open-items-limit` from the instance or the default again |
+| `--inherit <keys>` | take `accept-label`, `skip-labels`, `plan-label`, `breakdown-label`, `refine-label`, `refine-limit`, `refine-at`, `review-proposals-limit` or `open-items-limit` from the instance or the default again |
 | `--old-labels-ended` | the [old label names](configuration.md#the-old-names-of-the-labels) `agent:<action>` no longer count; default `false` |
 | `--review-every <weeks>` | the [rhythm of project reviews](configuration.md#rhythm-of-project-reviews): every 1 to 26 weeks; `0` ends it; default none |
 | `--review-at <HH:MM>` | the time of day of a review by that rhythm; required with a new one |
@@ -347,7 +420,7 @@ It takes one `<job>-<lease>` or `--older-than`.
 | `--yes` | do not ask |
 | `--label <label>` | the accept label; needed without `PARTITION_DATABASE_URL`, default that of the store |
 
-With and without `--check` the command also warns of what the text of the issue lacks: a list of acceptance criteria, a `Touches:` line, a risk level and a size, and hints at paths of the `Tests:` line that `Touches:` does not cover ([rules and output](github-app.md#the-ready-mark)). The warnings change neither what is accepted or marked nor the exit status.
+With and without `--check` the command also warns of what the text of the issue lacks: a list of acceptance criteria, a `Touches:` line, a `Tests:` line and a risk level, and hints at paths of the `Tests:` line that `Touches:` does not cover ([rules and output](github-app.md#the-ready-mark)). The warnings change neither what is accepted or marked nor the exit status.
 
 ### `partition labels rename`
 
@@ -446,22 +519,6 @@ With and without `--check` the command also warns of what the text of the issue 
 | `--dispatcher <url>` | the https URL of the dispatcher; required |
 | `--token-file <file>` | the file with the read token, mode 0600; required |
 | `--fingerprint <sha256:...>` | the pinned certificate of the dispatcher; required |
-| `--write` | also the tools that change something, for a signed-in person |
-| `--login-file <file>` | where `partition login` keeps the sign-in |
-
-### `partition login`
-
-| Flag | Meaning |
-| :-- | :-- |
-| `--web <url>` | the https URL of the web listener of the dispatcher; required |
-| `--ca-file <file>` | the certificate of the CA of partition, `ca.crt` |
-| `--login-file <file>` | where the sign-in is kept, mode 0600 |
-
-### `partition logout`
-
-| Flag | Meaning |
-| :-- | :-- |
-| `--login-file <file>` | where the sign-in is kept |
 
 ### `partition report`
 

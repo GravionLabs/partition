@@ -17,6 +17,7 @@ dist/
 /src/content/docs/container.md
 /src/content/docs/logs.md
 /src/content/docs/releases.md
+/src/content/docs/replay.md
 /src/content/docs/gate.md
 /src/content/docs/web-app.md
 /src/content/docs/web-setup.md
@@ -31,6 +32,7 @@ dist/
 /src/content/docs/configuration.md
 /src/content/docs/github-app.md
 /src/content/docs/worker.md
+/src/content/docs/worker-account.md
 /src/content/docs/flow.md
 /src/content/docs/protocol.md
 /src/content/docs/store.md

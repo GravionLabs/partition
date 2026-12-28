@@ -1,0 +1,14 @@
+# {{.Name}}
+
+{{.Idea}}
+
+## Build and start
+
+```sh
+go build ./cmd/{{.Name}}
+./{{.Name}} help
+```
+
+## Checks
+
+`scripts/verify.sh` checks a change: format, vet and the tests.

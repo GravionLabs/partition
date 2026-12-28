@@ -1,0 +1,14 @@
+{
+  "user": "owner",
+  "base": "main",
+  "harness": "claude",
+  "tier": "standard",
+  "strong_tier": "strong",
+  "budget": 5,
+  "strong_from": 4,
+  "prompts": {
+    "check-report": "Check {repo}#{item}.\n{findings}",
+    "research": "Answer {repo}#{item}.",
+    "review-app": "Review {repo}#{item}."
+  }
+}

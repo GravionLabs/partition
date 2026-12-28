@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
@@ -22,6 +23,8 @@ const (
 	maxResultBytes = 1 << 20
 	// eventAttempts bounds how long events hold back a result.
 	eventAttempts = 5
+	// maxSentences is how many sentences of a summary the protocol takes.
+	maxSentences = 3
 )
 
 var (
@@ -98,7 +101,7 @@ func (w *Worker) runJob(ctx context.Context, job protocol.Job, in inForce) {
 		"partition": map[string]string{"job": job.JobID, "lease": job.LeaseID, "item": s.Item},
 	})
 
-	end, tree := w.session(ctx, job, in, gone, events, note)
+	end, tree := w.withToken(ctx, l, job, in, gone, events, note)
 	if tree != nil {
 		// The result goes first, so a slow cleanup does not hold the lease.
 		defer func() {
@@ -129,6 +132,35 @@ func (w *Worker) runJob(ctx context.Context, job protocol.Job, in inForce) {
 	w.report(ctx, l, job, end)
 }
 
+// withToken runs the session with the token of the job, when it has one: it is
+// kept new while the session runs, and its files go with it.
+func (w *Worker) withToken(ctx context.Context, l *lease, job protocol.Job, in inForce, lost <-chan struct{}, events *eventLog, note *progressNote) (ending, *worktree) {
+	// A session without tools gets no token, also not one that was sent.
+	if job.Session.NoTools != nil {
+		return w.sessionWithoutTools(ctx, job, in, lost, events, note), nil
+	}
+	if job.GitHubToken == nil {
+		return w.session(ctx, job, in, lost, events, note)
+	}
+	log := w.jobLog(job).With("job", job.JobID)
+	c, err := w.repos.credential(job.Session.Repo, *job.GitHubToken)
+	if err != nil {
+		// Never the login of the machine instead.
+		log.Error("token of the job not kept", "error", err)
+		return failed("The worker could not keep the GitHub token of the job."), nil
+	}
+	defer w.repos.drop(c)
+	events.cleanWith(c.clean)
+	stop := make(chan struct{})
+	var renewing sync.WaitGroup
+	renewing.Go(func() { w.renewToken(stop, l, job.JobID, c, log) })
+	defer func() {
+		close(stop)
+		renewing.Wait()
+	}()
+	return w.session(withCredential(ctx, c), job, in, lost, events, note)
+}
+
 // session prepares the worktree, runs the harness and reads the result. The
 // worktree is nil when none was made.
 func (w *Worker) session(ctx context.Context, job protocol.Job, in inForce, lost <-chan struct{}, events *eventLog, note *progressNote) (result ending, tree *worktree) {
@@ -142,7 +174,7 @@ func (w *Worker) session(ctx context.Context, job protocol.Job, in inForce, lost
 		return failed("The worker does not know the result schema of the job."), nil
 	}
 	var err error
-	tree, err = w.repos.prepare(ctx, job, in.places)
+	tree, err = w.repos.prepare(ctx, job, w.config.places())
 	// It may have cleaned up what an earlier session left.
 	w.recountKept()
 	if err != nil {
@@ -164,9 +196,9 @@ func (w *Worker) session(ctx context.Context, job protocol.Job, in inForce, lost
 	}
 	defer os.RemoveAll(temp)
 	run := harnessRun{
-		agent: w.agents[harness.Harness], harness: in.tune(harness), inherit: w.config.Inherit, session: s, dir: tree.Path, temp: temp,
+		agent: w.agents[harness.Harness], harness: w.tune(harness, in), inherit: w.config.Inherit, session: s, dir: tree.Path, temp: temp,
 		resultFile: filepath.Join(temp, "result.json"), eventsDir: filepath.Join(temp, "events"),
-		killAfter: w.timing.killAfter, lost: lost,
+		killAfter: w.timing.killAfter, lost: lost, token: credentialOf(ctx), user: job.User,
 	}
 	own := mark{worker: w.repos.worker, pid: os.Getpid(), run: w.runID, job: job.JobID, lease: job.LeaseID}
 	run.mark = own.String()
@@ -216,7 +248,7 @@ func (w *Worker) session(ctx context.Context, job protocol.Job, in inForce, lost
 	run.deadline = time.Now().Add(in.timeLimit)
 	limited, stop := context.WithDeadlineCause(ctx, run.deadline, errTimeLimit)
 	defer stop()
-	readLast := w.watchQuota(log, events)
+	readLast := w.watchQuota(context.WithoutCancel(ctx), log, events)
 	end := run.run(limited)
 	// Whatever way it ended; the containers go with the worktree.
 	w.endProcesses(log, func(m mark) bool { return m == own }, tree.Path)
@@ -245,18 +277,30 @@ func (w *Worker) session(ctx context.Context, job protocol.Job, in inForce, lost
 		log.Error("session failed", "error", end.err)
 		return failed("The session ended with an error."), tree
 	}
-	data, summary, err := readResult(run.resultFile, s.ResultSchema)
+	data, summary, err := readResult(run.resultFile, s.ResultSchema, run.token.clean)
 	if err != nil {
 		log.Error("no valid result", "error", err)
 		return failed(noResult(s.ResultSchema, err)), tree
 	}
+	data = w.complete(context.WithoutCancel(ctx), tree, run, data, log)
+	return ending{outcome: protocol.OutcomeSucceeded, result: data, summary: summary}, tree
+}
+
+// complete adds to the result of a session what the worker knows: the files
+// that conflicted, and on the pull request of a job with a token the user of
+// its item.
+func (w *Worker) complete(ctx context.Context, tree *worktree, run harnessRun, data json.RawMessage, log *slog.Logger) json.RawMessage {
+	schema := run.session.ResultSchema
 	// What conflicted is what git says, never what the session wrote.
 	var conflicts []string
-	if s.ResultSchema == protocol.ResultCommits || s.ResultSchema == protocol.ResultPullRequest {
-		conflicts = w.repos.conflictFiles(context.WithoutCancel(ctx), tree, data, log)
+	if schema == protocol.ResultCommits || schema == protocol.ResultPullRequest {
+		conflicts = w.repos.conflictFiles(ctx, tree, data, log)
 	}
 	data = protocol.WithConflictFiles(data, conflicts)
-	return ending{outcome: protocol.OutcomeSucceeded, result: data, summary: summary}, tree
+	if run.token != nil && schema == protocol.ResultPullRequest {
+		w.nameUser(ctx, run.session.Repo, run.user, run.temp, data, log)
+	}
+	return data
 }
 
 // noResult is what the failed session says. Of a breakdown it says why, so the
@@ -271,7 +315,7 @@ func noResult(schema string, err error) string {
 }
 
 // readResult reads the result file of a session and splits off its summary.
-func readResult(path, schema string) (json.RawMessage, string, error) {
+func readResult(path, schema string, clean func([]byte) []byte) (json.RawMessage, string, error) {
 	info, err := os.Lstat(path)
 	if err != nil {
 		return nil, "", err
@@ -291,6 +335,13 @@ func readResult(path, schema string) (json.RawMessage, string, error) {
 	if len(data) > maxResultBytes {
 		return nil, "", errors.New("the result file is too large")
 	}
+	// Before the check, whose error quotes the file.
+	return parseResult(clean(data), schema)
+}
+
+// parseResult checks a result of a session against its schema and splits off
+// its summary.
+func parseResult(data []byte, schema string) (json.RawMessage, string, error) {
 	if err := protocol.ValidateResult(schema, data); err != nil {
 		return nil, "", err
 	}
@@ -305,6 +356,19 @@ func readResult(path, schema string) (json.RawMessage, string, error) {
 	return result, summary, err
 }
 
+// sentenceEnd ends a sentence as the pattern of the summary in
+// result.schema.json does.
+var sentenceEnd = regexp.MustCompile(`[.!?]+(?:\s+|$)`)
+
+// firstSentences keeps of a summary the three sentences the protocol takes.
+func firstSentences(summary string) string {
+	ends := sentenceEnd.FindAllStringIndex(summary, maxSentences)
+	if len(ends) < maxSentences {
+		return summary
+	}
+	return strings.TrimSpace(summary[:ends[len(ends)-1][1]])
+}
+
 // report sends the result until the dispatcher takes or refuses it or the
 // lease is lost. When the worker stops, it gives up after a few attempts.
 func (w *Worker) report(ctx context.Context, l *lease, job protocol.Job, end ending) {
@@ -315,7 +379,8 @@ func (w *Worker) report(ctx context.Context, l *lease, job protocol.Job, end end
 		log.Warn("usage dropped", "job", job.JobID, "error", err)
 		req.Usage = nil
 	}
-	// A summary the protocol refuses, such as a long one, is replaced.
+	req.Summary = firstSentences(end.summary)
+	// A summary the protocol still refuses, such as an empty one, is replaced.
 	if _, err := protocol.Encode(req); err != nil {
 		req.Summary = "The session wrote its result."
 		if end.outcome != protocol.OutcomeSucceeded {
