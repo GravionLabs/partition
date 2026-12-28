@@ -24,6 +24,7 @@ The two button rules do not read a bound `[variant]` or `[severity]`. An excepti
 | A list of items          | `hx-list` with `hx-list-row` ([lists][lists])                          | A row that is an item opens its page. |
 | A table of figures       | `hx-data-table` or `table[hx-table]`, as [lists][lists] decides         | A figure that is not known says so in words, never `0` or an empty cell. |
 | A list a person works through: many rows, to be sorted, filtered and arranged | AG Grid (Community) with `helixGridTheme` of `@gravionlabs/helix-ag-grid` | [Below](#ag-grid-or-hx-data-table). Today the list of items. |
+| A long text with a syntax, such as a prompt | `hx-code-editor` of `@gravionlabs/helix-code`, `hx-diff-view` for what changed | [Below](#an-editor-of-code). |
 | A card                   | `hx-stat-card` for one figure, `hx-card` for grouped content           | A card is not a link as a whole. |
 | A banner                 | `hx-message` ([status][status])                                        | What holds for the whole page stands below its header, across its width: a pause, a lost connection, "Needs you". |
 | A dialog of a write      | `hx-dialog`; without fields, see [confirmations][confirm]              | The header names what is written to. The answer is said on the page in a `role="status"` line ([deviation](#deviations)); an answer that did not come is called unknown, and the state is read anew. |
@@ -48,6 +49,16 @@ An AG Grid of the app:
 - leaves Tab to the page: `suppressCellFocus`, `suppressHeaderFocus`, `tabIndex` -1, and its own headings and cells keep Tab from the grid. A column is moved with Shift and an arrow and widened with Alt and an arrow on the button that sorts it;
 - has `getRowId` and columns that a new state does not replace, so that the place, the focus and the widths stay;
 - below 60rem of width has one column with the whole row as a block, each value with the name of its column, and its sorting and filters above the grid.
+
+## An editor of code
+
+A text that a person reads or changes as Markdown is in `hx-code-editor`; today that is a prompt (`web/src/app/settings/prompt-editor.ts`). A short text without a syntax stays in a `textarea[hx-input]`.
+
+- The editor is loaded with its page alone (`@defer`), never with the frame of the app, and `HX_CODE_LANGUAGES` names only the languages the page needs.
+- It gets the nonce of the response by `EditorView.cspNonce` in its `extensions`. `hx-diff-view` takes none: it uses the styles of the editor that was there before it, so a page with a difference alone needs an editor first.
+- Its lines wrap, also those of a difference, and Tab leaves it: no key binding indents with Tab.
+- What is wrong with the text is said below the editor, in words. A mark in the text has a border or a weight, not a color alone.
+- A difference has `layout="auto"`: side by side, or one column where there is little room. The lines that did not change are folded, and a button below shows them.
 
 ## Deviations
 
@@ -255,6 +266,14 @@ A drawing with properties, such as the page of a flow, has the drawing on the le
 - A button beside the controls of the drawing closes and opens the panel (`aria-expanded`), and the drawing is fitted to its new width.
 - The panel shows lists (`hx-list`) or the properties of one row. What is open is in the address. The focus goes to the heading of the properties, and back to the row, which is marked.
 - Below 640 px the panel stands below the drawing, and the page scrolls.
+
+## A list with its text beside it
+
+A page with a list of texts, such as **Prompts** of the settings, has the list on the left and the picked text on its right, with a border between them. It takes the height that is left of the window, and the list scrolls by itself.
+
+- An entry is an `hx-list-row` that links to the address of its text, with `aria-current="page"` for the picked one. The first is picked when the address names none.
+- The mark of an entry is a `secondary` tag with an icon.
+- Where the page has no room for both, the list comes first and the picked text takes its place, with a way back above its heading. The focus goes to that heading, and back to the entry.
 
 ## A page at 400 px
 

@@ -17,7 +17,7 @@ import { waitReason } from "../room/view";
 import { kindSentences } from "../tasks/tasks";
 import { limitRefusals } from "../settings/limit-form";
 import { notListed } from "../settings/repository-add-form";
-import { promptRefusals } from "../settings/prompts";
+import { promptRefusals } from "../settings/prompt-change";
 import { refusals as settingRefusals } from "../settings/setting-save";
 import { workerRefusals } from "../settings/workers";
 
@@ -249,7 +249,7 @@ const writes: Record<string, Write> = {
   },
   "/v1/prompts": {
     from: ["prompts.go:changePromptHandler"],
-    app: "settings/prompts.ts",
+    app: "settings/prompt-change.ts",
     sentences: promptRefusals,
   },
   "/v1/workers": {
@@ -294,7 +294,7 @@ const branches: Record<string, (app: string) => string> = {
   no_item: () => "response.status === 404",
   invalid_value: () => "error === 'invalid_value'",
   changed_since: (app) =>
-    app.endsWith("prompts.ts")
+    app.endsWith("prompt-change.ts")
       ? "response.status === 409 && body.prompt"
       : "response.status === 409 && body.setting",
   worker_exists: () => "error === 'worker_exists'",

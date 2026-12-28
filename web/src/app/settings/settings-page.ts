@@ -33,14 +33,17 @@ import { Ago } from '../room/ago';
 import { injectNow } from '../room/page';
 import { CostLimitForm } from './cost-limit-form';
 import { LabelForm } from './label-form';
+// Its type only, so that its code and the editor are loaded with that page.
 import { Prompts } from './prompts';
 import { browserZone } from '../room/format';
-import { fixedLabels, instanceLabels } from './labels';
+import { FixedLabels } from './fixed-labels';
+import { instanceLabels } from './labels';
 import { RepositoryAddForm } from './repository-add-form';
-import { type Group, type Place, repositoryPath, repositoryPlace } from './repository-groups';
+import { type Group, type Place, repositoryPath, repositoryPlace, samePlace } from './repository-groups';
 import { RepositoryList } from './repository-list';
 import { RepositorySettings } from './repository-settings';
 import { LimitsPage } from './limits-page';
+import { keyOf, newest, repositoriesOf } from './setting-entries';
 import { type Card, limitWhy, page, type WorkerCard } from './settings-view';
 import { type Repository, reviewKind } from './repository';
 import { ScheduleForm } from './schedule-form';
@@ -77,6 +80,8 @@ const costPage = 'cost-limit';
 const repositoriesPage = 'repositories';
 const labelsPage = 'labels';
 const promptsPage = 'prompts';
+/** The path of one prompt below `/settings`, before its name. */
+const promptPath = `${promptsPage}/`;
 const flowsPage = 'flows';
 const tasksPage = 'tasks';
 
@@ -93,9 +98,6 @@ const actionsItem = (item: string) => `actions ${item}`;
  * have a dot, and the dispatcher takes a last segment with a dot for a file, so one more follows. */
 const workerPage = (user: string, worker: string) => `workers/${user}/${worker}/schedule`;
 
-const keyOf = (s: { name: string; repo?: string; user?: string; worker?: string }) =>
-  `${s.name} ${s.repo?.toLowerCase() ?? ''} ${s.user ?? ''} ${s.worker ?? ''}`;
-
 /**
  * The cost limit of the day, the settings, slots and schedules of the workers, the workers themselves, the repositories and the labels
  * of the instance, to read and to change, in the settings view of Helix. The address names the page
@@ -106,6 +108,7 @@ const keyOf = (s: { name: string; repo?: string; user?: string; worker?: string 
   imports: [
     Ago,
     CostLimitForm,
+    FixedLabels,
     HxButton,
     HxDialog,
     HxField,
@@ -152,16 +155,9 @@ const keyOf = (s: { name: string; repo?: string; user?: string; worker?: string 
         padding: 0;
         list-style: none;
       }
-      h3 {
-        margin: var(--h-space-4) 0 var(--h-space-1);
-        font-size: var(--h-font-size-sm);
-      }
-      dt {
-        margin-top: var(--h-space-2);
-        font-weight: 600;
-      }
-      dd {
-        margin: 0;
+      /* The prompts take the height of the view (prompts.ts). */
+      :host ::ng-deep .hx-settings-scroll:has(app-prompts) {
+        container-type: size;
       }
     `,
   ],
@@ -235,23 +231,24 @@ const keyOf = (s: { name: string; repo?: string; user?: string; worker?: string 
                 instance, and only an admin changes them.
               </p>
             }
-            <h3>Labels with a fixed name</h3>
-            <p>
-              Whatever the accept label is, an issue also needs the ready mark for its current text
-              (<code>partition issue ready</code>).
-            </p>
-            <dl>
-              @for (label of fixedLabels; track label.name) {
-                <dt>
-                  <code>{{ label.name }}</code>
-                </dt>
-                <dd>{{ label.use }}</dd>
-              }
-            </dl>
+            <app-fixed-labels />
           } @else if (item.id === 'flows' || item.id === 'tasks') {
             <app-limits-page [page]="item.id" />
           } @else if (item.id === 'prompts') {
-            <app-prompts />
+            <!-- Its editor is loaded with this page alone. -->
+            @defer (on immediate) {
+              <app-prompts
+                #prompts
+                [role]="promptRole()"
+                [narrow]="narrow()"
+                (picked)="open('prompts/' + $event)"
+                (first)="open('prompts/' + $event, true)"
+              />
+            } @placeholder {
+              <p role="status">Reading the prompts …</p>
+            } @error {
+              <p role="alert">This page could not be loaded. Load the app again.</p>
+            }
           } @else if (item.id === 'repositories') {
             @if (opened(); as place) {
               @for (repo of [place.repo]; track repo) {
@@ -431,7 +428,6 @@ export class SettingsPage {
   private readonly api = inject(Api);
   protected readonly store = inject(StateStore);
   protected readonly now = injectNow();
-  protected readonly fixedLabels = fixedLabels;
   protected readonly timeZone = browserZone();
   private readonly me = inject(Me);
   /** Who the person is; a refusal of a write elsewhere does not take the settings away. */
@@ -468,12 +464,22 @@ export class SettingsPage {
   private readonly target = computed(() =>
     this.opened() || this.named() ? repositoriesPage : this.address(),
   );
-  /** The page that is shown: that of the address, unless something is typed in a page of limits. */
-  protected readonly shown = linkedSignal<string, string>({
+  private readonly promptsPage = viewChild<Prompts>('prompts');
+  /** What is shown: the page or prompt of the address, unless something is typed in a page of limits
+   * or a prompt. */
+  private readonly place = linkedSignal<string, string>({
     source: this.target,
     computation: (target, previous) =>
-      previous && untracked(() => this.limitsPage()?.dirty()) ? previous.value : target,
+      previous && untracked(() => this.typed()) ? previous.value : target,
   });
+  /** The page of the view that is shown; that of a prompt is the one of the prompts. */
+  protected readonly shown = computed(() =>
+    this.place().startsWith(promptPath) ? promptsPage : this.place(),
+  );
+  /** The prompt that is shown, '' for none. */
+  protected readonly promptRole = computed(() =>
+    this.place().startsWith(promptPath) ? this.place().slice(promptPath.length) : '',
+  );
   private readonly view = viewChild(HxSettingsView);
   protected readonly adding = signal(false);
   /** What is said after a repository was removed. */
@@ -644,7 +650,7 @@ export class SettingsPage {
       untracked(() => {
         if (samePlace(named, this.opened())) {
           this.asking.set(false);
-        } else if (this.repositoryForm()?.dirty() || this.limitsPage()?.dirty()) {
+        } else if (this.repositoryForm()?.dirty() || this.typed()) {
           this.asking.set(true);
         } else {
           this.show(named);
@@ -652,11 +658,11 @@ export class SettingsPage {
       });
     });
 
-    // The address left a page of limits with something typed: ask what becomes of it.
+    // The address left a page of limits or a prompt with something typed: ask what becomes of it.
     effect(() => {
       const target = this.target();
       untracked(() => {
-        if (this.limitsPage()?.dirty() && target !== this.shown()) {
+        if (this.typed() && target !== this.place()) {
           this.asking.set(true);
         }
       });
@@ -836,8 +842,8 @@ export class SettingsPage {
   }
 
   /** Goes to a page of the view, so that the address names it. */
-  protected open(id: string): void {
-    void this.router.navigate(['/settings', ...id.split('/').filter(Boolean)]);
+  protected open(id: string, replaceUrl = false): void {
+    void this.router.navigate(['/settings', ...id.split('/').filter(Boolean)], { replaceUrl });
   }
 
   protected openRepository(repo: string, group: Group = 'general'): void {
@@ -933,8 +939,8 @@ export class SettingsPage {
       const opened = this.opened();
       if (opened && !samePlace(this.named(), opened)) {
         this.open(repositoryPath(opened));
-      } else if (this.shown() !== this.target()) {
-        this.open(this.shown());
+      } else if (this.place() !== this.target()) {
+        this.open(this.place());
       }
     }
   }
@@ -946,18 +952,22 @@ export class SettingsPage {
     this.adding.set(false);
     this.repositoryForm()?.discard();
     this.limitsPage()?.discard();
+    this.promptsPage()?.discard();
     if (leaving) {
       leaving(true);
     } else {
       this.show(this.named());
     }
-    this.shown.set(this.target());
+    this.place.set(this.target());
   }
 
   private dirty(): boolean {
-    return !!(
-      this.repositoryForm()?.dirty() || this.addForm()?.dirty() || this.limitsPage()?.dirty()
-    );
+    return !!(this.repositoryForm()?.dirty() || this.addForm()?.dirty()) || this.typed();
+  }
+
+  /** Whether something is typed in a page of limits or a prompt. */
+  private typed(): boolean {
+    return !!(this.limitsPage()?.dirty() || this.promptsPage()?.dirty());
   }
 
   private show(place: Place | null): void {
@@ -1030,30 +1040,4 @@ export class SettingsPage {
       }
     }
   }
-}
-
-/** The listed repositories as their settings, and with what the person may do with each. */
-function repositoriesOf(settings: ReadSetting[], mayChange: (value: Repository) => boolean) {
-  return {
-    repositorySettings: settings,
-    repositories: settings.map((setting) => ({
-      repo: setting.repo!,
-      setting,
-      mayChange: mayChange(setting.value as Repository),
-    })),
-  };
-}
-
-const samePlace = (a: Place | null, b: Place | null) =>
-  a?.repo === b?.repo && a?.group === b?.group;
-
-function newest(had: ReadSetting[], read: ReadSetting[]): ReadSetting[] {
-  const all = new Map(had.map((s) => [keyOf(s), s]));
-  for (const setting of read) {
-    const old = all.get(keyOf(setting));
-    if (!old || setting.revision >= old.revision) {
-      all.set(keyOf(setting), setting);
-    }
-  }
-  return [...all.values()];
 }
