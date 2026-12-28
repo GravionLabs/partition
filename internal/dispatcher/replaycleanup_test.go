@@ -56,6 +56,7 @@ func (e *reactEnv) uncleaned() []store.ReplayStatus {
 }
 
 func TestAStoppedReplayRunIsCleanedUpOnceItsSessionIsOver(t *testing.T) {
+	t.Parallel()
 	e, host, _ := newReplayEnv(t)
 	startRun(t, e, 2)
 	e.react()
@@ -92,6 +93,7 @@ func TestAStoppedReplayRunIsCleanedUpOnceItsSessionIsOver(t *testing.T) {
 }
 
 func TestAFailedCleanUpOfAReplayRunIsRecordedAndRepeated(t *testing.T) {
+	t.Parallel()
 	e, host, _ := newReplayEnv(t)
 	startRun(t, e, 2)
 	e.react()
@@ -119,6 +121,7 @@ func TestAFailedCleanUpOfAReplayRunIsRecordedAndRepeated(t *testing.T) {
 }
 
 func TestABranchWithoutARecordIsDeletedAtItsStartCommitOnly(t *testing.T) {
+	t.Parallel()
 	e, host, _ := newReplayEnv(t)
 	startRun(t, e, 1)
 	if err := e.store.StopReplayBy(e.ctx, "first", "owner"); err != nil {
@@ -131,6 +134,7 @@ func TestABranchWithoutARecordIsDeletedAtItsStartCommitOnly(t *testing.T) {
 }
 
 func TestAPauseHoldsTheCleanUpOfAReplayRunBack(t *testing.T) {
+	t.Parallel()
 	e, host, _ := newReplayEnv(t)
 	startRun(t, e, 1)
 	if err := e.store.StopReplayBy(e.ctx, "first", "owner"); err != nil {
@@ -146,6 +150,7 @@ func TestAPauseHoldsTheCleanUpOfAReplayRunBack(t *testing.T) {
 }
 
 func TestAHandedOverItemOfAReplayRunWaitsForNobody(t *testing.T) {
+	t.Parallel()
 	e := replayed(t)
 	scan := store.NotifyScan{Now: e.clock.Now(), Handover: "handover"}
 	// The first call starts at the end of the log.
@@ -179,6 +184,7 @@ func TestAHandedOverItemOfAReplayRunWaitsForNobody(t *testing.T) {
 }
 
 func TestAMergeDoesNotCloseTheIssueOfAReplayRunAsCompleted(t *testing.T) {
+	t.Parallel()
 	e := replayed(t)
 	merged := &store.Event{
 		Source: events.SourceGitHub, Type: events.PullMerged, Position: 1 << 40,
@@ -229,6 +235,7 @@ func repairOfReplay(t *testing.T, red bool) *reportingRepair {
 }
 
 func TestAFaultFoundInAReplayRunIsNamedOnItsIssueOnly(t *testing.T) {
+	t.Parallel()
 	for name, red := range map[string]bool{"a merge that failed": false, "a red base": true} {
 		t.Run(name, func(t *testing.T) {
 			e := repairOfReplay(t, red)
@@ -255,6 +262,7 @@ func TestAFaultFoundInAReplayRunIsNamedOnItsIssueOnly(t *testing.T) {
 
 // Version 0.15.0 opened issues for the faults found in a run.
 func TestTheCleanUpClosesTheIssuesOfTheFaultsOfAReplayRunOnly(t *testing.T) {
+	t.Parallel()
 	e := replayed(t)
 	e.reactor.releaseHost = e.host
 	host := e.reactor.replays.(*replayHost)

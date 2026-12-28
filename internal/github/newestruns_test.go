@@ -89,6 +89,7 @@ func (c commitOf) serve(f *fake) {
 		countedStatuses = append(countedStatuses, m{"state": strings.ToUpper(c.status), "count": 1})
 	}
 	f.set("/git/ref/heads/"+branch, m{"object": m{"sha": sha1}})
+	f.set("/pulls/9", pullJSON(9, "open", sha1))
 	f.set(suitesPath, m{"check_suites": restSuites})
 	f.set(runsPath, m{"check_runs": restChecks})
 	f.set("/commits/"+sha1+"/status?per_page=100", m{"statuses": statuses})
@@ -168,7 +169,7 @@ func TestOfTheRunsOfAWorkflowOnlyTheNewestCounts(t *testing.T) {
 			if c.event == "" {
 				equal(t, log.keys())
 			} else {
-				equal(t, log.keys(), "checks.completed "+repo+"#9/checks/"+sha1+"/"+c.event)
+				equal(t, log.keys(), opened9, "checks.completed "+repo+"#9/checks/"+sha1+"/"+c.event)
 			}
 			names := func(checks []events.FailedCheck) []string {
 				var out []string
