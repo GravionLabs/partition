@@ -305,6 +305,38 @@ describe('typed values on the page of a worker', () => {
   });
 });
 
+describe('a schedule that someone else changes while a person types', () => {
+  const schedule = (revision: number, value: unknown) => ({
+    name: 'schedule' as const,
+    user: 'alice',
+    worker: 'mac',
+    revision,
+    value,
+  });
+  const entry = { days: ['Mon', 'Tue'], from: '08:00', to: '18:00' };
+  const stale = () => text(main().querySelector('app-schedule-form p[role="status"]')!);
+
+  it.each([
+    [
+      'the new value',
+      { time_zone: 'UTC', schedule: [{ ...entry, slots: 0 }] },
+      'It is now: Mon, Tue 08:00–18:00: 0 slots; Time zone UTC',
+    ],
+    ['that it is removed', null, 'It is now: No schedule: the maximum of the worker counts'],
+  ])('says %s and keeps what is typed', async (_, value, said) => {
+    dispatcher.settings = [schedule(1, { time_zone: 'UTC', schedule: [{ ...entry, slots: 1 }] })];
+    await render(`${base}/schedule`);
+    await press('Add entry');
+    dispatcher.settings = [schedule(2, value)];
+    dispatcher.snapshot = state(11, { workers: dispatcher.snapshot.workers });
+    await settle(15_000);
+
+    expect(stale()).toBe(`The setting changed while you were typing. ${said}`);
+    expect(main().querySelectorAll('tr.entry')).toHaveLength(2);
+    expect(input('input[name="slots"], [name="slots"] input').value).toBe('1');
+  });
+});
+
 describe('the page of a worker without the right to change it', () => {
   beforeEach(() => (dispatcher.me = { user: 'bob', roles: ['operator'] }));
 

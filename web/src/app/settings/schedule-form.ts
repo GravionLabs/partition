@@ -24,6 +24,7 @@ import { injectForm, recheck, rowStyles } from './setting-form';
 import { SettingSave } from './setting-save';
 import {
   days,
+  describe,
   emptyEntry,
   type EntryDraft,
   type Schedule,
@@ -113,7 +114,7 @@ import {
     >
       @if (form.stale()) {
         <p role="status">
-          The setting changed while you were typing. The current value is shown above.
+          The setting changed while you were typing. It is now: {{ current() }}
         </p>
       }
       @if (filled()) {
@@ -262,6 +263,11 @@ export class ScheduleForm {
   protected readonly form = injectForm(
     () => this.setting(),
     (value) => scheduleDraft(value as Schedule | null, this.timeZone()),
+  );
+
+  /** The parts have commas of their own, as in `Mon, Tue`. */
+  protected readonly current = computed(() =>
+    describe(this.setting().name, this.setting().value).join('; '),
   );
 
   /** A new schedule without an entry shows no more than the button that adds one. */
