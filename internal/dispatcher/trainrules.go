@@ -314,6 +314,17 @@ func (a mergeAnswer) why() string {
 	return ""
 }
 
+// dropped reports whether a build closed with the code was given up before its
+// end, so that its checks may still run. The others have their result, or were
+// never pushed.
+func dropped(code train.Code) bool {
+	switch code {
+	case train.CodeHeadChanged, train.CodeWithdrawn, train.CodeBaseMoved, train.CodeRefused:
+		return true
+	}
+	return false
+}
+
 // ended takes in the end of a build of which something was merged, by the trees
 // of the base and of the tested commit. It reports whether all of it is merged
 // and the base has another tree. The last commit of one that was dropped before

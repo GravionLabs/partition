@@ -2,8 +2,9 @@ package github
 
 // The writes and reads of a merge train (docs/github-app.md#merge-train): the
 // branches of a train, the runs of its CI and the workflows that start them.
-// The branches are written with the token of the merge, a failed run is
-// started again with the token that may write Actions.
+// The branches are written with the token of the merge; a failed run is started
+// again, and one of a dropped train canceled, with the token that may write
+// Actions.
 
 import (
 	"context"
@@ -210,6 +211,50 @@ func (c *Client) TrainChecks(ctx context.Context, repo, branch, sha string, atte
 		return events.TrainChecks{URL: link}, nil
 	}
 	return events.TrainChecks{Done: true, Green: len(failed) == 0, Failed: failed, URL: link}, nil
+}
+
+// CancelTrainRuns cancels the runs a push to the branch of a train started and
+// that have not ended. It cancels none of another branch. One that cannot be
+// canceled does not keep the others running.
+func (c *Client) CancelTrainRuns(ctx context.Context, repo, branch string) error {
+	if !strings.HasPrefix(branch, train.BranchPrefix) {
+		return fmt.Errorf("github: %s is no branch of a train", branch)
+	}
+	var out struct {
+		Total int `json:"total_count"`
+		Runs  []struct {
+			ID     int64  `json:"id"`
+			Status string `json:"status"`
+			Event  string `json:"event"`
+			Branch string `json:"head_branch"`
+		} `json:"workflow_runs"`
+	}
+	query := url.Values{"branch": {branch}, "event": {"push"}, "per_page": {"100"}}
+	if err := c.get(ctx, repo, "/actions/runs", "/actions/runs?"+query.Encode(), &out); err != nil {
+		return err
+	}
+	var failed []error
+	if out.Total > len(out.Runs) {
+		failed = append(failed, fmt.Errorf("github: %s of %s has more than %d runs", branch, repo, len(out.Runs)))
+	}
+	for _, run := range out.Runs {
+		// The filter of the query is not relied on: a wrong cancel stops a train
+		// that is still needed.
+		if run.Branch != branch || run.Event != "push" || run.Status == "completed" {
+			continue
+		}
+		path := "/actions/runs/" + strconv.FormatInt(run.ID, 10) + "/cancel"
+		_, err := c.writeRepo(ctx, scopeActions, http.MethodPost, repo, "/actions/runs/{run}/cancel", path, nil)
+		var refused *statusError
+		if errors.As(err, &refused) && refused.status == http.StatusConflict {
+			// It ended since it was read.
+			continue
+		}
+		if err != nil {
+			failed = append(failed, err)
+		}
+	}
+	return errors.Join(failed...)
 }
 
 // TrainCI reports whether a workflow at the ref runs on a push to the branch of

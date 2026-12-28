@@ -79,7 +79,8 @@ const (
 	// goes to the path of an issue.
 	scopePulls
 	// scopeActions writes Actions and nothing else: the start of a candidate
-	// workflow.
+	// workflow, the second start of the failed runs of a merge train and the
+	// cancel of the runs of a dropped one.
 	scopeActions
 	// scopeSettings may write contents and nothing else; it writes nothing.
 	// GitHub shows the merge settings of a repository to no lesser token.
