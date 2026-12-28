@@ -349,7 +349,7 @@ func TestWhichStatesOfProposalsAreRecorded(t *testing.T) {
 		t.Errorf("changes\n%q, want\n%q", got, want)
 	}
 	for name, c := range map[string]struct {
-		open    map[int]bool
+		known   map[int]bool
 		observe bool
 		ago     time.Duration
 		want    bool
@@ -360,7 +360,7 @@ func TestWhichStatesOfProposalsAreRecorded(t *testing.T) {
 		"all are closed, the setting on": {map[int]bool{1: false}, true, time.Hour, true},
 		"none was written":               {nil, true, time.Hour, false},
 	} {
-		if got := (proposalLog{open: c.open}).statesDue(c.observe, c.ago); got != c.want {
+		if got := (proposalLog{open: c.known}).statesDue(c.observe, c.ago); got != c.want {
 			t.Errorf("%s: read %t, want %t", name, got, c.want)
 		}
 	}
