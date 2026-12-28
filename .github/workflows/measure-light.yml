@@ -1,0 +1,43 @@
+name: Measure the light check
+on:
+  push:
+    branches: [agent/1075-delivery]
+permissions:
+  contents: read
+jobs:
+  part:
+    name: ${{ matrix.part }} (${{ matrix.race }})
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [select, dispatcher, flow, cmd, rest]
+        race: [race, plain]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: web/.nvmrc
+          package-manager-cache: false
+      - name: Change
+        shell: bash
+        run: |
+          echo '// measured' >>internal/flow/default.go
+          echo '// measured' >>web/src/app/app.ts
+          scripts/verify.sh --parts plan.txt --changed --light HEAD
+          cat plan.txt
+      - name: Part
+        if: matrix.part != 'select'
+        shell: bash
+        env:
+          PART: ${{ matrix.part }}
+          RACE: ${{ matrix.race }}
+        run: |
+          [[ "$RACE" == race ]] || sed -i 's/go test -race/go test/' scripts/verify.sh
+          time scripts/verify.sh --part "$PART" --plan plan.txt
