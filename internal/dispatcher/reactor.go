@@ -43,11 +43,12 @@ const (
 
 // InWork tells a claim which items are in work, those whose files the new
 // items should stay away from: a merged or handed-over item is not, and nor is
-// a withdrawn one.
+// a withdrawn one. One at merge is, but takes no place of the limit.
 func InWork() store.InWork {
 	return store.InWork{
 		Accepted: events.ItemAccepted, Withdrawn: events.ItemWithdrawn,
-		Ended: []string{flow.StepMerged, flow.StepHandover, flow.StepClosed, flow.StepDone},
+		Ended:   []string{flow.StepMerged, flow.StepHandover, flow.StepClosed, flow.StepDone},
+		Merging: flow.StepMerge,
 	}
 }
 

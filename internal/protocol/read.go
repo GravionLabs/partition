@@ -607,26 +607,6 @@ const (
 	MaxTotalsPeriod = MaxTotalsDays*24*time.Hour + time.Hour
 )
 
-// Why no worker takes a waiting job: the reason of a ReadWaitingJob, the first
-// that applies.
-const (
-	WaitPaused       = "paused"
-	WaitCostLimit    = "daily_cost_limit"
-	WaitUserDisabled = "user_disabled"
-	WaitNotGranted   = "not_granted"
-	// WaitOpenItemsLimit: its repository has as many items in work as its limit,
-	// and no session of the item was started yet. It comes before what the
-	// workers say.
-	WaitOpenItemsLimit   = "open_items_limit"
-	WaitNoWorker         = "no_worker"
-	WaitNoWorkerSeen     = "no_worker_seen"
-	WaitNoWorkerWithTags = "no_worker_with_tags"
-	WaitNoFreeSlot       = "no_free_slot"
-	WaitAccountsAtLimit  = "accounts_at_limit"
-	WaitSlotLimit        = "slot_limit"
-	WaitQueued           = "queued"
-)
-
 // Why the reader cannot read a repository: the code of a ReadUnreadableRepo.
 const (
 	UnreadableBaseBranchMissing = "base_branch_missing"

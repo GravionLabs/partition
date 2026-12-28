@@ -321,7 +321,7 @@ export function describeRepository(r: Repository | null): string[] {
     lines.push(
       r.open_items_limit === 0
         ? 'No new item is started'
-        : `No new item is started with ${r.open_items_limit} in work`,
+        : `No new item is started with ${r.open_items_limit} in work. One that only waits for its merge does not count, unless the base is red; with those, at most ${2 * r.open_items_limit} are in work`,
     );
   }
   if (r.refine_at != null) {
