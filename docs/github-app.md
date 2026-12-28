@@ -142,7 +142,7 @@ The types, their keys, payloads and when each is written are in the [reference o
 - **A close** is read for every item that is not merged or closed, also after its acceptance was withdrawn: by the webhook `issues` (`closed`), and by the reader, which lists the open issues of the repository once per read and reads those of the items that are not in the list. So the first read after a start finds the issues closed before. A reopened and closed issue gives a new event; without the webhook the reader sees that only when it read the issue as open in between.
 - The same text can be accepted again after a withdrawal, for example when the accept label is set again or a closed issue is opened again. The position of the withdrawal in the log makes the key a new one, and both paths find the same position.
 - What a withdrawal and a new acceptance do to an item is up to its flow ([flow.md](flow.md)).
-- Checks are check suites; a commit status alone gives no `checks.completed`. `PullState` returns both.
+- Checks are check suites; a commit status alone gives no `checks.completed`. `PullState` returns both. Of several runs [the newest counts](#which-run-of-a-workflow-counts).
 - **Only the required checks.** With [`required_checks_only`](configuration.md#merges-that-wait-only-for-the-required-checks) the `checks.completed` with `success` of the pull request of an item comes once the [required checks](#the-required-checks) have passed and no other has failed, not before and without waiting for the rest. One that fails later gives a `checks.completed` with `failure` besides. The source asks once a check suite has completed and none failed, one GraphQL query each time until the log has the success.
 - **The author** of a pull request is in `author` and `author_type` (`Bot` or `User`) of its events. An event without them stays valid.
 - **Failed checks** of `checks.completed` with `failure` are in `failed_checks`: `name` and `url` of the check runs of the head that failed, each name once, at most 20. A cancelled one did not fail. The names are read only for a failed head, with `GET /repos/{repo}/commits/{sha}/check-runs?filter=latest`. A read that fails leaves the field out and does not hold the event back. An event without the field stays valid; the key is the same with and without it, so the names are those of the first time the head was seen red.
@@ -195,7 +195,7 @@ The comments of an open collecting issue of a run that is not closed are read at
 
 A check that failed and later passed on the same commit is flaky. The log shows it when the head turns green after it was red: for each check of `failed_checks` one `check.flaky`, once per check and commit, with `repo`, `check`, `url`, `commit`, `pull`, `item` and `failed_at`. It is an event of the repository, not of an item, so it wakes no flow, and no flow decides differently because of it.
 
-**What is not found.** A head turns from red to green only when somebody runs its checks again: the flow answers a red head with a fix session, which pushes a new one. So partition finds what a person or a repair session ran again, not every flaky test. It also finds none when:
+**What is not found.** A head turns from red to green only when somebody runs its checks again or a newer run of the same workflow passes: the flow answers a red head with a fix session, which pushes a new one. So partition finds what ran again, not every flaky test, and also a check that passed after an edit of the description. It also finds none when:
 
 - the check passed on another commit, or was cancelled rather than failed;
 - the head stayed red because another check still failed;
@@ -392,7 +392,7 @@ Calls per read and repository:
 | :-- | :-- | :-- |
 | `GET /repos/{repo}/git/ref/heads/{branch}` | every read | REST, conditional |
 | `GET /repos/{repo}/commits/{sha}/check-runs?filter=latest`, one per 100 check runs | every read | REST, conditional |
-| `GET /repos/{repo}/commits/{sha}/check-suites?app_id=15368`, those of GitHub Actions, one per 100 | every read | REST, conditional |
+| `GET /repos/{repo}/actions/runs?head_sha={sha}`, the runs of the workflows, one per 100 | every read | REST, conditional |
 | `GET /repos/{repo}/commits/{sha}/status`, one per 100 statuses | every read | REST, conditional |
 | GraphQL `baseHistory`, one query | only when the base turns red | GraphQL |
 
@@ -526,6 +526,18 @@ git never deletes a local branch by itself. `scripts/prune-branches.sh` does it 
 
 `PullState(repo, pr)` returns state, head commit, mergeable state, the number of changed files, the check runs and commit statuses of the head and the checks of the base, counted by state, in one GraphQL query, and in the same query the names of the failed checks of the head and of the base: a check that failed, not one that was cancelled, each name once. It fails when the checks of the head are more than 100 or belong to another commit than the head. `PullFacts` turns it into the facts the merge judges: the checks of the head are `success` when there are some and every one has finished with `SUCCESS`, `NEUTRAL` or `SKIPPED`, `failure` as soon as one has finished otherwise, also cancelled, and empty while one runs or none has started.
 
+### Which run of a workflow counts
+
+A workflow can run more than once for one commit, for example on `opened` and again on `edited`. Of the runs of one workflow with the same event and commit only the newest counts, the one with the highest run number. This holds for `checks.completed` and its `failed_checks`, for `checks-green`, for the base and for the commits of a release:
+
+- A newer run that has not ended is waited for. One that ended without passing before it had a check, such as with `startup_failure`, counts as a check with the name of the workflow.
+- A newer run whose jobs were all skipped counts too, so give a job that must pass no `if:` that skips it on such an event.
+- A run started again keeps its number.
+- Two workflows never replace each other, also with jobs of the same name, nor do two events of one workflow, such as `push` and `pull_request`: they can test different code.
+- A check of another app and a commit status always count.
+
+The check suites of REST do not name their workflow. So the source also reads `GET /repos/{repo}/actions/runs?head_sha={sha}`, conditionally, when a head has more than one suite of GitHub Actions and one has not passed; `NotStartedChecks` does when the checks come from more than one run. This needs **Actions: read**. With more than 100 runs for a commit the queries leave out none, and of a base with more than 100 checks those beyond still count.
+
 ### Jobs GitHub did not start
 
 GitHub ends the check run of a job it never started, for example after a failed payment or at the spending limit of the account, with the conclusion `failure`, like that of a job that ran and failed. Only for a merge that would be refused for a red check, `NotStartedChecks(repo, head)` reads `GET /repos/{repo}/commits/{sha}/check-runs?filter=latest` and, for each check run of GitHub Actions that ended `failure`, at most 20, its job with `GET /repos/{repo}/actions/jobs/{id}`, which has the id of the check run. A job was not started when it ended `failure` without a runner and without steps: a job that was cancelled or skipped, one that ran, and a check of another app are none. The words of GitHub do not decide this; they are read with `GET /repos/{repo}/check-runs/{id}/annotations`, the first annotation of the level `failure` of the first such check that gives one, and only go into the reason. The read token covers this with **Actions: read** and **Checks: read**, which the app has already. A read that fails is logged; without a check found by the reads that worked, the flow decides as for any red check.
@@ -538,13 +550,13 @@ For an item of a repository with [`required_checks_only`](configuration.md#merge
 
 The checks of the base are judged by what they show about its code, not by GitHub's combined state, which is `FAILURE` for a cancelled check too:
 
-- `failure` with at least one check that is `FAILURE`, `TIMED_OUT`, `STARTUP_FAILURE`, `ACTION_REQUIRED` or, for a commit status, `ERROR`. A failure counts even when another run of the same name, repeated or in parallel, passed or was cancelled: one run that failed shows a fault, if only a flaky test.
+- `failure` with at least one check that is `FAILURE`, `TIMED_OUT`, `STARTUP_FAILURE`, `ACTION_REQUIRED` or, for a commit status, `ERROR`. A failure counts even when another run of the same name, repeated or in parallel, passed or was cancelled: one run that failed shows a fault, if only a flaky test. Only a run that [a newer one](#which-run-of-a-workflow-counts) replaced does not.
 - `success` when at least one is `SUCCESS` or `NEUTRAL` and the others are too or are `SKIPPED`.
 - Empty, so unknown, otherwise: a check that is `CANCELLED`, `STALE` or still runs shows nothing, and neither do skipped checks alone.
 
 A run of a workflow of GitHub Actions counts beside its checks (its check suite; those of other apps do not): one that has not ended is a check that still runs, one that was cancelled a cancelled check. A run that waits for its concurrency group, or that a newer one dropped from it, has no checks of its own, and without this a commit whose other workflows passed would be green although its tests never ran.
 
-The counts cover all checks of the base, also more than 100. The names come from the first 100: of a base with more, no name is read, and `default` then [decides without them](flow.md#the-default-flow).
+The counts of the base go beyond 100 checks. The names come from the first 100: of a base with more, no name is read, and `default` then [decides without them](flow.md#the-default-flow).
 
 ## Merge train
 

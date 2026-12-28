@@ -54,8 +54,8 @@ func (f *fake) base(head string, runs ...m) {
 	f.runs(head)
 }
 
-// workflowRuns are the check suites of GitHub Actions for runs in these states: a
-// status, or the conclusion of one that completed.
+// workflowRuns are runs of GitHub Actions, or their check suites, in these states:
+// a status, or the conclusion of one that completed.
 func workflowRuns(states ...string) []m {
 	suites := []m{}
 	for _, state := range states {
@@ -71,7 +71,7 @@ func workflowRuns(states ...string) []m {
 
 // runs sets the runs of workflows for a commit.
 func (f *fake) runs(head string, states ...string) {
-	f.set("/commits/"+head+"/check-suites?app_id=15368&per_page=100", m{"check_suites": workflowRuns(states...)})
+	f.set(workflowRunsPath(head), m{"workflow_runs": workflowRuns(states...)})
 }
 
 // commitNode is a commit of the history: state is that of its one check, pr the
@@ -366,7 +366,7 @@ func TestAnUnchangedBaseCostsNoQuota(t *testing.T) {
 	for _, n := range s.client.TakeCounts() {
 		got[n.Route] = n
 	}
-	for _, route := range []string{"/git/ref/{ref}", "/commits/{sha}/check-runs", "/commits/{sha}/check-suites", "/commits/{sha}/status"} {
+	for _, route := range []string{"/git/ref/{ref}", "/commits/{sha}/check-runs", "/actions/runs", "/commits/{sha}/status"} {
 		n := got["GET /repos/{repo}"+route]
 		if n.Calls != 1 || n.NotModified != 1 {
 			t.Errorf("%s: %d calls, %d not modified", route, n.Calls, n.NotModified)

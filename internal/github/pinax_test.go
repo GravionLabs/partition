@@ -193,6 +193,11 @@ func TestBothReadersAppendTheSameEvents(t *testing.T) {
 			want: []string{accepted(hash7), withdrawn(hash7)}},
 		"body changed": {phases: []func(*fake, *fakePinax){accept, gone("open", ready, changed)},
 			want: []string{accepted(hash7), withdrawn(hash7)}},
+		"a red run and a newer green one": {phases: []func(*fake, *fakePinax){func(f *fake, _ *fakePinax) {
+			f.set("/issues?state=open&labels=ready&per_page=100", []m{})
+			f.pulls(pullJSON(9, "open", sha1))
+			commitOf{runs: []runOf{{2, 7, "pull_request", "failure", "title"}, {2, 8, "pull_request", "success", "title"}}}.serve(f)
+		}}, want: []string{"pull_request.opened " + repo + "#9/head/" + sha1, "checks.completed " + repo + "#9/checks/" + sha1 + "/success"}},
 		"requires not met": {phases: []func(*fake, *fakePinax){func(f *fake, p *fakePinax) {
 			f.ready("Requires: " + repo + "@M002 released\n")
 			f.set("/milestones?state=all&per_page=100", []m{{"title": "M002", "state": "open"}})
