@@ -33,8 +33,6 @@ flows:
   careful:
     flow: default
     version: 17
-    steps: {review: "off"}
-    gates: [approved-commit]
     roles: {implement: {prompt: prompt-marker.md}}
   draft: {flow: draft}
 routes:
@@ -163,10 +161,8 @@ func TestFlowsNameEveryVersionAndTheRoutesAReaderMaySee(t *testing.T) {
 	}
 
 	latest, _ := registry.Latest("default")
-	careful := protocol.ReadRoute{Repo: repo, Label: "careful", Policy: "careful", Flow: "default", Version: 17,
-		StepsOff: []string{"review"}, Gates: []string{"approved-commit"}}
-	standard := protocol.ReadRoute{Policy: "standard", Flow: "default", Version: latest.Version(),
-		StepsOff: []string{}, Gates: []string{}}
+	careful := protocol.ReadRoute{Repo: repo, Label: "careful", Policy: "careful", Flow: "default", Version: 17}
+	standard := protocol.ReadRoute{Policy: "standard", Flow: "default", Version: latest.Version()}
 	owner := []string{repo + "|careful|careful", "|docs|draft", "||standard"}
 	guest := []string{strings.ToUpper(otherRepo) + "||draft", "|docs|draft", "||standard"}
 	every := []string{owner[0], guest[0], "GravionLabs/gone||draft", "|docs|draft", "||standard"}

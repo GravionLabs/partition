@@ -4,7 +4,6 @@ import (
 	"maps"
 	"slices"
 	"strings"
-	"time"
 
 	"github.com/GravionLabs/partition/internal/config"
 	"github.com/GravionLabs/partition/internal/flow"
@@ -35,9 +34,6 @@ type ReactorRepositories interface {
 	RedBaseRepositories() []string
 	// RedBaseRepairs is that of *config.File.
 	RedBaseRepairs(repo string) bool
-	// RedBaseRevert and RedBaseRevertRepositories are those of *config.File.
-	RedBaseRevert(repo string) (time.Duration, bool)
-	RedBaseRevertRepositories() []string
 	// Base is the base branch of a repository.
 	Base(repo string) string
 	DependencyRepositories() []string
@@ -161,13 +157,6 @@ func (f fixedReactor) Repositories() []string        { return f.r.learnRepos }
 func (f fixedReactor) RedBaseRepositories() []string { return f.r.redBaseRepos }
 func (f fixedReactor) RedBaseRepairs(repo string) bool {
 	return slices.Contains(f.r.redRepairRepos, repo)
-}
-func (f fixedReactor) RedBaseRevert(repo string) (time.Duration, bool) {
-	after, ok := f.r.redRevertRepos[repo]
-	return after, ok
-}
-func (f fixedReactor) RedBaseRevertRepositories() []string {
-	return slices.Sorted(maps.Keys(f.r.redRevertRepos))
 }
 func (f fixedReactor) ProposalRepositories() []string { return f.r.proposalRepos }
 func (f fixedReactor) BreakdownLabel(string) string   { return "" }

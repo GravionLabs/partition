@@ -41,9 +41,9 @@ func (d *decider) unstartedGivenBack() bool {
 		d.st.Unstarted == d.st.Approved && d.st.Unstarted == d.st.Head
 }
 
-// mergeApproved asks for the merge of a head approved before, with the pictures
-// that approval named. The checks are read anew with it.
-func (d *decider) mergeApproved(head string, looked []string) Decision {
-	d.st.Approved, d.st.Looked, d.st.Checks = head, looked, ""
+// mergeApproved asks for the merge of a head approved before. The checks are
+// read anew with it.
+func (d *decider) mergeApproved(head string) Decision {
+	d.st.Approved, d.st.Checks = head, ""
 	return d.requestMerge()
 }

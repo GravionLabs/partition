@@ -25,7 +25,7 @@ partition item show <owner/repo#n>
 | a repair session looked at it and a person has to decide | read its diagnosis at the end of the reason, do what it asks, then give back, merge or close |
 | closed, accept label, skip label or changed text | the issue was taken back: accept it again, do not give it back |
 | `taken over by` | the person who took it says when it goes back |
-| a person decides on the merge, review is off | a person reviews and merges; nothing to give back |
+| a person decides on the merge | a person reviews and merges; nothing to give back |
 
 The full list of causes is in [the flows](https://github.com/GravionLabs/partition/blob/main/docs/flow.md#the-default-flow). Repairs go on the branch of the pull request, pushed. Changing the code is work of its own: ask the person whether to do it.
 

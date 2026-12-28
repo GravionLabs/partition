@@ -26,8 +26,7 @@ const flowKeys = () => [
   key('conflict_budget', 'number', '5', { max: 1000 }),
   key('checks_timeout_minutes', 'number', '60', { max: 10080 }),
   key('base_timeout_minutes', 'number', '120', { max: 10080 }),
-  key('reproduction', 'choice', '', { choice: 'required' }),
-  key('pictures', 'list'),
+  key('repeat_review', 'choice', '', { choice: 'changes' }),
   key('roles.review.tier', 'tier', 'strong'),
 ];
 
@@ -76,13 +75,13 @@ describe('the rules of the limits', () => {
         conflict_budget: '',
         checks_timeout_minutes: '30',
         'roles.review.tier': 'cheap',
-        pictures: 'web/\n\n site/ ',
+        repeat_review: 'changes',
       }),
     ).toEqual({
       value: {
         checks_timeout_minutes: 30,
         roles: { review: { tier: 'cheap' } },
-        pictures: ['web/', 'site/'],
+        repeat_review: 'changes',
       },
     });
     expect(changed({ budget: 8 }, keys, { budget: '' })).toEqual({
@@ -119,7 +118,7 @@ describe('the rules of the limits', () => {
     expect(groupsOf('flow:x', keys).map((g) => [g.title, g.keys.map((k) => k.key)])).toEqual([
       ['Tries', ['budget', 'conflict_budget']],
       ['Waiting', ['checks_timeout_minutes', 'base_timeout_minutes']],
-      ['Sessions', ['reproduction', 'pictures', 'roles.review.tier']],
+      ['Sessions', ['repeat_review', 'roles.review.tier']],
     ]);
     expect(describeLimits({ budget: 2, roles: { review: { tier: 'cheap' } } })).toEqual([
       'Sessions per item: 2',
@@ -268,15 +267,15 @@ describe('the pages of the limits', () => {
   it('removes a key that the flow does not know', async () => {
     answer = limits({
       policies: [
-        subject('flow:standard', 'standard', [key('pictures', 'text', '', { unused: true })], {
-          pictures: ['web/'],
+        subject('flow:standard', 'standard', [key('repeat_review', 'text', '', { unused: true })], {
+          repeat_review: 'changes',
         }),
       ],
     });
     await render('flows');
 
-    expect(text(row('pictures'))).toContain('has no effect');
-    await press('Remove', row('pictures'));
+    expect(text(row('repeat_review'))).toContain('has no effect');
+    await press('Remove', row('repeat_review'));
     await press('Change', dialog()!);
     expect(posts()).toEqual([{ name: 'flow:standard', revision: 3, value: null }]);
   });
@@ -299,36 +298,36 @@ describe('the pages of the limits', () => {
   const refusal = (message: string) => Dispatcher.answer({ error: 'invalid_value', message }, 400);
 
   it('says a refusal about an unused key at that key', async () => {
-    answer = oldKeys('pictures');
+    answer = oldKeys('repeat_review');
     await render('flows');
     await type('budget', '7');
-    dispatcher.changes.push(refusal('flows.standard.pictures: flow default v1 does not know it'));
+    dispatcher.changes.push(refusal('flows.standard.repeat_review: flow default v1 does not know it'));
     await press('Save changes');
     await press('Change', dialog()!);
 
-    expect(text(row('pictures').querySelector('[role="alert"]')!)).toContain(
+    expect(text(row('repeat_review').querySelector('[role="alert"]')!)).toContain(
       'flow default v1 does not know it',
     );
     expect(input('budget').value).toBe('7');
   });
 
   it('removes all unused keys at once', async () => {
-    answer = oldKeys('pictures', 'reproduction');
+    answer = oldKeys('repeat_review', 'old_key');
     await render('flows');
-    await press('Remove all unused', row('reproduction'));
+    await press('Remove all unused', row('old_key'));
     await press('Change', dialog()!);
 
     expect(posts()).toEqual([{ name: 'flow:standard', revision: 3, value: null }]);
   });
 
   it('keeps what was typed when an unused key is removed', async () => {
-    answer = oldKeys('pictures');
+    answer = oldKeys('repeat_review');
     await render('flows');
     await type('budget', '7');
     dispatcher.changes.push(
       Dispatcher.answer({ setting: { name: 'flow:standard', revision: 9, value: null } }, 200),
     );
-    await press('Remove', row('pictures'));
+    await press('Remove', row('repeat_review'));
     await press('Change', dialog()!);
 
     expect(input('budget').value).toBe('7');
@@ -343,7 +342,7 @@ describe('the pages of the limits', () => {
   });
 
   it('says that the setting changed when someone else was faster than a removal', async () => {
-    answer = oldKeys('pictures');
+    answer = oldKeys('repeat_review');
     await render('flows');
     await type('budget', '7');
     dispatcher.changes.push(
@@ -353,7 +352,7 @@ describe('the pages of the limits', () => {
           setting: {
             name: 'flow:standard',
             revision: 8,
-            value: { budget: 2, pictures: 'x' },
+            value: { budget: 2, repeat_review: 'x' },
             by: 'carol',
           },
         },
@@ -366,7 +365,7 @@ describe('the pages of the limits', () => {
         200,
       ),
     );
-    await press('Remove', row('pictures'));
+    await press('Remove', row('repeat_review'));
     await press('Change', dialog()!);
     await press('Change', dialog()!);
 
@@ -457,7 +456,7 @@ describe('the pages of the limits', () => {
           setting: {
             name: 'flow:standard',
             revision: 4,
-            value: { budget: 8, pictures: ['web/'] },
+            value: { budget: 8, repeat_review: 'changes' },
             by: 'carol',
           },
         },
@@ -471,7 +470,7 @@ describe('the pages of the limits', () => {
     expect(posts().at(-1)).toEqual({
       name: 'flow:standard',
       revision: 4,
-      value: { budget: 8, pictures: ['web/'], conflict_budget: 2 },
+      value: { budget: 8, repeat_review: 'changes', conflict_budget: 2 },
     });
   });
 

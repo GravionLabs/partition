@@ -1264,16 +1264,14 @@ describe('the dashboard', () => {
       ['unknown', 30],
       ['person_merges', 3],
       ['a_new_code', 8],
-      ['review_off', 1],
       ['base_red', 5],
-      ['switched_off', 1],
     ]);
     await render();
     const card = section('Disturbances')['Handover rate'];
-    expect(card.counts).toContain('75 by rule, 83 for another reason.');
+    expect(card.counts).toContain('73 by rule, 83 for another reason.');
     const reasons = card.reasons.map((r) => r.slice(r.lastIndexOf('(')));
     // Three of those not by rule, then all by rule.
-    expect(reasons).toEqual(['(40)', '(30)', '(8)', '(50)', '(20)', '(3)', '(1)', '(1)']);
+    expect(reasons).toEqual(['(40)', '(30)', '(8)', '(50)', '(20)', '(3)']);
     expect(card.reasons.slice(0, 3)).toEqual([
       'A session failed. (40)',
       'No reason code was recorded. (30)',

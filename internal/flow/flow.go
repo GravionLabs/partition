@@ -118,18 +118,6 @@ type Flow interface {
 	Decide(item Item, ev Event, policy Policy) Decision
 }
 
-// OptionalSteps is implemented by a flow with steps a policy may switch off,
-// see Policy.StepsOff. A flow without it has none.
-type OptionalSteps interface {
-	OptionalSteps() []string
-}
-
-// PolicyGates is implemented by a flow whose merge a policy may give more
-// gates, see Policy.Gates. A flow without it has none.
-type PolicyGates interface {
-	PolicyGates() []string
-}
-
 // Item is the state of an item as a flow sees it.
 type Item struct {
 	Repo   string `json:"repo"`
@@ -206,21 +194,10 @@ type Policy struct {
 	BaseTimeoutMinutes int `json:"base_timeout_minutes,omitempty"`
 	// Roles overrides the tier, harness and model of the sessions of a role.
 	Roles map[string]RoleOverride `json:"roles,omitempty"`
-	// Gates are gates a merge must pass on top of those of the flow.
-	Gates []string `json:"gates,omitempty"`
-	// StepsOff are the optional steps of the flow that are switched off.
-	StepsOff []string `json:"steps_off,omitempty"`
-	// Reproduction is ReproductionRequired when the implement session has to
-	// show that its test fails without the fix, else empty; see
-	// PolicyReproduction.
-	Reproduction string `json:"reproduction,omitempty"`
 	// RepeatReview is RepeatReviewChanges when the review after a fix looks at
 	// the findings and what changed since, else empty for a full review; see
 	// PolicyRepeatReview.
 	RepeatReview string `json:"repeat_review,omitempty"`
-	// Pictures are the paths whose change needs pictures linked in the pull
-	// request; see PolicyPictures and NeedsPictures.
-	Pictures []string `json:"pictures,omitempty"`
 	// Release is the section release of the repository; only the flow of a
 	// release has it.
 	Release *ReleaseSettings `json:"release,omitempty"`
@@ -308,14 +285,6 @@ type Action struct {
 	Sync *SyncMerge `json:"sync,omitempty"`
 	// Protected is set on a merge the rule of the protected paths holds for.
 	Protected *ProtectedMerge `json:"protected,omitempty"`
-	// Pictures are the paths of Policy.Pictures on a merge: a pull request
-	// that changes one and links no picture is refused with RefusedNoPictures.
-	Pictures []string `json:"pictures,omitempty"`
-	// Looked are the pictures the approval names, each by its path on
-	// PicturesBranch, on a merge with Pictures: a pull request that needs
-	// pictures and links another one is refused with RefusedPicturesUnseen.
-	// Without the field that is not asked; empty names none.
-	Looked []string `json:"looked,omitzero"`
 	// Train is set when the merge of ActionMerge goes through a merge train.
 	Train *TrainRules `json:"train,omitempty"`
 	// Name and At are a timer: the dispatcher appends timer.fired with both

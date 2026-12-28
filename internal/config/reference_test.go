@@ -108,7 +108,6 @@ func keyDefaults() map[string]string {
 		"flows.<name>.roles.<role>.harness": code(policy.Harness),
 		"flows.<name>.roles.<role>.model":   "of the tier",
 		"flows.<name>.merge_method":         code(policy.MergeMethod),
-		"flows.<name>.steps.<step>":         code("on"),
 		"tasks.<kind>.prompt":               "built-in",
 		"tasks.<kind>.harness":              code(task.Harness),
 	}

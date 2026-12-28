@@ -109,11 +109,11 @@ A job requires the tags of the item's `needs:<tag>` labels (e.g. `needs:macos`).
 
 ## The default flow
 
-The dispatcher hands every event of an item to its flow. The default flow (`default`; [docs/flow.md](flow.md#the-default-flow) has its versions) implements an issue, reviews the exact commit in a session of its own, fixes what the review finds and merges the approved commit. An approval counts only with evidence for every acceptance criterion, and each finding names its kind. The session that implements checks its work before it ends, and a policy can ask it to [reproduce a bug](flow.md#reproduction-of-a-bug) before the fix. A person can [take an item over](items.md#take-an-item-over). By default an item gets at most 5 worker sessions (`budget` of a policy), reviews not counted; conflicts with the base have a budget of their own. Before a technical disturbance reaches a person, a repair session looks at it. What still cannot go on is handed over to a person; [when an item is handed to you](handover.md) says what to do then.
+The dispatcher hands every event of an item to its flow. The default flow (`default`; [docs/flow.md](flow.md#the-default-flow) has its versions) implements an issue, reviews the exact commit in a session of its own, fixes what the review finds and merges the approved commit. An approval counts only with evidence for every acceptance criterion, and each finding names its kind. The session that implements checks its work before it ends. A person can [take an item over](items.md#take-an-item-over). By default an item gets at most 5 worker sessions (`budget` of a policy), reviews not counted; conflicts with the base have a budget of their own. Before a technical disturbance reaches a person, a repair session looks at it. What still cannot go on is handed over to a person; [when an item is handed to you](handover.md) says what to do then.
 
 The way of an item. A step an item only waits in, such as a merge while the base is red too, is no arrow:
 
-![State diagram of the way of an item: from implement over review, fix and merge to merged, with checks and handover when review is off and repair after disturbances; every arrow is named.](https://gravionlabs.github.io/partition/pictures/diagram-item-way-light.png)
+![State diagram of the way of an item: from implement over review, fix and merge to merged, with repair after disturbances; every arrow is named.](https://gravionlabs.github.io/partition/pictures/diagram-item-way-light.png)
 
 The picture [at full size](https://gravionlabs.github.io/partition/pictures/diagram-item-way-light.png) and [in the dark theme](https://gravionlabs.github.io/partition/pictures/diagram-item-way-dark.png); its source is [item-way.uml.yaml](diagrams/item-way.uml.yaml).
 
@@ -123,7 +123,7 @@ Into a handover and out of it. `closed` is where a handed-over item ends whose i
 
 The picture [at full size](https://gravionlabs.github.io/partition/pictures/diagram-handover-light.png) and [in the dark theme](https://gravionlabs.github.io/partition/pictures/diagram-handover-dark.png); its source is [handover.uml.yaml](diagrams/handover.uml.yaml).
 
-With the step `review` switched off, `implement` is followed by `checks`, which hands the pull request over to a person once its checks end. [docs/flow.md](flow.md) has every rule. The dispatcher merges only the commit its own review approved; no label or comment on GitHub authorizes a merge.
+[docs/flow.md](flow.md) has every rule. The dispatcher merges only the commit its own review approved; no label or comment on GitHub authorizes a merge.
 
 ## Built to change
 
@@ -133,7 +133,7 @@ Three things are expected to change, so the design keeps them behind seams.
 
 - A flow is a pure function: item state, event and policy in, a decision out (next step, jobs, actions such as merge or handover). It does no I/O.
 - Its types are JSON-serializable and its contract tests run from JSON fixtures, so every flow passes the same tests.
-- Configuration chooses the flow per repository or label and sets its policy: steps on or off, prompt, tier and harness per role, budget, named gates.
+- Configuration chooses the flow per repository or label and sets its policy: prompt, tier and harness per role, budget.
 - An item finishes on the flow version it started with, as long as partition [has that version](flow.md#registry-and-versions).
 - Flows are Go in this repository first. A flow as a subprocess and gates that are scripts are [not built yet](running.md#not-built-yet).
 

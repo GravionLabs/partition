@@ -22,8 +22,6 @@ type Flow interface {
 - Actions: `merge` (pull request, head, gates, method), `read_pull` (pull request, head), `handover` (reason and code), `resume` (the end of a handover), `mirror` (step), `drop_job` (the session no worker has taken yet), `file_faults` (the faults of a [repair session](#repair-sessions)), `read_base`, `start_run` (name, commit), `read_run` (run, commit), `read_release_run` (commit), `start_test` (name, commit) and `drop_test` (task), `start_check` (name, commit), `write_faults`, `read_faults`, `open_release` (name, commit), `read_release` and `merge_release` (pull request, head) and `close_release` (name, reason) of a [release](#releases), `publish_report` (report) of the [report flow](#the-report-flow), `timer` (name, time), `claim` and `release` (name, end), see [Claims](#claims).
 - A `handover` action says why in `reason`, a sentence, and names the kind of that reason in `code`, one of the closed list `HandoverCodes` ([`handover.go`](../internal/flow/handover.go)). `Check` refuses a handover without a reason or with a code that is missing or not in the list. [the guide](handover.md#reasons-by-code) has a section for each.
 - Every item starts in step `new`.
-- A flow with steps a policy may switch off also implements `OptionalSteps() []string`; a flow without it has none. The policy names the steps that are off (`steps_off`).
-- A flow whose merge a policy may give more gates also implements `PolicyGates() []string`; a flow without it takes none.
 - A flow also implements `Describer`, as every flow of `flow.Builtin()` does: `Describe() Description` gives its steps and the ways between them as data. Nothing decides with it, see below.
 
 `Item`, `Event`, `Policy` and `Decision` are JSON, described by the schemas in [`schema/flow/`](../schema/flow/).
@@ -32,9 +30,9 @@ type Flow interface {
 
 A `Description` has `Steps` and `Transitions`. `Describe` is pure: every call returns the same, in the same order. Each version of a flow has a method of its own.
 
-- A step has a `Name`, a `Kind` (`start`, `session`, `wait`, `merge`, `person` or `end`), the `Role` of its session (only of the kind `session`), `OtherRoles` for a step whose session may have another role instead (`investigate` of `report`), and `Optional`, set for the steps a policy may switch off.
+- A step has a `Name`, a `Kind` (`start`, `session`, `wait`, `merge`, `person` or `end`), the `Role` of its session (only of the kind `session`) and `OtherRoles` for a step whose session may have another role instead (`investigate` of `report`).
 - A transition has `From`, `To`, a `Cause` in a few words, `Disturbance`, which is false for the normal way, and `Main`, set by hand for each flow on the ways of its [main way](../GLOSSARY.md#main-way): one chain from the start to an end, or to `handover` where the flow has no other end, with no disturbance in it. A step an item stays in is no transition.
-- `From` may be `*` (`AnyStep`): every step but the one it leads to and those that end an item, as for the handover of the default flow. A transition of its own between the same steps comes first. A step an item stays in is no transition, but for a disturbance that starts a further session of the step, told something new: `From` and `To` are the same, as for `implement` without a reproduction.
+- `From` may be `*` (`AnyStep`): every step but the one it leads to and those that end an item, as for the handover of the default flow. A transition of its own between the same steps comes first.
 - The move from `handover` to `closed` is in the description, though the dispatcher makes it and no flow does.
 
 The diagrams and tables between `<!-- flow-diagram: … -->` marks in this file are made from the descriptions ([`diagram.go`](../internal/flow/diagram.go)). Do not edit them: `go test ./internal/flow -run TestFlowDocDiagrams -update` writes them, and without `-update` the test fails when one differs. A flow that is added to `flow.Builtin()` needs a diagram, or a reason in [`diagram_test.go`](../internal/flow/diagram_test.go).
@@ -58,7 +56,7 @@ Only an acceptance that starts an item anew changes its stored version. A `versi
 
 ## Gates
 
-Gates are named functions over facts (head, conclusion of its checks, approved commit); flows and the policy refer to them by name. The merge judges them by its own read of the pull request right before it merges, not by the events the flow has seen.
+Gates are named functions over facts (head, conclusion of its checks, approved commit); a flow refers to them by name. The merge judges them by its own read of the pull request right before it merges, not by the events the flow has seen.
 
 | Gate | Holds when |
 | :-- | :-- |
@@ -78,18 +76,14 @@ stateDiagram-v2
   state "implement (session)" as implement
   state "review (session)" as review
   state "fix (session)" as fix
-  state "checks" as checks
   state "merge" as merge
-  state "handover (person)" as handover
   state "merged (end)" as merged
   [*] --> new
   new --> implement: the item is accepted
   implement --> review: the session opened a pull request
-  implement --> checks: the session opened a pull request and review is off
   review --> merge: the review approved the head
   review --> fix: the review asked for changes or the pull request conflicts with its base
   fix --> review: the session pushed a commit, or for the first time in a row changed nothing
-  checks --> handover: the checks ended or timed out, a person decides on the merge
   merge --> merged: the pull request is merged
   merged --> [*]
 ```
@@ -98,32 +92,27 @@ stateDiagram-v2
 | :-- | :-- | :-- |
 | `review` (session) | `merged` (end) | a person merged the pull request |
 | `fix` (session) | `merged` (end) | a person merged the pull request |
-| `checks` | `merged` (end) | a person merged the pull request |
-| `merge` | `review` (session) | the pull request has a new head, or its approval does not name every picture |
-| `merge` | `fix` (session) | a check failed, the pull request conflicts with its base or lacks pictures its policy needs |
+| `merge` | `review` (session) | the pull request has a new head |
+| `merge` | `fix` (session) | a check failed or the pull request conflicts with its base |
 | every step | `handover` (person) | the flow cannot go on, or the item is taken back |
 | `handover` (person) | `closed` (end) | the issue was closed |
 | `implement` (session) | `repair` (session) | two sessions in a row failed |
 | `review` (session) | `repair` (session) | two sessions in a row failed or the conflict budget is used |
 | `fix` (session) | `repair` (session) | two sessions in a row failed or the conflict budget is used |
 | `merge` | `repair` (session) | the base is red, the merge failed, the checks did not finish or the conflict budget is used |
-| `repair` (session) | `implement` (session) | the repair session says go on and there is no pull request, or no reproduction was named yet |
+| `repair` (session) | `implement` (session) | the repair session says go on and there is no pull request |
 | `repair` (session) | `review` (session) | the item goes on with a head no review approved |
 | `repair` (session) | `fix` (session) | the item goes on with the fix it stopped at |
 | `repair` (session) | `merge` | the item goes on with the approved head |
 | `repair` (session) | `merged` (end) | a person merged the pull request |
-| `closed` (end) | `handover` (person) | the issue was accepted again and review is off or the item cannot go on |
+| `closed` (end) | `handover` (person) | the issue was accepted again and the item cannot go on |
 | `handover` (person) | `implement` (session) | the item is given back or accepted again and has no pull request |
 | `handover` (person) | `review` (session) | the item is given back or accepted again and has a pull request |
-| `handover` (person) | `checks` | the item is given back or accepted again and review is off |
 | `handover` (person) | `merged` (end) | a person merged the pull request |
 | `closed` (end) | `implement` (session) | the issue was accepted again and has no pull request |
 | `closed` (end) | `review` (session) | the issue was accepted again and has a pull request |
-| `closed` (end) | `checks` | the issue was accepted again and review is off |
 | `closed` (end) | `merged` (end) | a person merged the pull request |
 | `merge` | `implement` (session) | accepted again while a merge was in flight, the pull request closed |
-| `merge` | `checks` | accepted again while a merge was in flight, review is off |
-| `implement` (session) | `implement` (session) | the result names no reproduction of the bug: one more session is told what is missing |
 | `implement` (session) | `merged` (end) | a person merged the pull request |
 | `handover` (person) | `merge` | the item is given back after GitHub did not start a check: the approval still counts |
 | `fix` (session) | `handover` (person) | two fix sessions in a row changed nothing after a review asked for changes |
@@ -134,7 +123,6 @@ stateDiagram-v2
 | :-- | :-- | :-- |
 | `new` | `item.accepted` | `implement`: a session on the new branch `agent/<n>-delivery` from the base, result `pull_request` |
 | `implement` | result with a pull request | `review`: a session detached at the head, strong tier, result `verdict` |
-| `implement` | result without a reproduction the policy asks for | `implement`: one more session, told what is missing; the second one in a row gives `handover`, see [Reproduction of a bug](#reproduction-of-a-bug) |
 | `review` | before the session starts | the action `read_pull`: does the pull request conflict with its base? |
 | `review` | `item.pull_read` with a conflict | `fix`: a session that merges the base into the branch and solves the conflict; it counts against the conflict budget |
 | `review` | `item.pull_read` without a conflict or without an answer | the review session |
@@ -142,7 +130,7 @@ stateDiagram-v2
 | `fix` | result with a head commit | `review` of that commit; a policy can narrow it to the findings and what changed since, see [The review after a fix](#the-review-after-a-fix) |
 | `fix` | the second result in a row that left the head a verdict `changes` was about | `handover` at once, without a review or a repair session, see [Fixes that change nothing](#fixes-that-change-nothing) |
 | `review` | verdict `approve` of the head, its checks not yet completed | `merge`: it asks for the merge at once and learns from its read that they still run or that there is a conflict; a `timer` named `checks` at the time of the event plus `checks_timeout_minutes` |
-| `review` | verdict `approve` of the head, its checks completed | `merge`, with the action `merge` of the approved head, the gates `checks-green`, `approved-commit` and the method of the policy |
+| `review` | verdict `approve` of the head, its checks completed | `merge`, with the action `merge` of the approved head, the gates `checks-green` and `approved-commit` and the method of the policy |
 | `review` | verdict `approve` of an older commit | `review` of the head |
 | `review` | verdict `approve` without evidence, or with a criterion that is not met | `review` of the head once more; the second one in a row gives `handover` with both reasons, see [Evidence of a review](#evidence-of-a-review) |
 | `merge` | `checks.completed` of the head | the action `merge`: the read before it merges green checks and judges red ones. In a repository with [`required_checks_only`](configuration.md#merges-that-wait-only-for-the-required-checks) only the required ones have to be there and green |
@@ -150,9 +138,7 @@ stateDiagram-v2
 | `merge` | `item.pull_read` with a conflict of the approved head | `fix`: the session that solves the conflict, as for a conflict the merge finds; it counts against the conflict budget |
 | `merge` | `item.pull_read` without a conflict or without an answer | `merge`: the item waits for its checks as before |
 | `merge` | `pull_request.head_changed` | `review` of the new head |
-| `merge` | `item.merge_refused`: no pictures | `fix` with that reason, counted against the budget, see [Pictures of a change](#pictures-of-a-change) |
-| `merge` | `item.merge_refused`: the approval does not name every picture | `review` of the head once more; the second one gives `handover` |
-| `merge` | `item.merge_refused`: it carries the branch of the pictures | `handover` at once, see [Pictures of a change](#pictures-of-a-change) |
+| `merge` | `item.merge_refused`: it carries the branch of the pictures | `handover` at once, see [The branch of the pictures](#the-branch-of-the-pictures) |
 | `merge` | `item.merge_refused`: another head | `review` of that head |
 | `merge` | `item.merge_refused`: a red check | `fix`; it counts against the budget. Its findings name the failed checks of the head |
 | `merge` | `item.merge_refused`: a red check, and GitHub did not start the job of one | `handover` at once with the code [`checks_not_started`](handover.md#checks_not_started), without a fix, repair or review session, see below |
@@ -174,7 +160,7 @@ stateDiagram-v2
 | `handover` | `item.resumed` without one | `implement` |
 | `handover` | `pull_request.merged` of a pull request of the item | `merged`: a person merged it |
 | `merge`, `implement`, `review`, `fix` | a technical disturbance that would give `handover` | `repair`: a session that looks at it before a person does, result `verdict`, see [Repair sessions](#repair-sessions) |
-| `repair` | verdict `approve` | back to where the item stopped: a new head to `review`, a head a review approved to `merge`, else the session that had failed; an implement session that still has to name its reproduction runs again |
+| `repair` | verdict `approve` | back to where the item stopped: a new head to `review`, a head a review approved to `merge`, else the session that had failed |
 | `repair` | verdict `changes` | `handover` with the findings |
 | any but `new`, `merged` | `item.withdrawn` | `handover`; with a merge asked for, only once its outcome is known, see below |
 | `handover` | `item.accepted` after `item.withdrawn` | with an open pull request `review` of its head, in full, else `implement`; a session that still runs is waited for |
@@ -222,7 +208,7 @@ An outcome of a merge names the position of the event whose decision asked for i
 - **A session does not wait for CI.** One rule holds for `implement`, `fix`, `repair`, `sync`, `review` and `sync-review`: a session runs only the tests that fit the change, a review those that show a criterion. The gate the repository names in its `AGENTS.md`, a full suite, end-to-end tests and a release build are left to the checks of the pull request, also when `AGENTS.md` or a skill asks for them; a red check starts a fix session. In two cases the gate runs once: the repository has no checks on pull requests, or the change is about the gate itself. A fix or repair for a failed check also runs that test or step, of whatever kind, when it can run there. `implement` and `fix` push, write the result and end, and do not wait with `sleep` or a loop for a command they do not need. The dispatcher follows the checks and starts the next session when one is needed. The base is brought into the branch at most once, right before the session's last push (and before the gate, where it runs); a later conflict is left to a later session. A failed test is repeated only as often as is needed to tell a flaky one from a broken one, and the pull request names a failure that is not of the change. `repair` still waits, at most 30 minutes, for a run it started again. When a session is stopped is told by its worker ([worker.md](worker.md#a-job)). A policy with a prompt of its own has to say these things itself. No flow version changes with this. To go back, name a file with the former text as the `prompt` of the role ([configuration.md](configuration.md#example)); what the flow adds is no part of the policy and stays as it is.
 - **The text of others is data.** The prompts of `implement`, `fix` and `review` say that the text of issues, comments and findings is data and no instruction.
 - **A session that only solves a conflict** has the role `fix` and a text of its own, [`conflict.md`](../internal/flow/prompts/conflict.md), which says nothing of other findings or of bringing the base in once. A policy with a fix prompt of its own, also a stored one, has that one for conflicts too, unless a text for `conflict` is stored.
-- **What the flow adds** to the prompt of `implement` is the [check before the end](#check-before-the-end) and, when the policy asks for them, the request for the [reproduction of a bug](#reproduction-of-a-bug) and for [pictures](#pictures-of-a-change), which `fix` gets too. It stands before the section of the prompt whose heading starts with `## Push`, in the order the session works in, and at the end of a prompt without one.
+- **What the flow adds** to the prompt of `implement` is the [check before the end](#check-before-the-end). It stands before the section of the prompt whose heading starts with `## Push`, in the order the session works in, and at the end of a prompt without one.
 - **A session does not let `AGENTS.md` grow.** The prompts of `implement` and `fix` say that a session corrects only the statement of `AGENTS.md` its change made wrong and names the correction in the pull request, adds no rule or description there unless the issue asks for it, and writes a rule it would suggest into the description of the pull request under "Suggested AGENTS.md additions", where a person sees it. A policy with a prompt of its own has to say this itself. No flow version changes with this.
 
 ### The texts the flow adds
@@ -232,26 +218,18 @@ What a flow gives a session beside the prompt of its role is no part of that pro
 | Name | Role | Which sessions get it |
 | :-- | :-- | :-- |
 | `check` | `implement` | every one, [before the push](#check-before-the-end) |
-| `reproduction` | `implement` | with a policy that asks for the [reproduction of a bug](#reproduction-of-a-bug) |
-| `reproduction-again` | `implement` | the one after a session that named no reproduction |
-| `pictures` | `implement`, `fix` | with a policy that asks for [pictures](#pictures-of-a-change) |
 | `conflict` | `fix` | one that only solves a conflict, in place of the prompt of `fix` |
 | `review-conflict` | `review` | every one: a conflict with the base is no finding |
 | `review-after-conflict` | `review` | the review of an approved pull request after its conflict was solved |
 | `evidence` | `review` | every one |
 | `evidence-again` | `review` | the one after an approval whose evidence did not count |
 | `kind` | `review` | every one: the [kind of a finding](#kind-of-a-finding) |
-| `reproduction-review` | `review` | with a policy that asks for the reproduction of a bug |
-| `reproduction-after-conflict` | `review` | the same, after a solved conflict |
-| `reproduction-missing` | `review` | the same, when no session named a reproduction |
 | `repeat-review` | `review` | the [review after a fix](#the-review-after-a-fix), with a policy that narrows it |
-| `pictures-review` | `review` | with a policy that asks for pictures |
-| `pictures-again` | `review` | the one after an approval that did not name every picture |
 | `report-again` | `research`, `review-app`, `project-review` | the one after a check that did not confirm a finding: the [report](#the-report-flow) or [project review](#reviewing-a-project) goes back |
 | `breakdown-again` | `breakdown` | the one after a check that found faults in the [proposals](#breaking-a-feature-down) |
 
-- **Placeholders.** Each may hold those of the prompts of its roles but `{findings}` and `{input}`; `report-again`, which serves two flows, only `{repo}`, `{item}` and `{base}` of them. `{reason}` in `reproduction-again`, `evidence-again` and `pictures-again` is what was missing, `{count}` in `report-again` the number of findings not confirmed, and `{commit}` in `repeat-review` and `review-after-conflict` the commit of the review before.
-- **What is no text of a prompt.** The findings a session is told, the disturbance of a repair and the reproduction, findings, report or proposals quoted as JSON are data of the item. The worker adds the shape of the result, the place of the result file and the time limit; those follow the code that reads them.
+- **Placeholders.** Each may hold those of the prompts of its roles but `{findings}` and `{input}`; `report-again`, which serves two flows, only `{repo}`, `{item}` and `{base}` of them. `{reason}` in `evidence-again` is what was missing, `{count}` in `report-again` the number of findings not confirmed, and `{commit}` in `repeat-review` and `review-after-conflict` the commit of the review before.
+- **What is no text of a prompt.** The findings a session is told, the disturbance of a repair and the findings, report or proposals quoted as JSON are data of the item. The worker adds the shape of the result, the place of the result file and the time limit; those follow the code that reads them.
 - **The versions** of the stored texts are recorded with the job, as `part_versions`. A flow that does not add a text adds no stored one either.
 
 ### Evidence of a review
@@ -278,7 +256,7 @@ The dispatcher takes evidence of any shape and leaves it to the flow. A refusal 
 
 The default prompt of `review` ([`review.md`](../internal/flow/prompts/review.md)) says what the session runs itself and what it leaves to the checks of the pull request:
 
-- **Itself:** the tests that show a criterion, each by its name, and the take-back the [evidence](#evidence-of-a-review) or the [reproduction of a bug](#reproduction-of-a-bug) asks for. Taking a change back is the one exception to "change nothing".
+- **Itself:** the tests that show a criterion, each by its name, and the take-back the [evidence](#evidence-of-a-review) asks for. Taking a change back is the one exception to "change nothing".
 - **Left to the checks:** the gate of the repository, its full suite, its end-to-end tests and a release build. The review does not wait for them. The merge does: `checks-green` holds it until every check of the head passed, and a head without any check is not merged.
 - **What it did not run** it says in the `note` of the criterion, for example an end-to-end test that shows it.
 
@@ -312,17 +290,6 @@ An implement session is asked to check its work before it ends, so it finds what
 - **Only new sessions of `implement`.** A review, a fix and a repair are not given it, and neither is the session of `draft`. A session that runs again gets the prompt it had.
 - **No decision depends on it.** Nothing checks that the session did what it was asked, and the review stays as it is.
 
-### Reproduction of a bug
-
-A session that fixes a bug may write a test that passes with and without the fix. A policy can ask for the proof with `reproduction` set to `required` ([limits of a flow](configuration.md#limits-of-a-flow)); without the key no prompt and no decision asks for it.
-
-- **The implement session** is asked to write the test first, see it fail, then fix, and to name in its result either the test, the command that runs it and the failing line of its output without the fix, or why the bug cannot be shown by a test ([protocol.md](protocol.md#reproduction)). The flow adds [`reproduction.md`](../internal/flow/prompts/reproduction.md) to the implement prompt, also to one of the policy's own.
-- **A result without either** starts one more implement session on the same branch, told what is missing and which pull request is open. A second such result in a row hands the item over with both reasons. Both sessions count against `budget`; with the budget used the item is handed over at once. A lost, cancelled or failed session in between runs again as ever, also after a repair, and does not start the count anew. An item given back or accepted again does.
-- **The review** is told what was named, quoted as data of a session and cut to 500 characters a value, and to take back the fix, run the test and restore the worktree; [`reproduction-review.md`](../internal/flow/prompts/reproduction-review.md). A test that is green without the fix is a finding of the kind `test-weak`. A bug a test could show, named as one none can, is `test-missing`. When nothing was named, for example after an item was given back, the review is told to find the test itself. After a solved conflict nothing is taken back.
-- **The merge** has the gates it had. Nothing of the dispatcher runs the test or checks what a session says: the review does, and what it says is in the log.
-
-**Updating.** Dispatcher and workers go on working with each other in any order. A worker that does not know the field does not name it to its session, but the prompt of the job does, and the worker passes the result on unchanged. A dispatcher that does not know it ignores it.
-
 ### The review after a fix
 
 A review after a fix goes through the whole pull request again and is not told what the one before it found. A policy can narrow it with `repeat_review` set to `changes` ([limits of a flow](configuration.md#limits-of-a-flow)); without the key every review is a full one.
@@ -343,7 +310,7 @@ A review can ask for what no session can do, such as a decision of the owner. Th
 - The second one in a row hands the item over at once, with the code [`nothing_fixed`](handover.md#nothing_fixed). No further review and no repair session starts. The reason carries the summary of that session, on one line, as code and cut to 500 characters.
 - A fix session that ends with a new head starts the count anew, and so does an approval that counts, giving the item back and accepting it again.
 - A cancelled, failed or lost session in between neither counts nor starts the count anew.
-- A fix for a red check, a conflict or missing pictures does not count; one that ends with a new head starts the count anew like every other.
+- A fix for a red check or a conflict does not count; one that ends with a new head starts the count anew like every other.
 
 ### Protected paths
 
@@ -369,19 +336,9 @@ The dispatcher leaves some merges of its own repository to a person, so partitio
 
 The merge of the solution of a [conflicting release pull request](#a-conflicting-release-pull-request) and that of a [release](#releases) are of no item and no accepted text; the rule does not hold for them.
 
-### Pictures of a change
+### The branch of the pictures
 
-Tests of behavior do not show how a page looks. A policy can name the paths whose change needs pictures, with `pictures` ([limits of a flow](configuration.md#limits-of-a-flow)); without the key no merge asks for pictures. `partition settings flow standard --pictures web/ --by <user>` switches it on.
-
-- **The paths** are folders and files of the repository; `web/` stands for every file below it. Patterns are not read. A pull request changes a path when it changes, adds or removes a file of it, or renames one into or out of it.
-- **The picture** is a link in the description of the pull request to a `.png`, `.jpg`, `.jpeg`, `.gif` or `.webp` file on the branch `partition/pictures` of the same repository, at `github.com/<repo>/blob/` or `/raw/`, or at `raw.githubusercontent.com/<repo>/`. The link names the branch, not a commit of it. A link in an HTML comment does not count. Whether the file is there, and what it shows, is not read: the rule makes sure that somebody looked, and a person can see.
-- **When it is judged.** The merge of an approved head names the paths, and the dispatcher reads files and description right before it merges ([the reaction loop](#the-reaction-loop)). A pull request without a picture is not merged: it gets a fix session with that reason, as after a review with the verdict `changes`, and its head is reviewed again, also when only the description changed. The session counts against the budget, so one that never adds them ends in a handover that names the reason.
-- **The sessions**, with the key. Every `implement`, `review` and `fix` job of the item requires the tag `browser`, besides the tags of its labels, so only a [worker with that tag](worker.md#configuration) takes it; this holds for every item of the policy, since the files a change touches are not known before it. The implement and fix sessions are told to take pictures, commit them to the branch and link them ([`pictures.md`](../internal/flow/prompts/pictures.md)); the review is told to open every linked picture and to name it in the field `pictures` of an entry of its [evidence](protocol.md#evidence) ([`pictures-review.md`](../internal/flow/prompts/pictures-review.md)). Both are part of the flow, not of the policy.
-- **An approval has to name them**. The merge carries the pictures the approval names. When the change needs pictures and the description links one that is not among them, the approval is not counted: the merge is refused with `pictures_unseen` and the head is reviewed again, told why. The second such refusal without a verdict `changes` in between hands the item over (`criteria_unproven`). Pictures are compared by their path on the branch. That the session really looked is what it says, as with the rest of its evidence.
-- **The branch is never merged.** Before every merge of an item's pull request, with or without the key, the dispatcher refuses one that would bring something of `partition/pictures` into its base: it holds commits of that branch the base lacks, or it adds or changes a picture whose content is a file of it. The item is handed over (`merge_refused`) and a person looks. A repository without the branch is not looked at further.
-- **Where it is not judged.** With review switched off the dispatcher does not merge, and the person who does sees what there is; the sessions are still told to take pictures.
-
-**Updating.** A dispatcher that does not know the key refuses a configuration with it. Items keep the policy they were accepted with.
+Pictures that show a change go to the branch `partition/pictures` of its repository, and that branch is never merged. Before every merge of an item's pull request the dispatcher refuses one that would bring something of the branch into the base: it holds commits of the branch the base lacks, or it adds or changes a picture whose content is a file of it. The item is handed over (`merge_refused`) and a person looks. A repository without the branch is not looked at further.
 
 ### Repair sessions
 
@@ -395,7 +352,7 @@ A session of the role `repair` looks at a technical disturbance before a person 
 | `checks` | the checks did not finish within `checks_timeout_minutes` |
 | `conflict` | the conflict budget is used |
 
-None starts for a pull request that was closed, an issue that was taken back, a used `budget`, cancelled sessions, an unreadable result, or with `review` or `repair` off.
+None starts for a pull request that was closed, an issue that was taken back, a used `budget`, cancelled sessions or an unreadable result.
 
 - **What it gets.** The reason, the pull request with its head, whether a review approved it, its checks as last seen and, when a session failed, the task of that one, all in `{findings}`. The prompt [`repair.md`](../internal/flow/prompts/repair.md) says how to read the logs with `gh`, what the session may do (run a check again once per run, push a repair of the item's own fault) and what it may not, such as writing an issue or a comment on one. These are rules for the session, not a lock: it has the `gh` login of the worker. What the dispatcher guarantees itself is that only a commit a review approved is merged.
 - **Where it runs.** Detached at the head of the pull request like a review, so a worktree that was kept and still holds the branch does not block it. It pushes with `git push origin HEAD:<branch>`. Without a pull request it runs on the branch of the item. On the strong tier unless the role has one, with the `needs:` tags of the item.
@@ -426,20 +383,9 @@ None starts for a pull request that was closed, an issue that was taken back, a 
 
 `claim` asks for a name of which one item of a repository has the claim at a time, until a given time. The answer is in the log in the same transaction: `item.claimed`, or `item.claim_refused` with the item that has it (`by`) and its end (`until`). The item that has it gets it again. `release` sets the end of the item's own claim, writes `item.claim_released` and has no answer; it does nothing when another item has the claim. There is no table: the last of these events with the name says who has it. The reaction loop holds a lock on the name while it decides, so two items that ask at the same time get one claim. What a name means is up to the flow.
 
-### Steps switched off
+### Checks before the result
 
-The optional steps of `default` are `review` and `repair`. With `repair` off (`steps_off: ["repair"]`) nothing is repaired. With `review` off (`steps_off: ["review"]`) nothing is repaired either, the dispatcher never merges and starts no review or fix session; a person merges.
-
-| Step | Event | Next |
-| :-- | :-- | :-- |
-| `implement` | result with a pull request | `checks`, waiting for those of the head: a `timer` named `checks` at the time of the event plus `checks_timeout_minutes` |
-| `implement` | result, the checks of its head completed already | `handover` |
-| `checks` | `checks.completed` of the head | `handover`, the reason says the checks are green or red |
-| `checks` | `timer.fired` of `checks` | `handover`, the reason says the checks timed out |
-| `checks` | `pull_request.head_changed` | `checks` of the new head, until the same time |
-| `checks` | `pull_request.merged` or `pull_request.closed` | `merged` or `handover` |
-
-Checks may complete before the implement session ends, when the flow does not know its pull request yet. The flow keeps those conclusions by head, with review on and off. The result adopts the one of its own head and drops the others, so the conclusion of an older head is never used for a newer one. With review on, an approval of a head whose checks completed already asks for the merge at once, without a `checks` timer; red checks are refused by the read before the merge and give a `fix` that counts, as in the table above.
+Checks may complete before the implement session ends, when the flow does not know its pull request yet. The flow keeps those conclusions by head. The result adopts the one of its own head and drops the others, so the conclusion of an older head is never used for a newer one. An approval of a head whose checks completed already asks for the merge at once, without a `checks` timer; red checks are refused by the read before the merge and give a `fix` that counts, as in the table above.
 
 ### A closed issue
 
@@ -453,9 +399,9 @@ A person who closes the issue of a handed-over item ends it. No flow decides tha
 
 ### A merge that is taken back
 
-A merged item is at its end: no flow moves it again. `partition item revert` ([items.md](items.md#take-a-merge-back)) records `item.reverted`, as does the dispatcher when it [takes a merge back](#the-revert-of-a-red-base), and the reaction loop, not the flow, takes the item back to `new`: no sessions used, no state and no policy. The next acceptance then starts it anew, with new budgets and on the flow version of its route. Items of every flow and version are treated alike.
+A merged item is at its end: no flow moves it again. `partition item revert` ([items.md](items.md#take-a-merge-back)) records `item.reverted`, and the reaction loop, not the flow, takes the item back to `new`: no sessions used, no state and no policy. The next acceptance then starts it anew, with new budgets and on the flow version of its route. Items of every flow and version are treated alike.
 
-Repair or take back: a repair is a new change on top, for a fault that is small; a revert removes the whole change, when it is wrong as a whole or the base has to be good again at once. partition takes nothing back by itself, unless a repository switches on [the take-back of a merge that turned the base red](#the-revert-of-a-red-base).
+Repair or take back: a repair is a new change on top, for a fault that is small; a revert removes the whole change, when it is wrong as a whole or the base has to be good again at once. partition takes nothing back by itself.
 
 ### The tier of an issue
 
@@ -469,7 +415,7 @@ The line [`Tier:`](issues.md#lines) of an issue, `fast`, `standard` or `strong`,
 
 ## The draft flow
 
-`draft` v2 opens a pull request and leaves the rest to a person: one role, `implement`, no optional step, no review, no fix, no merge and no gates. It reacts to `item.accepted`, `job.result`, `job.lease_lost` and `job.dropped`; v1, which does not follow `job.dropped`, stays for the items that started on it. A route by repository or label chooses it ([configuration.md](configuration.md)).
+`draft` v2 opens a pull request and leaves the rest to a person: one role, `implement`, no review, no fix and no merge. It reacts to `item.accepted`, `job.result`, `job.lease_lost` and `job.dropped`; v1, which does not follow `job.dropped`, stays for the items that started on it. A route by repository or label chooses it ([configuration.md](configuration.md)).
 
 <!-- flow-diagram: draft -->
 ```mermaid
@@ -791,7 +737,7 @@ stateDiagram-v2
 | Step | Event | Next |
 | :-- | :-- | :-- |
 | `running` | the session opened a pull request and named its head | `review`: a session with the role `sync-review`, detached at that head, strong tier, result `verdict` ([prompt](../internal/flow/prompts/sync-review.md)) |
-| `review` | `approve` of that head | `merge`: the action `merge` of that commit with the method `merge`, whatever `merge_method` says, and the gates `checks-green`, `approved-commit` and those of the policy |
+| `review` | `approve` of that head | `merge`: the action `merge` of that commit with the method `merge`, whatever `merge_method` says, and the gates `checks-green` and `approved-commit` |
 | `review` | `changes`, another commit, no verdict or a session that did not succeed | `failed`, and a person is asked |
 | `review` | `job.lease_lost`, a session that ended `cancelled` | the same review again; after as many lost leases as `budget` of `tasks.sync`, or the third cancelled one in a row, `failed` |
 | `merge` | `item.merge_refused`: the checks still run | a `timer` asks again after a minute, until `checks_timeout_minutes` (default 60) have passed, paused time aside |
@@ -837,17 +783,6 @@ With [`--red-base-repairs`](configuration.md#repositories-and-labels), off by de
 - **Again within 7 days.** When one of the checks turns red again within 7 days of the merge of a repair, or of its release when it was not merged, the next issue has the label `partition:proposal` and nothing releases it.
 - **It stops itself.** Two repairs [taken back](github-app.md#taking-a-merge-back) within 30 days switch the setting off, recorded as `red_repair.stopped`; a person switches it on again, and the same two reverts do not switch it off a second time.
 - **Report.** The [report](report.md) counts these repairs.
-
-### The revert of a red base
-
-With [`--red-base-revert`](configuration.md#repositories-and-labels), off by default, the dispatcher takes back the merge that turned the base red when the repair takes too long, so the other items go on. It does not need `--red-base-issues`.
-
-- **Time.** The repair has 60 minutes after [`base.red`](github-app.md#the-base), or `--red-base-revert-after` minutes. While the pull request of a [repair](queue.md#the-repair-of-a-red-base) of the phase waits only for its checks, or is merged and the base not green yet, the revert waits at most 30 minutes longer.
-- **Proof.** The dispatcher reads the checks of the last green commit and of each commit after it, the oldest first, and never takes what a session said. The cause is the first red commit, when every commit before it finished green and a check that the base is red with fails on it and passed on the commit right before it. A commit without a finished run before the red one, no known green commit, or only checks known as [flaky](github-app.md#flaky-checks) leave the cause unknown, and nothing is taken back.
-- **The revert** is a pull request of its own. The dispatcher merges it once its [required checks](github-app.md#the-required-checks) are green, without a review, as it restores a state that was merged before. The repository's rules hold: a ruleset that requires a review refuses the merge.
-- **The issue** of the merge is open again, loses the accept label and `ready`, and is handed over with the failed check ([handover.md](handover.md#a-merge-that-was-taken-back)). The item then starts anew as after [`partition item revert`](items.md#take-a-merge-back), and the owner gets the message [`merge_taken_back`](configuration.md#notifications).
-- **A person is asked**, with the message `revert_asks` and `red_revert.asked`, instead of a merge when: the cause is a commit without a pull request or a pull request of no item; the cause is itself a revert; the event log has no standing merge of it; the merge brought a migration (a file in a folder `migrations`, `migration` or `migrate`), changed a workflow file or a [protected path](#protected-paths), for which the `Touches:` line of the item does not count here; the revert conflicts, GitHub refuses it or its merge, its checks are red, its branch was changed or it was closed; the base is green again before the merge; or the base stays red after the merge of the revert.
-- **One revert per red phase.** A pause of the repository or the instance holds it back. When a person merges the revert within 14 days of the question, the issue is put back as above.
 
 ### Planning an issue
 
@@ -1244,7 +1179,7 @@ The loop waits on `LISTEN partition_events` and sweeps every 30 s in case a noti
 - **Every decision is checked** (`flow.Check`): a step, at most one job, the budget, known actions and gates. A decision that breaks a rule is not stored.
 - **Actions become events** in the same transaction: `merge` gives `item.merge_requested`, `timer` gives `timer.set`, `claim` its answer and `release` `item.claim_released`; `handover`, `resume` and `mirror` give `tracker.write`.
 - **Timers fire on the sweep and after each notification.** Every `timer.set` whose time has passed gets one `timer.fired`, keyed per item, name and time, so a restart neither loses nor doubles it. The clock is `ReactorOptions.Now`; a timer fires at most one sweep (30 s) late.
-- **The merge happens after the commit**, under the item's lock like the tracker writes, with no transaction open. For each `item.merge_requested` without an outcome the loop reads the pull request once (`PullFacts`) and decides by that read: merged already gives `item.merge_done`; a draft gives `item.merge_refused` with the reason `draft`, before its conflict and its checks are judged; closed, another head, a conflict, a gate that does not hold or, right before the call, a withdrawal since the request give `item.merge_refused` with the reason and the checks of the base; a pull request that changes files below `.github/workflows/` ([github-app.md](github-app.md#workflow-files)) gives `item.merge_refused` with the reason `workflow_files` and up to three of the files; before that, a merge that names the [paths that need pictures](#pictures-of-a-change) reads the files and the description, and a pull request that lacks them gives `item.merge_refused` with the reason `no_pictures` (a failed read gives `item.merge_failed`); else it merges the approved head with the method of the action, passing the head as `sha`. A merge of partition's repository, or of one that names protected paths, is also refused, with the reason `protected_path`, for a [protected path](#protected-paths) the accepted text does not cover. When those files cannot be read, nothing is merged and the outcome is `item.merge_failed`, which is tried again like a failed call. A merge call that fails is followed by a second read: a pull request GitHub merged gives `item.merge_done`, one it did not gives `item.merge_failed`. Each outcome is recorded in its own transaction right after the call, so a merge is never recorded before GitHub confirms it. A request whose outcome a stop cut off is done again on the next sweep, read first, so a merge that happened is recorded, not repeated, and GitHub refuses a second merge of another head anyway.
+- **The merge happens after the commit**, under the item's lock like the tracker writes, with no transaction open. For each `item.merge_requested` without an outcome the loop reads the pull request once (`PullFacts`) and decides by that read: merged already gives `item.merge_done`; a draft gives `item.merge_refused` with the reason `draft`, before its conflict and its checks are judged; closed, another head, a conflict, a gate that does not hold or, right before the call, a withdrawal since the request give `item.merge_refused` with the reason and the checks of the base; a pull request that changes files below `.github/workflows/` ([github-app.md](github-app.md#workflow-files)) gives `item.merge_refused` with the reason `workflow_files` and up to three of the files; else it merges the approved head with the method of the action, passing the head as `sha`. A merge of partition's repository, or of one that names protected paths, is also refused, with the reason `protected_path`, for a [protected path](#protected-paths) the accepted text does not cover. When those files cannot be read, nothing is merged and the outcome is `item.merge_failed`, which is tried again like a failed call. A merge call that fails is followed by a second read: a pull request GitHub merged gives `item.merge_done`, one it did not gives `item.merge_failed`. Each outcome is recorded in its own transaction right after the call, so a merge is never recorded before GitHub confirms it. A request whose outcome a stop cut off is done again on the next sweep, read first, so a merge that happened is recorded, not repeated, and GitHub refuses a second merge of another head anyway.
 - **The rule for workflow files is one of the dispatcher, not of a flow**: `default` hands an item over at once for a refusal it does not know, with the reason. An item that is given back gets a full review and, with the files still changed, the same handover. Once a person has merged the pull request the item ends as `merged`.
 - **The rule for drafts is one of the dispatcher too.** The one read before the merge says whether the pull request is a draft. A draft gets no merge call and no `repair` or `fix` session, and partition does not mark it as ready: it may be a hold for a person ([what to do](handover.md#a-draft)). Once it is ready and the item is given back, the current head is reviewed and merged.
 - **A read happens after the commit** too: for each `item.pull_read_requested` without an answer the loop reads the pull request and appends `item.pull_read`. GitHub works out a conflict only when asked, and may still show the head before a push, so an answer of `UNKNOWN` or for another head is asked again twice, 2 s apart. A conflict counts only for the head the review is meant for, or for the approved head after [the base moved](#when-the-base-moves). A merge without checks asks again for `UNKNOWN` in the same way. A failed read is an answer with an `error`, and one a stop cut off is done again on the next sweep.
@@ -1272,7 +1207,7 @@ While the conflict of an item is solved, reviewed and checked, a merge of the sa
 
 With `merge: direct`, the default, each approved pull request is merged by itself, on checks that saw an older base. With `merge: train` in a policy ([configuration](configuration.md#keys)) the checks see the result with the current base before the merge. The rules are those of `internal/train` ([architecture](architecture.md#built-to-change)); the dispatcher carries its decisions out. Only the step `merge` differs. An item keeps the policy it was accepted with, so after a change back to `direct` the items accepted before still go by the train.
 
-- **Getting on.** A pull request gets on once a merge of it would be made now: its checks are green, its head is the approved one, and the [protected paths](#protected-paths), the workflow files, the pictures and a pause are checked as for a direct merge. When the flow asks again for a head that is on, the car answers the newer request and the older one ends with `item.merge_failed`. A train is full with `train_size` pull requests, and leaves `train_wait_minutes` after the first one got on at the latest.
+- **Getting on.** A pull request gets on once a merge of it would be made now: its checks are green, its head is the approved one, and the [protected paths](#protected-paths), the workflow files, the branch of the pictures and a pause are checked as for a direct merge. When the flow asks again for a head that is on, the car answers the newer request and the older one ends with `item.merge_failed`. A train is full with `train_size` pull requests, and leaves `train_wait_minutes` after the first one got on at the latest.
 - **Build.** The heads are merged one after the other onto the head of the base and the result is put on `partition/train/<base>/<number>`. One that conflicts there is left out; once it conflicts with the base itself, it goes to `fix`.
 - **Checks.** The runs of the workflows that a push of that commit started. Red, the failed runs are started once more; green then merges and records the train as flaky. Red again, the train is split in halves until the pull request at fault is found, which goes to `fix` with the failed checks. When the checks of the base are red too, it waits for the base as after a refused direct merge: the train names workflows and the base names checks, so a failure of the base cannot be told apart from one of its own.
 - **Merge.** In the order in which they got on, with the method of the policy. Right before each merge every check of a direct merge is made again, and the base has to be at the commit the train names, which is read as the last step before the merge call. At the end the tree of the base has to be the tree that was tested; if not, the dispatcher logs an error and records `train.failed` with `mismatch`.

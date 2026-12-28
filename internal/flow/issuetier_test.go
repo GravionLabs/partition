@@ -38,7 +38,7 @@ func TestTheTierOfTheIssueIsThatOfItsFirstSession(t *testing.T) {
 func TestTheTierOfTheIssueHoldsUntilTheStrongOneTakesOver(t *testing.T) {
 	r, d := acceptedWith(t, flow.Default{}, flow.DefaultPolicy("owner", "main"), `{"tier":"fast"}`)
 	onTier(t, d, flow.RoleImplement, "fast")
-	r.implemented("")
+	r.implemented()
 	onTier(t, r.reviewedAt(commitA), flow.RoleReview, "strong")
 	heads := []string{commitB, commitA, commitB}
 	reviewed := commitA
@@ -63,7 +63,7 @@ func TestATierOfTheRoleWinsOverThatOfTheIssue(t *testing.T) {
 	policy.Roles = map[string]flow.RoleOverride{flow.RoleImplement: {Tier: "standard"}}
 	r, d := acceptedWith(t, flow.Default{}, policy, `{"tier":"fast"}`)
 	onTier(t, d, flow.RoleImplement, "standard")
-	r.implemented("")
+	r.implemented()
 	r.reviewedAt(commitA)
 	// The role fix has none.
 	onTier(t, r.result(changesAt(commitA)), flow.RoleFix, "fast")
@@ -98,7 +98,7 @@ func TestARoleReplacesTheTierAndHarnessOfItsSessions(t *testing.T) {
 	}
 	r, d := newRunOf(t, flow.Default{}, policy)
 	onTier(t, d, flow.RoleImplement, "fast")
-	r.implemented("")
+	r.implemented()
 	d = r.reviewed()
 	onTier(t, d, flow.RoleReview, "careful")
 	if got := d.Jobs[0].Harness; got != "opencode" {

@@ -19,8 +19,8 @@ func (d *decider) beginFix(from string, asked bool) {
 // changedNothing follows the head a fix session ended with and says whether it
 // is the second asked for by a review in a row that left the head where it was:
 // the next review would ask for the same. A fix with a new head, an approval and
-// giving the item back start the count anew. A fix for a red check, a conflict or
-// missing pictures does not count.
+// giving the item back start the count anew. A fix for a red check or a conflict
+// does not count.
 func (d *decider) changedNothing(head string) bool {
 	from, asked := d.st.FixFrom, d.st.FixAsked
 	d.st.FixFrom, d.st.FixAsked = "", false

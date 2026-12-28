@@ -27,7 +27,7 @@ The maximum itself is `slots` in the configuration of the worker, which only the
 
 ## Limits of a flow
 
-Budget, conflict budget, the two timeouts, `repeat_review`, `reproduction`, `pictures` and the tier of a role, per policy of `partition.yaml` ([limits of a flow](https://github.com/GravionLabs/partition/blob/main/docs/configuration.md#limits-of-a-flow)). A change holds for items accepted after it. Show the values first and ask for a yes.
+Budget, conflict budget, the two timeouts, `repeat_review` and the tier of a role, per policy of `partition.yaml` ([limits of a flow](https://github.com/GravionLabs/partition/blob/main/docs/configuration.md#limits-of-a-flow)). A change holds for items accepted after it. Show the values first and ask for a yes.
 
 ```sh
 partition settings flow <policy> --budget <n> --by <user>

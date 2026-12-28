@@ -20,7 +20,7 @@ func reviewing(t *testing.T, f flow.Flow) *run {
 	t.Helper()
 	r, _ := newRunOf(t, f, flow.DefaultPolicy("owner", "main"))
 	r.policy.Budget = 20
-	r.implemented("")
+	r.implemented()
 	r.reviewed()
 	return r
 }
@@ -175,8 +175,7 @@ func TestAFixForSomethingElseDoesNotCount(t *testing.T) {
 		}
 	}
 	for name, fix := range map[string]func(t *testing.T, r *run){
-		"a red check":      refused(flow.RefusedChecksFailed),
-		"missing pictures": refused(flow.RefusedNoPictures),
+		"a red check": refused(flow.RefusedChecksFailed),
 		"a conflict": func(t *testing.T, r *run) {
 			d := r.refused(r.result(approves(commitA)), flow.RefusedConflict)
 			job(t, d, flow.RoleFix)

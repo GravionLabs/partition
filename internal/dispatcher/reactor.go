@@ -138,10 +138,6 @@ type ReactorOptions struct {
 	RedRepairRepos []string
 	// RedRepairs writes the issues of those repairs.
 	RedRepairs RedRepairTracker
-	// RedReverts are the repositories whose merge that turned the base red is
-	// taken back, with the time the repair has; it needs RedRevertHost.
-	RedReverts    map[string]time.Duration
-	RedRevertHost RedRevertHost
 	// ProposalRepos are the repositories for which the report of a watching
 	// session and the findings of published reports and of project reviews are
 	// written as issues, which Proposals does; nil writes none.
@@ -263,8 +259,6 @@ type Reactor struct {
 	redBaseRepos   []string
 	redRepairRepos []string
 	redRepairs     RedRepairTracker
-	redRevertRepos map[string]time.Duration
-	redReverts     RedRevertHost
 	syncHost       SyncHost
 	onboardHost    OnboardHost
 	// syncRetries holds the calls of the sync of releases that failed, by the
@@ -343,7 +337,6 @@ func NewReactor(opts ReactorOptions) (*Reactor, error) {
 		closeIssues: opts.CloseIssues, protectedPaths: opts.ProtectedPaths, requiredChecksOnly: opts.RequiredChecksOnly, deleteBranches: opts.DeleteBranches, closed: opts.Closed, retries: map[timedWrite]retry{}, mergeWaits: map[string]mergeWait{},
 		flakyIssues: opts.FlakyIssues, issues: opts.Issues, flakyRetries: map[flakyCheck]retry{},
 		redBaseRepos: opts.RedBaseRepos, redRepairRepos: opts.RedRepairRepos, redRepairs: opts.RedRepairs,
-		redRevertRepos: opts.RedReverts, redReverts: opts.RedRevertHost,
 		syncHost: opts.Sync, onboardHost: opts.Onboard, syncRetries: map[string]retry{},
 		dependencyRepos: opts.DependencyRepos, dependencyBase: opts.DependencyBase,
 		dependencies: opts.Dependencies, alertsMissing: map[string]bool{},
@@ -484,7 +477,7 @@ func (r *Reactor) Loop() *Loop {
 
 // processAll is one pass of ProcessAll.
 func (r *Reactor) processAll(ctx context.Context) error {
-	failed := errors.Join(r.fireTimers(ctx), r.reportFlaky(ctx), r.reportAlerts(ctx), r.redBases(ctx), r.redRepairsDue(ctx), r.redRevertsDue(ctx), r.syncReleases(ctx), r.checkOnboards(ctx), r.startPlans(ctx), r.runReplay(ctx), r.cleanReplays(ctx), r.scheduleRefines(ctx), r.advanceRefines(ctx), r.noteWaits(ctx), r.observePatterns(ctx), r.startRhythms(ctx), r.propose(ctx), r.writeBreakdowns(ctx), r.startBreakdowns(ctx), r.measureProposals(ctx), r.finishReleases(ctx), r.startMilestones(ctx), r.followBlockers(ctx), r.noteBaseMoves(ctx))
+	failed := errors.Join(r.fireTimers(ctx), r.reportFlaky(ctx), r.reportAlerts(ctx), r.redBases(ctx), r.redRepairsDue(ctx), r.syncReleases(ctx), r.checkOnboards(ctx), r.startPlans(ctx), r.runReplay(ctx), r.cleanReplays(ctx), r.scheduleRefines(ctx), r.advanceRefines(ctx), r.noteWaits(ctx), r.observePatterns(ctx), r.startRhythms(ctx), r.propose(ctx), r.writeBreakdowns(ctx), r.startBreakdowns(ctx), r.measureProposals(ctx), r.finishReleases(ctx), r.startMilestones(ctx), r.followBlockers(ctx), r.noteBaseMoves(ctx))
 	items, err := r.store.ItemsBehind(ctx)
 	if err != nil {
 		return errors.Join(failed, err)

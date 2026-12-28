@@ -15,8 +15,6 @@ export interface ReadFlowVersion {
     kind: 'start' | 'session' | 'wait' | 'merge' | 'person' | 'end';
     role?: string;
     other_roles?: string[];
-    /** A policy may switch the step off. */
-    optional?: boolean;
   }[];
   /** `from` is `*` for every step but the one it leads to and those that end an item. */
   transitions: {
@@ -36,6 +34,4 @@ export interface ReadRoute {
   policy: string;
   flow: string;
   version: number;
-  steps_off: string[];
-  gates: string[];
 }

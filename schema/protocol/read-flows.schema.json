@@ -77,9 +77,6 @@
                           "type": "string",
                           "minLength": 1
                         }
-                      },
-                      "optional": {
-                        "type": "boolean"
                       }
                     },
                     "additionalProperties": false
@@ -132,9 +129,7 @@
         "required": [
           "policy",
           "flow",
-          "version",
-          "steps_off",
-          "gates"
+          "version"
         ],
         "properties": {
           "repo": {
@@ -156,20 +151,6 @@
           "version": {
             "type": "integer",
             "minimum": 1
-          },
-          "steps_off": {
-            "type": "array",
-            "items": {
-              "type": "string",
-              "minLength": 1
-            }
-          },
-          "gates": {
-            "type": "array",
-            "items": {
-              "type": "string",
-              "minLength": 1
-            }
           }
         },
         "additionalProperties": false

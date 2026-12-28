@@ -40,33 +40,19 @@ func TestAStoredTextTakesThePlaceOfWhatTheFlowAdds(t *testing.T) {
 	plain := func() flow.Policy { return flow.DefaultPolicy("owner", "main") }
 	const settled = `,"settled":"` + commitA + `"`
 	for name, get := range map[string]func() flow.Job{
-		"check":        func() flow.Job { return implement(storing(plain(), "check")) },
-		"reproduction": func() flow.Job { return implement(storing(bugPolicy(), "reproduction")) },
-		"pictures":     func() flow.Job { return implement(storing(picturesPolicy(), "pictures")) },
-		"reproduction-again": func() flow.Job {
-			r, _ := newRunOf(t, flow.Default{}, storing(bugPolicy(), "reproduction-again"))
-			return job(t, r.implemented(""), flow.RoleImplement)
-		},
-		"review-conflict":             func() flow.Job { return review(storing(plain(), "review-conflict"), "") },
-		"review-after-conflict":       func() flow.Job { return review(storing(plain(), "review-after-conflict"), settled) },
-		"evidence":                    func() flow.Job { return review(storing(plain(), "evidence"), "") },
-		"evidence-again":              func() flow.Job { return review(storing(plain(), "evidence-again"), `,"unproven":"it gave none"`) },
-		"kind":                        func() flow.Job { return review(storing(plain(), "kind"), "") },
-		"reproduction-review":         func() flow.Job { return review(storing(bugPolicy(), "reproduction-review"), "") },
-		"reproduction-after-conflict": func() flow.Job { return review(storing(bugPolicy(), "reproduction-after-conflict"), settled) },
-		"reproduction-missing":        func() flow.Job { return review(storing(bugPolicy(), "reproduction-missing"), "") },
-		"pictures-review":             func() flow.Job { return review(storing(picturesPolicy(), "pictures-review"), "") },
-		"pictures-again": func() flow.Job {
-			return review(storing(picturesPolicy(), "pictures-again"), `,"unseen":"it named none"`)
-		},
+		"check":                 func() flow.Job { return implement(storing(plain(), "check")) },
+		"review-conflict":       func() flow.Job { return review(storing(plain(), "review-conflict"), "") },
+		"review-after-conflict": func() flow.Job { return review(storing(plain(), "review-after-conflict"), settled) },
+		"evidence":              func() flow.Job { return review(storing(plain(), "evidence"), "") },
+		"evidence-again":        func() flow.Job { return review(storing(plain(), "evidence-again"), `,"unproven":"it gave none"`) },
+		"kind":                  func() flow.Job { return review(storing(plain(), "kind"), "") },
 		"repeat-review": func() flow.Job {
 			return review(storing(narrowPolicy(), "repeat-review"), `,"sent_back":{"commit":"`+commitA+`","findings":[{"text":"x"}]}`)
 		},
 		"report-again": func() flow.Job { return reportSentBack(t, storing(plain(), "report-again"), `{}`) },
 	} {
 		got := get()
-		if want := "\nStored " + name + " for #7.\n"; name != "reproduction-after-conflict" && !strings.Contains(got.Prompt, want) ||
-			!strings.Contains(got.Prompt, strings.TrimSpace(want)) {
+		if want := "\nStored " + name + " for #7.\n"; !strings.Contains(got.Prompt, want) {
 			t.Errorf("%s: the stored text is not in its place:\n%s", name, got.Prompt)
 		}
 		if first, _, _ := strings.Cut(strings.TrimSpace(ownPrompt(t, name)), "\n"); strings.Contains(got.Prompt, first) && !strings.Contains(first, "{") {

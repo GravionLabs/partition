@@ -8,7 +8,7 @@
   "reverted": 0,
   "handovers": 3,
   "conflicts": 0,
-  "repair_sessions": 0,
+  "repair_sessions": 1,
   "repairs_gave_back": 0,
   "stopped_sessions": 0,
   "lease_losses": 0,
@@ -49,7 +49,7 @@
         "count": 2
       },
       {
-        "code": "session_failed",
+        "code": "repair_escalated",
         "count": 1
       }
     ],
@@ -232,9 +232,10 @@
       "outcome": "handed over",
       "lead_seconds": null,
       "sessions": {
-        "implement": 2
+        "implement": 2,
+        "repair": 1
       },
-      "cost_usd": 1.04,
+      "cost_usd": 1.42,
       "sessions_without_cost": 0,
       "review_rounds": 0,
       "merged_at": null,

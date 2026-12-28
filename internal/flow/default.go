@@ -142,10 +142,7 @@ const (
 	StepFix       = "fix"
 	StepMerge     = "merge"
 	// StepRepair is a repair session.
-	StepRepair = "repair"
-	// StepChecks is the wait for the checks before the handover of an item
-	// whose review is switched off.
-	StepChecks   = "checks"
+	StepRepair   = "repair"
 	StepMerged   = "merged"
 	StepHandover = "handover"
 	// StepClosed is the end of a handed-over item whose issue was closed. No
@@ -245,14 +242,9 @@ func DefaultPolicy(user, base string) Policy {
 //
 // What has begun is finished first: a fix before a review, a review before the
 // start of another item. A handover is not the end: a person merges the pull
-// request, or gives the item back. The policy may ask for more: a reproduction
-// (reproduction.go), a narrow review after a fix (repeatreview.go), pictures
-// (pictures.go).
-//
-// The step review is optional. With it off, the pull request of the implement
-// session waits for its checks and is handed over to a person: no review, no
-// fix and no merge. The step repair, a session that looks at a technical
-// disturbance before a person does (repair.go), is optional too.
+// request, or gives the item back. A repair session looks at a technical
+// disturbance before a person does (repair.go). The policy may ask for a narrow
+// review after a fix (repeatreview.go).
 type Default struct{}
 
 // Name implements Flow.
@@ -265,9 +257,6 @@ func (Default) Version() int { return 18 }
 func (Default) Roles() []string {
 	return []string{RoleImplement, RoleReview, RoleFix, RoleRepair}
 }
-
-// OptionalSteps implements OptionalSteps.
-func (Default) OptionalSteps() []string { return []string{StepReview, StepRepair} }
 
 // Subscribes implements Flow.
 func (Default) Subscribes() []string {
@@ -383,11 +372,6 @@ type defaultState struct {
 	Security     bool             `json:"security,omitempty"`
 	Marked       []string         `json:"marked,omitempty"`
 	MarkLost     bool             `json:"mark_lost,omitempty"`
-	// Unreproduced says what the last implement session left out of its
-	// reproduction, until one names it; Reproduction is what it then named.
-	// Only a policy that asks for it sets them.
-	Unreproduced string                 `json:"unreproduced,omitempty"`
-	Reproduction *protocol.Reproduction `json:"reproduction,omitempty"`
 	// SentBack is what the latest review with the verdict changes looked at and
 	// found, until a review approves. Only a policy that narrows the review after
 	// a fix sets it.
@@ -397,11 +381,6 @@ type defaultState struct {
 	// Tier is that of the Tier: line of the accepted text; empty for an item
 	// accepted before the event carried it.
 	Tier string `json:"tier,omitempty"`
-	// Looked are the pictures the latest approval names, Unseen says why one
-	// did not count for them, until a review asks for changes. Only a policy that
-	// needs pictures sets them.
-	Looked []string `json:"looked,omitempty"`
-	Unseen string   `json:"unseen,omitempty"`
 	// Protected is the approved head whose merge a protected path left to a
 	// person.
 	Protected string `json:"protected,omitempty"`
@@ -446,9 +425,8 @@ type (
 		Commit     string             `json:"commit"`
 		Findings   []protocol.Finding `json:"findings"`
 		// These are raw, so no shape of them makes the result unreadable.
-		Evidence     json.RawMessage `json:"evidence"`
-		Reproduction json.RawMessage `json:"reproduction"`
-		Faults       json.RawMessage `json:"faults"`
+		Evidence json.RawMessage `json:"evidence"`
+		Faults   json.RawMessage `json:"faults"`
 	}
 )
 
@@ -521,9 +499,8 @@ func (d *decider) keepExtended(dec Decision) Decision {
 	if err := json.Unmarshal(dec.State, &next); err != nil {
 		panic(err) // it was marshalled from a defaultState
 	}
-	waits := dec.Step == StepChecks || dec.Step == StepMerge
 	set := slices.ContainsFunc(dec.Actions, func(a Action) bool { return a.Kind == ActionTimer && a.Name == TimerChecks })
-	if waits && !set && !next.Deadline.IsZero() && !next.Expired {
+	if dec.Step == StepMerge && !set && !next.Deadline.IsZero() && !next.Expired {
 		dec.Actions = append(dec.Actions, Action{Kind: ActionTimer, Name: TimerChecks, At: next.Deadline})
 	}
 	return dec
@@ -557,11 +534,6 @@ func (d *decider) next() Decision {
 			return d.leaseLost()
 		case EventPullRead:
 			return d.pullRead()
-		}
-		return d.pullEvent()
-	case StepChecks:
-		if ev.Type == EventTimerFired {
-			return d.timer()
 		}
 		return d.pullEvent()
 	case StepMerge:
@@ -626,9 +598,6 @@ func (d *decider) user() string {
 // budget does not allow hands the item over instead; from StrongFrom on a
 // counted session runs on the strong tier.
 func (d *decider) session(step string, job Job) Decision {
-	if job.Role != RoleImplement && d.reviewOff() {
-		return d.handover(CodeSwitchedOff, "review is off; no "+job.Role+" session is started")
-	}
 	if d.costReached() {
 		return d.costHandover(job.Role)
 	}
@@ -684,7 +653,7 @@ func (d *decider) jobOf(text, role, ref, resultSchema, findings string) (Job, bo
 	job := Job{
 		Priority: priorities[role],
 		Role:     role, PromptVersion: d.policy.PromptVersions[role], Ref: ref, Base: d.policy.Base, Tier: d.tier(role),
-		Harness: d.harness(role), Model: d.policy.Roles[role].Model, ResultSchema: resultSchema, RequiredTags: d.requiredTags(role),
+		Harness: d.harness(role), Model: d.policy.Roles[role].Model, ResultSchema: resultSchema, RequiredTags: d.st.RequiredTags,
 		User: d.user(), Counted: role != RoleReview && role != RoleRepair,
 	}
 	replace := strings.NewReplacer(append(d.placeholders(pull), "{findings}", findings)...)
@@ -714,11 +683,8 @@ func (d *decider) start(step, role, ref, resultSchema, findings string) Decision
 // with its base: a review of a head that cannot be merged would be done twice.
 func (d *decider) review() Decision {
 	d.leaveMerge()
-	if !d.reviewOff() {
-		d.st.Job, d.st.Read = nil, d.ev.Position
-		return d.to(StepReview, nil, Action{Kind: ActionReadPull, Pull: d.st.Pull, Head: d.st.Head})
-	}
-	return d.startReview()
+	d.st.Job, d.st.Read = nil, d.ev.Position
+	return d.to(StepReview, nil, Action{Kind: ActionReadPull, Pull: d.st.Pull, Head: d.st.Head})
 }
 
 func (d *decider) startReview() Decision {
@@ -730,11 +696,7 @@ func (d *decider) startReview() Decision {
 	job.Prompt += d.evidenceScope(&job)
 	// No decision depends on the kind of a finding; the fix session is told it.
 	job.Prompt += "\n" + d.part(&job, partKind) + "\n"
-	if d.reproduces() {
-		job.Prompt += d.reviewReproduction(&job)
-	}
 	job.Prompt += d.repeatScope(&job)
-	job.Prompt += d.reviewPictures(&job)
 	return d.session(StepReview, job)
 }
 
@@ -818,9 +780,6 @@ func (d *decider) cancelled(reason string) Decision {
 	if d.costReached() {
 		return d.costHandover(d.st.Job.Role)
 	}
-	if d.st.Job.Role != RoleImplement && d.reviewOff() {
-		return d.handover(CodeSwitchedOff, "review is off; no "+d.st.Job.Role+" session is started")
-	}
 	d.st.Cancelled++
 	if d.st.Cancelled >= MaxCancelled {
 		reason = fmt.Sprintf("%d sessions in a row were cancelled; last: %s", d.st.Cancelled, reason)
@@ -895,16 +854,6 @@ func (d *decider) result() Decision {
 		d.st.Pull, d.st.Opened = r.Number, nil
 		d.moveHead(r.HeadCommit)
 		d.takeEarlyChecks()
-		if d.reproduces() {
-			reproduction, missing := readReproduction(r.Reproduction)
-			if missing != "" {
-				return d.unreproduced(missing)
-			}
-			d.st.Reproduction, d.st.Unreproduced = reproduction, ""
-		}
-		if d.reviewOff() {
-			return d.unreviewed()
-		}
 		return d.review()
 	case RoleFix:
 		if r.HeadCommit == "" {
@@ -930,7 +879,7 @@ func (d *decider) result() Decision {
 func (d *decider) verdict(r sessionResult) Decision {
 	switch r.Verdict {
 	case "changes":
-		d.st.Approved, d.st.Settled, d.st.Unproven, d.st.Unseen = "", "", "", ""
+		d.st.Approved, d.st.Settled, d.st.Unproven = "", "", ""
 		d.keepSentBack(r)
 		findings := findingLines(r, true)
 		if findings == "" {
@@ -943,9 +892,6 @@ func (d *decider) verdict(r sessionResult) Decision {
 		}
 		d.st.Unproven = ""
 		d.st.Approved, d.st.SentBack, d.st.Unchanged = r.Commit, nil, false
-		if d.needsPictures() {
-			d.st.Looked = NamedPictures(r.Evidence)
-		}
 		facts := Facts{Head: d.st.Head, Checks: d.st.Checks, Approved: d.st.Approved}
 		if ok, _, _ := CheckGates([]string{GateApprovedCommit}, facts); !ok {
 			return d.review()
@@ -1054,11 +1000,11 @@ func (d *decider) askAgainForBase() Action {
 	return Action{Kind: ActionTimer, Name: TimerBase, At: d.st.BaseAt}
 }
 
-// waitForChecks moves to the step and sets the timer of the wait for the
-// checks of the head, besides the other actions.
-func (d *decider) waitForChecks(step string, others ...Action) Decision {
+// waitForChecks sets the timer of the merge step's wait for the checks of the
+// head, besides the other actions.
+func (d *decider) waitForChecks(others ...Action) Decision {
 	d.st.Deadline = d.ev.Time.Add(time.Duration(d.checksTimeoutMinutes()) * time.Minute).UTC()
-	return d.to(step, nil, append([]Action{{Kind: ActionTimer, Name: TimerChecks, At: d.st.Deadline}}, others...)...)
+	return d.to(StepMerge, nil, append([]Action{{Kind: ActionTimer, Name: TimerChecks, At: d.st.Deadline}}, others...)...)
 }
 
 // checksTimeoutMinutes is the wait for the checks of a head.
@@ -1069,9 +1015,6 @@ func (d *decider) checksTimeoutMinutes() int {
 	return DefaultChecksTimeoutMinutes
 }
 
-// reviewOff says whether the policy switches the review off.
-func (d *decider) reviewOff() bool { return slices.Contains(d.policy.StepsOff, StepReview) }
-
 // takeEarlyChecks adopts the conclusion that arrived before the result for the
 // head the result names, and drops the conclusions of every other head.
 func (d *decider) takeEarlyChecks() {
@@ -1081,55 +1024,19 @@ func (d *decider) takeEarlyChecks() {
 	d.st.EarlyChecks = nil
 }
 
-// unreviewed follows the pull request of the implement session with review
-// off: a handover once the checks of its head are known, else the wait for
-// them.
-func (d *decider) unreviewed() Decision {
-	if d.st.Checks != "" {
-		return d.handoverUnreviewed()
-	}
-	return d.waitForChecks(StepChecks)
-}
-
-// handoverUnreviewed hands the unreviewed pull request to a person, who
-// merges it or not. The reason names the state of the checks: green, red or,
-// while unknown, timed out.
-func (d *decider) handoverUnreviewed() Decision {
-	var checks string
-	switch d.st.Checks {
-	case "success":
-		checks = "are green"
-	case "":
-		checks = fmt.Sprintf("timed out after %d minutes", d.checksTimeoutMinutes())
-	default:
-		checks = "are red"
-	}
-	return d.handover(CodeReviewOff, fmt.Sprintf("review is off, a person decides on the merge of #%d; the checks of %s %s",
-		d.st.Pull, d.st.Head, checks))
-}
-
 // requestMerge asks the dispatcher to merge the approved head. The dispatcher
 // reads the pull request once right before the merge and judges the gates by
 // that read; the flow learns the outcome as an event.
 func (d *decider) requestMerge() Decision {
-	if d.reviewOff() {
-		return d.handover(CodeSwitchedOff, "review is off; the dispatcher does not merge")
-	}
 	method := d.policy.MergeMethod
 	if method == "" {
 		method = DefaultMergeMethod
 	}
 	d.st.Request, d.st.RetryAt, d.st.BaseAt = d.ev.Position, time.Time{}, time.Time{}
 	d.st.Claim, d.st.Read = 0, 0 // the read before the merge looks for a conflict itself
-	gates := slices.Clone(mergeGates)
-	for _, gate := range d.policy.Gates {
-		if !slices.Contains(gates, gate) {
-			gates = append(gates, gate)
-		}
-	}
 	return d.to(StepMerge, nil, Action{
-		Kind: ActionMerge, Pull: d.st.Pull, Head: d.st.Approved, Gates: gates, Method: method,
-		Protected: &ProtectedMerge{Touches: d.st.Touches}, Pictures: slices.Clone(d.policy.Pictures), Looked: d.looked(), Train: d.policy.train(),
+		Kind: ActionMerge, Pull: d.st.Pull, Head: d.st.Approved, Gates: slices.Clone(mergeGates), Method: method,
+		Protected: &ProtectedMerge{Touches: d.st.Touches}, Train: d.policy.train(),
 	})
 }
 
@@ -1140,10 +1047,9 @@ func (d *decider) merged() Decision {
 	return d.to(StepMerged, nil)
 }
 
-// timer follows a timer of the merge and checks steps: when the checks have
-// not finished by their deadline, one last read decides, with review off the
-// item is handed over; a failed merge, and one that waits for the base, is asked
-// for again. A timer the state no longer holds is skipped.
+// timer follows a timer of the merge step: when the checks have not finished by
+// their deadline, one last read decides; a failed merge, and one that waits for
+// the base, is asked for again. A timer the state no longer holds is skipped.
 func (d *decider) timer() Decision {
 	var t Timer
 	if err := json.Unmarshal(d.ev.Payload, &t); err != nil {
@@ -1153,9 +1059,6 @@ func (d *decider) timer() Decision {
 	case t.Name == TimerChecks && !d.st.Deadline.IsZero() && t.At.Equal(d.st.Deadline):
 		if d.st.Checks != "" {
 			return d.stay()
-		}
-		if d.item.Step == StepChecks {
-			return d.handoverUnreviewed()
 		}
 		d.st.Expired = true
 		return d.requestMerge()
@@ -1208,7 +1111,7 @@ func (d *decider) mergeOutcome() Decision {
 			again = append(again, d.askAgainForBase())
 		}
 		if d.st.Deadline.IsZero() {
-			return d.waitForChecks(StepMerge, again...)
+			return d.waitForChecks(again...)
 		}
 		return d.to(StepMerge, nil, again...)
 	case RefusedChecksFailed:
@@ -1218,10 +1121,6 @@ func (d *decider) mergeOutcome() Decision {
 		return d.solveConflict()
 	case RefusedClosed:
 		return d.closed()
-	case RefusedNoPictures:
-		return d.withoutPictures(o.Error)
-	case RefusedPicturesUnseen:
-		return d.unseenPictures(o.Error)
 	}
 	reason := "the merge was refused: " + o.Reason
 	if o.Error != "" {
@@ -1303,9 +1202,6 @@ func (d *decider) pullEvent() Decision {
 			return d.stay()
 		}
 		d.st.Checks = p.Conclusion
-		if d.item.Step == StepChecks && p.Conclusion != "" {
-			return d.handoverUnreviewed()
-		}
 		if d.item.Step == StepMerge {
 			// The read before the merge confirms the checks: green ones are
 			// merged, red ones are judged with those of the base.
@@ -1326,7 +1222,6 @@ func (d *decider) closed() Decision {
 
 func (d *decider) forgetPull() {
 	d.st.Pull, d.st.Head, d.st.Checks, d.st.Approved, d.st.Settled = 0, "", "", "", ""
-	d.st.Reproduction = nil
 	d.st.Branch = d.ownBranch()
 }
 
@@ -1527,12 +1422,6 @@ func (d *decider) sessionEnded() Decision {
 		} else if d.st.Pull != 0 && (r.Number == 0 || r.Number == d.st.Pull) {
 			d.moveHead(r.HeadCommit)
 		}
-		// The review of an item that starts anew is told what was named.
-		if d.reproduces() {
-			if reproduction, missing := readReproduction(r.Reproduction); missing == "" {
-				d.st.Reproduction = reproduction
-			}
-		}
 	}
 	if d.st.Again {
 		return d.startAgain()
@@ -1572,11 +1461,10 @@ func (d *decider) adoptOpened() bool {
 // The budgets start anew, and what was approved before is reviewed in full.
 func (d *decider) resumed() Decision {
 	d.reset, d.item.SessionsUsed = true, 0
-	again, approved, looked := d.unstartedGivenBack(), d.st.Approved, d.st.Looked
+	again, approved := d.unstartedGivenBack(), d.st.Approved
 	d.st.Unstarted = ""
 	d.st.Job, d.st.Read, d.st.Cancelled, d.st.Conflicts, d.st.Solving = nil, 0, 0, 0, false
-	d.st.Failure, d.st.Unproven, d.st.Unreproduced = "", "", ""
-	d.st.Looked, d.st.Unseen = nil, ""
+	d.st.Failure, d.st.Unproven = "", ""
 	d.st.Approved, d.st.Settled, d.st.SentBack, d.st.Protected = "", "", nil, ""
 	d.st.Repair, d.st.Repaired, d.st.RepairSessions, d.st.RepairNote = nil, nil, 0, ""
 	d.st.FixFrom, d.st.FixAsked, d.st.Unchanged = "", false, false
@@ -1587,10 +1475,8 @@ func (d *decider) resumed() Decision {
 	case d.st.Pull == 0:
 		d.forgetPull()
 		dec = d.start(StepImplement, RoleImplement, d.st.Branch, resultPullRequest, "")
-	case d.reviewOff():
-		dec = d.unreviewed()
 	case again:
-		dec = d.mergeApproved(approved, looked)
+		dec = d.mergeApproved(approved)
 	default:
 		dec = d.review()
 	}

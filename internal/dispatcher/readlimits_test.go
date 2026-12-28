@@ -87,7 +87,7 @@ func TestTheLimitFieldsOfAPolicyFollowItsFlow(t *testing.T) {
 	t.Parallel()
 	file := fileWithPolicy(t, "flows: {standard: {flow: default}, old: {flow: draft, version: 1}}\nroutes: [{policy: standard}]\n")
 	stored, err := file.WithStored(config.Stored{Limits: map[string]protocol.FlowLimits{
-		"old": {Pictures: []string{"web/"}},
+		"old": {RepeatReview: new("changes")},
 	}})
 	if err != nil {
 		t.Fatal(err)
@@ -98,12 +98,12 @@ func TestTheLimitFieldsOfAPolicyFollowItsFlow(t *testing.T) {
 	name, keys := stored.FlowLimitFields("standard")
 	sub := protocol.ReadLimitSubject{Name: "standard", Keys: keys}
 	if name != "default" || limitKey(t, sub, "budget").Default != "5" || limitKey(t, sub, "roles.review.tier").Default != flow.DefaultStrongTier ||
-		limitKey(t, sub, "roles.implement.tier").Default != flow.DefaultTier || limitKey(t, sub, "pictures").Unused {
+		limitKey(t, sub, "roles.implement.tier").Default != flow.DefaultTier || limitKey(t, sub, "repeat_review").Unused {
 		t.Errorf("%s %+v", name, keys)
 	}
-	// The draft flow knows no pictures: the stored key is named as without effect.
+	// The draft flow knows no such review: the stored key is named as without effect.
 	_, keys = stored.FlowLimitFields("old")
-	if k := limitKey(t, protocol.ReadLimitSubject{Keys: keys}, "pictures"); !k.Unused {
+	if k := limitKey(t, protocol.ReadLimitSubject{Keys: keys}, "repeat_review"); !k.Unused {
 		t.Errorf("%+v", k)
 	}
 }

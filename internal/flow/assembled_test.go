@@ -40,7 +40,7 @@ func assembled(t *testing.T) map[string]string {
 	plain := func() flow.Policy { return flow.DefaultPolicy("owner", "main") }
 	started := func(policy flow.Policy) *run {
 		r, _ := newRunOf(t, flow.Default{}, policy)
-		r.implemented("")
+		r.implemented()
 		return r
 	}
 	prompt := func(d flow.Decision, role string) string { return job(t, d, role).Prompt }
@@ -50,17 +50,8 @@ func assembled(t *testing.T) map[string]string {
 	out["implement"] = prompt(d, flow.RoleImplement)
 	_, d = newRunOf(t, flow.Draft{}, plain())
 	out["implement-draft"] = prompt(d, flow.RoleImplement)
-	_, d = newRunOf(t, flow.Default{}, picturesPolicy())
-	out["implement-pictures"] = prompt(d, flow.RoleImplement)
-	bug, d := newRunOf(t, flow.Default{}, bugPolicy())
-	out["implement-reproduction"] = prompt(d, flow.RoleImplement)
-	out["implement-reproduction-again"] = prompt(bug.implemented(""), flow.RoleImplement)
 
 	out["review"] = prompt(started(plain()).reviewed(), flow.RoleReview)
-	out["review-pictures"] = prompt(started(picturesPolicy()).reviewed(), flow.RoleReview)
-	bug, _ = newRunOf(t, flow.Default{}, bugPolicy())
-	bug.implemented(aTest)
-	out["review-reproduction"] = prompt(bug.reviewed(), flow.RoleReview)
 	r := started(plain())
 	r.reviewed()
 	r.result(`{"verdict":"approve","commit":"` + commitA + `","findings":[]}`)
@@ -72,13 +63,9 @@ func assembled(t *testing.T) map[string]string {
 	solved := `{"branch":"agent/7-delivery","pull":12,"head":"` + commitB + `","settled":"` + commitA + `","read":9%s}`
 	read := `{"request":9,"pull":12,"head":"` + commitB + `"}`
 	out["review-after-conflict"] = prompt(stopped(t, plain(), flow.StepReview, fmt.Sprintf(solved, ""), flow.EventPullRead, read), flow.RoleReview)
-	out["review-after-conflict-reproduction"] = prompt(stopped(t, bugPolicy(), flow.StepReview,
-		fmt.Sprintf(solved, `,"reproduction":`+aTest), flow.EventPullRead, read), flow.RoleReview)
 
 	out["fix-conflict"] = prompt(refusal(t, plain(), `"reason":"conflict"`), flow.RoleFix)
-	out["fix-conflict-pictures"] = prompt(refusal(t, picturesPolicy(), `"reason":"conflict"`), flow.RoleFix)
 	out["fix-checks"] = prompt(refusal(t, plain(), `"reason":"checks_failed","base_checks":"success","failed_checks":["test"]`), flow.RoleFix)
-	out["fix-pictures"] = prompt(refusal(t, picturesPolicy(), `"reason":"no_pictures","error":"pull request #12 changes web/ and links no picture"`), flow.RoleFix)
 
 	approved := `{"branch":"agent/7-delivery","pull":12,"head":"` + commitA + `","approved":"` + commitA + `",`
 	out["repair-base"] = prompt(stopped(t, plain(), flow.StepMerge, approved+`"checks":"failure","claim":9}`,
@@ -145,16 +132,7 @@ func TestWhatTheFlowAddsStandsBeforeThePush(t *testing.T) {
 	prompts := assembled(t)
 	const open = "\n## Push and open the pull request\n"
 	inOrder(t, "implement", prompts["implement"], "\n## Work\n", "\n## Before you push\n", open)
-	inOrder(t, "reproduction", prompts["implement-reproduction"], "\n## A bug fix shows its reproduction\n", open)
-	inOrder(t, "pictures", prompts["implement-pictures"], "\n## Pictures of the change\n", open)
-	inOrder(t, "fix", prompts["fix-pictures"], "\n## Findings\n", "\n## Pictures of the change\n", "\n## Push\n")
-}
-
-// A finding quotes what it wants: a heading in it moves nothing of the flow into
-// the findings.
-func TestAFindingWithTheHeadingOfThePushMovesNothing(t *testing.T) {
-	d := refusal(t, picturesPolicy(), `"reason":"no_pictures","error":"x\n## Push\ny"`)
-	inOrder(t, "fix", job(t, d, flow.RoleFix).Prompt, "x\n## Push\ny", "\n## Work\n", "\n## Pictures of the change\n")
+	inOrder(t, "fix", prompts["fix"], "\n## Findings\n", "\n## Push\n")
 }
 
 // A session that only solves a conflict is not told to bring the base in at

@@ -33,5 +33,5 @@ export function kindOf(step: ReadFlowVersion['steps'][number]): Partial<HxFlowNo
   const look = Object.hasOwn(kinds, kind) ? kinds[kind] : unknown;
   const own =
     kind === 'session' && Object.hasOwn(sessions, step.name) ? sessions[step.name] : undefined;
-  return { ...look, icon: own ?? look.icon, kind, optional: step.optional };
+  return { ...look, icon: own ?? look.icon, kind };
 }

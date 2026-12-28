@@ -384,7 +384,7 @@ func (r *Reactor) merge(ctx context.Context, ref store.ItemRef, m mergeRequest) 
 	if typ, decided := r.judgeMerge(ctx, ref.Repo, state, m, &o); decided {
 		return typ, o
 	}
-	// Nothing of the branch of the pictures is merged, for any flow or policy.
+	// Nothing of the branch of the pictures is merged.
 	switch why, err := r.host.CarriesPictures(ctx, ref.Repo, m.Pull, state); {
 	case err != nil:
 		o.Error = err.Error()
@@ -392,17 +392,6 @@ func (r *Reactor) merge(ctx context.Context, ref store.ItemRef, m mergeRequest) 
 	case why != "":
 		o.Reason, o.Error = flow.RefusedPicturesBranch, why
 		return flow.EventMergeRefused, o
-	}
-	// Before the question whether a person merges: a person sees the pictures too.
-	if len(m.Pictures) > 0 {
-		switch reason, why, err := r.host.MissingPictures(ctx, ref.Repo, m.Pull, state, m.Pictures, m.Looked); {
-		case err != nil:
-			o.Error = err.Error()
-			return flow.EventMergeFailed, o
-		case why != "":
-			o.Reason, o.Error = reason, why
-			return flow.EventMergeRefused, o
-		}
 	}
 	reason, why := flow.RefusedWorkflowFiles, ""
 	if m.Sync != nil {

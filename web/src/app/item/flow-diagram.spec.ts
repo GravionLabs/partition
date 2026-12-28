@@ -558,9 +558,7 @@ describe('the counts of the diagram of an item', () => {
     expect(node('review')!.getAttribute('data-state')).toBe('current');
     expect(content('review').querySelector('.hx-flow-icon .pi-eye')).not.toBeNull();
     expect(content('review').querySelector('.hx-flow-kind')!.textContent!.trim()).toBe('session');
-    expect(content('review').querySelector('.hx-flow-optional')).not.toBeNull();
     expect(node('merge')!.getAttribute('data-tone')).toBe('violet');
-    expect(content('merge').querySelector('.hx-flow-optional')).toBeNull();
     expect(node('new')!.getAttribute('data-shape')).toBe('start');
   });
 
@@ -621,7 +619,7 @@ describe('the counts of the diagram of an item', () => {
       li.firstChild!.textContent!.trim(),
     );
 
-    expect(texts).toContain('review, session, optional, current, 2 passes, 2 sessions');
+    expect(texts).toContain('review, session, current, 2 passes, 2 sessions');
     expect(texts).toContain('new, start, done, 1 pass, 0 sessions');
     expect(texts).toContain('merge, merge, open');
     const ways = [...list.querySelectorAll('ul li')].map((li) => li.textContent!.trim());

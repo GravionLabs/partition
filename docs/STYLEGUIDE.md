@@ -160,7 +160,7 @@ The graphs of a flow, on the page of a flow and on the tab **Flow** of an item, 
 
 The sessions share the blue and differ by their icon: **implement** `pi pi-code`, **review** `pi pi-eye`, **fix** `pi pi-wrench`, **repair** `pi pi-hammer`, any other `pi pi-sparkles`.
 
-The color is that of the kind, so it means the same in every flow. Green, red and the primary color are left to the states of an item. The main way is drawn stronger, ways back are dashed, and a step a policy may switch off has a dashed border and the word **optional**.
+The color is that of the kind, so it means the same in every flow. Green, red and the primary color are left to the states of an item. The main way is drawn stronger, and ways back are dashed.
 
 ## Figures
 

@@ -245,20 +245,20 @@ describe('Board', () => {
       since: at(120),
       reason: 'no_free_slot',
     };
-    const items = [item(2, 'review'), item(4), item(6, 'checks'), item(7, 'merge')];
+    const items = [item(2, 'review'), item(4), item(6, 'fix'), item(7, 'merge')];
     await render(state(1, { items, leases: [lease(2)], waiting_jobs: [waiting] }), '/board');
 
     const cards = columns().flatMap((c) => [...c.running, ...c.waiting]);
     expect(cards.map((c) => c.split(' ,')[0])).toEqual([
       expect.stringContaining('#4 No title No suitable worker has a free slot. Queued 2 min ago'),
-      '#6 No title Waits for the checks.',
       expect.stringContaining('#2 No title review on mac Started 4 min ago'),
+      '#6 No title Waits for its next session.',
       '#7 No title Waits for the merge.',
     ]);
   });
 
   it('keeps an empty lane and says so', async () => {
-    await render(state(1, { items: [item(1, 'checks')] }), '/board');
+    await render(state(1, { items: [item(1, 'fix')] }), '/board');
 
     expect(lanes()).toEqual(['Running 0 Nothing is running.', 'Waiting 1']);
   });
@@ -279,7 +279,7 @@ describe('Board', () => {
   });
 
   it('builds its lists and cards from the components of the library', async () => {
-    await render(state(1, { items: [item(1, 'checks')] }), '/board');
+    await render(state(1, { items: [item(1, 'fix')] }), '/board');
 
     const cards = [...element.querySelectorAll('app-board hx-card.cell')];
     expect(cards).toHaveLength(1);
@@ -362,13 +362,13 @@ describe('Board, the order of the columns', () => {
   it('is the order of today without an answer, with every item', async () => {
     await render(
       state(1, {
-        items: items('handover', 'moon_phase', 'repair', 'checks', 'implement'),
+        items: items('handover', 'moon_phase', 'repair', 'review', 'implement'),
       }),
       '/board',
     );
 
     expect(dispatcher.requests.some((r) => r.url.pathname === '/v1/flows')).toBe(true);
-    expect(stepNames()).toEqual(['implement', 'checks', 'repair', 'moon_phase', 'handover']);
+    expect(stepNames()).toEqual(['implement', 'review', 'repair', 'moon_phase', 'handover']);
     expect(element.querySelectorAll('app-board li').length).toBe(5);
   });
 
@@ -455,7 +455,7 @@ const reachable = () =>
 
 describe('Board, empty cells', () => {
   it('are placeholders without a list', async () => {
-    await render(state(1, { items: [item(1, 'checks')] }), '/board');
+    await render(state(1, { items: [item(1, 'fix')] }), '/board');
 
     expect(cell('Running', 0).classList).toContain('empty');
     expect(cell('Running', 0).children.length).toBe(0);

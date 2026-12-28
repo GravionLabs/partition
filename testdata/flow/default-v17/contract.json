@@ -261,18 +261,6 @@
     {
       "repo": "GravionLabs/sandbox",
       "number": 7,
-      "step": "checks",
-      "sessions_used": 1,
-      "state": {
-        "branch": "agent/7-delivery",
-        "pull": 12,
-        "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-        "deadline": "2030-01-02T11:00:00Z"
-      }
-    },
-    {
-      "repo": "GravionLabs/sandbox",
-      "number": 7,
       "step": "review",
       "sessions_used": 2,
       "state": {

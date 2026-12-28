@@ -23,9 +23,6 @@ states:
   - id: repair
     name: repair
     position: { x: 1460, y: 440 }
-  - id: checks
-    name: checks
-    position: { x: 220, y: 800 }
   - id: merged
     name: merged
     position: { x: 1440, y: 1000 }
@@ -68,10 +65,6 @@ transitions:
     from: handover
     to: review
     trigger: given back with a pull request
-  - id: handover-checks
-    from: handover
-    to: checks
-    trigger: given back, review is off
   - id: handover-merge
     from: handover
     to: merge
@@ -92,10 +85,6 @@ transitions:
     from: closed
     to: review
     trigger: accepted again with a pull request
-  - id: closed-checks
-    from: closed
-    to: checks
-    trigger: accepted again, review is off
   - id: closed-handover
     from: closed
     to: handover

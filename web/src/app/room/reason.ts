@@ -13,8 +13,6 @@ export const mergeRefusals: Record<string, string> = {
   protected_path: 'only a person may merge a change to these protected paths',
   gates: 'a gate of the flow does not hold',
   not_the_sync: 'the pull request is not the one that was asked for to merge the branches',
-  no_pictures: 'the change needs pictures and the pull request links none',
-  pictures_unseen: 'the approval does not name every picture of the pull request',
   pictures_in_change: 'only a person may merge a change that carries the branch of the pictures',
 };
 
@@ -45,7 +43,6 @@ export const handoverSentences: Record<string, string> = {
   sessions_cancelled: 'Sessions were cancelled too often.',
   result_unusable: 'The result of a session cannot be used.',
   criteria_unproven: 'The reviews did not show that every criterion is met.',
-  no_reproduction: 'No session named a reproduction of the bug.',
   nothing_fixed: 'Two fix sessions in a row changed nothing.',
   repair_escalated: 'A repair session says that a person has to decide.',
   checks_timeout: 'The checks did not finish in time.',
@@ -54,8 +51,6 @@ export const handoverSentences: Record<string, string> = {
   pull_closed: 'The pull request was closed without a merge.',
   withdrawn: 'The issue was taken back.',
   taken_over: 'A person took the item over.',
-  review_off: 'Review is off, so a person decides on the merge.',
-  switched_off: 'A step the item needs is switched off with the review.',
   person_merges: 'This flow leaves the merge to a person.',
   state_unreadable: 'The state of the item cannot be read.',
   no_prompt: 'The policy has no prompt for a session.',
@@ -74,8 +69,6 @@ export const ruleCodes: ReadonlySet<string> = new Set([
   'protected_path',
   'workflow_files',
   'person_merges',
-  'review_off',
-  'switched_off',
 ]);
 
 /**

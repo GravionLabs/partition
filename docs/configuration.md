@@ -57,7 +57,7 @@ routes:
   - policy: standard
 ```
 
-`report` answers an issue with a comment and closes it, without a pull request ([flow.md](flow.md#the-report-flow)). Such an issue needs a `Cost limit:` line, and `flow:research`, `flow:review` and `flow:risky` need their route before every route without a label ([kinds of work](issues.md#labels-that-choose-a-kind-of-work)). One policy serves both labels: an issue with `flow:review` gets the prompt `review-app`, every other the prompt `research`:
+`report` answers an issue with a comment and closes it, without a pull request ([flow.md](flow.md#the-report-flow)). Such an issue needs a `Cost limit:` line, and `flow:research` and `flow:review` need their route before every route without a label ([kinds of work](issues.md#labels-that-choose-a-kind-of-work)). One policy serves both labels: an issue with `flow:review` gets the prompt `review-app`, every other the prompt `research`:
 
 ```yaml
 flows:
@@ -70,23 +70,7 @@ routes:
   - policy: standard
 ```
 
-A repair session looks at a technical disturbance before a person does, for example at red checks on a red base ([flow.md](flow.md#repair-sessions)). It runs checks again, pushes repairs and opens issues with the `gh` login of the worker. A policy can switch it off:
-
-```yaml
-flows:
-  unrepaired:
-    flow: default
-    steps: { repair: off }
-```
-
-With review off, the dispatcher waits for the checks of the pull request and hands it over to a person, who merges it or not ([flow.md](flow.md)):
-
-```yaml
-flows:
-  unreviewed:
-    flow: default
-    steps: { review: off }
-```
+A repair session looks at a technical disturbance before a person does, for example at red checks on a red base ([flow.md](flow.md#repair-sessions)). It runs checks again, pushes repairs and opens issues with the `gh` login of the worker.
 
 ### Try a version of a flow
 
@@ -147,8 +131,6 @@ A repository that is switched off accepts no new item and starts no new task, bu
 | `--flaky-issues` | the dispatcher creates one issue, with the label `bug`, for a check that was [flaky](github-app.md#flaky-checks) on two commits within 14 days, and comments further cases; default `false`. It needs the `github` section |
 | `--red-base-issues` | a base that turns red starts a [task](flow.md#a-red-base-leads-to-a-bug-issue) whose session looks for the cause and writes a bug issue with the label `bug`; default `false`. It needs the `github` section |
 | `--red-base-repairs` | the dispatcher writes the issue of a red base itself and [releases it](flow.md#the-dispatcher-releases-the-repair) without a person; default `false`. It needs `--red-base-issues`, else it is refused, and the `github` section. It is one setting of the repository; two repairs taken back within 30 days switch it off |
-| `--red-base-revert` | the dispatcher [takes back the merge](flow.md#the-revert-of-a-red-base) that turned the base red when its repair takes too long, and merges that revert without a review; default `false`. It needs the `github` section. |
-| `--red-base-revert-after` | how many minutes after the base turned red the repair has, 1 to 10080; default 60. It needs `--red-base-revert`, and switching that off removes it. |
 | `--dependency-issues` | the dispatcher writes one issue, with the label `dependencies` and nothing that marks it as ready, for the [Dependabot alerts](github-app.md#dependency-alerts) that stayed open for 7 days and have a fixed version; default `false`. It needs the `github` section, and the permission Dependabot alerts: read of the app |
 | `--proposals` | the dispatcher writes an issue with the label `partition:proposal` for each entry of the report of an observation and each confirmed finding of a [published report](flow.md#the-report-flow) or of a [project review](flow.md#reviewing-a-project), without marking it as ready ([proposals](flow.md#proposals-from-a-report)); default `false`. It needs the `github` section. The accept label may not be `partition:proposal`, nor may the plan label, whether proposals are on or not, since a [`learn`](flow.md#learning-from-findings) task writes proposals without it |
 | `--breakdown-issues` | the dispatcher writes the issues of a done [breakdown](flow.md#the-sub-issues-of-a-breakdown) as sub-issues of its Feature, with the labels `partition:proposal` and `pbi`, and releases none; it also lets the [breakdown label](github-app.md#the-breakdown-label) start a breakdown; default `false`. It needs the `github` section. Refused when `pbi` is the accept label, the plan label with `--plan-issues`, or the refine label with `--refine-issues` |
@@ -308,13 +290,10 @@ Every key of `partition.yaml`. A section, map or list has a row of its own. "req
 | `flows.<name>.roles.<role>.prompt` | string | of the flow | a prompt file. It still works, and a later release no longer reads it: [store the text in the web app](#prompts-in-the-web-app). The placeholders are in [flow.md](flow.md). An item keeps the text it was accepted with; without the key a job reads the default of the running version ([flow.md](flow.md)) |
 | `flows.<name>.roles.<role>.harness` | string | `claude` | the harness of the sessions of the role |
 | `flows.<name>.roles.<role>.model` | string | of the tier | the model the sessions of the role name, whatever their tier, also from `strong_from` on. Without the key a job names none and the [worker](worker.md) takes that of the tier. An empty value and one with a space or a control character are refused. The harness of the worker has to know the model: a session with one it does not know fails, and no other model is taken. Like the rest of the policy, an item keeps it from its acceptance |
-| `flows.<name>.gates` | list of strings | none | gates a merge must pass on top of those of the flow (`checks-green`, `approved-commit`); none can be taken away. `draft` never merges and takes none |
 | `flows.<name>.merge_method` | string | `squash` | `merge`, `squash` or `rebase`; the [solution of a conflicting release pull request](flow.md#a-conflicting-release-pull-request) is always merged with `merge` |
 | `flows.<name>.merge` | string | none | without it or with `direct`, each approved pull request is merged by itself; `train` tests several together on top of the base and merges them only when that is green ([merge train](flow.md#merge-train)). `train` needs CI on a push to `partition/train/**`; `direct` is the way back |
 | `flows.<name>.train_size` | integer | none | 3 without the key; with `merge: train`, the pull requests with which a train is full, at most 1000; refused without `train` |
 | `flows.<name>.train_wait_minutes` | integer | none | 10 without the key; with `merge: train`, how long the first pull request waits for a train that is not full, at most 10080; refused without `train` |
-| `flows.<name>.steps` | map | none | switches optional steps of the flow |
-| `flows.<name>.steps.<step>` | string | `on` | `on` or `off`, for a step the flow declares optional; of `default` `review` and `repair`, of `draft` and `report` none |
 | `tasks` | map | none | what changes for the sessions of a kind of [task](#tasks) |
 | `tasks.<kind>` | section | none | the prompt and harness of a kind of [task](#tasks), only to change the built-in defaults; its tier, budget and cost limits are [in the store](#tasks); an unknown kind is refused |
 | `tasks.<kind>.prompt` | string | built-in | a prompt file; it still works, and a later release no longer reads it: [store the text in the web app](#prompts-in-the-web-app). With `{repo}`, `{item}`, `{base}`, `{ref}` (the branch of the session) and `{input}`; that of `sync` is the prompt of the session that resolves, its review keeps the built-in one, that of `project-review` the prompt of the session that reviews, its check keeps the built-in one, and that of `breakdown` the prompt of the session that proposes, its check keeps the built-in one |
@@ -400,7 +379,6 @@ The limits of a policy of `flows` are in the store, one setting per name of a po
 ```sh
 partition settings flow standard
 partition settings flow standard --budget 8 --tier review=strong --by alice
-partition settings flow bug --reproduction required --by alice
 partition settings flow standard --default budget,roles.review.tier --by alice
 ```
 
@@ -410,11 +388,9 @@ Without a flag the command prints every key with its value and `default` or who 
 | :-- | :-- | :-- | :-- |
 | `budget` | `--budget` | `5` | worker sessions per item, 1 to 1000 |
 | `conflict_budget` | `--conflict-budget` | `5` | sessions per item that solve conflicts with the base, 1 to 1000; they do not count against the budget. The one of the route of an issue without a label also bounds the sessions of a [conflicting release pull request](flow.md#a-conflicting-release-pull-request) |
-| `checks_timeout_minutes` | `--checks-timeout-minutes` | `60` | the wait for the checks of an approved head, with review off of the head of the pull request, 1 to 10080 |
+| `checks_timeout_minutes` | `--checks-timeout-minutes` | `60` | the wait for the checks of an approved head, 1 to 10080 |
 | `base_timeout_minutes` | `--base-timeout-minutes` | `120` | how long an approved head with red checks waits while the checks of the base are red too, 1 to 10080, then it is handed over; it waits only when no check failed on the head alone ([flow.md](flow.md#the-default-flow)); also how long no other item repairs a base a repair session has looked at |
-| `reproduction` | `--reproduction` | none | `required`: the implement session shows that its test fails without the fix, or says why no test can, and the review runs the test without the fix ([reproduction](flow.md#reproduction-of-a-bug)). `default` only |
 | `repeat_review` | `--repeat-review` | a full review | `changes`: the review after a fix looks at the findings of the review before and at what the branch changed since ([the review after a fix](flow.md#the-review-after-a-fix)). It costs less and can miss a fault the first review overlooked, so try it on one repository first. `default` only |
-| `pictures` | `--pictures` | none | the folders and files, such as `web/`, whose change needs a picture linked in the pull request; without one the merge is refused and a session is told why; every implement, review and fix job of the policy then requires a worker with the tag `browser` ([`tags` of `worker.yaml`](worker.md#configuration)), also for work that touches none of these paths ([pictures of a change](flow.md#pictures-of-a-change)). No patterns. `default` only |
 | `roles.<role>.tier` | `--tier <role>=<tier>` | of the flow | replaces the tier before the strong tier takes over, also the one an issue names with [`Tier:`](flow.md#the-tier-of-an-issue), for `review` and `repair` the strong tier |
 
 A value is checked as it was in the file, and a refused change writes nothing and names the key. A change applies without a restart to the items accepted after it; an item in work keeps the policy of its acceptance. The store does not know the file: with `--config partition.yaml` the command also refuses what the flow and version of the policy do not know. Without it such a value, like one for a policy the file does not name, has no effect, and the dispatcher and `config check` say so.
@@ -713,8 +689,6 @@ No title, no finding, no text of a session and no name of a user or worker. The 
 | `idle` | the [instance is idle](watching.md#idle-instance): nothing runs although workers have free slots; `number` and `url` are those of the item that holds up the most, and there is no title |
 | `base_red` | a base has been red for 10 minutes; there is no `number`, and `url` is the branch |
 | `base_green` | a base told with `base_red` is green again; there is no `number`, and `url` is the branch |
-| `merge_taken_back` | the dispatcher [took back a merge](flow.md#the-revert-of-a-red-base) that turned the base red; `number` is the issue, which is open again |
-| `revert_asks` | a red base whose cause a person has to take back or look at; `number` is the pull request of the revert, or of the merge that is the cause; a cause pushed without a pull request has no `number`, and `url` is the list of commits |
 | `many` | more than 10 messages in 10 minutes: one message with `count`, their number, and no repository |
 | `test` | `partition notify test` |
 

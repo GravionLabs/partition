@@ -22,13 +22,9 @@ type stubHost struct {
 	person    string
 	personErr error
 	asked     int
-	// pictures and picturesErr answer MissingPictures, looked is what it was
-	// last given; carries and carriesErr answer CarriesPictures.
-	pictures    string
-	picturesErr error
-	looked      []string
-	carries     string
-	carriesErr  error
+	// carries and carriesErr answer CarriesPictures.
+	carries    string
+	carriesErr error
 	// notStarted and notStartedErr answer NotStartedChecks, jobsAsked counts
 	// its calls.
 	notStarted    []flow.NotStartedCheck
@@ -62,14 +58,6 @@ func (h *stubHost) NeedsPerson(context.Context, string, int, events.PullState) (
 func (h *stubHost) SyncNeedsPerson(context.Context, string, int, events.PullState, flow.SyncMerge) (string, string, error) {
 	h.asked++
 	return flow.RefusedWorkflowFiles, h.person, h.personErr
-}
-
-func (h *stubHost) MissingPictures(_ context.Context, _ string, _ int, _ events.PullState, _, looked []string) (string, string, error) {
-	h.looked = looked
-	if h.pictures == "" {
-		return "", "", h.picturesErr
-	}
-	return flow.RefusedNoPictures, h.pictures, h.picturesErr
 }
 
 func (h *stubHost) CarriesPictures(context.Context, string, int, events.PullState) (string, error) {
@@ -250,35 +238,7 @@ func TestAMergeOnlyChecksTheGatesItNames(t *testing.T) {
 	}
 }
 
-// The pictures are asked for by a merge that names paths only, before the
-// question whether a person has to merge.
-func TestTheMergeAsksForThePicturesOfTheNamedPaths(t *testing.T) {
-	t.Parallel()
-	pictured := approvedA
-	pictured.Pictures = []string{"web/"}
-	read := []events.PullState{open(headA, "success")}
-	host := &stubHost{reads: read, pictures: "it lacks pictures", person: changesCI}
-	typ, o := (&Reactor{host: host}).merge(context.Background(), ref(7), pictured)
-	if typ != flow.EventMergeRefused || o.Reason != flow.RefusedNoPictures || o.Error != "it lacks pictures" || host.asked != 0 || len(host.merged) != 0 {
-		t.Errorf("merge = %s %+v, merged %q", typ, o, host.merged)
-	}
-	host = &stubHost{reads: read, picturesErr: errors.New("HTTP 502")}
-	typ, o = (&Reactor{host: host}).merge(context.Background(), ref(7), pictured)
-	if typ != flow.EventMergeFailed || o.Error != "HTTP 502" || len(host.merged) != 0 {
-		t.Errorf("merge = %s %+v, merged %q", typ, o, host.merged)
-	}
-	host = &stubHost{reads: read}
-	if typ, o = (&Reactor{host: host}).merge(context.Background(), ref(7), pictured); typ != flow.EventMergeDone {
-		t.Errorf("with pictures: %s %+v", typ, o)
-	}
-	host = &stubHost{reads: read, pictures: "it lacks pictures"}
-	if typ, o = (&Reactor{host: host}).merge(context.Background(), ref(7), approvedA); typ != flow.EventMergeDone {
-		t.Errorf("without paths: %s %+v", typ, o)
-	}
-}
-
-// Nothing of the branch of the pictures is merged, also by a merge that asks for
-// no picture.
+// Nothing of the branch of the pictures is merged.
 func TestNothingOfTheBranchOfThePicturesIsMerged(t *testing.T) {
 	t.Parallel()
 	read := []events.PullState{open(headA, "success")}

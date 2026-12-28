@@ -10,7 +10,7 @@ import (
 // touchesOfTheMerge brings the run to the merge and returns what it carries.
 func (r *run) touchesOfTheMerge() *flow.ProtectedMerge {
 	r.t.Helper()
-	r.implemented("")
+	r.implemented()
 	r.reviewed()
 	d := r.result(approves(commitA))
 	i := slices.IndexFunc(d.Actions, func(a flow.Action) bool { return a.Kind == flow.ActionMerge })
@@ -51,7 +51,7 @@ func TestAnAcceptanceFromStepClosedBringsItsOwnPaths(t *testing.T) {
 	r, _ := newRunOf(t, flow.Default{}, flow.DefaultPolicy("owner", "main"))
 	r.item.Step, r.item.State = flow.StepNew, nil
 	r.event(flow.EventItemAccepted, `{"paths":["go.mod"]}`)
-	r.implemented("")
+	r.implemented()
 	r.item.Step = flow.StepClosed
 	r.event(flow.EventItemAccepted, `{"paths":["go.sum"]}`)
 	r.reviewed()

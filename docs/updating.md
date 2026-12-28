@@ -205,7 +205,7 @@ Then delete the keys from `worker.yaml`; the worker names them in its log until 
 
 ## Take the settings over into the store
 
-A release that moves a setting from `partition.yaml` into the [store](configuration.md#settings-in-the-store) needs this once, on `server`, with `PARTITION_DATABASE_URL` set. The settings moved so far are `repos`, `github.accept_label`, `github.skip_labels`, `daily_cost_limit`, `workers` and, of each entry of `flows`, `budget`, `conflict_budget`, `checks_timeout_minutes`, `base_timeout_minutes`, `repeat_review`, `reproduction`, `pictures` and `roles.<role>.tier` ([limits of a flow](configuration.md#limits-of-a-flow)), of each entry of `tasks` `tier`, `budget`, `run_cost_usd` and `week_cost_usd` ([tasks](configuration.md#tasks)), and `backup.at`, `backup.time_zone` and `backup.warn_after` ([backup](configuration.md#backup)); `backup.command` and the prompt and harness of a kind stay. A file without these keys needs only step 1. A key imported by an earlier release is deleted from the file already. The user of `--by` must exist, and each user of a repository needs its grant (`partition user grant`), since an imported repository is switched on.
+A release that moves a setting from `partition.yaml` into the [store](configuration.md#settings-in-the-store) needs this once, on `server`, with `PARTITION_DATABASE_URL` set. The settings moved so far are `repos`, `github.accept_label`, `github.skip_labels`, `daily_cost_limit`, `workers` and, of each entry of `flows`, `budget`, `conflict_budget`, `checks_timeout_minutes`, `base_timeout_minutes`, `repeat_review` and `roles.<role>.tier` ([limits of a flow](configuration.md#limits-of-a-flow)), of each entry of `tasks` `tier`, `budget`, `run_cost_usd` and `week_cost_usd` ([tasks](configuration.md#tasks)), and `backup.at`, `backup.time_zone` and `backup.warn_after` ([backup](configuration.md#backup)); `backup.command` and the prompt and harness of a kind stay. A file without these keys needs only step 1. A key imported by an earlier release is deleted from the file already. The user of `--by` must exist, and each user of a repository needs its grant (`partition user grant`), since an imported repository is switched on.
 
 1. Keep a copy of `partition.yaml`, back up the database, install the new version and run `partition db migrate`. The running dispatcher goes on with what it read at start.
 2. Run `partition config import partition.yaml --by <user>`. It writes the settings that moved, as events of that user, all of them or none, and names the keys to delete. It does not change the file. When the store holds one of the settings already, nothing is imported and the command names the keys of that setting: the store's value holds. Compare it with `partition settings show`, set in the store what you want to keep of the file, delete only the named keys and run the import again for the rest.
@@ -226,6 +226,8 @@ partition no longer has these. A `partition.yaml` that still has one is refused 
 | `repositories.<owner/repo>.release`, `repositories.<owner/repo>.release.faults`, and `faults` in the `release` of a repository of the old list | the only value was `propose`: the issues of the faults of a release are [proposed](flow.md#faults-and-the-loop), as before |
 | `tasks.answer` | the kind of task `answer`, one line about a repository |
 | `code_scanning` and `secret_scanning` of a repository, in the old list and below `repositories` | partition's own issues and messages for [what GitHub reports itself](#what-github-reports-itself) |
+| `flows.<name>.gates`, `flows.<name>.steps`, `flows.<name>.pictures` and `flows.<name>.reproduction` | [switches of the flow](#switches-of-the-flow) nobody used |
+| `red_base_revert` and `red_base_revert_after` of a repository, in the old list and below `repositories` | the [revert of a red base](#switches-of-the-flow) by the dispatcher |
 | `web.cli_client_id` | the client of `partition login`, see [below](#the-sign-in-of-the-command-line) |
 
 An `answer` task that has not ended at the update is not advanced anymore, so update when [`partition status`](watching.md#read-the-state) shows none.
@@ -287,3 +289,14 @@ partition writes no issue for code scanning alerts and none for a dependency upd
 - **Settings.** The keys `code_scanning` and `secret_scanning` of a repository are gone, and with them the flags `--code-scanning-issues`, `--code-scanning-severity`, `--code-scanning-days`, `--code-scanning-label`, `--secret-scanning-alerts` and `--config` of `partition settings repo set`. A stored setting that still has one of the keys does no harm: it is ignored. A `partition.yaml` that still has one, on an entry of its list of repositories or below `repositories`, is refused with a message that names the key: delete it.
 - **Dependency updates.** The setting `--dependency-issues` stays, for the alerts alone. Issues written for red updates stay open; close them yourself.
 - **Permissions of the app.** An owner may take away **Code scanning alerts: read** and **Secret scanning alerts: read**, under **Permissions** of the app. Keep **Dependabot alerts: read**.
+
+## Switches of the flow
+
+The flow `default` has one way: every pull request is reviewed, and a merge needs green checks and an approval of the commit that is merged. No policy changes that. These are gone:
+
+- **Gates and steps of a policy.** `gates` and `steps` of an entry of `flows` in `partition.yaml`.
+- **Pictures and reproduction.** The keys `pictures` and `reproduction` of the [limits of a flow](configuration.md#limits-of-a-flow), with the flags `--pictures` and `--reproduction` of `partition settings flow`. The branch `partition/pictures` is still [never merged](flow.md#the-branch-of-the-pictures).
+- **The revert of a red base by the dispatcher.** The flags `--red-base-revert` and `--red-base-revert-after` of `partition settings repo set`. Take a merge back [yourself](items.md#take-a-merge-back). The [bug issue of a red base](flow.md#a-red-base-leads-to-a-bug-issue) and its repair stay. A revert that is open at the update is not merged by partition any more: merge or close it.
+- **The labels `flow:docs` and `flow:risky`** choose no kind of work any more, see [what happens to an issue with one](issues.md#labels-that-choose-a-kind-of-work).
+
+A stored setting and the policy of an item that still have one of the keys do no harm: the key is ignored. A `partition.yaml` that still has one is refused with a message that names it: delete it. The prompts and the events of the past stay in the store.

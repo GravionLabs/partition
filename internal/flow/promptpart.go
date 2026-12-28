@@ -13,24 +13,16 @@ import (
 
 // The prompts beside those of the roles.
 const (
-	partBreakdownAgain            = "breakdown-again"
-	partCheck                     = "check"
-	partConflict                  = "conflict"
-	partEvidence                  = "evidence"
-	partEvidenceAgain             = "evidence-again"
-	partKind                      = "kind"
-	partPictures                  = "pictures"
-	partPicturesAgain             = "pictures-again"
-	partPicturesReview            = "pictures-review"
-	partRepeatReview              = "repeat-review"
-	partReportAgain               = "report-again"
-	partReproduction              = "reproduction"
-	partReproductionAfterConflict = "reproduction-after-conflict"
-	partReproductionAgain         = "reproduction-again"
-	partReproductionMissing       = "reproduction-missing"
-	partReproductionReview        = "reproduction-review"
-	partReviewAfterConflict       = "review-after-conflict"
-	partReviewConflict            = "review-conflict"
+	partBreakdownAgain      = "breakdown-again"
+	partCheck               = "check"
+	partConflict            = "conflict"
+	partEvidence            = "evidence"
+	partEvidenceAgain       = "evidence-again"
+	partKind                = "kind"
+	partRepeatReview        = "repeat-review"
+	partReportAgain         = "report-again"
+	partReviewAfterConflict = "review-after-conflict"
+	partReviewConflict      = "review-conflict"
 )
 
 // PromptPart is a prompt that is of no role: a text a flow adds to the
@@ -54,10 +46,6 @@ type PromptPart struct {
 // of proposals.
 var promptParts = []PromptPart{
 	{Name: partCheck, Roles: []string{RoleImplement}, When: "every session, before the push"},
-	{Name: partReproduction, Roles: []string{RoleImplement}, When: "a policy that asks for the reproduction of a bug",
-		Fields: []string{"reproduction", "test", "command", "failure", "no_test"}},
-	{Name: partReproductionAgain, Roles: []string{RoleImplement}, When: "the session after one that named no reproduction"},
-	{Name: partPictures, Roles: []string{RoleImplement, RoleFix}, When: "a policy that asks for pictures"},
 	{Name: partConflict, Roles: []string{RoleFix}, Replaces: RoleFix, When: "a session that only solves a conflict"},
 	{Name: partReviewConflict, Roles: []string{RoleReview}, When: "every session"},
 	{Name: partReviewAfterConflict, Roles: []string{RoleReview}, When: "the review of an approved pull request after its conflict was solved"},
@@ -65,12 +53,7 @@ var promptParts = []PromptPart{
 		Fields: []string{"evidence", "criterion", "met", "test", "path"}},
 	{Name: partEvidenceAgain, Roles: []string{RoleReview}, When: "the review after an approval whose evidence did not count"},
 	{Name: partKind, Roles: []string{RoleReview}, When: "every session", Fields: []string{"kind"}},
-	{Name: partReproductionReview, Roles: []string{RoleReview}, When: "a policy that asks for the reproduction of a bug"},
-	{Name: partReproductionAfterConflict, Roles: []string{RoleReview}, When: "the review after a solved conflict, with a policy that asks for the reproduction of a bug"},
-	{Name: partReproductionMissing, Roles: []string{RoleReview}, When: "a review that was told no reproduction, with a policy that asks for one"},
 	{Name: partRepeatReview, Roles: []string{RoleReview}, When: "the review after a fix, with a policy that narrows it"},
-	{Name: partPicturesReview, Roles: []string{RoleReview}, When: "a policy that asks for pictures", Fields: []string{"pictures", "evidence"}},
-	{Name: partPicturesAgain, Roles: []string{RoleReview}, When: "the review after an approval that did not name every picture"},
 	{Name: partReportAgain, Roles: []string{RoleResearch, RoleReviewApp, KindProjectReview}, When: "the session after a check that did not confirm a finding"},
 	{Name: partBreakdownAgain, Roles: []string{KindBreakdown}, When: "the session after a check that found faults in the proposals"},
 }

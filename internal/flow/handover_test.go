@@ -61,12 +61,9 @@ func refused(reason string) string {
 	return `{"request":5,"pull":12,"head":"` + commitA + `","reason":"` + reason + `"}`
 }
 
-func noReview(p *flow.Policy) { p.StepsOff = []string{flow.StepReview} }
-
 // uncommonHandovers are the handovers no fixture of testdata/flow has.
 func uncommonHandovers() []handoverCase {
 	latest := flow.Default{}
-	fix := `{"pull":12,"job":{"role":"fix","prompt":"p","ref":"b","base":"main","tier":"strong","harness":"claude","result_schema":"commits","user":"owner"}}`
 	other := `{"pull":12,"job":{"role":"other","prompt":"p","ref":"b","base":"main","tier":"strong","harness":"claude","result_schema":"commits","user":"owner"}}`
 	return []handoverCase{
 		{name: "a workflow file", flow: latest, step: flow.StepMerge, state: stateMerge,
@@ -85,8 +82,6 @@ func uncommonHandovers() []handoverCase {
 			typ: flow.EventJobResult, body: `{"outcome":"succeeded","result":{}}`, want: flow.CodeUnknownSession},
 		{name: "a new head without a name", flow: latest, step: flow.StepMerge, state: stateMerge,
 			typ: flow.EventMergeRefused, body: `{"request":5,"pull":12,"reason":"head_changed"}`, want: flow.CodeHeadUnknown},
-		{name: "a session with the review off", flow: latest, step: flow.StepFix, state: fix,
-			typ: flow.EventJobLeaseLost, body: `{}`, policy: noReview, want: flow.CodeSwitchedOff},
 		{name: "a repair without a disturbance", flow: latest, step: flow.StepRepair,
 			state: `{"pull":12,"job":{"role":"repair"}}`, typ: flow.EventJobResult,
 			body: `{"outcome":"succeeded","result":{"verdict":"approve"}}`, want: flow.CodeRepairUnexpected},
@@ -126,23 +121,23 @@ func TestARepairFromBeforeTheCodesHandsOverWithOne(t *testing.T) {
 			state: strings.Replace(stateRepair, "CAUSE", cause, 1),
 		}
 		// Without a verdict, and with an approval of an item that has nothing
-		// to go back to: the reason it stopped for, so its code. With the
-		// review off no wait for a red base comes first.
+		// to go back to: the reason it stopped for, so its code. Without a
+		// verdict on a red base the item waits for the base instead.
 		for name, body := range map[string]string{
 			"no verdict": noVerdict,
 			"approve":    `{"outcome":"succeeded","result":{"verdict":"approve"}}`,
 		} {
-			c.body, c.policy = body, nil
 			if cause == "base" && name == "no verdict" {
-				c.policy = noReview
+				continue
 			}
+			c.body = body
 			h := c.decide(t).Handover()
 			if h == nil || h.Code != code {
 				t.Errorf("%s, %s: handover %+v, want the code %s", cause, name, h, code)
 			}
 		}
 		// What the repair session found is what a person now has.
-		c.body, c.policy = `{"outcome":"succeeded","result":{"verdict":"changes"}}`, nil
+		c.body = `{"outcome":"succeeded","result":{"verdict":"changes"}}`
 		if h := c.decide(t).Handover(); h == nil || h.Code != flow.CodeRepairEscalated {
 			t.Errorf("%s, changes: handover %+v, want the code %s", cause, h, flow.CodeRepairEscalated)
 		}

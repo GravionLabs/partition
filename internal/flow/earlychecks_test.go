@@ -13,7 +13,7 @@ func TestChecksBeforeTheResultCountForTheirHeadOnly(t *testing.T) {
 	for head, want := range map[string]string{commitA: "success", commitB: ""} {
 		r, _ := newRunOf(t, flow.Default{}, flow.DefaultPolicy("owner", "main"))
 		r.event(flow.EventChecksCompleted, `{"pull":12,"head":"`+head+`","conclusion":"success"}`)
-		r.implemented("")
+		r.implemented()
 		var state struct {
 			Checks string
 			Early  map[string]string `json:"early_checks"`
