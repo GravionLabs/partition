@@ -31,9 +31,9 @@ Two machines take part here: `server`, a Linux machine that runs the dispatcher,
 | Store, Postgres + River | server (Docker) | Event log, state of items, jobs, leases, users, workers | yes |
 | Worker, `partition worker` | laptop, server | Pulls jobs for its user, runs each session (`claude -p`) in a git worktree, heartbeats, reports events and the result | yes, at least one |
 | [Web app](web-app.md#web-app) | a browser, served by the dispatcher on a listener of its own | Shows what runs, waits and needs a person; settings, slot limits and hand-over | optional |
-| [Sign-in](web-setup.md#sign-in-keycloak-on-server) | server, an identity provider such as Keycloak | Signs people in for the web app and `partition mcp --write` | optional, needed for those two |
+| [Sign-in](web-setup.md#sign-in-keycloak-on-server) | server, an identity provider such as Keycloak | Signs people in for the web app | optional, needed for the web app |
 | [Log viewer](logs.md#logs-seq-on-server) | server, Seq | Takes the log lines of dispatcher and workers and the events | optional |
-| [MCP server](watching.md#ask-from-a-coding-agent), `partition mcp` | a machine of a person | Lets a coding agent ask for the state and, signed in with `--write`, make a few changes such as a pause | optional |
+| [MCP server](watching.md#ask-from-a-coding-agent), `partition mcp` | a machine of a person | Lets a coding agent ask for the state; it changes nothing | optional |
 | [Notifier](watching.md#notifications) | part of the dispatcher | Sends a short message when an item needs a person or a worker is silent | optional |
 
 Workers reach the dispatcher over HTTPS in the home LAN with one token each; a token belongs to a user. The laptop takes part while it is at home.

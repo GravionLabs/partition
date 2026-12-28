@@ -92,9 +92,7 @@ The [image of the dispatcher](container.md#the-dispatcher-in-a-container) has th
 | `partition refine discard` | discard the open refine run of a repository | [refine several issues](tasks.md#refine-several-issues) |
 | `partition health` | ask a dispatcher whether it works and end with 0, or with 1 and the failing parts; it needs no token | [health](watching.md#health) |
 | `partition status` | print what needs a person, what runs, what waits and which workers live | [read the state](watching.md#read-the-state) |
-| `partition mcp` | speak MCP over stdio, so a coding agent reads the state, one item and the figures of a period; with `--write` and a sign-in it also pauses and unpauses, limits the slots of a worker, gives an item back and sets the cost limit and schedules | [ask from a coding agent](watching.md#ask-from-a-coding-agent), [changes](watching.md#let-the-agent-change-something) |
-| `partition login` | sign a person in at the identity provider with a code in the browser and keep the refresh token in a file with mode 0600 | [sign in](watching.md#sign-in-at-the-command-line) |
-| `partition logout` | end that sign-in at the provider and remove its file | [sign in](watching.md#sign-in-at-the-command-line) |
+| `partition mcp` | speak MCP over stdio, so a coding agent reads the state, one item and the figures of a period | [ask from a coding agent](watching.md#ask-from-a-coding-agent) |
 | `partition report` | print time, sessions, outcome, cost and review findings of the items of a period | [report](report.md#report) |
 
 ## The binary
@@ -527,22 +525,6 @@ With and without `--check` the command also warns of what the text of the issue 
 | `--dispatcher <url>` | the https URL of the dispatcher; required |
 | `--token-file <file>` | the file with the read token, mode 0600; required |
 | `--fingerprint <sha256:...>` | the pinned certificate of the dispatcher; required |
-| `--write` | also the tools that change something, for a signed-in person |
-| `--login-file <file>` | where `partition login` keeps the sign-in |
-
-### `partition login`
-
-| Flag | Meaning |
-| :-- | :-- |
-| `--web <url>` | the https URL of the web listener of the dispatcher; required |
-| `--ca-file <file>` | the certificate of the CA of partition, `ca.crt` |
-| `--login-file <file>` | where the sign-in is kept, mode 0600 |
-
-### `partition logout`
-
-| Flag | Meaning |
-| :-- | :-- |
-| `--login-file <file>` | where the sign-in is kept |
 
 ### `partition report`
 

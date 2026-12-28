@@ -105,15 +105,10 @@ errcheck	internal/logs/logs.go	Error return value of `res.Body.Close` is not che
 errcheck	internal/logs/logs_test.go	Error return value of `ln.Close` is not checked
 errcheck	internal/mcp/read.go	Error return value of `res.Body.Close` is not checked
 errcheck	internal/mcp/server_test.go	Error return value of `listener.Close` is not checked
-errcheck	internal/mcp/write.go	Error return value of `res.Body.Close` is not checked
 errcheck	internal/notify/notify.go	Error return value of `res.Body.Close` is not checked
 errcheck	internal/pinned/pinned_test.go	Error return value of `resp.Body.Close` is not checked
 errcheck	internal/restart/state.go	Error return value of `f.Close` is not checked
 errcheck	internal/restart/state.go	Error return value of `os.Remove` is not checked
-errcheck	internal/signin/signin.go	Error return value of `f.Close` is not checked
-errcheck	internal/signin/signin.go	Error return value of `f.Close` is not checked
-errcheck	internal/signin/signin.go	Error return value of `os.Remove` is not checked
-errcheck	internal/signin/signin.go	Error return value of `res.Body.Close` is not checked
 errcheck	internal/store/events.go	Error return value of `pg.Close` is not checked
 errcheck	internal/store/report.go	Error return value of `tx.Rollback` is not checked
 errcheck	internal/store/storetest/storetest.go	Error return value of `conn.Close` is not checked

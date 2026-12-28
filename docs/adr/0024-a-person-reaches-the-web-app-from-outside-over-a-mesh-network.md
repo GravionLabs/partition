@@ -106,7 +106,7 @@ A worker token from the answer of `add` or `new_token` opens the listener of the
 
 **A second factor is needed first.** Today the realm asks for a password of 12 characters and locks an account for a while after 5 failures, and no second factor (`deploy/keycloak/realm-partition.json`). The roles above can start sessions with the logins of the person, so a password alone is not enough to guard them from outside. The realm requires a one-time password of every account before the route is opened; an account of a further identity provider gets its second factor there, which partition cannot require or check. The account at the provider of the mesh has a second factor too.
 
-A second factor does not protect a session that is signed in already: the refresh token stays valid, a browser session for up to 10 hours, and so does the one `partition login` keeps, in Keycloak until 30 days without use ([sign-in at the command line](../watching.md#sign-in-at-the-command-line)). A lost device is removed from the mesh, and [the sessions of its account are ended](../web-setup.md#groups-and-roles) in Keycloak.
+A second factor does not protect a session that is signed in already: the refresh token stays valid, a browser session for up to 10 hours, and so does the one `partition login` keeps, in Keycloak until 30 days without use ([sign-in at the command line](../updating.md#the-sign-in-of-the-command-line)). A lost device is removed from the mesh, and [the sessions of its account are ended](../web-setup.md#groups-and-roles) in Keycloak.
 
 ### The way back, and an outage
 

@@ -206,8 +206,26 @@ partition no longer has these. A `partition.yaml` that still has one is refused 
 | :-- | :-- |
 | `repositories.<owner/repo>.release`, `repositories.<owner/repo>.release.faults`, and `faults` in the `release` of a repository of the old list | the only value was `propose`: the issues of the faults of a release are [proposed](flow.md#faults-and-the-loop), as before |
 | `tasks.answer` | the kind of task `answer`, one line about a repository |
+| `web.cli_client_id` | the client of `partition login`, see [below](#the-sign-in-of-the-command-line) |
 
 An `answer` task that has not ended at the update is not advanced anymore, so update when [`partition status`](watching.md#read-the-state) shows none.
+
+### The sign-in of the command line
+
+`partition mcp` only reads now. Its options `--write` and `--login-file` and the commands `partition login` and `partition logout` are gone; change the operation in the [web app](web-app.md#web-app) or with the [commands](commands.md) on `server`. An MCP server that is set up with one of the two options does not start anymore: take them out of its arguments ([ask from a coding agent](watching.md#ask-from-a-coding-agent)).
+
+Whoever signed in has a refresh token on their machine, in `partition/login.json` of the configuration directory (`~/.config/partition/login.json` on Linux, `~/Library/Application Support/partition/login.json` on macOS), or in the file they named with `--login-file`. The update leaves it there, and it stays valid at the identity provider until it is ended:
+
+1. Before the update, run `partition logout` on each such machine, with the same `--login-file` if there was one. It ends the session at the provider and deletes the file. After the update, delete the file by hand; step 3 ends the session.
+2. Delete the empty file beside it with the ending `.lock`.
+3. In a realm that exists, delete the client `partition-cli`, which nothing else uses. No kept sign-in works after that; an access token given out before ends within 5 minutes. As an [administrator](web-setup.md#first-administrator), with `kc` as there:
+
+   ```sh
+   kc get clients -r partition -q clientId=partition-cli --fields id
+   kc delete clients/<id> -r partition
+   ```
+
+If `web.cli_client_id` named the client of the web app itself, keep that client and [end the sessions of everyone](web-setup.md#a-realm-that-exists) instead: a kept sign-in would now count as one of the web app.
 
 ## The old names of the labels
 

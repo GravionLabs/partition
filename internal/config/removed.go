@@ -17,6 +17,7 @@ func removedKeys(data []byte) []string {
 		} `yaml:"repos"`
 		Repositories map[string]map[string]any `yaml:"repositories"`
 		Tasks        map[string]any            `yaml:"tasks"`
+		Web          map[string]any            `yaml:"web"`
 	}
 	// The error is left to the decoder: what has another shape is refused there,
 	// and what could be read is still looked at here.
@@ -43,6 +44,9 @@ func removedKeys(data []byte) []string {
 	}
 	if _, ok := old.Tasks["answer"]; ok {
 		keys = append(keys, "tasks.answer")
+	}
+	if _, ok := old.Web["cli_client_id"]; ok {
+		keys = append(keys, "web.cli_client_id")
 	}
 	return keys
 }

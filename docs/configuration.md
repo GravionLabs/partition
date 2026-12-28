@@ -291,7 +291,6 @@ Every key of `partition.yaml`. A section, map or list has a row of its own. "req
 | `web.issuer` | string | required | the `iss` of the access tokens, an `https` address; the app signs in there, and its content security policy lets it connect to that origin |
 | `web.audience` | string | required | the `aud` an access token must contain |
 | `web.client_id` | string | required | the public client the app signs in with |
-| `web.cli_client_id` | string | none | the public client [`partition login`](watching.md#sign-in-at-the-command-line) signs in with, with the device flow and the same audience; without it nobody signs in at the command line |
 | `web.keys_url` | string | required | the `https` address of the key set (JWKS) of the issuer |
 | `web.ca_file` | string | none | certificates in PEM that verify `web.keys_url` instead of the roots of the system |
 | `web.roles_claim` | string | required | the claim of the access token that lists the roles: the name of a claim, else a path joined by dots, such as `realm_access.roles` |
@@ -660,7 +659,6 @@ web:
   issuer: https://server:8445/realms/partition
   audience: partition-dispatcher
   client_id: partition-web
-  cli_client_id: partition-cli
   keys_url: https://server:8445/realms/partition/protocol/openid-connect/certs
   ca_file: ~/.config/partition/ca.pem
   roles_claim: realm_access.roles
@@ -676,7 +674,7 @@ The keys are cached for 10 minutes. An unknown key id reads them again, at most 
 
 | Path of the web listener | Answers |
 | :-- | :-- |
-| `GET /config.json` | without a sign-in, `{"issuer": …, "client_id": …}`, `"cli_client_id"` when one is set and `"docs_url"` unless the links into the documentation are off |
+| `GET /config.json` | without a sign-in, `{"issuer": …, "client_id": …}`, and `"docs_url"` unless the links into the documentation are off |
 | `GET /v1/me` | `{"user": …, "roles": […]}`, the roles being `admin`, `operator` and `prompt_editor`, whatever the provider calls them, and `"log_viewer_url"` when `web.log_viewer_url` is set. 401 without a good token; 403 `{"error": "account_not_linked", "sub": …}` for an account that is linked to no user |
 
 The listener also serves the [read side to a signed-in person](read.md#a-signed-in-person).

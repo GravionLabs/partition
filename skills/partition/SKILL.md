@@ -25,21 +25,13 @@ Every command: [commands.md](https://github.com/GravionLabs/partition/blob/main/
 
 `partition mcp` is the `partition` MCP server ([setup](https://github.com/GravionLabs/partition/blob/main/docs/watching.md#ask-from-a-coding-agent)).
 
-- **Read tools**, they change nothing: `state`, `item`, `workers`, `figures`.
-- **Write tools**, each changes the running operation: `pause`, `unpause`, `set_slots`, `give_back`, `set_cost_limit`, `set_schedule`.
+- **Tools**, they only read: `state`, `item`, `workers`, `figures`.
 
-The server has the write tools only when it was started with `--write` and a person is signed in. They act with that person's roles, and the dispatcher refuses what these do not allow ([what each tool takes and needs](https://github.com/GravionLabs/partition/blob/main/docs/watching.md#let-the-agent-change-something)).
-
-The person sets this up, not you:
-
-1. Once, they sign in ([what this needs](https://github.com/GravionLabs/partition/blob/main/docs/watching.md#sign-in-at-the-command-line)) with `partition login --web <url> --ca-file <file>`, open the address it prints in a browser and enter the code. With `--login-file <file>` the sign-in is kept elsewhere.
-2. They add the server with `--write` added to its arguments, and with the same `--login-file <file>` if they used one. A server that is running without a sign-in is started again.
-
-`partition logout` ends the sign-in. Never open, print or copy its file. When a tool says the sign-in has ended, ask the person to run `partition login` again.
+No tool changes anything. Pause, slots, giving back, the cost limit and schedules are changed with the commands on the machine of the dispatcher, or by the person in the web app.
 
 ## Only after a yes
 
-Read freely. Before each of these, show the person the exact command, or the tool with its arguments, and what it does, and run it only after a yes for that command or call:
+Read freely. Before each of these, show the person the exact command and what it does, and run it only after a yes for that command:
 
 - **stop** a dispatcher or a worker;
 - **restart** one;
@@ -50,21 +42,18 @@ Read freely. Before each of these, show the person the exact command, or the too
 - **accepting an issue** with `partition issue ready`;
 - **starting a refine run**;
 - **discarding a refine run**;
-- the write tool `pause`: nothing new starts and nothing merges, or with the kind `new_items` no new item starts;
-- the write tool `unpause`: work and merges go on;
-- the write tool `set_slots`: a worker takes more or fewer sessions;
-- the write tool `give_back`: an item is delivered again, and merged when the review approves;
-- the write tool `set_cost_limit`: it decides how much may be spent in a day;
-- the write tool `set_schedule`: it replaces when a worker takes sessions;
+- **pause**: nothing new starts and nothing merges, or with `--new-items` no new item starts;
+- limiting the **slots** of a worker or setting its **schedule**: it takes more or fewer sessions;
+- setting or ending the **cost limit**: it decides how much may be spent in a day;
 - starting, approving, continuing, stopping or withdrawing a **release**;
 - starting a **task**;
 - sending a **test notification**.
 
-The same holds for every other command that changes something. A yes covers one command or call, not the next one. That the harness also asks before a write tool runs does not replace this yes.
+The same holds for every other command that changes something. A yes covers one command, not the next one.
 
 ## How to run commands
 
-- **Read through MCP first.** When the `partition` MCP server is connected, use its [read tools](#mcp-tools).
+- **Read through MCP first.** When the `partition` MCP server is connected, use its [tools](#mcp-tools).
 - **Without it**, `partition status` needs the URL of the dispatcher, a read token file and the fingerprint ([state.md](references/state.md)).
 - Commands that use the database run on the machine of the dispatcher with `PARTITION_DATABASE_URL` set; [from another machine](references/issues.md#from-another-machine) they are called over SSH. Ask the person for what is missing.
 - Never print, copy or log a token, a key or the database URL.

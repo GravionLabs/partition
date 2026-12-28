@@ -8,7 +8,7 @@ import (
 )
 
 // TestReferenceListsTheTools compares docs/mcp-tools.md with the registered
-// tools, also whether each reads or writes.
+// tools.
 func TestReferenceListsTheTools(t *testing.T) {
 	t.Parallel()
 	data, err := os.ReadFile("../../docs/mcp-tools.md")
@@ -16,17 +16,12 @@ func TestReferenceListsTheTools(t *testing.T) {
 		t.Fatal(err)
 	}
 	var documented []string
-	for _, m := range regexp.MustCompile("(?m)^\\| `([a-z_]+)` \\| (read|write) \\| [^|]+ \\| [^|]+ \\|$").FindAllStringSubmatch(string(data), -1) {
-		documented = append(documented, m[1]+" "+m[2])
+	for _, m := range regexp.MustCompile("(?m)^\\| `([a-z_]+)` \\| [^|]+ \\| [^|]+ \\|$").FindAllStringSubmatch(string(data), -1) {
+		documented = append(documented, m[1])
 	}
 	var registered []string
-	// Only a signed-in person has the tools that write; New does not ask them.
-	for _, tool := range New(Options{Person: struct{ Person }{}}).tools {
-		kind := "write"
-		if tool.Annotations["readOnlyHint"] == true {
-			kind = "read"
-		}
-		registered = append(registered, tool.Name+" "+kind)
+	for _, tool := range New(Options{}).tools {
+		registered = append(registered, tool.Name)
 	}
 	slices.Sort(documented)
 	slices.Sort(registered)
