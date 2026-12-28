@@ -121,6 +121,7 @@ func flagProblems(code, documented map[string][]string) []string {
 	return problems
 }
 
+// Not parallel: it sets environment variables.
 func TestEveryFlagOfEveryCommandHasALineInTheDocs(t *testing.T) {
 	// Without a database no command does anything when it is asked for -h.
 	t.Setenv(envDatabaseURL, "")
@@ -171,6 +172,7 @@ func TestEveryFlagOfEveryCommandHasALineInTheDocs(t *testing.T) {
 	}
 }
 
+// Not parallel: it sets environment variables.
 func TestSharedFlagSetsRefuseTheRest(t *testing.T) {
 	t.Setenv(envDatabaseURL, "")
 	all := flagsOfHelp("settings repo add")
@@ -224,6 +226,7 @@ func TestFlagRowRefusesAnUnescapedPipe(t *testing.T) {
 
 // The table of the flags of settings repo of the configuration is compared with
 // the flags of the command.
+// Not parallel: it sets environment variables.
 func TestTheTableOfSettingsRepoHasTheFlagsOfTheCommand(t *testing.T) {
 	t.Setenv(envDatabaseURL, "")
 	page, err := os.ReadFile("../../docs/configuration.md")

@@ -13,6 +13,7 @@ import (
 	"github.com/GravionLabs/partition/internal/restart"
 )
 
+// Not parallel: it sets environment variables.
 func TestAnotherFormOfTheServiceIsRefused(t *testing.T) {
 	t.Setenv(restart.EnvService, "partition.service")
 	for _, args := range [][]string{
@@ -28,8 +29,9 @@ func TestAnotherFormOfTheServiceIsRefused(t *testing.T) {
 	}
 }
 
-// managerScript stands in for systemctl: it stops the process of the pid file
-// and starts the worker again, and writes down what it was asked.
+// managerScript is a systemctl in a folder of its own: it stops the process of
+// the pid file and starts the worker again, and writes down what it was asked,
+// to log in that folder.
 func managerScript(t *testing.T, w *startedWorker) (log string) {
 	t.Helper()
 	bin := t.TempDir()
@@ -38,21 +40,20 @@ func managerScript(t *testing.T, w *startedWorker) (log string) {
 		"echo \"$*\" >> '" + log + "'\n" +
 		"case \"$2\" in\n" +
 		"stop) pid=$(head -n 1 '" + w.pidFile + "'); kill \"$pid\"; while kill -0 \"$pid\" 2>/dev/null; do sleep 0.05; done;;\n" +
-		"start) cd '" + w.dir + "'; env '" + w.gh.path() + "' '" + w.binary + "' '" + strings.Join(w.args, "' '") + "' >>'" + log + ".out' 2>&1 &\n" +
+		"start) cd '" + w.dir + "'; env '" + w.gh.path(w.bin...) + "' '" + w.binary + "' '" + strings.Join(w.args, "' '") + "' >>'" + log + ".out' 2>&1 &\n" +
 		";;\nesac\n"
-	if err := os.WriteFile(filepath.Join(bin, "systemctl"), []byte(script), 0o755); err != nil {
+	if err := writeProgram(filepath.Join(bin, "systemctl"), []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 	return log
 }
 
 // A built worker of a service that does not come up: its manager stops it and
 // starts the version before, not the terminal of the command.
 func TestUpdateGoesBackThroughTheManager(t *testing.T) {
-	url := releases(t, "1.1.0", func(path, url string) { buildUpdating(t, path, "1.1.0", url) })
-	t.Setenv(restart.EnvService, "systemd:w.service")
-	w := startFakeWorkers(t, 1, url, "hangs")[0]
+	t.Parallel()
+	env := []string{releases(t, "1.1.0", func(path string) { build(t, path, "1.1.0") }), restart.EnvService + "=systemd:w.service"}
+	w := startFakeWorkers(t, 1, "hangs", env...)[0]
 	if s, err := restart.ReadState(w.pidFile); err != nil || s.Service != "systemd:w.service" {
 		t.Fatalf("state %+v, %v", s, err)
 	}
@@ -63,7 +64,7 @@ func TestUpdateGoesBackThroughTheManager(t *testing.T) {
 		}
 	})
 
-	u := startUpdate(t, w.binary, "--limit", "3s", "--restart", w.pidFile)
+	u := startUpdate(t, w.binary, append(env, pathWith(filepath.Dir(log))), "--limit", "3s", "--restart", w.pidFile)
 	u.end(1)
 	u.says("did not come up as partition 1.1.0", "partition 1.0.0 is back", "started w.service on partition 1.0.0")
 	wantVersion(t, w.binary, "1.0.0")

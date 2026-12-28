@@ -21,6 +21,7 @@ import (
 )
 
 func TestLogFlags(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	open := filepath.Join(dir, "open")
 	token := filepath.Join(dir, "token")
@@ -91,6 +92,7 @@ func await(t *testing.T, what string, done func() bool) {
 
 // A running dispatcher and a running worker send their lines, and none holds a
 // token or a key.
+// Not parallel: it sets environment variables and signals this process.
 func TestDispatcherAndWorkerSendTheirLogs(t *testing.T) {
 	database := storetest.NewMigratedDatabase(t, store.Migrate)
 	t.Setenv(envDatabaseURL, database)

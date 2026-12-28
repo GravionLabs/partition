@@ -92,7 +92,7 @@ func TestDemoStartsAndSignsIn(t *testing.T) {
 	}
 	chrome := browsertest.Chrome(t)
 	// verify.sh builds the web app first; without it there is nothing to see.
-	if _, err := os.Stat("../internal/web/static/app/index.html"); err != nil {
+	if !webAppBuilt() {
 		t.Skip("the web app is not built: npm run build in web/")
 	}
 	heavyStack(t, 15*time.Minute)
@@ -119,11 +119,9 @@ func TestDemoStartsAndSignsIn(t *testing.T) {
 
 	// The image is built as the script builds it, under a name of this test.
 	arch := strings.TrimSpace(run("docker", "version", "--format", "{{.Server.Arch}}"))
-	archives := t.TempDir()
-	runner(t, append(slices.Clone(env), "PARTITION_RELEASE_PLATFORMS=linux/"+arch))(
-		"bash", "../scripts/release-archives.sh", "demo", archives)
+	archives := releaseArchive(t, env, arch)
 	t.Cleanup(func() { _ = exec.Command("docker", "image", "rm", "--force", image).Run() })
-	run("bash", "../scripts/build-image.sh", "demo", archives, image)
+	run("bash", "../scripts/build-image.sh", archiveVersion, archives, image)
 	env = append(env, "PARTITION_DEMO_IMAGE="+image)
 	run = runner(t, env)
 

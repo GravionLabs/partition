@@ -14,8 +14,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"sync"
-	"sync/atomic"
 	"syscall"
 	"testing"
 	"time"
@@ -23,62 +21,45 @@ import (
 	"github.com/GravionLabs/partition/internal/protocol"
 )
 
-// releases serves a release of version v as the latest one and returns the URL
-// of the releases. build makes its binary and gets that URL, so that the new
-// version asks the same server.
-func releases(t *testing.T, v string, build func(path, url string)) string {
+// releases serves a release of version v as the latest one and returns the
+// entry of the environment with which a process finds it. build makes its
+// binary.
+func releases(t *testing.T, v string, build func(path string)) string {
 	t.Helper()
 	name := "partition-" + v + "-" + runtime.GOOS + "-" + runtime.GOARCH + ".tar.gz"
 	files := map[string][]byte{}
-	mux := http.NewServeMux()
-	server := releaseSite(t, mux)
-	url := server.URL + "/releases"
 	next := filepath.Join(t.TempDir(), "partition")
-	build(next, url)
+	build(next)
 	binary, err := os.ReadFile(next)
 	if err != nil {
 		t.Fatal(err)
 	}
 	files[name] = targz(t, entry{"partition", string(binary)})
 	files[name+".sha256"] = fmt.Appendf(nil, "%x  %s\n", sha256.Sum256(files[name]), name)
+	mux := http.NewServeMux()
 	mux.HandleFunc("/releases/latest", func(w http.ResponseWriter, _ *http.Request) {
 		fmt.Fprintf(w, `{"tag_name": "v%s", "assets": [{"name": %q, "browser_download_url": %q}, {"name": %q, "browser_download_url": %q}]}`,
-			v, name, server.URL+"/files/"+name, name+".sha256", server.URL+"/files/"+name+".sha256")
+			v, name, siteOfTests+"/files/"+name, name+".sha256", siteOfTests+"/files/"+name+".sha256")
 	})
 	mux.HandleFunc("/files/{name}", func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write(files[r.PathValue("name")]) })
-	return url
+	return releaseSite(t, mux)
 }
 
-// releaseServerOfTheRun has one address for all tests of releases, so that
-// the binaries that ask it are built once.
-var releaseServerOfTheRun struct {
-	once    sync.Once
-	server  *httptest.Server
-	handler atomic.Pointer[http.ServeMux]
-}
+// siteOfTests is where the built binaries look for releases. No such host
+// exists: each test serves its own, as the proxy of the processes it starts. So
+// a binary is built once for all tests, and the tests run beside each other.
+const (
+	siteOfTests     = "http://releases.invalid"
+	releasesOfTests = siteOfTests + "/releases"
+)
 
-// releaseSite serves mux there until the test ends. Tests that use it do not
-// run in parallel.
-func releaseSite(t *testing.T, mux *http.ServeMux) *httptest.Server {
+// releaseSite serves mux as siteOfTests until the test ends, to the processes
+// that have the entry it returns in their environment.
+func releaseSite(t *testing.T, mux *http.ServeMux) string {
 	t.Helper()
-	s := &releaseServerOfTheRun
-	s.once.Do(func() {
-		s.server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			s.handler.Load().ServeHTTP(w, r)
-		}))
-	})
-	s.handler.Store(mux)
-	t.Cleanup(func() { s.handler.Store(http.NewServeMux()) })
-	return s.server
-}
-
-// buildUpdating builds version v that asks url for releases.
-func buildUpdating(t *testing.T, path, v, url string) {
-	t.Helper()
-	// The tests of the exchange have releases without a signature: to this
-	// binary every one of them is from before the first signed release.
-	goBuild(t, path, "-ldflags", "-X main.version="+v+" -X main.releasesURL="+url+
-		" -X github.com/GravionLabs/partition/internal/update.firstSigned=99.0.0", ".")
+	server := httptest.NewServer(mux)
+	t.Cleanup(server.Close)
+	return "HTTP_PROXY=" + server.URL
 }
 
 // updating is a running partition update --restart.
@@ -89,9 +70,11 @@ type updating struct {
 	ended chan error
 }
 
-func startUpdate(t *testing.T, binary string, args ...string) *updating {
+// startUpdate starts it with the further entries env of the environment.
+func startUpdate(t *testing.T, binary string, env []string, args ...string) *updating {
 	t.Helper()
 	u := &updating{t: t, cmd: exec.Command(binary, append([]string{"update", "--allow-unsigned"}, args...)...), out: &lines{}, ended: make(chan error, 1)}
+	u.cmd.Env = append(os.Environ(), env...)
 	u.cmd.Stdout, u.cmd.Stderr = u.out, u.out
 	if err := u.cmd.Start(); err != nil {
 		t.Fatal(err)
@@ -146,18 +129,16 @@ func pidFileVersion(t *testing.T, path string) string {
 // The dispatcher and the worker of one machine, in the order of the arguments:
 // the worker first here, so the dispatcher waits for its session.
 func TestUpdateExchangesProcessesInOrder(t *testing.T) {
-	url := releases(t, "1.1.0", func(path, url string) { buildUpdating(t, path, "1.1.0", url) })
+	t.Parallel()
+	site := releases(t, "1.1.0", func(path string) { build(t, path, "1.1.0") })
 	d := startDispatcher(t, "")
+	d.env = append(d.env, site)
 	d.serves(1)
-	// The worker is one of the installed binary too.
-	buildUpdating(t, d.binary+".updating", "1.0.0", url)
-	if err := os.Rename(d.binary+".updating", d.binary); err != nil {
-		t.Fatal(err)
-	}
 	workerPID := filepath.Join(d.dir, "worker.pid")
-	worker, workerOut := d.startSessionOf(d.binary, "--pid-file", workerPID)
+	// The worker is one of the installed binary too.
+	worker, workerOut := d.startSessionOf(d.binary, "", "--pid-file", workerPID)
 
-	u := startUpdate(t, d.binary, "--restart", workerPID, d.pidFile)
+	u := startUpdate(t, d.binary, d.env, "--restart", workerPID, d.pidFile)
 	u.says("partition 1.1.0 is installed", "waiting for 1 session to end")
 	wantVersion(t, d.binary, "1.1.0")
 
@@ -172,7 +153,7 @@ func TestUpdateExchangesProcessesInOrder(t *testing.T) {
 		t.Errorf("the dispatcher was asked before the worker was done:\n%s", d.out)
 	}
 
-	u = startUpdate(t, d.binary, "--restart", workerPID, d.pidFile)
+	u = startUpdate(t, d.binary, d.env, "--restart", workerPID, d.pidFile)
 	u.says("waiting for 1 session to end")
 	if pidFileVersion(t, d.pidFile) != "1.0.0" {
 		t.Error("the dispatcher did not wait for the worker")
@@ -195,18 +176,16 @@ func TestUpdateExchangesProcessesInOrder(t *testing.T) {
 
 // A dispatcher whose database was migrated is not put back.
 func TestUpdateAfterAMigrationNamesTheBackup(t *testing.T) {
+	t.Parallel()
 	// The new version does not start on its own schema.
-	url := releases(t, "1.1.0", func(path, _ string) {
+	site := releases(t, "1.1.0", func(path string) {
 		buildMigrating(t, path, "1.1.0", "-- compatible: no, a test\nINSERT INTO partition_migrations (version) VALUES (999);")
 	})
 	d := startDispatcher(t, "backup: {command: 'echo dumped > the.dump'}\n")
+	d.env = append(d.env, site)
 	d.serves(1)
-	buildUpdating(t, d.binary+".updating", "1.0.0", url)
-	if err := os.Rename(d.binary+".updating", d.binary); err != nil {
-		t.Fatal(err)
-	}
 
-	u := startUpdate(t, d.binary, "--restart", d.pidFile)
+	u := startUpdate(t, d.binary, d.env, "--restart", d.pidFile)
 	u.end(1)
 	u.says("did not come up as partition 1.1.0", "the database was migrated", "is not put back", "echo dumped > the.dump",
 		d.config, "pg_restore", "partition update --back", "does not run")
@@ -221,19 +200,17 @@ func TestUpdateAfterAMigrationNamesTheBackup(t *testing.T) {
 // The command is run again after it was interrupted: the dispatcher, which it
 // leaves alone then, migrated in the first run.
 func TestUpdateAgainAfterAMigrationPutsNothingBack(t *testing.T) {
-	url := releases(t, "1.1.0", func(path, url string) {
-		buildMigrating(t, path, "1.1.0", "-- compatible: no, a test\nCREATE TABLE exchange_test ();", "-X main.releasesURL="+url)
+	t.Parallel()
+	site := releases(t, "1.1.0", func(path string) {
+		buildMigrating(t, path, "1.1.0", "-- compatible: no, a test\nCREATE TABLE exchange_test ();")
 	})
 	d := startDispatcher(t, "backup: {command: 'echo dumped > the.dump'}\n")
+	d.env = append(d.env, site)
 	d.serves(1)
-	buildUpdating(t, d.binary+".updating", "1.0.0", url)
-	if err := os.Rename(d.binary+".updating", d.binary); err != nil {
-		t.Fatal(err)
-	}
 	workerPID := filepath.Join(d.dir, "worker.pid")
-	_, workerOut := d.startSessionOf(d.binary, "--pid-file", workerPID)
+	_, workerOut := d.startSessionOf(d.binary, "", "--pid-file", workerPID)
 
-	u := startUpdate(t, d.binary, "--restart", d.pidFile, workerPID)
+	u := startUpdate(t, d.binary, d.env, "--restart", d.pidFile, workerPID)
 	u.says("process "+strconv.Itoa(d.cmd.Process.Pid)+" has partition 1.1.0", "waiting for 1 session to end")
 	if err := u.cmd.Process.Signal(os.Interrupt); err != nil {
 		t.Fatal(err)
@@ -249,7 +226,7 @@ func TestUpdateAgainAfterAMigrationPutsNothingBack(t *testing.T) {
 	if err := os.WriteFile(config, append(content, "unknown: 1\n"...), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	u = startUpdate(t, d.binary, "--restart", d.pidFile, workerPID)
+	u = startUpdate(t, d.binary, d.env, "--restart", d.pidFile, workerPID)
 	u.says("waiting for 1 session to end")
 	if err := os.WriteFile(filepath.Join(d.dir, "go"), nil, 0o600); err != nil {
 		t.Fatal(err)
@@ -266,19 +243,17 @@ func TestUpdateAgainAfterAMigrationPutsNothingBack(t *testing.T) {
 // The same with a migration marked compatible: the version before is put back
 // without a backup, and the dispatcher goes on as it on the migrated database.
 func TestUpdateGoesBackAfterACompatibleMigration(t *testing.T) {
-	url := releases(t, "1.1.0", func(path, url string) {
-		buildMigrating(t, path, "1.1.0", "-- compatible: yes, from 1.0.0\nCREATE TABLE exchange_test ();", "-X main.releasesURL="+url)
+	t.Parallel()
+	site := releases(t, "1.1.0", func(path string) {
+		buildMigrating(t, path, "1.1.0", "-- compatible: yes, from 1.0.0\nCREATE TABLE exchange_test ();")
 	})
 	d := startDispatcher(t, "backup: {command: 'echo dumped > the.dump'}\n")
+	d.env = append(d.env, site)
 	d.serves(1)
-	buildUpdating(t, d.binary+".updating", "1.0.0", url)
-	if err := os.Rename(d.binary+".updating", d.binary); err != nil {
-		t.Fatal(err)
-	}
 	workerPID := filepath.Join(d.dir, "worker.pid")
-	_, workerOut := d.startSessionOf(d.binary, "--pid-file", workerPID)
+	_, workerOut := d.startSessionOf(d.binary, "", "--pid-file", workerPID)
 
-	u := startUpdate(t, d.binary, "--restart", d.pidFile, workerPID)
+	u := startUpdate(t, d.binary, d.env, "--restart", d.pidFile, workerPID)
 	u.says("process "+strconv.Itoa(d.cmd.Process.Pid)+" has partition 1.1.0", "waiting for 1 session to end")
 	if err := u.cmd.Process.Signal(os.Interrupt); err != nil {
 		t.Fatal(err)
@@ -294,7 +269,7 @@ func TestUpdateGoesBackAfterACompatibleMigration(t *testing.T) {
 	if err := os.WriteFile(config, append(content, "unknown: 1\n"...), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	u = startUpdate(t, d.binary, "--restart", d.pidFile, workerPID)
+	u = startUpdate(t, d.binary, d.env, "--restart", d.pidFile, workerPID)
 	u.says("waiting for 1 session to end")
 	if err := os.WriteFile(filepath.Join(d.dir, "go"), nil, 0o600); err != nil {
 		t.Fatal(err)
@@ -319,10 +294,11 @@ func TestUpdateGoesBackAfterACompatibleMigration(t *testing.T) {
 }
 
 // startFakeWorkers starts n built workers of one binary of version 1.0.0 that
-// updates from url, each against a dispatcher of the test. broken is what that
+// have the further entries env of the environment, each against a dispatcher of
+// the test. broken is what that
 // does with a register of another version: "" takes it, "ends" refuses it and
 // "hangs" does not answer it.
-func startFakeWorkers(t *testing.T, n int, url, broken string) []*startedWorker {
+func startFakeWorkers(t *testing.T, n int, broken string, env ...string) []*startedWorker {
 	t.Helper()
 	var workers []*startedWorker
 	dir, err := filepath.EvalSymlinks(t.TempDir())
@@ -330,9 +306,9 @@ func startFakeWorkers(t *testing.T, n int, url, broken string) []*startedWorker 
 		t.Fatal(err)
 	}
 	binary := filepath.Join(dir, "partition")
-	buildUpdating(t, binary, "1.0.0", url)
+	build(t, binary, "1.0.0")
 	for i := range n {
-		w := &startedWorker{t: t, dir: t.TempDir(), binary: binary, out: &lines{}, ended: make(chan error, 1)}
+		w := &startedWorker{workerSetup: workerSetup{env: env}, t: t, dir: t.TempDir(), binary: binary, out: &lines{}, ended: make(chan error, 1)}
 		w.pidFile = filepath.Join(w.dir, "worker"+strconv.Itoa(i)+".pid")
 		server := httptest.NewTLSServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
 			if r.URL.Path != protocol.PathRegister || broken == "" {
@@ -362,12 +338,14 @@ func startFakeWorkers(t *testing.T, n int, url, broken string) []*startedWorker 
 }
 
 func TestUpdateGoesBackWhenAProcessDoesNotComeUp(t *testing.T) {
-	url := releases(t, "1.1.0", func(path, url string) { buildUpdating(t, path, "1.1.0", url) })
+	t.Parallel()
+	site := releases(t, "1.1.0", func(path string) { build(t, path, "1.1.0") })
 	for _, broken := range []string{"ends", "hangs"} {
 		t.Run(broken, func(t *testing.T) {
-			workers := startFakeWorkers(t, 2, url, broken)
+			t.Parallel()
+			workers := startFakeWorkers(t, 2, broken, site)
 			first, second := workers[0], workers[1]
-			u := startUpdate(t, first.binary, "--limit", "3s", "--restart", first.pidFile, second.pidFile)
+			u := startUpdate(t, first.binary, []string{site}, "--limit", "3s", "--restart", first.pidFile, second.pidFile)
 			u.says("did not come up as partition 1.1.0", "partition 1.0.0 is back", "Starting "+first.pidFile+" again")
 			select {
 			case <-first.ended:
@@ -395,8 +373,9 @@ func TestUpdateGoesBackWhenAProcessDoesNotComeUp(t *testing.T) {
 }
 
 func TestUpdateGoesBackWhenACheckRefuses(t *testing.T) {
-	url := releases(t, "1.1.0", func(path, url string) { buildUpdating(t, path, "1.1.0", url) })
-	workers := startFakeWorkers(t, 2, url, "")
+	t.Parallel()
+	site := releases(t, "1.1.0", func(path string) { build(t, path, "1.1.0") })
+	workers := startFakeWorkers(t, 2, "", site)
 	first, second := workers[0], workers[1]
 	config, err := os.ReadFile(first.config)
 	if err != nil {
@@ -405,7 +384,7 @@ func TestUpdateGoesBackWhenACheckRefuses(t *testing.T) {
 	if err := os.WriteFile(first.config, append(config, "unknown: 1\n"...), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	u := startUpdate(t, first.binary, "--restart", first.pidFile, second.pidFile)
+	u := startUpdate(t, first.binary, []string{site}, "--restart", first.pidFile, second.pidFile)
 	u.end(1)
 	u.says("does not take partition 1.1.0", "unknown", "partition 1.0.0 is back", "nothing after "+first.pidFile+" is exchanged")
 	wantVersion(t, first.binary, "1.0.0")
@@ -422,10 +401,11 @@ func TestUpdateGoesBackWhenACheckRefuses(t *testing.T) {
 }
 
 func TestUpdateStartsNothingThatDidNotRun(t *testing.T) {
-	url := releases(t, "1.1.0", func(path, url string) { buildUpdating(t, path, "1.1.0", url) })
+	t.Parallel()
+	site := releases(t, "1.1.0", func(path string) { build(t, path, "1.1.0") })
 	dir := t.TempDir()
 	binary := filepath.Join(dir, "partition")
-	buildUpdating(t, binary, "1.0.0", url)
+	build(t, binary, "1.0.0")
 	ended := exec.Command("true")
 	if err := ended.Run(); err != nil {
 		t.Fatal(err)
@@ -435,7 +415,7 @@ func TestUpdateStartsNothingThatDidNotRun(t *testing.T) {
 		t.Fatal(err)
 	}
 	for file, want := range map[string]string{stale: "does not run", filepath.Join(dir, "none.pid"): "there is no"} {
-		u := startUpdate(t, binary, "--restart", file)
+		u := startUpdate(t, binary, []string{site}, "--restart", file)
 		u.end(1)
 		u.says(want)
 		wantVersion(t, binary, "1.0.0")
@@ -446,6 +426,7 @@ func TestUpdateStartsNothingThatDidNotRun(t *testing.T) {
 }
 
 func TestUpdateRestartUsage(t *testing.T) {
+	t.Parallel()
 	for _, args := range [][]string{{"--restart"}, {"a.pid"}, {"--restart", "a.pid", "--force"}, {"--restart", "--check", "a.pid"},
 		{"--restart", "--back", "a.pid"}, {"--limit", "1s"}, {"--limit", "0s", "--restart", "a.pid"},
 		{"--workers"}, {"--workers", "--version", "1.1.0"}, {"--workers", "--restart", "a.pid"},

@@ -44,6 +44,7 @@ var (
 	sectionCall = regexp.MustCompile(`section\("([^"]+)"`)
 )
 
+// Not parallel: it sets environment variables.
 func TestTheUsageTextNamesTheFlagsOfEveryCommand(t *testing.T) {
 	t.Setenv(envDatabaseURL, "")
 	blocks := commandBlocks()

@@ -138,6 +138,7 @@ func repoCheck(t *testing.T, config, keyFile string, key []byte, args ...string)
 }
 
 func TestRepoCheckArguments(t *testing.T) {
+	t.Parallel()
 	for _, args := range [][]string{
 		{"repo"}, {"repo", "list"}, {"repo", "check"}, {"repo", "check", "o/r"},
 		{"repo", "check", "--config", "p.yaml"}, {"repo", "check", "--config", "p.yaml", "o"},
@@ -148,6 +149,7 @@ func TestRepoCheckArguments(t *testing.T) {
 	}
 }
 
+// Not parallel: it sets environment variables and the address of GitHub.
 func TestRepoCheckNamesNoKeyFile(t *testing.T) {
 	newCheckHub(t)
 	config, keyFile, key := appConfig(t)
@@ -167,6 +169,7 @@ func TestRepoCheckNamesNoKeyFile(t *testing.T) {
 	}
 }
 
+// Not parallel: it sets environment variables and the address of GitHub.
 func TestRepoCheckReadsAndAnswers(t *testing.T) {
 	s := database(t)
 	h := newCheckHub(t)

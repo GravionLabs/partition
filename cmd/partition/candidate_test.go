@@ -66,7 +66,7 @@ func (r *candidateRepo) write(path, text string, mode os.FileMode) {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		r.t.Fatal(err)
 	}
-	if err := os.WriteFile(path, []byte(text), mode); err != nil {
+	if err := writeProgram(path, []byte(text), mode); err != nil {
 		r.t.Fatal(err)
 	}
 }
@@ -138,6 +138,7 @@ func candidateRelease(id int, tag string, draft bool, published string) string {
 }
 
 func TestCandidateCheck(t *testing.T) {
+	t.Parallel()
 	r := newCandidateRepo(t)
 	r.git("tag", "candidate/0.3.0-rc001", r.plain)
 	r.git("tag", "candidate/0.3.0-rc004", r.latest)
@@ -159,6 +160,7 @@ func TestCandidateCheck(t *testing.T) {
 }
 
 func TestCandidateCheckRefusesACommitThatIsNotOnTheBase(t *testing.T) {
+	t.Parallel()
 	r := newCandidateRepo(t)
 	for name, commit := range map[string]string{
 		"main only": r.git("rev-parse", "main"),
@@ -179,6 +181,7 @@ func TestCandidateCheckRefusesACommitThatIsNotOnTheBase(t *testing.T) {
 // The version comes from this commit: only there the tag of the last release is
 // an ancestor.
 func TestCandidateMergeIsTheReleaseOfTheCommit(t *testing.T) {
+	t.Parallel()
 	r := newCandidateRepo(t)
 	if out, _, err := r.run("merge", r.plain); err != nil {
 		t.Fatalf("merge: %v\n%s", err, out)
@@ -195,6 +198,7 @@ func TestCandidateMergeIsTheReleaseOfTheCommit(t *testing.T) {
 }
 
 func TestCandidatePublish(t *testing.T) {
+	t.Parallel()
 	const version, tag = "0.3.0-rc002", "candidate/0.3.0-rc002"
 	r := newCandidateRepo(t)
 	r.write(filepath.Join(r.gh, "tagged"), r.plain+"\n", 0o644)
@@ -237,6 +241,7 @@ func TestCandidatePublish(t *testing.T) {
 }
 
 func TestCandidatePublishRefusesWrongFiles(t *testing.T) {
+	t.Parallel()
 	const version = "0.3.0-rc002"
 	r := newCandidateRepo(t)
 	for name, tc := range map[string]struct {
@@ -266,6 +271,7 @@ func TestCandidatePublishRefusesWrongFiles(t *testing.T) {
 }
 
 func TestCandidatePruneKeepsTheLastFiveAndEveryRelease(t *testing.T) {
+	t.Parallel()
 	r := newCandidateRepo(t)
 	list := []string{
 		`{"id":1,"tag_name":"v0.1.0","prerelease":false,"draft":false,"published_at":"2026-01-01T00:00:00Z","assets":[{}]}`,

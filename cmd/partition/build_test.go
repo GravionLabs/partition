@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"sync"
+	"syscall"
 	"testing"
 
 	"github.com/GravionLabs/partition/internal/store/storetest"
@@ -17,7 +18,14 @@ import (
 var builds struct {
 	sync.Mutex
 	dir  string
-	done map[string]bool
+	done map[string]*made
+}
+
+// made is one of builds. Its lock is held while it is made, so another one is
+// made meanwhile.
+type made struct {
+	sync.Mutex
+	done bool
 }
 
 func TestMain(m *testing.M) {
@@ -39,6 +47,19 @@ func TestMain(m *testing.M) {
 // call that failed the test is made again.
 func once(t *testing.T, key string, build func(path string)) string {
 	t.Helper()
+	path, one := builtAt(t, key)
+	one.Lock()
+	defer one.Unlock()
+	if !one.done {
+		build(path)
+		one.done = true
+	}
+	return path
+}
+
+// builtAt returns where the build of key is, and its state.
+func builtAt(t *testing.T, key string) (string, *made) {
+	t.Helper()
 	builds.Lock()
 	defer builds.Unlock()
 	if builds.dir == "" {
@@ -46,14 +67,22 @@ func once(t *testing.T, key string, build func(path string)) string {
 		if err != nil {
 			t.Fatal(err)
 		}
-		builds.dir, builds.done = dir, map[string]bool{}
+		builds.dir, builds.done = dir, map[string]*made{}
 	}
 	path := filepath.Join(builds.dir, fmt.Sprintf("%x", sha256.Sum256([]byte(key))))
-	if !builds.done[path] {
-		build(path)
-		builds.done[path] = true
+	if builds.done[path] == nil {
+		builds.done[path] = &made{}
 	}
-	return path
+	return path, builds.done[path]
+}
+
+// writeProgram writes a file that a test runs. No process starts meanwhile: it
+// would hold the open file until its own program runs, and Linux does not run a
+// file that is open for writing (ETXTBSY).
+func writeProgram(path string, content []byte, mode os.FileMode) error {
+	syscall.ForkLock.RLock()
+	defer syscall.ForkLock.RUnlock()
+	return os.WriteFile(path, content, mode)
 }
 
 // cached puts a copy of the binary of key at path, which the test may change or
@@ -65,21 +94,11 @@ func cached(t *testing.T, path, key string, build func(out string)) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	f, err := os.CreateTemp(filepath.Dir(path), "copy")
-	if err != nil {
+	next := path + ".copy"
+	if err := writeProgram(next, data, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	_, err = f.Write(data)
-	if err == nil {
-		err = f.Chmod(0o755)
-	}
-	if closed := f.Close(); err == nil {
-		err = closed
-	}
-	if err == nil {
-		err = os.Rename(f.Name(), path)
-	}
-	if err != nil {
+	if err := os.Rename(next, path); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -113,6 +132,7 @@ func releaseArchive(t *testing.T, v string) string {
 }
 
 func TestABinaryIsBuiltOnceAndCopied(t *testing.T) {
+	t.Parallel()
 	made := map[string]int{}
 	build := func(content string) func(string) {
 		return func(out string) {

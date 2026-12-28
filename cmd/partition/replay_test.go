@@ -42,6 +42,7 @@ func replayHub(t *testing.T) *checkHub {
 }
 
 func TestReplayCheckArguments(t *testing.T) {
+	t.Parallel()
 	for _, args := range [][]string{
 		{"replay"}, {"replay", "other", "x"}, {"replay", "start", "x"}, {"replay", "check"}, {"replay", "check", "a", "b"}, {"replay", "check", "--other", "a"},
 	} {
@@ -50,6 +51,7 @@ func TestReplayCheckArguments(t *testing.T) {
 	ran(t, 1, []string{"replay", "check", "nowhere.yaml"}, "replay set")
 }
 
+// Not parallel: it sets environment variables and the address of GitHub.
 func TestReplayCheck(t *testing.T) {
 	s := database(t)
 	h := replayHub(t)
@@ -106,6 +108,7 @@ func TestReplayCheck(t *testing.T) {
 	check(1, good, "not marked as a sandbox")
 }
 
+// Not parallel: it sets environment variables.
 func TestASandboxIsMarkedByOnOrOff(t *testing.T) {
 	database(t)
 	ran(t, 0, []string{"settings", "repo", "add", "o/r", "--base", "main", "--user", "alice", "--by", "alice"})

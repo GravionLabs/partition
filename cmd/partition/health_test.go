@@ -36,6 +36,7 @@ func health(args ...string) (int, string, string) {
 }
 
 func TestHealthEndsWithTheStateOfTheDispatcher(t *testing.T) {
+	t.Parallel()
 	status, body := http.StatusOK, `[{"name":"store","state":"ok"}]`
 	url, print, cert := healthListener(t, func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/healthz" || r.Header.Get("Authorization") != "" {
@@ -65,6 +66,7 @@ func TestHealthEndsWithTheStateOfTheDispatcher(t *testing.T) {
 }
 
 func TestHealthFailsWhenNothingAnswers(t *testing.T) {
+	t.Parallel()
 	block := make(chan struct{})
 	url, print, _ := healthListener(t, func(http.ResponseWriter, *http.Request) { <-block })
 	t.Cleanup(func() { close(block) })
@@ -78,6 +80,7 @@ func TestHealthFailsWhenNothingAnswers(t *testing.T) {
 }
 
 func TestHealthTrustsOnlyThePinnedCertificate(t *testing.T) {
+	t.Parallel()
 	url, _, _ := healthListener(t, func(http.ResponseWriter, *http.Request) {})
 	code, _, errOut := health("--dispatcher", url, "--fingerprint", "sha256:"+strings.Repeat("0", 64))
 	if code != 1 || !strings.Contains(errOut, "is not the pinned one") {
@@ -86,6 +89,7 @@ func TestHealthTrustsOnlyThePinnedCertificate(t *testing.T) {
 }
 
 func TestHealthChecksItsArguments(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	empty := filepath.Join(dir, "empty")
 	if err := os.WriteFile(empty, []byte("no certificate"), 0o600); err != nil {

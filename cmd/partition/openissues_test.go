@@ -7,6 +7,7 @@ import (
 )
 
 func TestTheOpenIssuesAreReadWithAGitHubAppAndEitherReader(t *testing.T) {
+	t.Parallel()
 	// No typed nil: the server answers no_github for nil only.
 	if got := openIssues(nil); got != nil {
 		t.Errorf("without GitHub: %v", got)

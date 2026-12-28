@@ -14,6 +14,7 @@ import (
 // dispatch hands the reaction loop to the health route; without GitHub there
 // is no reader.
 func TestHealthOfARunningDispatcher(t *testing.T) {
+	t.Parallel()
 	d := startDispatcher(t, "")
 	d.serves(1)
 	code, out, errOut := health("--dispatcher", "https://"+d.addr, "--cert", filepath.Join(d.dir, "d.crt"))

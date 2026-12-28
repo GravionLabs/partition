@@ -11,6 +11,7 @@ import (
 	"testing"
 )
 
+// Not parallel: it changes the current directory.
 func TestCertCAAndServerLeaveTheWorkerCertificateAlone(t *testing.T) {
 	t.Chdir(t.TempDir())
 	certRun := func(args ...string) (string, string, int) {

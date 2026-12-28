@@ -14,6 +14,7 @@ import (
 	"github.com/GravionLabs/partition/internal/store/storetest"
 )
 
+// Not parallel: it sets environment variables.
 func TestStoreCommandsCheckTheirArguments(t *testing.T) {
 	t.Setenv(envDatabaseURL, "")
 	tests := []struct {
@@ -62,6 +63,7 @@ func TestStoreCommandsCheckTheirArguments(t *testing.T) {
 	}
 }
 
+// Not parallel: it sets environment variables.
 func TestStoreCommands(t *testing.T) {
 	url := storetest.NewDatabase(t)
 	t.Setenv(envDatabaseURL, url)
@@ -285,6 +287,7 @@ func TestStoreCommands(t *testing.T) {
 	cmd(1, "token", "revoke", "owner", "server")
 }
 
+// Not parallel: it sets environment variables.
 func TestTheCommandsOfTheRightsSayWhatTheyChanged(t *testing.T) {
 	url := storetest.NewDatabase(t)
 	t.Setenv(envDatabaseURL, url)
@@ -311,6 +314,7 @@ func TestTheCommandsOfTheRightsSayWhatTheyChanged(t *testing.T) {
 	cmd(0, "switched on already; nothing changed", "user", "enable", "alice", "--by", "alice")
 }
 
+// Not parallel: it sets environment variables.
 func TestTheCommandsOfTheGitHubLoginsSayWhatTheyChanged(t *testing.T) {
 	url := storetest.NewDatabase(t)
 	t.Setenv(envDatabaseURL, url)
