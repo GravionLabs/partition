@@ -53,7 +53,7 @@ func (w *Worker) sessionWithoutTools(ctx context.Context, job protocol.Job, in i
 	}
 	defer func() { _ = os.RemoveAll(dir) }()
 
-	harness = in.tune(harness)
+	harness = w.tune(harness, in)
 	tier := harness.Tiers[s.Tier]
 	model := s.Model
 	if model == "" {

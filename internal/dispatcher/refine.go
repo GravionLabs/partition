@@ -79,6 +79,12 @@ type refineRecord struct {
 	Named bool `json:"named,omitempty"`
 }
 
+// refined says that the task of an issue gave a refinement of it: a run shows
+// and releases nothing of an issue its task found closed.
+func (r refineRecord) refined() bool {
+	return r.Step == flow.StepDone && r.Verdict != protocol.RefinementClosed
+}
+
 // RefineTaken is an issue a run took, with the hash of its title and text then.
 type RefineTaken struct {
 	Number     int    `json:"number"`
@@ -281,7 +287,7 @@ func startRefine(ctx context.Context, s *store.Store, source RefineSource, file 
 			issues = append(issues, i)
 		}
 	}
-	refined, err := s.RefinedTexts(ctx, name, flow.KindRefine, flow.EventTaskRequested, flow.StepDone)
+	refined, err := s.RefinedTexts(ctx, name, flow.KindRefine, flow.EventTaskRequested, flow.StepDone, protocol.RefinementClosed)
 	if err != nil {
 		return done, err
 	}
@@ -487,12 +493,15 @@ func (r *Reactor) advanceRefine(ctx context.Context, run *refineRun) error {
 		return nil
 	default:
 		for _, e := range run.ended {
-			if e.Step == flow.StepDone {
+			if e.refined() {
 				return appendRefine(ctx, r.store, EventRefineReady, run.key("refine-ready"), record)
 			}
 		}
 		record.Outcome, record.Reasons = refineNothingLeft, map[int]string{}
 		for n, e := range run.ended {
+			if e.Verdict == protocol.RefinementClosed {
+				e.Reason = "it was closed when its task read it"
+			}
 			record.Reasons[n] = cmp.Or(e.Reason, e.Step)
 		}
 	}

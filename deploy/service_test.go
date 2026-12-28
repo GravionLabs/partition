@@ -5,12 +5,14 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/GravionLabs/partition/internal/protocol"
 	"github.com/GravionLabs/partition/internal/restart"
 	"github.com/GravionLabs/partition/internal/store"
 	"github.com/GravionLabs/partition/internal/worker"
@@ -311,20 +313,15 @@ func TestAUnitShowsWhyARunFailed(t *testing.T) {
 	}
 }
 
-// The keys the example only shows in comments load too.
-func TestTheExampleShowsTheBoundsOfTheSettingsOfTheStore(t *testing.T) {
-	example := readFile(t, "worker.example.yaml")
-	for _, line := range []string{"# max_slots: 4", "# root: ~/Source"} {
-		if !strings.Contains(example, "\n"+line+"\n") {
-			t.Fatalf("no %q in the example", line)
-		}
-		example = strings.Replace(example, "\n"+line+"\n", "\n"+strings.TrimPrefix(line, "# ")+"\n", 1)
-	}
-	path := filepath.Join(t.TempDir(), "worker.yaml")
-	if err := os.WriteFile(path, []byte(example), 0o600); err != nil {
+// The example sets only what belongs to the machine: a value there would be
+// ignored as soon as the store has one.
+func TestTheExampleOfAWorkerLeavesTheOperationToTheStore(t *testing.T) {
+	c, err := worker.LoadConfig("worker.example.yaml")
+	if err != nil {
 		t.Fatal(err)
 	}
-	if c, err := worker.LoadConfig(path); err != nil || c.Root == "" || c.MaxSlots == nil || *c.MaxSlots != 4 {
-		t.Errorf("%+v, %v", c, err)
+	next, _, err := c.TakeOver(protocol.WorkerValues{}, protocol.WorkerValues{})
+	if err != nil || !reflect.DeepEqual(next, protocol.WorkerValues{}) {
+		t.Errorf("the example sets %+v, %v", next, err)
 	}
 }

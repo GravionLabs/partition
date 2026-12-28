@@ -28,7 +28,7 @@ const (
 	settingsLimitUsage  = "partition settings cost-limit (<usd> [--time-zone <zone>] | --clear) --by <user>"
 	settingsTargetUsage = "partition settings targets [lead-p85|handover-rate|conflicts-per-item|release-success-rate (<value> | --clear) --by <user>]"
 	settingsSchedUsage  = "partition settings schedule <user> <worker> [(<file> | --clear) --by <user>]"
-	settingsWorkerUsage = "partition settings worker <user> <worker> [(<file> | --clear) --by <user>]"
+	settingsWorkerUsage = "partition settings worker <user> <worker> [(<file> | --from <worker.yaml> | --clear) --by <user>]"
 	settingsDfltUsage   = "partition settings worker-defaults [(<file> | --clear) --by <user>]"
 	configImportUsage   = "partition config import <file> --by <user>"
 	noCostLimitToEndMsg = "Nothing changed: there is no limit."

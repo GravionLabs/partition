@@ -33,6 +33,9 @@ func configCommand(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "partition: %v\n", err)
 		return 1
 	}
+	for _, warning := range settings.PromptKeys() {
+		fmt.Fprintf(stderr, "partition: warning: config %s: %s\n", path, warning)
+	}
 	url := os.Getenv(envDatabaseURL)
 	if url == "" {
 		fmt.Fprintf(stdout, "Skipped the checks of repositories and users: %s is not set.\n", envDatabaseURL)

@@ -1,7 +1,6 @@
 package flow
 
 import (
-	_ "embed" // for the prompts of the pictures
 	"encoding/json"
 	"fmt"
 	"net/url"
@@ -29,16 +28,6 @@ const RefusedPicturesBranch = "pictures_in_change"
 // BrowserTag is the tag a worker needs for a session that takes or looks at
 // pictures.
 const BrowserTag = "browser"
-
-// picturesPrompt is added to the prompt of every implement and fix session of
-// an item whose policy names paths that need pictures, picturesReview to that
-// of its reviews. Like checkPrompt they are no part of the policy.
-//
-//go:embed prompts/pictures.md
-var picturesPrompt string
-
-//go:embed prompts/pictures-review.md
-var picturesReview string
 
 // PicturesBranch is the branch pictures of a pull request are committed to. It
 // is never merged.
@@ -126,14 +115,13 @@ func (d *decider) requiredTags(role string) []string {
 
 // reviewPictures tells a review to look at the pictures and name them, and the
 // second one why the first did not count.
-func (d *decider) reviewPictures(replace *strings.Replacer) string {
+func (d *decider) reviewPictures(job *Job) string {
 	if !d.needsPictures() {
 		return ""
 	}
-	text := "\n" + replace.Replace(strings.TrimSpace(picturesReview)) + "\n"
+	text := "\n" + d.part(job, partPicturesReview) + "\n"
 	if d.st.Unseen != "" {
-		text += "\nA review approved this pull request before, and that did not count: " + d.st.Unseen +
-			". If yours does not count either, a person has to look.\n"
+		text += "\n" + d.part(job, partPicturesAgain, "{reason}", d.st.Unseen) + "\n"
 	}
 	return text
 }

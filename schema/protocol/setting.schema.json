@@ -48,7 +48,7 @@
         "repo": false,
         "user": false,
         "worker": false,
-        "value": { "anyOf": [{ "type": "null" }, { "$ref": "#/$defs/workerDefaults" }] }
+        "value": { "anyOf": [{ "type": "null" }, { "$ref": "#/$defs/workerSettings" }] }
       }
     },
     {
@@ -254,8 +254,6 @@
         "lend": { "type": "boolean" },
         "time_limit": { "$ref": "#/$defs/text" },
         "grace": { "$ref": "#/$defs/text" },
-        "repositories": { "$ref": "#/$defs/string" },
-        "worktree_dir": { "$ref": "#/$defs/string" },
         "tiers": {
           "type": "object",
           "additionalProperties": {
@@ -272,10 +270,6 @@
         }
       },
       "additionalProperties": false
-    },
-    "workerDefaults": {
-      "allOf": [{ "$ref": "#/$defs/workerSettings" }],
-      "properties": { "shares": false }
     },
     "costLimit": {
       "type": "object",

@@ -128,7 +128,7 @@ func (w *Worker) countAndTell(ctx context.Context) {
 func (w *Worker) countKept(ctx context.Context) (keptFigures, error) {
 	var out keptFigures
 	r := &repositories{git: w.repos.git, timeout: w.repos.timeout, log: w.log}
-	all, err := r.listKept(ctx, w.config, []places{w.inForce().places}, false)
+	all, err := r.listKept(ctx, w.config, false)
 	if err != nil {
 		return out, err
 	}

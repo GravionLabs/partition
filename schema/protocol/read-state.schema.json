@@ -182,17 +182,13 @@
           "settings_current": {
             "type": "boolean"
           },
-          "max_slots": {
-            "$ref": "common.schema.json#/$defs/count"
-          },
           "harnesses": {
             "type": "array",
             "items": {
               "type": "object",
-              "required": ["harness", "models"],
+              "required": ["harness"],
               "properties": {
                 "harness": { "$ref": "common.schema.json#/$defs/name" },
-                "models": { "type": "array", "items": { "$ref": "common.schema.json#/$defs/name" } },
                 "tiers": { "type": "array", "items": { "$ref": "common.schema.json#/$defs/name" } },
                 "efforts": { "type": "array", "items": { "$ref": "common.schema.json#/$defs/name" } }
               },

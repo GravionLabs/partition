@@ -166,7 +166,7 @@ func TestACleanupRegistersAgainWithoutAWaitForTheNextCount(t *testing.T) {
 func TestTheWorktreeOfARunningSessionIsNotCounted(t *testing.T) {
 	f := newFixture(t)
 	j := job("release")
-	tree, err := f.worker.repos.prepare(context.Background(), j, f.worker.inForce().places)
+	tree, err := f.worker.repos.prepare(context.Background(), j, f.worker.config.places())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -281,33 +281,6 @@ func TestTheExchangeEndsTheCountFirstAndAFailedOneCountsAgain(t *testing.T) {
 	case <-measuring:
 	case <-time.After(10 * time.Second):
 		t.Fatal("no count after the failed exchange")
-	}
-}
-
-func TestAChangeOfThePathsAsksForACountAtTheNewOnes(t *testing.T) {
-	f := newFixture(t)
-	f.keepWorktree()
-	// The paths of the file lead elsewhere; those in force are the fixture's.
-	held := f.worker.config.fromFile()
-	f.worker.config.Repositories = filepath.Join(t.TempDir(), "{owner}", "{repo}")
-	f.worker.settings.current = &held
-	found, err := f.worker.countKept(context.Background())
-	if err != nil || found.worktrees != 1 {
-		t.Errorf("%+v, %v, want the worktree at the paths in force", found, err)
-	}
-
-	select {
-	case <-f.worker.kept.again:
-	default:
-	}
-	f.worker.config.Root = t.TempDir()
-	if in := f.apply(1, protocol.WorkerValues{Repositories: ptr("{owner}/{repo}")}); in.places.same(held.places) {
-		t.Fatalf("the paths were not taken: %+v", in)
-	}
-	select {
-	case <-f.worker.kept.again:
-	default:
-		t.Error("no count asked for after the change of the paths")
 	}
 }
 

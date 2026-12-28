@@ -141,3 +141,11 @@ The owner decided on 2026-12-27 which keys move, which wait for the precondition
 - **The file stays, kept in Git**: rejected. It is not so in operation, and partition cannot ask for it.
 - **The file as default and the store as override**: rejected, see [One source](#one-source).
 - **Move the rules of a merge now**: rejected. Sessions could change them.
+
+## Note of 2026-12-27: the keys of `worker.yaml`
+
+Decided with issue #1143 ([note of ADR 0010](0010-which-settings-live-in-the-file-and-which-in-the-store.md#note-of-2026-12-27-one-place-for-each-setting-of-a-worker)). It changes the table [`worker.yaml`](#workeryaml) and [the one exception](#one-source):
+
+- `repositories` and `worktree_dir` belong to the machine and are in the file only. `max_slots` and `root` are gone, and no key of the file says which models the store may set.
+- `slots`, `shares`, `lend`, `time_limit`, `grace` and the model and effort of a tier are in the store only.
+- The exception for a moved key of `worker.yaml` holds for one release and then ends.

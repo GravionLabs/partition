@@ -14,7 +14,7 @@ partition issue ready --check <owner/repo#n>
 
 It writes nothing and names every reason, such as the accept label, the mark, a skip label or an open blocker. It exits with 0 when the issue would be accepted. An issue that would be accepted and still does not run: see [state.md](state.md).
 
-Below `A session that delivers code will miss:` it, and `issue ready` before its question, name the parts the text lacks: a list of acceptance criteria, a `Touches:` line with a path, `Level: low|medium|high`, `Size: S|M|L`. They are warnings, not reasons why the issue is not taken. Tell the person of them before they accept; an issue for a report or a plan needs none of these parts. A changed text needs a new mark.
+Below `A session that delivers code will miss:` it, and `issue ready` before its question, name the parts the text lacks: a list of acceptance criteria, a `Touches:` line with a path, a `Tests:` line, `Level: low|medium|high`. They are warnings, not reasons why the issue is not taken. Tell the person of them before they accept; an issue for a report or a plan needs none of these parts. A changed text needs a new mark.
 
 They also list, below `` `Touches:` does not cover these paths of the `Tests:` line: ``, the paths in backticks of the `Tests:` line that `Touches:` leaves out. It is a hint: in the repository of partition, and for protected paths, such a test keeps the pull request from being merged without a person. Tell the person of it too.
 
