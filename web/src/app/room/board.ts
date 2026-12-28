@@ -31,15 +31,17 @@ import { KeepFocus } from "./keep-focus";
 import { PriorityMark } from "./priority-mark";
 import { injectNow, injectRepoFilter } from "./page";
 import { RepoFilter } from "./repo-filter";
-import { board, type Grouping, issue, lanes, stepLists } from "./view";
+import { board, countWords, type Grouping, lanes, workTags, type WorkState } from "./board-view";
+import { Prose } from "./reason";
+import { issue } from "./view";
 
 /** Below this width the board is one list per step. */
 export const narrowBelow = "(width < 640px)";
 
 /**
- * The open items by step, in the order of the flows. In the lanes Running and
- * Waiting, or grouped by repository or user as `?group=` of the address says;
- * on a narrow screen one list per step.
+ * The open items by step, in the order of the flows: a column per step, or with
+ * a lane per repository or user as `?group=` of the address says; on a narrow
+ * screen one list per step.
  */
 @Component({
   selector: "app-board",
@@ -58,6 +60,7 @@ export const narrowBelow = "(width < 640px)";
     KeepFocus,
     NgTemplateOutlet,
     PriorityMark,
+    Prose,
     RepoFilter,
     RouterLink,
   ],
@@ -68,7 +71,7 @@ export const narrowBelow = "(width < 640px)";
       min-width: 0;
     }
     /*
-     * One grid for every lane, so a step keeps its column. Many columns scroll
+     * One grid for the headings and every lane, so a step keeps its column. Many columns scroll
      * inside the board, not the page.
      */
     .board {
@@ -186,6 +189,14 @@ export const narrowBelow = "(width < 640px)";
     .since {
       display: block;
     }
+    /* The state of the card and, beside it, its priority. */
+    .tags {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: var(--h-space-2);
+      margin-bottom: var(--h-space-1);
+    }
   `,
   template: `
     <hx-page-header title="Board" subtitle="Where is every item?">
@@ -218,45 +229,45 @@ export const narrowBelow = "(width < 640px)";
               @for (column of view.columns; track column.step) {
                 <h2 class="step">
                   {{ column.step }}
-                  <span
-                    >{{ number(column.running.length) }} running,
-                    {{ number(column.waiting.length) }} waiting</span
-                  >
+                  <span>{{ countWords(column.cards) }}</span>
                 </h2>
               }
-              @for (lane of lanes(); track lane.name) {
-                <section class="lane" [attr.aria-label]="lane.name">
-                  <div class="lane-name">
-                    <div>
-                      <h2>
-                        {{ lane.name }} <span>{{ number(lane.count) }}</span>
-                      </h2>
-                      @if (!lane.count) {
-                        <hx-empty-state
-                          size="small"
-                          icon="pi pi-inbox"
-                          [headingLevel]="3"
-                          [title]="lane.empty"
-                        />
-                      }
+              @if (group()) {
+                @for (lane of lanes(); track lane.name) {
+                  <section class="lane" [attr.aria-label]="lane.name">
+                    <div class="lane-name">
+                      <div>
+                        <h2>
+                          {{ lane.name }} <span>{{ number(lane.count) }}</span>
+                        </h2>
+                      </div>
                     </div>
-                  </div>
-                  @for (cell of lane.cells; track cell.step) {
-                    @if (cell.cards.length) {
-                      <hx-card class="cell">
-                        <ng-container
-                          [ngTemplateOutlet]="list"
-                          [ngTemplateOutletContext]="{
-                            cell,
-                            label: cell.step + ', ' + lane.name,
-                          }"
-                        />
-                      </hx-card>
-                    } @else {
-                      <div class="cell empty"></div>
+                    @for (cell of lane.cells; track cell.step) {
+                      @if (cell.cards.length) {
+                        <hx-card class="cell">
+                          <ng-container
+                            [ngTemplateOutlet]="list"
+                            [ngTemplateOutletContext]="{
+                              cell,
+                              label: cell.step + ', ' + lane.name,
+                            }"
+                          />
+                        </hx-card>
+                      } @else {
+                        <div class="cell empty"></div>
+                      }
                     }
-                  }
-                </section>
+                  </section>
+                }
+              } @else {
+                @for (cell of view.columns; track cell.step) {
+                  <hx-card class="cell">
+                    <ng-container
+                      [ngTemplateOutlet]="list"
+                      [ngTemplateOutletContext]="{ cell, label: cell.step }"
+                    />
+                  </hx-card>
+                }
               }
             </div>
           } @else if (group()) {
@@ -268,10 +279,7 @@ export const narrowBelow = "(width < 640px)";
                     <div class="list">
                       <h3 class="step">
                         {{ cell.step }}
-                        <span
-                          >{{ number(cell.running) }} running,
-                          {{ number(cell.waiting) }} waiting</span
-                        >
+                        <span>{{ countWords(cell.cards) }}</span>
                       </h3>
                       <ng-container
                         [ngTemplateOutlet]="list"
@@ -286,14 +294,11 @@ export const narrowBelow = "(width < 640px)";
               </section>
             }
           } @else {
-            @for (cell of steps(); track cell.step) {
+            @for (cell of view.columns; track cell.step) {
               <section class="list">
                 <h2 class="step">
                   {{ cell.step }}
-                  <span
-                    >{{ number(cell.running) }} running,
-                    {{ number(cell.waiting) }} waiting</span
-                  >
+                  <span>{{ countWords(cell.cards) }}</span>
                 </h2>
                 <ng-container
                   [ngTemplateOutlet]="list"
@@ -319,17 +324,28 @@ export const narrowBelow = "(width < 640px)";
               [attr.data-key]="card.row.key"
             >
               <span class="hx-list-row-label">
+                <span class="tags">
+                  <hx-tag
+                    class="state"
+                    [severity]="tag(card.state).severity"
+                    [icon]="tag(card.state).icon"
+                    [value]="tag(card.state).value"
+                  />&ngsp;
+                  @if (card.row.priority) {
+                    <app-priority-mark
+                      [priority]="card.row.priority"
+                      [raisedBy]="card.row.raisedBy"
+                    />
+                  }
+                </span>&ngsp;
                 <span class="number">#{{ card.row.number }}</span
                 >&ngsp;
                 <span class="title">{{ card.row.title || "No title" }}</span>
                 @if (filter.named() && group() !== "repo") {
                   <span class="repo">{{ card.row.repo }}</span>
                 }
-                @if (card.row.paused) {
-                  <hx-tag class="paused" severity="warn" icon="pi pi-pause" value="Paused" />
-                }
                 <span class="line">
-                  {{ card.row.line }}
+                  &ngsp;<app-prose [text]="card.row.line" />&ngsp;
                   @if (card.row.since) {
                     <span class="since"
                       >{{ card.since }}
@@ -337,12 +353,6 @@ export const narrowBelow = "(width < 640px)";
                     /></span>
                   }
                 </span>
-                @if (card.row.priority) {
-                  <app-priority-mark
-                    [priority]="card.row.priority"
-                    [raisedBy]="card.row.raisedBy"
-                  />
-                }
               </span>
             </a>
             <a
@@ -371,6 +381,8 @@ export const narrowBelow = "(width < 640px)";
 export class Board {
   protected readonly number = number;
   protected readonly issue = issue;
+  protected readonly countWords = countWords;
+  protected readonly tag = (state: WorkState) => workTags[state];
   protected readonly githubName = githubName;
   private readonly store = inject(StateStore);
   private readonly router = inject(Router);
@@ -379,7 +391,7 @@ export class Board {
   protected readonly now = injectNow();
   /** As the address says; another word there is no grouping. */
   protected readonly groupings = [
-    { value: "", label: "Running and waiting" },
+    { value: "", label: "None" },
     { value: "repo", label: "Repository" },
     { value: "user", label: "User" },
   ];
@@ -399,9 +411,6 @@ export class Board {
   });
   protected readonly lanes = computed(() =>
     lanes(this.view()?.columns ?? [], this.group()),
-  );
-  protected readonly steps = computed(() =>
-    stepLists(this.view()?.columns ?? []),
   );
 
   constructor() {

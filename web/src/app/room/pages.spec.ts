@@ -50,15 +50,17 @@ async function render(snapshot: ReadState, path: string): Promise<void> {
 }
 
 const clean = (e: Element) => e.textContent!.replace(/\s+/g, ' ').trim();
-const cell = (lane: string, column: number) =>
-  element.querySelectorAll(`app-board section[aria-label="${lane}"] .cell`)[column];
-const cardsOf = (lane: string, column: number) =>
-  [...cell(lane, column).querySelectorAll('a[data-key]:not([target])')].map(clean);
+/** The cells of the board, without a grouping one per column. */
+const cell = (column: number) => element.querySelectorAll('app-board .board .cell')[column];
+/** A card without its tag, and the tag. */
+const cardText = (card: Element) => {
+  const tag = clean(card.querySelector('hx-tag.state')!);
+  return `${tag}: ${clean(card).replace(`${tag} `, '')}`;
+};
 const columns = () =>
   [...element.querySelectorAll('app-board h2.step')].map((heading, at) => ({
     heading: clean(heading),
-    running: cardsOf('Running', at),
-    waiting: cardsOf('Waiting', at),
+    cards: [...cell(at).querySelectorAll('a[data-key]:not([target])')].map(cardText),
   }));
 function expectGitHubLink(within: Element, repo: string, number: number): void {
   const github = within.querySelector<HTMLAnchorElement>(
@@ -70,10 +72,6 @@ function expectGitHubLink(within: Element, repo: string, number: number): void {
     `${repo} #${number} on GitHub (opens in a new tab)`,
   );
 }
-const lanes = () =>
-  [...element.querySelectorAll('app-board .lane-name')].map((name) =>
-    [...name.querySelectorAll('h2, hx-empty-state')].map(clean).join(' '),
-  );
 const link = (label: string) =>
   [...element.querySelectorAll<HTMLAnchorElement>('hx-nav-rail a')].find((a) =>
     (a.textContent + (a.getAttribute('title') ?? '')).includes(label),
@@ -147,13 +145,14 @@ describe('Board', () => {
     await render(full(), '/board');
 
     expect(columns().map((c) => c.heading)).toEqual([
-      'implement 0 running, 1 waiting',
-      'review 1 running, 0 waiting',
-      'merge 1 running, 0 waiting',
-      'moon_phase 0 running, 1 waiting',
-      'handover 0 running, 1 waiting',
+      'implement 1 waiting',
+      'review 1 running',
+      'merge 1 running',
+      'moon_phase 1 waiting',
+      'handover 1 needs you',
     ]);
-    expect(lanes()).toEqual(['Running 2', 'Waiting 3']);
+    // A column per step and no lanes.
+    expect(element.querySelector('app-board .lane')).toBeNull();
     expect(element.querySelector('app-board')!.textContent).toContain('Merged items: 2');
     expect(element.querySelector('app-board')!.textContent).not.toContain('Done');
   });
@@ -168,9 +167,8 @@ describe('Board', () => {
 
     expect(columns()).toEqual([
       {
-        heading: 'handover 0 running, 1 waiting',
-        running: [],
-        waiting: ['#1 No title Waits for a person.'],
+        heading: 'handover 1 needs you',
+        cards: ['Needs you: #1 No title No reason was recorded.'],
       },
     ]);
     expect(clean(element.querySelector('app-board')!)).toContain('Closed or taken back: 2');
@@ -184,9 +182,8 @@ describe('Board', () => {
 
     expect(columns()).toEqual([
       {
-        heading: 'moon_phase 0 running, 1 waiting',
-        running: [],
-        waiting: ['#3 T <b>x</b> Waits in the step moon_phase.'],
+        heading: 'moon_phase 1 waiting',
+        cards: ['Waiting: #3 T <b>x</b> Waits in the step moon_phase.'],
       },
     ]);
     expect(element.querySelector('app-board b')).toBeNull();
@@ -211,7 +208,7 @@ describe('Board', () => {
   it('links a card to GitHub apart, named and announced as a new tab', async () => {
     await render(full(), '/board');
 
-    expectGitHubLink(cell('Waiting', 0), 'acme/shop', 4);
+    expectGitHubLink(cell(0), 'acme/shop', 4);
   });
 
   it('opens the page of the item on a click, and keeps the filter', async () => {
@@ -248,34 +245,42 @@ describe('Board', () => {
     const items = [item(2, 'review'), item(4), item(6, 'fix'), item(7, 'merge')];
     await render(state(1, { items, leases: [lease(2)], waiting_jobs: [waiting] }), '/board');
 
-    const cards = columns().flatMap((c) => [...c.running, ...c.waiting]);
-    expect(cards.map((c) => c.split(' ,')[0])).toEqual([
-      expect.stringContaining('#4 No title No suitable worker has a free slot. Queued 2 min ago'),
-      expect.stringContaining('#2 No title review on mac Started 4 min ago'),
-      '#6 No title Waits for its next session.',
-      '#7 No title Waits for the merge.',
+    expect(columns().flatMap((c) => c.cards)).toEqual([
+      expect.stringContaining(
+        'Waiting: #4 No title No suitable worker has a free slot. Queued 2 min ago',
+      ),
+      expect.stringContaining('Running: #2 No title review on mac Started 4 min ago'),
+      'Waiting: #6 No title Waits for its next session.',
+      'Waiting: #7 No title Waits for the merge.',
     ]);
   });
 
-  it('keeps an empty lane and says so', async () => {
-    await render(state(1, { items: [item(1, 'fix')] }), '/board');
+  it('has one tag above the title of each card, with the priority beside it', async () => {
+    const items = [{ ...item(1, 'fix'), priority: 'high' as const }];
+    await render(state(1, { items }), '/board');
 
-    expect(lanes()).toEqual(['Running 0 Nothing is running.', 'Waiting 1']);
+    const card = element.querySelector('app-board a[data-key="acme/shop#1"]')!;
+    expect(card.querySelectorAll('hx-tag.state')).toHaveLength(1);
+    const tags = card.querySelector('.tags')!;
+    expect(clean(tags)).toBe('Waiting High priority');
+    expect(tags.compareDocumentPosition(card.querySelector('.title')!)).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+    expect(tags.querySelector('hx-tag.state .hx-tag-icon')!.className).toContain('pi pi-clock');
   });
 
-  it('names lanes and lists, and keeps the focus on a card that changes its lane', async () => {
+  it('keeps the focus on a card that changes its state', async () => {
     await render(full(), '/board');
     const list = (name: string) => element.querySelector(`app-board hx-list[aria-label="${name}"]`)!;
-    const card = list('review, Running').querySelector('a')!;
-    card.focus();
+    list('review').querySelector('a')!.focus();
 
     dispatcher.snapshot = { ...full(), position: 11, leases: [lease(2)] };
     dispatcher.stream.send(event(11, 'item.step_changed', { to: 'review' }, 5));
     await settle(1000);
 
-    const moved = list('review, Waiting').querySelector('a')!;
-    expect(moved).not.toBeNull();
-    expect(document.activeElement).toBe(moved);
+    const card = list('review').querySelector('a')!;
+    expect(clean(card.querySelector('hx-tag.state')!)).toBe('Waiting');
+    expect(document.activeElement).toBe(card);
   });
 
   it('builds its lists and cards from the components of the library', async () => {
@@ -284,9 +289,6 @@ describe('Board', () => {
     const cards = [...element.querySelectorAll('app-board hx-card.cell')];
     expect(cards).toHaveLength(1);
     expect(cards[0].querySelector('hx-list li > a.hx-list-row[data-key]')).not.toBeNull();
-    // A cell without a card keeps its place and is no card.
-    expect(element.querySelector('app-board div.cell.empty')).not.toBeNull();
-    expect(element.querySelector('app-board .lane-name hx-empty-state')).not.toBeNull();
 
     // The link to GitHub is the action of its row: ArrowRight reaches it, Tab does not.
     const row = cards[0].querySelector<HTMLAnchorElement>('a.hx-list-row')!;
@@ -349,7 +351,7 @@ describe('Board, the order of the columns', () => {
       'approval',
       'handover',
     ]);
-    expect(headings()[0]).toBe('implement 0 running, 1 waiting');
+    expect(headings()[0]).toBe('implement 1 waiting');
   });
 
   it('gives a step no flow names a column, before those for a person', async () => {
@@ -404,7 +406,8 @@ describe('Board, grouped', () => {
 
   it('has a heading per repository, and keeps the choice in the address', async () => {
     await render(mixed(), '/board');
-    expect(groups()).toEqual(['Running 2', 'Waiting 3']);
+    expect(groups()).toEqual([]);
+    expect(chosen('group')).toBe('None');
 
     await choose('Repository');
     expect(TestBed.inject(Router).url).toBe('/board?group=repo');
@@ -412,9 +415,9 @@ describe('Board, grouped', () => {
     expect(element.querySelector('app-board .repo')).toBeNull();
     expect(element.querySelector('app-board hx-list[aria-label="review, acme/app"]')).not.toBeNull();
 
-    await choose('Running and waiting');
+    await choose('None');
     expect(TestBed.inject(Router).url).toBe('/board');
-    expect(groups()).toEqual(['Running 2', 'Waiting 3']);
+    expect(groups()).toEqual([]);
   });
 
   it('has a heading per user, from the address, and shows every card once', async () => {
@@ -425,15 +428,23 @@ describe('Board, grouped', () => {
     expect(element.querySelectorAll('app-board li').length).toBe(5);
     expect(reachable()).toBe(5);
     expect(element.querySelector('app-board')!.textContent).toContain('Started');
+    // The headers and the tags are those of the board without a grouping.
+    expect(headings()).toContain('handover 1 needs you');
+    expect(element.querySelectorAll('app-board hx-tag.state')).toHaveLength(5);
+  });
+
+  it('leaves the cell of a group without a card empty', async () => {
+    await render(mixed(), '/board?group=user');
+
+    const empty = element.querySelector('app-board .lane .cell.empty')!;
+    expect(empty.children.length).toBe(0);
   });
 
   it('ignores a word it does not know', async () => {
     await render(mixed(), '/board?group=moon');
 
-    expect(groups()).toEqual(['Running 2', 'Waiting 3']);
-    expect(chosen('group')).toBe(
-      'Running and waiting',
-    );
+    expect(groups()).toEqual([]);
+    expect(chosen('group')).toBe('None');
   });
 
   it('keeps the focus on a card that changes its column', async () => {
@@ -452,16 +463,6 @@ const reachable = () =>
   [...element.querySelectorAll<HTMLAnchorElement>('app-board li > a')].filter(
     (a) => a.hasAttribute('href') && a.tabIndex === 0 && !a.closest('[hidden], [inert]'),
   ).length;
-
-describe('Board, empty cells', () => {
-  it('are placeholders without a list', async () => {
-    await render(state(1, { items: [item(1, 'fix')] }), '/board');
-
-    expect(cell('Running', 0).classList).toContain('empty');
-    expect(cell('Running', 0).children.length).toBe(0);
-    expect(cell('Waiting', 0).classList).not.toContain('empty');
-  });
-});
 
 describe('Board, narrow', () => {
   let resize: (narrow: boolean) => Promise<void>;
@@ -494,7 +495,7 @@ describe('Board, narrow', () => {
 
     expect(element.querySelector('app-board .board')).toBeNull();
     expect(lists()).toEqual(['implement', 'review']);
-    expect(headings()).toEqual(['implement 0 running, 1 waiting', 'review 1 running, 1 waiting']);
+    expect(headings()).toEqual(['implement 1 waiting', 'review 1 running, 1 waiting']);
     const review = element.querySelector('app-board hx-list[aria-label="review"]')!;
     expect([...review.querySelectorAll('.number')].map(clean)).toEqual(['#2', '#1']);
   });
@@ -864,8 +865,7 @@ describe('Filter', () => {
     link('Board').click();
     await settle();
     expect(TestBed.inject(Router).url).toBe('/board?repo=acme%2Fapp');
-    expect(columns().map((c) => c.heading)).toEqual(['review 1 running, 0 waiting']);
-    expect(lanes()).toEqual(['Running 1', 'Waiting 0 Nothing is waiting.']);
+    expect(columns().map((c) => c.heading)).toEqual(['review 1 running']);
     expect(element.querySelector('app-board')!.textContent).toContain('Merged items: 1');
 
     link('Workers').click();
