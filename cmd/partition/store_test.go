@@ -145,7 +145,8 @@ func TestStoreCommands(t *testing.T) {
 		t.Errorf("item show of no item: stderr %q", errOut)
 	}
 
-	if out, _ := cmd(0, "report", "--since", "2026-12-22"); !strings.Contains(out, "| Merged by partition | 0 |") {
+	if out, _ := cmd(0, "report", "--since", "2026-12-22"); !strings.Contains(out, "| Merged by partition | 0 |") ||
+		!strings.Contains(out, "### Complexity") {
 		t.Errorf("report printed %q", out)
 	}
 	if out, _ := cmd(0, "report", "--since", "2026-12-22", "--until", "2026-12-22T08:00", "--format", "json"); !json.Valid([]byte(out)) || !strings.Contains(out, `"until": "2026-12-22T08:00:00Z"`) {

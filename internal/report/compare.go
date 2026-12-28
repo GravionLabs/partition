@@ -120,6 +120,8 @@ type Comparison struct {
 	// GroupDifferences is After less Before for the groups of either period,
 	// after GroupBy only.
 	GroupDifferences *GroupDifferences `json:"group_differences,omitzero"`
+	// Complexity is there after ReadComplexity only.
+	Complexity *Complexity `json:"complexity,omitzero"`
 }
 
 // ListFindings adds every finding of both periods to the comparison.
@@ -348,6 +350,19 @@ func (c Comparison) Markdown(w io.Writer) error {
 	c.reasonsMarkdown(&b)
 	c.commandMarkdown(&b)
 
+	c.handoverReasonsMarkdown(&b)
+	c.basesMarkdown(&b)
+	c.groupsMarkdown(&b)
+	c.findingsMarkdown(&b)
+	c.Complexity.markdown(&b)
+	_, err := io.WriteString(w, b.String())
+	return err
+}
+
+// handoverReasonsMarkdown writes how often each reason handed over in both
+// periods.
+func (c Comparison) handoverReasonsMarkdown(b *strings.Builder) {
+	x, y := c.Before, c.After
 	// A reason missing in a known period was seen zero times there.
 	counts := func(s Side) map[string]int {
 		out := map[string]int{}
@@ -368,14 +383,9 @@ func (c Comparison) Markdown(w io.Writer) error {
 			return fmt.Sprint(n)
 		}
 		for _, reason := range slices.Sorted(maps.Keys(all)) {
-			fmt.Fprintf(&b, "| %s | %s | %s |\n", cell(reason), of(x, before[reason]), of(y, after[reason]))
+			fmt.Fprintf(b, "| %s | %s | %s |\n", cell(reason), of(x, before[reason]), of(y, after[reason]))
 		}
 	}
-	c.basesMarkdown(&b)
-	c.groupsMarkdown(&b)
-	c.findingsMarkdown(&b)
-	_, err := io.WriteString(w, b.String())
-	return err
 }
 
 // basesMarkdown writes how often and how long the base of each repository was

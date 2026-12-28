@@ -728,6 +728,14 @@ Names: command line `report`, "Cost per merged item"; protocol `cost_usd_per_mer
 
 _Avoid_: price per item
 
+### Use not visible
+
+The use of a part of partition is not visible when no event shows it, so that nothing says whether it is used ([how to read it](docs/figures.md#complexity)).
+
+Names: command line `partition report`, "Use not visible"; protocol `use_not_visible`; labels none; web app none.
+
+_Avoid_: unused, dead
+
 ### Merged
 
 The merged items of a period are those partition merged in it ([how to read it](docs/figures.md#merged)).
