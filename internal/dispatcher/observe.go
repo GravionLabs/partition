@@ -45,23 +45,31 @@ const (
 // days ago, or the length of its rhythm when that is longer. Without an
 // earlier one it is the length of the rhythm, 7 days without a rhythm.
 func ObserveSince(ctx context.Context, s *store.Store, repo string, rhythm config.Rhythm, now time.Time) (time.Time, error) {
+	runs, err := limitReadsOf(s).taskRuns(ctx, flow.KindObserve, repo, now)
+	return observeSince(runs, rhythm, now), err
+}
+
+// observeSince decides ObserveSince from the observations of the repository,
+// the newest first.
+func observeSince(runs []store.TaskRun, rhythm config.Rhythm, now time.Time) time.Time {
 	length := time.Duration(rhythm.Days()) * 24 * time.Hour
 	if length == 0 {
 		length = observeAtMost
 	}
-	since := now.Add(-length)
-	earliest := now.Add(-max(observeAtMost, length))
-	err := s.InTx(ctx, func(ctx context.Context, tx store.Tx) error {
-		runs, err := s.TaskRunsTx(ctx, tx, repo, flow.KindObserve, flow.EventTaskRequested, now)
-		if i := slices.IndexFunc(runs, func(r store.TaskRun) bool { return r.Step == flow.StepDone && !patternStarted(r.Cause) }); i >= 0 {
-			since = runs[i].Started
-			if since.Before(earliest) {
-				since = earliest
-			}
-		}
-		return err
-	})
-	return since, err
+	i := slices.IndexFunc(runs, func(r store.TaskRun) bool { return r.Step == flow.StepDone && !patternStarted(r.Cause) })
+	if i < 0 {
+		return now.Add(-length)
+	}
+	if earliest := now.Add(-max(observeAtMost, length)); runs[i].Started.Before(earliest) {
+		return earliest
+	}
+	return runs[i].Started
+}
+
+// countOpenProposals counts the open proposals of a repository, without those of
+// reviews and breakdowns.
+func countOpenProposals(ctx context.Context, s *store.Store, tx store.Tx, repo string) (int, error) {
+	return s.OpenProposalsTx(ctx, tx, repo, events.ProposalWritten, events.ProposalState, reviewEntry, breakdownEntry)
 }
 
 // observeLimits refuses the start of an observation with too many open
@@ -70,7 +78,7 @@ func ObserveSince(ctx context.Context, s *store.Store, repo string, rhythm confi
 // allows it. A task no worker ever took, a dropped one, is no run.
 func observeLimits(s *store.Store, allowCost, byRhythm bool, now time.Time) func(context.Context, store.Tx, string) error {
 	return func(ctx context.Context, tx store.Tx, repo string) error {
-		open, err := s.OpenProposalsTx(ctx, tx, repo, events.ProposalWritten, events.ProposalState, reviewEntry, breakdownEntry)
+		open, err := countOpenProposals(ctx, s, tx, repo)
 		if err != nil {
 			return err
 		}

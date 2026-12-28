@@ -5,6 +5,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"slices"
@@ -26,17 +28,6 @@ type scheduleEnv struct {
 	repos  *StoredRepositories
 	source issues
 	labels int64
-}
-
-// failingSource is a source that cannot be read.
-type failingSource struct {
-	RefineSource
-	calls int
-}
-
-func (f *failingSource) LabeledIssues(context.Context, string, string) ([]github.RefineIssue, error) {
-	f.calls++
-	return nil, errors.New("no answer")
 }
 
 func newScheduleEnv(t *testing.T, edit func(*config.Repo), source ...github.RefineIssue) *scheduleEnv {
@@ -222,93 +213,168 @@ func TestLabelsStartOneRunAlsoOverARestart(t *testing.T) {
 	}
 }
 
-func TestALabelThatIsNotTakenIsDoneWith(t *testing.T) {
-	t.Parallel()
-	e := newScheduleEnv(t, onLabel, labeled(3, "feature"))
-	e.to(0, 10, 1)
-	e.label(3)
-	e.to(0, 10, 20)
-	e.react()
-	if e.runs() != 0 || e.events(EventRefineSkipped) != 1 {
-		t.Fatalf("%d runs, %d skipped", e.runs(), e.events(EventRefineSkipped))
-	}
-	e.source = issues{labeled(3, "pbi")}
-	e.to(0, 11, 0)
-	if e.runs() != 0 {
-		t.Fatal("started without a new label")
+// memorySchedule is the refine schedule on a store in memory. The repository is
+// a setting of the store, so that the log says since when a key holds.
+type memorySchedule struct {
+	*memoryStore
+	schedule refineSchedule
+	repo     config.Repo
+	// takes says that a run takes an issue; err is why none can start.
+	takes  bool
+	err    error
+	starts int
+}
+
+func newMemorySchedule(t *testing.T, edit func(*config.Repo)) *memorySchedule {
+	t.Helper()
+	m := &memorySchedule{memoryStore: newMemoryStore(t), takes: true}
+	m.schedule = refineSchedule{store: m, now: m.clock.Now, log: slog.New(slog.DiscardHandler), retries: map[string]retry{},
+		start: func(_ context.Context, _ refineSettings, repo string, why refineRecord) (StartedRefine, error) {
+			m.starts++
+			if m.err != nil || !m.takes {
+				return StartedRefine{}, m.err
+			}
+			return StartedRefine{Run: m.request(why)}, nil
+		}}
+	m.repo = config.Repo{Repo: repo, Base: "main", User: "owner", RefineIssues: true}
+	m.change(edit)
+	return m
+}
+
+// request records a run, as startRefine does.
+func (m *memorySchedule) request(why refineRecord) int {
+	why.Repo, why.Run = repo, len(m.events(EventRefineRequested))+1
+	why.Issues = []RefineTaken{{Number: 3}}
+	m.write(store.SourceDispatcher, EventRefineRequested, nil, why)
+	return why.Run
+}
+
+func (m *memorySchedule) change(edit func(*config.Repo)) {
+	edit(&m.repo)
+	m.set(store.SettingScope{Repo: repo}, SettingRepository, m.json(m.repo))
+}
+
+func (m *memorySchedule) file() *config.File { return &config.File{Repos: []config.Repo{m.repo}} }
+
+// pass moves the clock and looks once.
+func (m *memorySchedule) pass(at time.Time) error {
+	m.to(at)
+	return m.schedule.run(m.t.Context(), m.file(), []string{repo})
+}
+
+// want compares the number of runs and of skips in the log.
+func (m *memorySchedule) want(runs, skips int) {
+	m.t.Helper()
+	if r, s := len(m.events(EventRefineRequested)), len(m.events(EventRefineSkipped)); r != runs || s != skips {
+		m.t.Fatalf("%d runs and %d skips, want %d and %d", r, s, runs, skips)
 	}
 }
 
-// blockers are what holds every start back, and how each ends.
-var blockers = []struct {
-	name, says    string
-	start, finish func(*scheduleEnv)
-}{
-	{"an open run", "run 1 is open", func(e *scheduleEnv) {
-		if _, err := StartRefine(e.ctx, e.store, e, e.repos.Current(), repo, []int{9}); err != nil {
-			e.t.Fatal(err)
+func (m *memorySchedule) next() string {
+	m.t.Helper()
+	return must(describeNextRefine(m.t.Context(), m, m.file(), repo, m.clock.Now()))(m.t)
+}
+
+func TestALabelThatIsNotTakenIsDoneWith(t *testing.T) {
+	t.Parallel()
+	m := newMemorySchedule(t, onLabel)
+	m.takes = false
+	m.write(events.SourceGitHub, events.RefineLabeled, nil, marked(3, jan(2, 10, 1)))
+	for _, minute := range []int{20, 21} {
+		if err := m.pass(jan(2, 10, minute)); err != nil {
+			t.Fatal(err)
 		}
-		e.react()
-	}, func(e *scheduleEnv) { e.discard() }},
-	{"a pause of the instance", "the instance is paused",
-		func(e *scheduleEnv) { e.pause("") }, func(e *scheduleEnv) { e.unpause("") }},
-	{"a pause of the repository", "the repository is paused",
-		func(e *scheduleEnv) { e.pause(repo) }, func(e *scheduleEnv) { e.unpause(repo) }},
-	{"the cost limit", "the cost limit of the day is reached", func(e *scheduleEnv) {
-		if err := e.tracker.Accept(e.ctx, ref(20)); err != nil {
-			e.t.Fatal(err)
-		}
-		e.react()
-		e.finishCosting(e.take(), `{}`, 3)
-		e.setLimit(1)
-	}, func(e *scheduleEnv) { e.setLimit(100) }},
-	{"refine_issues off", "refine_issues is off",
-		func(e *scheduleEnv) { e.change(func(r *config.Repo) { r.RefineIssues = false }) },
-		func(e *scheduleEnv) { e.change(func(r *config.Repo) { r.RefineIssues = true }) }},
-	{"a repository that is switched off", "the repository is switched off",
-		func(e *scheduleEnv) { e.change(func(r *config.Repo) { r.Off = true }) },
-		func(e *scheduleEnv) { e.change(func(r *config.Repo) { r.Off = false }) }},
+	}
+	m.want(0, 1)
+	if ev := m.events(EventRefineSkipped)[0]; ev.Key != "refine-skipped/"+repo+"/label/103" {
+		t.Errorf("key %s", ev.Key)
+	}
+	m.takes = true
+	if err := m.pass(jan(2, 11, 0)); err != nil {
+		t.Fatal(err)
+	}
+	m.want(0, 1)
 }
 
 func TestWhatHoldsARunBackIsReadAndTheSkipOfTheDayWritten(t *testing.T) {
 	t.Parallel()
-	e := newScheduleEnv(t, at("11:00 UTC"), labeled(3, "pbi"), labeled(9, "pbi"))
-	for _, b := range blockers {
-		b.start(e)
-		e.wantShow("Next run: none while " + b.says + ".")
-		b.finish(e)
-		e.wantShow("Next run: 2030-01-02 11:00 UTC, by refine_at")
-	}
-	before := e.runs()
-	e.pause("")
-	e.to(0, 11, 0)
-	e.unpause("")
-	e.to(0, 12, 0)
-	if e.runs() != before || e.events(EventRefineSkipped) != 1 {
-		t.Fatalf("%d runs, %d skipped", e.runs()-before, e.events(EventRefineSkipped))
+	for name, c := range map[string]struct {
+		says        string
+		hold, let   func(*memorySchedule)
+		runs, skips int
+	}{
+		"an open run": {"run 1 is open", func(m *memorySchedule) { m.request(refineRecord{Named: true}) },
+			func(m *memorySchedule) {
+				m.write(store.SourceDispatcher, EventRefineDiscarded, nil, refineRecord{Repo: repo, Run: 1})
+			}, 1, 1},
+		"a pause of the instance": {"the instance is paused", func(m *memorySchedule) { m.pause("", "") },
+			func(m *memorySchedule) { m.unpause("") }, 0, 1},
+		"a pause of the repository": {"the repository is paused", func(m *memorySchedule) { m.pause(repo, "") },
+			func(m *memorySchedule) { m.unpause(repo) }, 0, 1},
+		"the cost limit": {"the cost limit of the day is reached", func(m *memorySchedule) {
+			m.spent = append(m.spent, memoryCost{ref(20), m.clock.Now(), 3})
+			m.setDayLimit(1)
+		}, func(m *memorySchedule) { m.setDayLimit(100) }, 0, 1},
+		"refine_issues off": {"refine_issues is off", func(m *memorySchedule) { m.change(func(r *config.Repo) { r.RefineIssues = false }) },
+			func(m *memorySchedule) { m.change(func(r *config.Repo) { r.RefineIssues = true }) }, 0, 1},
+		"a repository that is switched off": {"the repository is switched off", func(m *memorySchedule) { m.change(func(r *config.Repo) { r.Off = true }) },
+			func(m *memorySchedule) { m.change(func(r *config.Repo) { r.Off = false }) }, 0, 1},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			m := newMemorySchedule(t, at("11:00 UTC"))
+			c.hold(m)
+			if got := m.next(); !strings.Contains(got, "Next run: none while "+c.says+".") {
+				t.Errorf("held back: %q", got)
+			}
+			if err := m.pass(jan(2, 11, 0)); err != nil {
+				t.Fatal(err)
+			}
+			m.want(c.runs, c.skips)
+			c.let(m)
+			if err := m.pass(jan(2, 12, 0)); err != nil {
+				t.Fatal(err)
+			}
+			m.want(c.runs, c.skips)
+			if got := m.next(); !strings.HasPrefix(got, "Next run: 2030-01-03 11:00 UTC, by refine_at") {
+				t.Errorf("afterwards: %q", got)
+			}
+		})
 	}
 }
 
 func TestARunThatCannotBeReadIsTriedAgainLater(t *testing.T) {
 	t.Parallel()
-	e := newScheduleEnv(t, at("11:00 UTC"), labeled(3, "pbi"))
-	failing := &failingSource{}
-	e.reactor.refine = failing
-	e.clock.Advance(time.Hour)
-	for range 3 {
-		if err := e.reactor.ProcessAll(e.ctx); err != nil && !strings.Contains(err.Error(), "no answer") {
+	m := newMemorySchedule(t, at("11:00 UTC"))
+	m.err = errors.New("no answer")
+	if err := m.pass(jan(2, 11, 0)); !errors.Is(err, m.err) {
+		t.Fatalf("the failure is not told: %v", err)
+	}
+	for range 2 {
+		if err := m.pass(jan(2, 11, 0)); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if failing.calls != 1 || e.events(EventRefineSkipped) != 0 {
-		t.Fatalf("%d reads, %d skipped", failing.calls, e.events(EventRefineSkipped))
+	m.want(0, 0)
+	if m.starts != 1 {
+		t.Fatalf("%d reads at once", m.starts)
 	}
-	e.reactor.refine = e
-	e.clock.Advance(closeRetry)
-	e.react()
-	if e.runs() != 1 {
-		t.Fatal("the run of the day was lost")
+	m.err = nil
+	if err := m.pass(jan(2, 11, 0).Add(closeRetry)); err != nil {
+		t.Fatal(err)
 	}
+	m.want(1, 0)
+}
+
+// A person starts a run between the look and the start.
+func TestADueRunGivesWayToOneThatWasJustOpened(t *testing.T) {
+	t.Parallel()
+	m := newMemorySchedule(t, at("11:00 UTC"))
+	m.err = fmt.Errorf("run 1: %w", ErrRefineOpen)
+	if err := m.pass(jan(2, 11, 0)); err != nil {
+		t.Fatal(err)
+	}
+	m.want(0, 0)
 }
 
 // asOf is the setting of the repository from a time on: refine_at, empty for

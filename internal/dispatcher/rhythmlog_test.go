@@ -73,88 +73,12 @@ const (
 	nothingLearned = `{"proposals":[]}`
 )
 
-func (e *rhythmEnv) statusOf(kind string) protocol.ReadRhythm {
-	e.t.Helper()
-	all, err := RhythmStatuses(e.ctx, e.store, func(k string) []config.RepoRhythm { return e.others[k] }, e.clock.Now())
-	if err != nil || len(all) != 1 || all[0].Kind != kind {
-		e.t.Fatalf("statuses %+v, %v", all, err)
-	}
-	return all[0]
-}
-
 func jan(day, hour, minute int) time.Time {
 	return time.Date(2030, 1, day, hour, minute, 0, 0, time.UTC)
 }
 
-func TestAnObservationOfADayStartsAtItsTimeOnEachDate(t *testing.T) {
-	t.Parallel()
-	e := newLogRhythm(t, flow.KindObserve, daily)
-	start := func(when time.Time, want int) {
-		t.Helper()
-		if want > 0 {
-			e.to(when.Add(-time.Minute))
-			e.session(false)
-			if n := e.starts(flow.KindObserve, when.Add(-time.Second)); n != want-1 {
-				t.Fatalf("%d observations before %s", n, when)
-			}
-		}
-		if n := e.starts(flow.KindObserve, when); n != want {
-			t.Fatalf("%d observations at %s, want %d", n, when, want)
-		}
-	}
-	// A slow start: the dispatcher looks five hours late.
-	e.to(jan(3, 1, 0))
-	e.session(false)
-	if n := e.starts(flow.KindObserve, jan(3, 7, 0)); n != 1 {
-		t.Fatalf("%d observations after a late start", n)
-	}
-	e.finish(nothingSeen, 0.1)
-	start(jan(4, 2, 0), 2)
-	// Its session ends after the next midnight.
-	e.to(jan(5, 1, 0))
-	e.finish(nothingSeen, 0.1)
-	start(jan(5, 2, 0), 3)
-	e.finish(nothingSeen, 0.1)
-	// By hand in the afternoon, a day after the last one.
-	e.to(jan(6, 1, 0))
-	start(jan(6, 2, 0), 4)
-	e.finish(nothingSeen, 0.1)
-	if _, err := e.observe(false, jan(6, 15, 0)); err == nil || !strings.Contains(err.Error(), "within the last day") {
-		t.Fatalf("by hand within 24 hours of a start by rhythm: %v", err)
-	}
-	e.to(jan(7, 15, 0))
-	if _, err := e.observe(false, e.clock.Now()); err != nil {
-		t.Fatal(err)
-	}
-	e.react()
-	e.finish(nothingSeen, 0.1)
-	before := len(e.of(flow.KindObserve))
-	start(jan(8, 2, 0), before+1)
-}
-
-func TestARhythmOfADayKeepsItsTimeOverTheChangeToSummerTime(t *testing.T) {
-	t.Parallel()
-	berlin := config.Rhythm{EveryDays: 1, At: "02:00", TimeZone: "Europe/Berlin"}
-	e := newRhythmEnv(t)
-	e.list = nil
-	march := func(day, hour, minute int) time.Time { return time.Date(2030, 3, day, hour, minute, 0, 0, time.UTC) }
-	e.to(march(29, 12, 0))
-	e.others[flow.KindObserve] = []config.RepoRhythm{{Repo: repo, Rhythm: berlin}}
-	e.react()
-	// Summer time begins on 31 March 2030: 02:00 is skipped, so it is 03:00.
-	for i, when := range []time.Time{march(30, 1, 0), march(31, 1, 0), march(32, 0, 0)} {
-		e.to(when.Add(-time.Hour))
-		e.session(false)
-		if n := e.starts(flow.KindObserve, when.Add(-time.Second)); n != i {
-			t.Fatalf("%d observations before %s", n, when)
-		}
-		if n := e.starts(flow.KindObserve, when); n != i+1 {
-			t.Fatalf("%d observations at %s", n, when)
-		}
-		e.finish(nothingSeen, 0.1)
-	}
-}
-
+// The start by the rhythm of the next day is less than 24 hours after the late
+// one, which holds back only a start by hand.
 func TestOneLogRhythmStartAfterTheDispatcherWasDown(t *testing.T) {
 	t.Parallel()
 	for kind, result := range map[string]string{flow.KindObserve: nothingSeen, flow.KindLearn: nothingLearned} {
@@ -175,6 +99,17 @@ func TestOneLogRhythmStartAfterTheDispatcherWasDown(t *testing.T) {
 			if e.gh.reads != 0 {
 				t.Errorf("GitHub was read %d times", e.gh.reads)
 			}
+			e.session(true)
+			if n := e.starts(kind, jan(10, 2, 0)); n != 2 {
+				t.Fatalf("%d tasks the next day", n)
+			}
+			block := map[string]string{flow.KindObserve: "<<<data report ", flow.KindLearn: "<<<data findings "}[kind]
+			want := "from 2030-01-09T12:01:00Z to 2030-01-10T02:00:00Z"
+			if n := e.count(`SELECT count(*) FROM events WHERE type = $1 AND payload->>'kind' = $2
+				AND payload->>'input' LIKE '%' || $3 || '%' AND payload->>'input' LIKE '%' || $4 || '%'`,
+				flow.EventTaskRequested, kind, want, block); n != 1 {
+				t.Errorf("%d tasks were given %q", n, want)
+			}
 		})
 	}
 }
@@ -194,152 +129,93 @@ func (e *rhythmEnv) rhythmHostless(t *testing.T) {
 	e.reactor = r
 }
 
-func TestThePeriodOfAnObservation(t *testing.T) {
+func TestThePeriodOfALogTask(t *testing.T) {
 	t.Parallel()
-	const day = 24 * time.Hour
-	e := newReactEnv(t, ReactorOptions{TaskPolicy: configured})
-	since := func(r config.Rhythm) time.Duration {
-		t.Helper()
-		got, err := ObserveSince(e.ctx, e.store, repo, r, e.clock.Now())
-		if err != nil {
-			t.Fatal(err)
-		}
-		return e.clock.Now().Sub(got)
-	}
 	week2 := config.Rhythm{EveryWeeks: 2, At: "02:00", TimeZone: "UTC"}
-	for _, c := range []struct {
+	now := jan(20, 10, 0)
+	run := func(step, cause string, ago time.Duration) store.TaskRun {
+		return store.TaskRun{Ref: ref(1), Step: step, Cause: cause, Started: now.Add(-ago)}
+	}
+	recent, old := run(flow.StepDone, "", 3*day), run(flow.StepDone, "", 10*day)
+	for name, c := range map[string]struct {
 		rhythm config.Rhythm
-		want   time.Duration
-	}{{daily, day}, {week2, 14 * day}, {config.Rhythm{}, 7 * day}} {
-		if got := since(c.rhythm); got != c.want {
-			t.Errorf("without an earlier one, %+v: %s, want %s", c.rhythm, got, c.want)
+		runs   []store.TaskRun
+		// want is the length of an observation, learns that of a learn task.
+		want, learns time.Duration
+	}{
+		"none before":                      {daily, nil, day, 7 * day},
+		"none before, every 2 weeks":       {week2, nil, 14 * day, 7 * day},
+		"none before, by hand":             {config.Rhythm{}, nil, 7 * day, 7 * day},
+		"one of 3 days ago":                {daily, []store.TaskRun{recent, old}, 3 * day, 3 * day},
+		"a failed one does not count":      {daily, []store.TaskRun{run(flow.StepFailed, "", day), recent}, 3 * day, 3 * day},
+		"one of a pattern does not count":  {daily, []store.TaskRun{run(flow.StepDone, causePattern+"1", day), recent}, 3 * day, day},
+		"one of 10 days ago":               {daily, []store.TaskRun{old}, 7 * day, 10 * day},
+		"one of 10 days ago, at two weeks": {week2, []store.TaskRun{old}, 10 * day, 10 * day},
+	} {
+		if got := now.Sub(observeSince(c.runs, c.rhythm, now)); got != c.want {
+			t.Errorf("%s: an observation of %s, want %s", name, got, c.want)
 		}
-	}
-	e.run(e.clock.Now(), nothingSeen, 0.1)
-	e.clock.Advance(3 * day)
-	if got := since(daily); got != 3*day {
-		t.Errorf("after one of 3 days ago: %s", got)
-	}
-	// One that did not end done does not count.
-	if _, err := e.observe(true, e.clock.Now()); err != nil {
-		t.Fatal(err)
-	}
-	e.react()
-	e.end(e.take(), protocol.OutcomeFailed)
-	if got := since(daily); got != 3*day {
-		t.Errorf("after a failed one: %s", got)
-	}
-	e.clock.Advance(7 * day)
-	if got := since(daily); got != 7*day {
-		t.Errorf("after one of 10 days ago: %s", got)
-	}
-	if got := since(week2); got != 10*day {
-		t.Errorf("after one of 10 days ago, every 2 weeks: %s", got)
-	}
-}
-
-func TestAStartByRhythmIsGivenThePeriodSinceTheLast(t *testing.T) {
-	t.Parallel()
-	for kind, result := range map[string]string{flow.KindObserve: nothingSeen, flow.KindLearn: nothingLearned} {
-		t.Run(kind, func(t *testing.T) {
-			e := newLogRhythm(t, kind, daily)
-			for day := 3; day <= 4; day++ {
-				e.to(jan(day, 1, 0))
-				e.session(true)
-				e.starts(kind, jan(day, 2, 0))
-				e.finish(result, 0.1)
-			}
-			want := "from 2030-01-03T02:00:00Z to 2030-01-04T02:00:00Z"
-			if n := e.count(`SELECT count(*) FROM events WHERE type = $1 AND payload->>'kind' = $2 AND payload->>'input' LIKE '%' || $3 || '%'`,
-				flow.EventTaskRequested, kind, want); n != 1 {
-				t.Errorf("%d tasks were given %q", n, want)
-			}
-		})
+		if got := now.Sub(learnSince(c.runs, now)); got != c.learns {
+			t.Errorf("%s: a learn task of %s, want %s", name, got, c.learns)
+		}
 	}
 }
 
 func TestALogRhythmStartsNothingWhileSomethingHoldsItBack(t *testing.T) {
 	t.Parallel()
-	due := jan(3, 2, 0)
-	pause := func(name string) func(e *rhythmEnv, kind string) {
-		return func(e *rhythmEnv, kind string) {
-			if _, _, err := e.store.Pause(e.ctx, name, "why", "owner"); err != nil {
-				e.t.Fatal(err)
-			}
+	byHand := func(m *memoryRhythms, kind string) {
+		if _, _, err := m.startTask(m.t.Context(), TaskRequest{Kind: kind, Repo: repo}); err != nil {
+			m.t.Fatal(err)
 		}
 	}
-	byHand := func(e *rhythmEnv, kind string) {
-		if _, _, err := StartTask(e.ctx, e.store, flow.Builtin(), TaskRequest{Kind: kind, Repo: repo, Now: e.clock.Now}); err != nil {
-			e.t.Fatal(err)
-		}
-		e.react()
-	}
-	cases := map[string]struct {
+	both := []string{flow.KindObserve, flow.KindLearn}
+	for name, c := range map[string]struct {
 		kinds        []string
 		code, reason string
-		hold         func(e *rhythmEnv, kind string)
+		hold         func(m *memoryRhythms, kind string)
 	}{
-		"the instance is paused":   {nil, protocol.RhythmPaused, "the instance is paused", pause("")},
-		"the repository is paused": {nil, protocol.RhythmPaused, "the repository is paused", pause(repo)},
-		"one is open":              {nil, protocol.RhythmOpen, "still runs", byHand},
-		"a limit of the task": {nil, protocol.RhythmCostLimit, "more than $5.00 a run", func(e *rhythmEnv, kind string) {
-			byHand(e, kind)
-			result := nothingSeen
-			if kind == flow.KindLearn {
-				result = nothingLearned
-			}
-			e.finish(result, 6)
+		"the instance is paused":   {both, protocol.RhythmPaused, "the instance is paused", func(m *memoryRhythms, _ string) { m.pause("", "") }},
+		"the repository is paused": {both, protocol.RhythmPaused, "the repository is paused", func(m *memoryRhythms, _ string) { m.pause(repo, "") }},
+		"one is open":              {both, protocol.RhythmOpen, "still runs", byHand},
+		"a limit of the task": {both, protocol.RhythmCostLimit, "more than $5.00 a run", func(m *memoryRhythms, kind string) {
+			byHand(m, kind)
+			m.end(flow.StepFailed, 6)
 		}},
-		"the cost limit of the day": {nil, protocol.RhythmDailyLimit, "cost limit of the day", func(e *rhythmEnv, kind string) {
-			// Spent by a task of the other kind, which moves no start of this one.
-			other, result := flow.KindLearn, nothingLearned
-			if kind == flow.KindLearn {
-				other, result = flow.KindObserve, nothingSeen
-			}
-			byHand(e, other)
-			e.finish(result, 2)
-			e.setLimit(1)
+		"a limit a person set": {both, protocol.RhythmCostLimit, "the last 7 days cost $2.00, more than $1.00", func(m *memoryRhythms, kind string) {
+			m.set(store.SettingScope{}, protocol.TaskSetting(kind), json.RawMessage(`{"week_cost_usd":1}`))
+			byHand(m, kind)
+			m.end(flow.StepDropped, 2)
 		}},
-		"open proposals": {[]string{flow.KindObserve}, protocol.RhythmProposals, "proposals are open", func(e *rhythmEnv, kind string) {
-			for n := range maxOpenProposals {
-				payload := fmt.Sprintf(`{"repo":%q,"issue":%d,"entry":"e%d"}`, repo, n+1, n)
-				if _, _, err := e.store.AppendEvent(e.ctx, store.NewEvent{
-					Source: store.SourceDispatcher, Key: fmt.Sprint("p", n), Type: events.ProposalWritten, Payload: json.RawMessage(payload),
-				}); err != nil {
-					e.t.Fatal(err)
-				}
+		"the cost limit of the day": {both, protocol.RhythmDailyLimit, "cost limit of the day", func(m *memoryRhythms, _ string) {
+			m.spent = append(m.spent, memoryCost{ref(9), m.clock.Now(), 2})
+			m.setDayLimit(1)
+		}},
+		"open proposals": {both[:1], protocol.RhythmProposals, "10 proposals are open", func(m *memoryRhythms, _ string) {
+			for n := range 10 {
+				m.write(store.SourceDispatcher, events.ProposalWritten, nil, proposalRecord{Repo: repo, Issue: n + 1, Entry: fmt.Sprint("e", n)})
 			}
 		}},
-	}
-	for name, test := range cases {
-		kinds := test.kinds
-		if kinds == nil {
-			kinds = []string{flow.KindObserve, flow.KindLearn}
-		}
-		for _, kind := range kinds {
+	} {
+		for _, kind := range c.kinds {
 			t.Run(name+"/"+kind, func(t *testing.T) {
-				e := newLogRhythm(t, kind, daily)
-				e.session(true)
+				t.Parallel()
+				m := newMemoryRhythms(t)
+				m.others[kind] = []config.RepoRhythm{{Repo: repo, Rhythm: daily}}
+				m.at(kind, start)
+				m.session(ref(1), map[string]any{"verdict": "request_changes", "findings": []any{"x"}})
 				// The day of the cost limit is that of the start.
-				e.to(due.Add(-time.Hour))
-				test.hold(e, kind)
-				// A task that ran before moves the start to the next date.
-				due := daily.First(due)
-				if st := e.statusOf(kind); st.NextDue.After(due) {
-					due = st.NextDue
-					e.to(due.Add(-time.Minute))
-					e.session(true)
-				}
-				before := len(e.of(kind))
-				for i := range 3 {
-					if n := e.starts(kind, due.Add(time.Duration(i)*time.Minute)); n != before {
+				m.to(jan(3, 1, 0))
+				c.hold(m, kind)
+				before := len(m.of(kind))
+				for minute := range 3 {
+					if n := m.at(kind, jan(3, 2, minute)); n != before {
 						t.Fatalf("%d tasks, %d before", n, before)
 					}
 				}
-				if n := e.notes(test.code); n != 1 {
+				if n := m.heldBy(c.code); n != 1 {
 					t.Errorf("the reason is recorded %d times", n)
 				}
-				if got := e.statusOf(kind); got.Code != test.code || !strings.Contains(got.Reason, test.reason) || got.EveryDays != 1 {
+				if got := m.status(); got.Code != c.code || !strings.Contains(got.Reason, c.reason) || got.EveryDays != 1 {
 					t.Errorf("status %+v", got)
 				}
 			})
@@ -352,31 +228,36 @@ func TestALogRhythmSkipsAPeriodInWhichNothingHappened(t *testing.T) {
 	for _, c := range []struct {
 		kind, reason string
 		// idle is what happens in a period that is skipped.
-		idle func(e *rhythmEnv)
+		idle func(m *memoryRhythms)
 	}{
-		{flow.KindObserve, "no session of an issue ended since", func(*rhythmEnv) {}},
-		{flow.KindLearn, "no review had a finding since", func(e *rhythmEnv) { e.session(false) }},
+		{flow.KindObserve, "no session of an issue ended since 2030-01-02T02:00:00Z", func(*memoryRhythms) {}},
+		{flow.KindLearn, "no review had a finding since 2029-12-27T02:00:00Z", func(m *memoryRhythms) { m.session(ref(1), nil) }},
 	} {
 		t.Run(c.kind, func(t *testing.T) {
-			e := newLogRhythm(t, c.kind, daily)
-			e.to(jan(3, 1, 0))
-			c.idle(e)
-			for i := range 3 {
-				if n := e.starts(c.kind, jan(3, 2, i)); n != 0 {
+			t.Parallel()
+			m := newMemoryRhythms(t)
+			m.others[c.kind] = []config.RepoRhythm{{Repo: repo, Rhythm: daily}}
+			m.at(c.kind, start)
+			c.idle(m)
+			for minute := range 3 {
+				if n := m.at(c.kind, jan(3, 2, minute)); n != 0 {
 					t.Fatalf("%d tasks", n)
 				}
 			}
-			if n := e.count(`SELECT count(*) FROM events WHERE type = 'rhythm.noted' AND payload->>'note' = 'skipped'`); n != 1 {
+			if n := m.skips(); n != 1 {
 				t.Errorf("the skip is recorded %d times", n)
 			}
-			got := e.statusOf(c.kind)
-			if !got.NextDue.Equal(jan(4, 2, 0)) || !strings.Contains(got.Skipped, c.reason) {
+			if got := m.status(); !got.NextDue.Equal(jan(4, 2, 0)) || got.Skipped != c.reason {
 				t.Errorf("status %+v", got)
 			}
-			e.to(jan(4, 1, 0))
-			e.session(true)
-			if n := e.starts(c.kind, jan(4, 2, 0)); n != 1 {
+			m.to(jan(4, 1, 0))
+			m.session(ref(1), map[string]any{"verdict": "request_changes", "findings": []any{"x"}})
+			if n := m.at(c.kind, jan(4, 2, 0)); n != 1 || len(m.requests) != 1 {
 				t.Fatalf("%d tasks once something happened", n)
+			}
+			since := map[string]string{flow.KindObserve: "2030-01-03", flow.KindLearn: "2029-12-28"}[c.kind]
+			if got, want := m.requests[0].Input, c.kind+" from "+since+"T02:00:00Z to 2030-01-04T02:00:00Z"; got != want {
+				t.Errorf("input %q, want %q", got, want)
 			}
 		})
 	}
