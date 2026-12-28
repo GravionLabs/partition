@@ -9,11 +9,19 @@ import {
 } from '@angular/core';
 import { HxButton, HxDialog, HxField, HxForm, HxInput } from '@gravionlabs/helix-ui';
 import { Api, SessionEnded, TokenNotRenewed } from '../data/api';
-import type { ReadPrompt, ReadPrompts, ReadPromptText, ReadPromptVersion } from '../data/read';
+import type {
+  ReadPrompt,
+  ReadPrompts,
+  ReadPromptText,
+  ReadPromptVersion,
+} from '../data/read-prompts';
 import { StateStore } from '../data/state.store';
 import { Ago } from '../room/ago';
 import { injectNow } from '../room/page';
+import { PromptBuiltIn } from './prompt-built-in';
 import { PromptDiff } from './prompt-diff';
+import { PromptPlace } from './prompt-place';
+import { PromptTable, sources } from './prompt-table';
 
 /** What the person typed for a role, and the revision they began at. */
 interface Draft {
@@ -36,32 +44,38 @@ export const promptRefusals: Record<string, string> = {
   account_not_linked: 'Your account is not linked to a user, so it may not change a prompt.',
 };
 
-const sources: Record<ReadPrompt['source'], string> = {
-  default: 'Default',
-  file: 'File of the configuration',
-  stored: 'Stored text',
-};
-
 /**
- * The prompts of the roles: what is in force and where it is from, every version, and for who has
- * the role of its own the form that stores one (docs/read.md, "Read and change prompts").
+ * The prompts of the roles and the texts the flow adds to them: what is in force
+ * and where it is from, every version, and for who has the role of its own the
+ * form that stores one (docs/read.md, "Read and change prompts").
  */
 @Component({
   selector: 'app-prompts',
-  imports: [HxForm, Ago, HxButton, HxDialog, HxField, HxInput, PromptDiff],
+  imports: [
+    HxForm,
+    Ago,
+    HxButton,
+    HxDialog,
+    HxField,
+    HxInput,
+    PromptBuiltIn,
+    PromptDiff,
+    PromptPlace,
+    PromptTable,
+  ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: `
     :host {
       display: block;
       overflow-wrap: anywhere;
     }
-    table {
-      border-collapse: collapse;
+    h3 {
+      margin: var(--h-space-4) 0 var(--h-space-2);
+      font-size: var(--h-font-size-md);
     }
-    th,
-    td {
-      padding: var(--h-space-1) var(--h-space-3) var(--h-space-1) 0;
-      text-align: start;
+    h4 {
+      margin: var(--h-space-4) 0 var(--h-space-2);
+      font-size: var(--h-font-size-sm);
     }
     pre {
       max-height: 20rem;
@@ -102,47 +116,30 @@ const sources: Record<ReadPrompt['source'], string> = {
         </p>
       }
       <p>A stored prompt holds for the whole instance, for the jobs made after it.</p>
-      <table>
-        <thead>
-          <tr>
-            <th scope="col">Role</th>
-            <th scope="col">In force</th>
-            <th scope="col">Last change</th>
-          </tr>
-        </thead>
-        <tbody>
-          @for (p of list.prompts; track p.role) {
-            <tr>
-              <th scope="row">
-                <button
-                  hx-button
-                  severity="secondary"
-                  size="small"
-                  type="button"
-                  [attr.aria-pressed]="p.role === selected()"
-                  (click)="select(p.role)"
-                >
-                  {{ p.role }}
-                </button>
-              </th>
-              <td>{{ sources[p.source] }}</td>
-              <td>
-                @if (p.at) {
-                  {{ p.by }}, <app-ago [at]="p.at" [now]="now()" />
-                }
-              </td>
-            </tr>
-          }
-        </tbody>
-      </table>
+      <app-prompt-table
+        heading="Roles"
+        [prompts]="roles()"
+        [selected]="selected()"
+        [now]="now()"
+        (picked)="select($event)"
+      />
+      <app-prompt-table
+        heading="Texts the flow adds"
+        [prompts]="added()"
+        [selected]="selected()"
+        [now]="now()"
+        (picked)="select($event)"
+      />
       <p role="status">{{ message() }}</p>
       @if (shown(); as p) {
         <section [attr.aria-label]="'Prompt of ' + p.role">
           <h3>{{ p.role }}</h3>
+          <app-prompt-place [prompt]="p" [all]="list.prompts" (picked)="select($event)" />
           @for (t of p.texts; track $index) {
             <h4>{{ label(t) }}</h4>
             <pre class="inforce" tabindex="0">{{ t.text }}</pre>
           }
+          <app-prompt-built-in [prompt]="p" />
           @if (list.may_change) {
             <form
               hxForm
@@ -152,7 +149,7 @@ const sources: Record<ReadPrompt['source'], string> = {
             >
               <hx-field
                 label="Stored text"
-                [hint]="'It must hold ' + (p.placeholders.join(', ') || 'no placeholder')"
+                [hint]="needs(p)"
                 [error]="refused()"
               >
                 <textarea
@@ -205,7 +202,7 @@ const sources: Record<ReadPrompt['source'], string> = {
                 }
               </li>
             } @empty {
-              <li>Nobody stored a text for this role.</li>
+              <li>Nobody stored a text for {{ p.role }}.</li>
             }
           </ol>
         </section>
@@ -252,9 +249,10 @@ export class Prompts {
   private readonly api = inject(Api);
   private readonly store = inject(StateStore);
   protected readonly now = injectNow();
-  protected readonly sources = sources;
 
   protected readonly list = signal<ReadPrompts | null>(null);
+  protected readonly roles = computed(() => this.list()?.prompts.filter((p) => !p.part) ?? []);
+  protected readonly added = computed(() => this.list()?.prompts.filter((p) => p.part) ?? []);
   protected readonly selected = signal('');
   private readonly detail = signal<ReadPrompt | null>(null);
   protected readonly shown = computed(() =>
@@ -285,6 +283,14 @@ export class Prompts {
 
   protected label(t: ReadPromptText): string {
     return t.where?.length ? `${sources[t.source]}: ${t.where.join(', ')}` : sources[t.source];
+  }
+
+  /** What a stored text needs, or it is refused. */
+  protected needs(p: ReadPrompt): string {
+    const holds = `It must hold ${p.placeholders.join(', ') || 'no placeholder'}`;
+    return p.fields?.length
+      ? `${holds} and name these fields of the result in quotes or backticks: ${p.fields.join(', ')}`
+      : holds;
   }
 
   /** The text a removal leaves: that of the configuration or the default. */

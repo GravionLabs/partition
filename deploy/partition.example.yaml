@@ -113,10 +113,10 @@ github:
 #   partition settings task project-review --run-cost-usd 25 --by alice
 # A file that still has them, or backup.at, backup.time_zone or
 # backup.warn_after, is refused and taken over with `partition config import`.
-# Only the prompt and harness of a kind stay here:
+# Only the harness of a kind stays here; a prompt is changed in the web app:
 # tasks:
 #   project-review:
-#     prompt: prompts/project-review.md
+#     harness: claude
 
 flows:
   standard:

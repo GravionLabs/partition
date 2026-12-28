@@ -79,7 +79,7 @@ Written by the store, source `dispatcher`, when a [lease](../GLOSSARY.md#lease) 
 
 | Type | Source | Key | Payload | Written by | Read by |
 | :-- | :-- | :-- | :-- | :-- | :-- |
-| `job.leased` | `dispatcher` | `leased/<lease>` | `job`, `lease`, `fencing_token`, `user`, `worker`, `expires_at`, `tier` | a [pull](protocol.md#pull) that leases a job | read side, web app |
+| `job.leased` | `dispatcher` | `leased/<lease>` | `job`, `lease`, `fencing_token`, `user`, `worker`, `expires_at`, `tier`, `prompt_version`, `part_versions` | a [pull](protocol.md#pull) that leases a job | read side, web app |
 | `job.result` | `dispatcher` | `result/<lease>` | `job`, `lease`, `outcome`, `result`, `summary`, `usage` | a [result](protocol.md#result) under a live lease; the `result` of a session that solved a conflict may name the [files that conflicted](protocol.md#files-that-conflicted) | flows `default`, `task`, `draft`, `report`; the reactor, proposals, observe tasks, `partition task show`, read side, report, web app |
 | `job.result_refused` | `dispatcher` | `result_refused/<lease>/<fencing token>/<worker id>` | `job`, `lease`, `fencing_token`, `worker_id`, `outcome`, `result`, `summary`, `usage` | a result whose lease no longer holds | report, web app |
 | `job.lease_lost` | `dispatcher` | `lease_lost/<lease>` | `job`, `lease`, `fencing_token`, `worker_id` | the expiry of a lease | flows `default`, `task`, `draft`, `report`; the reactor, proposals, observe tasks, report, web app |
@@ -306,7 +306,7 @@ Source `dispatcher`, events of no item.
 | `dispatch.paused` | `dispatcher` | `pause/<repo>/<position of the pause event before>` | `repo`, `kind` (`new_items`; absent for everything), `reason`, `by`, `via` | [`partition pause`](queue.md) and `POST /v1/pause` | the store, the reactor, read side |
 | `dispatch.unpaused` | `dispatcher` | `pause/<repo>/<position of the pause event before>` | `repo`, `by`, `via` | `partition unpause` and `POST /v1/unpause` | the store, the reactor, read side |
 | `priority.changed` | `dispatcher` | `priority/<repo>/<number>/<position>` | `repo`, `number`, `old`, `new`, `by`, `via`, `reason` | [`partition priority`](queue.md#priority-of-an-issue), `POST /v1/priority`, and the end of a priority at a merge or close | the store, read side |
-| `setting.changed` | `dispatcher` | `setting/<position>` | `repo`, `user`, `worker`, `name`, `old`, `new`, `removed`, `by` | a change of a [setting](store.md#settings), a [target](configuration.md#targets) among them | the store, workers' settings, read side |
+| `setting.changed` | `dispatcher` | `setting/<position>` | `repo`, `user`, `worker`, `name`, `old`, `new`, `removed`, `built_in`, `by` | a change of a [setting](store.md#settings), a [target](configuration.md#targets) among them | the store, workers' settings, read side |
 
 ## Measurements and the demo
 

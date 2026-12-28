@@ -174,7 +174,7 @@ func (w *Worker) session(ctx context.Context, job protocol.Job, in inForce, lost
 		return failed("The worker does not know the result schema of the job."), nil
 	}
 	var err error
-	tree, err = w.repos.prepare(ctx, job, in.places)
+	tree, err = w.repos.prepare(ctx, job, w.config.places())
 	// It may have cleaned up what an earlier session left.
 	w.recountKept()
 	if err != nil {
@@ -196,7 +196,7 @@ func (w *Worker) session(ctx context.Context, job protocol.Job, in inForce, lost
 	}
 	defer os.RemoveAll(temp)
 	run := harnessRun{
-		agent: w.agents[harness.Harness], harness: in.tune(harness), inherit: w.config.Inherit, session: s, dir: tree.Path, temp: temp,
+		agent: w.agents[harness.Harness], harness: w.tune(harness, in), inherit: w.config.Inherit, session: s, dir: tree.Path, temp: temp,
 		resultFile: filepath.Join(temp, "result.json"), eventsDir: filepath.Join(temp, "events"),
 		killAfter: w.timing.killAfter, lost: lost, token: credentialOf(ctx), user: job.User,
 	}

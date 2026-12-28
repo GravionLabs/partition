@@ -19,7 +19,8 @@
       "enum": [
         "fine",
         "changed",
-        "questions"
+        "questions",
+        "closed"
       ]
     },
     "text_sha256": {

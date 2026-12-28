@@ -2,18 +2,10 @@ package flow
 
 import (
 	"bytes"
-	_ "embed" // for repeatReviewPrompt
 	"encoding/json"
-	"strings"
 
 	"github.com/GravionLabs/partition/internal/protocol"
 )
-
-// repeatReviewPrompt is added to the prompt of the review after a fix when the
-// policy asks for it. Like checkPrompt it is no part of the policy.
-//
-//go:embed prompts/repeat-review.md
-var repeatReviewPrompt string
 
 // RepeatReviewChanges is the value of Policy.RepeatReview that narrows the
 // review after a fix to the findings and what changed since.
@@ -68,12 +60,12 @@ func (d *decider) keepSentBack(r sessionResult) {
 // found. Without both it says nothing, and the review is a full one. The
 // findings are quoted as JSON, so none of them ends the block or starts a line
 // of its own.
-func (d *decider) repeatScope() string {
+func (d *decider) repeatScope(job *Job) string {
 	s := d.st.SentBack
 	if !d.narrows() || s == nil || s.Commit == "" || len(s.Findings) == 0 {
 		return ""
 	}
-	text := strings.NewReplacer("{commit}", s.Commit, "{base}", d.policy.Base).Replace(strings.TrimSpace(repeatReviewPrompt))
+	text := d.part(job, partRepeatReview, "{commit}", s.Commit)
 	var data bytes.Buffer
 	enc := json.NewEncoder(&data)
 	enc.SetEscapeHTML(false) // findings quote code

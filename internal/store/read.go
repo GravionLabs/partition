@@ -373,7 +373,7 @@ func (s *Store) ReadState(ctx context.Context, reader Reader, repoUsers map[stri
 			SELECT u.name, w.name, w.tags, w.slots,
 				(SELECT count(*) FROM leases l WHERE l.worker_id = w.id AND l.released_at IS NULL),
 				w.last_seen, w.accounts_at_limit, w.version, w.id,
-				w.applied_settings, coalesce(w.max_slots, 0), w.refused_settings, `+settingsRevision("u.name", "w.name")+`,
+				w.applied_settings, w.refused_settings, `+settingsRevision("u.name", "w.name")+`,
 				u.disabled_at IS NOT NULL, w.kept_worktrees, w.kept_bytes, w.preconditions, w.harnesses
 			FROM workers w JOIN users u ON u.id = w.user_id
 			WHERE w.revoked_at IS NULL AND ($1 OR w.user_id = $2)

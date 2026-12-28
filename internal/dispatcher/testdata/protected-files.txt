@@ -129,7 +129,6 @@ scripts/select/main.go
 scripts/verify.sh
 site/package-lock.json
 site/package.json
-skills-lock.json
 templates/cli/.agents/config.json
 templates/cli/.github/workflows/ci.yml
 templates/cli/.gitignore.tmpl

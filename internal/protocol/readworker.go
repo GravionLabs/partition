@@ -4,10 +4,9 @@ import "time"
 
 // The worker of the state (docs/read.md).
 
-// ReadHarness is a harness of a worker with what the store may set for it.
+// ReadHarness is a harness of a worker whose model and effort the store sets.
 type ReadHarness struct {
 	Harness string   `json:"harness"`
-	Models  []string `json:"models"`
 	Tiers   []string `json:"tiers,omitempty"`
 	Efforts []string `json:"efforts,omitempty"`
 }
@@ -25,17 +24,15 @@ type ReadWorker struct {
 	// dispatcher are both known and are not the same.
 	VersionDiffers bool `json:"version_differs,omitempty"`
 	// FollowsSettings says that the worker names the revision of the settings
-	// it applies; one of an older release does not. The four fields after it
+	// it applies; one of an older release does not. The three fields after it
 	// are only of a worker that does, and a dispatcher of an older release
-	// sends none of the five.
+	// sends none of the four.
 	FollowsSettings  bool   `json:"follows_settings"`
 	SettingsRevision *int64 `json:"settings_revision,omitempty"`
 	// SettingsCurrent says whether the applied revision is the one that holds.
 	SettingsCurrent *bool            `json:"settings_current,omitempty"`
-	MaxSlots        int              `json:"max_slots,omitempty"`
 	RefusedSettings []RefusedSetting `json:"refused_settings,omitempty"`
-	// Harnesses are those whose model and effort the store may choose, as the
-	// worker named them at its last registration.
+	// Harnesses are those that named their efforts at the last registration.
 	Harnesses []ReadHarness `json:"harnesses,omitempty"`
 	Tags      []string      `json:"tags"`
 	Slots     int           `json:"slots"`

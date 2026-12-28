@@ -376,8 +376,10 @@ Both forms of the command, with and without `--check`, also name what the text o
 
 - a list below a heading `Acceptance criteria`, the one the [test of a release candidate](flow.md#the-test-of-a-candidate) reads;
 - a `Touches:` line that names a path;
-- a line `Level: low`, `medium` or `high`;
-- a line `Size: S`, `M` or `L`.
+- a `Tests:` line that says what tests the change;
+- a line `Level: low`, `medium` or `high`, the risk.
+
+`Size: S`, `M` or `L` and `Tier: fast`, `standard` or `strong` are voluntary.
 
 These are rules of form ([what partition reads from an issue](issues.md#lines)): a part that stands only in a code fence or an HTML comment counts as missing. They are warnings, not reasons: what is accepted or marked and the exit status stay the same, and without `--check` they are shown before the question, with `--yes` too. An issue for the [report flow](flow.md#the-report-flow) or for a [plan](flow.md#planning-an-issue) needs none of these parts; the command does not know the routes, so it cannot leave them out. They cost no further request.
 

@@ -15,8 +15,8 @@ import (
 const (
 	MissingCriteria = "No list stands below a heading `Acceptance criteria`."
 	MissingTouches  = "No `Touches:` line names a path."
+	MissingTests    = "No `Tests:` line says what tests the change."
 	MissingLevel    = "No line says `Level: low`, `medium` or `high`."
-	MissingSize     = "No line says `Size: S`, `M` or `L`."
 )
 
 var (
@@ -24,10 +24,9 @@ var (
 	anyHeading      = regexp.MustCompile(`^#{1,6}\s`)
 	criterionEntry  = regexp.MustCompile(`^(?:[-*+]|[0-9]+[.)])\s+(?:\[[ xX]\]\s+)?(.*)$`)
 
-	// Level: and Size: are read like Touches:, the value also in backticks. A
-	// remark may follow it, another value, as in S/M, may not.
+	// Level: is read like Touches:, the value also in backticks. A remark may
+	// follow it, another value, as in low/medium, may not.
 	levelLine = regexp.MustCompile("(?m)^[ \t]*(?:[-*][ \t]+)?Level:[ \t`]*(?:low|medium|high)(?:$|[\\s.,;:(`])")
-	sizeLine  = regexp.MustCompile("(?m)^[ \t]*(?:[-*][ \t]+)?Size:[ \t`]*(?:S|M|L)(?:$|[\\s.,;:(`])")
 )
 
 // AcceptanceCriteria returns the entries of the list below the heading
@@ -72,16 +71,17 @@ func MissingParts(body string) []string {
 	if len(parseTouches(body)) == 0 {
 		missing = append(missing, MissingTouches)
 	}
+	if !slices.ContainsFunc(testsLine.FindAllStringSubmatch(text, -1), func(m []string) bool { return strings.TrimSpace(m[1]) != "" }) {
+		missing = append(missing, MissingTests)
+	}
 	if !levelLine.MatchString(text) {
 		missing = append(missing, MissingLevel)
-	}
-	if !sizeLine.MatchString(text) {
-		missing = append(missing, MissingSize)
 	}
 	return missing
 }
 
-// The Tests: line is read like Touches:, but only its spans in backticks count.
+// The Tests: line is read like Touches:. Of its paths only the spans in
+// backticks count.
 var (
 	testsLine = regexp.MustCompile(`(?m)^[ \t]*(?:[-*][ \t]+)?Tests:(.*)$`)
 	codeSpan  = regexp.MustCompile("`([^`]+)`")
