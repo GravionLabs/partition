@@ -80,7 +80,7 @@ Without `version`, new items start on the latest version of their flow, so an up
 flows:
   standard:
     flow: default
-    version: 18       # what everything else stays on
+    version: 19       # what everything else stays on
   trial:
     flow: default     # the latest version
 
