@@ -108,7 +108,7 @@ The answer names a `position`. While `more` is true, ask again with `after=<posi
 
 ## Figures of a period
 
-The figures are those of [`partition report`](report.md#report), worked out by the same code, of the items the reader sees in the state only:
+The figures are those of [`partition report`](report.md#report), worked out by the same code, of the items the reader sees in the state only. As there, the items of [replay runs](replay.md#compare-two-runs) are left out:
 
 - `merged` are the items partition merged in the period, `merged_by_hand` those a person merged.
 - `closed` of the report are the items in `closed`: handed over, and their issue closed. They count neither as handed over nor as open.

@@ -17,7 +17,7 @@ type ActiveItem struct {
 }
 
 // ActiveItems returns the items, tasks and releases with an event from since to
-// until (excluded), of every repository.
+// until (excluded), of every repository, without those of replay runs.
 func (s *Store) ActiveItems(ctx context.Context, since, until time.Time) ([]ActiveItem, error) {
 	ctx, cancel := s.bound(ctx)
 	defer cancel()
@@ -25,7 +25,8 @@ func (s *Store) ActiveItems(ctx context.Context, since, until time.Time) ([]Acti
 		SELECT i.repo, i.flow_name, i.flow_version FROM items i
 		WHERE EXISTS (SELECT 1 FROM events e
 			WHERE e.item_repo = i.repo AND e.item_kind = i.kind AND e.item_number = i.number
-				AND e.created_at >= $1 AND e.created_at < $2)`, since, until)
+				AND e.created_at >= $1 AND e.created_at < $2)
+			AND `+withoutReplays(false, "i.repo", "i.number", "i.kind"), since, until)
 	if err != nil {
 		return nil, fmt.Errorf("store: active items: %w", err)
 	}

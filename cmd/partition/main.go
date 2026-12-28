@@ -324,6 +324,9 @@ Commands:
     [--format markdown|json]     print time, sessions, outcome, cost and the
                                  review findings of the
                                  items of a period
+  report --replay <run> --compare-replay <run> [--by flow|model]
+    [--format markdown|json]     print two ended runs of a replay set
+                                 beside each other
   cert init --host <name>        make a self-signed certificate and key,
     [--cert <file>] [--key <file>] print the fingerprint workers pin; with
     [--keep]                       --keep a pair that is there stays

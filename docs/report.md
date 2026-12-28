@@ -10,7 +10,7 @@ On `server`, with `PARTITION_DATABASE_URL` set. It only reads, so it can run at 
 partition report --since 2026-12-22 --until 2026-12-22T18:00 --repo acme/website
 ```
 
-A time is a day or a minute in UTC, or RFC 3339 with an offset. Without `--until` the period ends now, without `--repo` it has every repository. The default is Markdown for a finding of the [research log](research-log/); `--format json` gives the data.
+A time is a day or a minute in UTC, or RFC 3339 with an offset. Without `--until` the period ends now, without `--repo` it has every repository. The [items of replay runs](replay.md#compare-two-runs) are in none of its figures, sessions and costs; the [daily cost limit](queue.md) still counts their sessions. The default is Markdown for a finding of the [research log](research-log/); `--format json` gives the data.
 
 - **Idle time.** The figure **Idle, everything waiting** is how long the [instance was idle](watching.md#idle-instance) in the period, and in how many idle times. An idle time counts from the start of its quiet time, is cut to the period and, without an end, lasts to the end of the period. It is of the instance: neither `--repo` nor the rights of a reader change it. In JSON it is `idle`, with `times` and `seconds`.
 - **Red bases.** A table names each repository whose base was red in the period: how often, also a red that began before it, how long, and whether it is red at the end. The time runs from when the reader saw it turn red to when it saw it green ([github-app.md](github-app.md#the-base)). No table means no base was seen red; in JSON it is `bases`.
@@ -170,6 +170,22 @@ The earlier period is shown as *Before*, the later one as *After*, whichever opt
 - **Unknown** is a figure without data in a period, never 0: all of them when the period has no event and no session, those per merged item when nothing was merged. The difference is then unknown too (`null` in JSON).
 - With fewer than 10 merged items in a period the report says that the figures say little (`says_little`). It does not judge whether a difference is chance.
 - Faults can still be added to a period later, so the *After* period looks better than it is.
+
+### Compare two replays
+
+```sh
+partition report --replay cheap-review --compare-replay strong-review
+```
+
+It shows two ended runs of one [replay set](replay.md) beside each other: the run of `--replay` first, that of `--compare-replay` second, and the difference is the second less the first. Of each run it takes the items from its start to now.
+
+- **Issues of the set.** How many were merged, handed over and not finished, by the step each was on when the run ended. *Not finished* is every other one: not started, still on a step, or closed without a merge. Also why the run ended. A run that is `stopped`, by its limit or else, is marked as **incomplete**.
+- **Figures.** Those of [`--by flow` and `--by model`](#by-flow-version-or-model), with the differences; `--by` shows one of the two. A figure that is not known is `unknown` (`null` in JSON), never 0, and so is its difference. A cost is the sum of the known ones, and says for how many sessions that is.
+- **Refused.** A run that is still running, runs of different sets, and runs of a set whose repository, issues or commits changed in between; the message names the difference.
+- **Other flags.** `--since`, `--until`, `--compare`, `--compare-until`, `--repo` and `--findings` are of a period and are refused.
+- **Chance.** A set has few issues, so a difference can be chance. The report does not judge it.
+
+In JSON it has `set`, `repo`, `run` and `compared_run`, each with `run`, `state`, `reason` of a stopped one, `incomplete`, `merged_issues`, `handed_over_issues`, `not_finished_issues`, `flows` and `models`, and `difference` with `flows` and `models`.
 
 ### The figure of a proposal
 

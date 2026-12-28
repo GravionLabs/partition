@@ -561,6 +561,12 @@ func flowName(name string, version int) string {
 
 // groupsMarkdown writes the groups of both periods beside each other.
 func (c Comparison) groupsMarkdown(b *strings.Builder) {
+	c.groupsBeside(b, "Before", "After", "Ended sessions of issues that started in the period.")
+}
+
+// groupsBeside writes the groups of both sides, under the names of the sides;
+// sessions says which sessions the figures by model are of.
+func (c Comparison) groupsBeside(b *strings.Builder, first, second, sessions string) {
 	d := c.GroupDifferences
 	if d == nil {
 		return
@@ -584,7 +590,7 @@ func (c Comparison) groupsMarkdown(b *strings.Builder) {
 	points := func(f *float64) string { return percent(f) }
 
 	if d.By == ByFlow {
-		b.WriteString("\n### By flow version\n\n| Flow | Figure | Before | After | Difference |\n| :-- | :-- | --: | --: | --: |\n")
+		fmt.Fprintf(b, "\n### By flow version\n\n| Flow | Figure | %s | %s | Difference |\n| :-- | :-- | --: | --: | --: |\n", first, second)
 		for i, p := range c.flowPairs() {
 			g, x, y, z := flowName(p.flow, p.version), p.before, p.after, d.Flows[i]
 			count(g, "Items", x.Items, y.Items, z.Items)
@@ -604,8 +610,8 @@ func (c Comparison) groupsMarkdown(b *strings.Builder) {
 		}
 		return
 	}
-	b.WriteString("\n### By role and model\n\nEnded sessions of issues that started in the period.\n\n" +
-		"| Role and model | Figure | Before | After | Difference |\n| :-- | :-- | --: | --: | --: |\n")
+	fmt.Fprintf(b, "\n### By role and model\n\n%s\n\n| Role and model | Figure | %s | %s | Difference |\n| :-- | :-- | --: | --: | --: |\n",
+		sessions, first, second)
 	for i, p := range c.modelPairs() {
 		x, y, z := p.before, p.after, d.Models[i]
 		g := cell(p.role) + ", " + cell(p.model)

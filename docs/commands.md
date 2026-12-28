@@ -538,7 +538,7 @@ With and without `--check` the command also warns of what the text of the issue 
 
 | Flag | Meaning |
 | :-- | :-- |
-| `--since <time>` | the start of the period; required |
+| `--since <time>` | the start of the period; required without `--replay` |
 | `--until <time>` | the end of the period, excluded, default now |
 | `--compare <time>` | the start of a second period of the same length to compare with |
 | `--compare-until <time>` | the end of the second period, excluded |
@@ -546,3 +546,7 @@ With and without `--check` the command also warns of what the text of the issue 
 | `--findings` | also list every finding of the reviews |
 | `--by <group>` | also the figures [by `flow` version or by role and `model`](report.md#by-flow-version-or-model) |
 | `--format <format>` | `markdown` or `json`, default `markdown` |
+| `--replay <run>` | an ended [replay run](replay.md) to [compare with another one](report.md#compare-two-replays) |
+| `--compare-replay <run>` | the run of the same set to compare it with |
+
+`--replay` and `--compare-replay` go together, and with `--by` and `--format` only.
