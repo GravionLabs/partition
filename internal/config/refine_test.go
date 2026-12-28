@@ -64,6 +64,23 @@ func TestRefineSettingsAreRefused(t *testing.T) {
 	}
 }
 
+// The skip label needs-refinement is the one that may be the refine label, also
+// when a person names it among their own skip labels.
+func TestNeedsRefinementMayBeTheRefineLabel(t *testing.T) {
+	for name, skip := range map[string][]string{"default": nil, "own": {"Needs-Refinement"}} {
+		f, err := new(File).WithStored(refineRepo(func(r *Repo) {
+			r.RefineLabel, r.SkipLabels = new("needs-refinement"), skip
+		}))
+		if err != nil {
+			t.Errorf("%s: %v", name, err)
+			continue
+		}
+		if got, on := f.Refinement("o/r"); !on || got.Label != "needs-refinement" {
+			t.Errorf("%s: %+v %t", name, got, on)
+		}
+	}
+}
+
 func TestTheLabelOfACollectingIssueIsNoOtherLabel(t *testing.T) {
 	label := "Partition:Refinement"
 	for name, repo := range map[string]Repo{

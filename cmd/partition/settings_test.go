@@ -176,7 +176,7 @@ func TestRepositoryCommands(t *testing.T) {
 	ran(t, 0, []string{"settings", "labels", "--accept", "go", "--by", "alice"}, "Set accept_label")
 	ran(t, 0, []string{"settings", "labels"}, "accept label: go")
 	ran(t, 1, []string{"settings", "labels", "--skip", "GO", "--by", "alice"}, "also a skip label")
-	ran(t, 0, []string{"settings", "labels"}, "skip labels: interactive, needs-decision")
+	ran(t, 0, []string{"settings", "labels"}, "skip labels: interactive, needs-decision, needs-refinement")
 	ran(t, 0, []string{"settings", "labels", "--inherit", "accept-label", "--by", "alice"}, "Set accept_label")
 	ran(t, 0, []string{"settings", "labels", "--inherit", "skip-labels", "--by", "alice"}, "Nothing changed")
 

@@ -117,7 +117,7 @@ The repositories read and their labels are in the store ([configuration.md](conf
 | `github.deliveries_every` | the interval of the reads of that log, default 10 seconds |
 | `github.reconcile` | the interval of the reader, default 5 minutes; set it lower in reader-only operation. `--reconcile` overrides it |
 | `settings labels --accept`, `settings repo set --accept-label` | the accept label of the instance, default `ready`, and of one repository, which overrides it |
-| `settings labels --skip`, `settings repo set --skip-labels` | the skip labels of the instance, default `interactive` and `needs-decision`, and of one repository, which replaces them |
+| `settings labels --skip`, `settings repo set --skip-labels` | the skip labels of the instance, default `interactive`, `needs-decision` and `needs-refinement`, and of one repository, which replaces them |
 | `settings repo set --plan-issues`, `--plan-label` | switch [the plan label](#the-plan-label) on for a repository, and name it, default `partition:plan` |
 | `settings repo set --breakdown-issues`, `--breakdown-label` | switch [the breakdown label](#the-breakdown-label) on for a repository, and name it, default `partition:breakdown` |
 
