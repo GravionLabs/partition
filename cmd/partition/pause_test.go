@@ -11,6 +11,7 @@ import (
 	"github.com/GravionLabs/partition/internal/store/storetest"
 )
 
+// Not parallel: it sets environment variables.
 func TestPauseChecksItsArguments(t *testing.T) {
 	t.Setenv(envDatabaseURL, "")
 	for _, args := range [][]string{
@@ -24,6 +25,7 @@ func TestPauseChecksItsArguments(t *testing.T) {
 	}
 }
 
+// Not parallel: it sets environment variables.
 func TestPauseAndUnpause(t *testing.T) {
 	t.Setenv(envDatabaseURL, storetest.NewMigratedDatabase(t, store.Migrate))
 	cmd := func(args ...string) string {
@@ -51,6 +53,7 @@ func TestPauseAndUnpause(t *testing.T) {
 }
 
 func TestPrintStatusNamesThePauses(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 12, 22, 12, 0, 0, 0, time.UTC)
 	state := protocol.ReadState{ReadAt: now, Pauses: []protocol.ReadPause{
 		{By: "alice", Reason: "up\x1b[2Jdate", Since: now.Add(-time.Hour)},

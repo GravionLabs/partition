@@ -56,6 +56,7 @@ func inOrder(t *testing.T, text string, parts ...string) {
 }
 
 func TestStatusChecksItsArguments(t *testing.T) {
+	t.Parallel()
 	file := tokenFileWith(t, secretToken)
 	good := "sha256:" + strings.Repeat("0", 64)
 	open := filepath.Join(t.TempDir(), "open")
@@ -87,6 +88,7 @@ func TestStatusChecksItsArguments(t *testing.T) {
 }
 
 func TestStatusNamesTheCauseOfAFailure(t *testing.T) {
+	t.Parallel()
 	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		// An answer that echoes the token must not reach the terminal.
 		status := http.StatusUnauthorized
@@ -122,6 +124,7 @@ func TestStatusNamesTheCauseOfAFailure(t *testing.T) {
 }
 
 func TestPrintStatus(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 12, 22, 12, 0, 0, 0, time.UTC)
 	at := func(age time.Duration) *time.Time { v := now.Add(-age); return &v }
 	state := protocol.ReadState{
@@ -176,6 +179,7 @@ func TestPrintStatus(t *testing.T) {
 }
 
 func TestStatusAgainstTheDispatcher(t *testing.T) {
+	t.Parallel()
 	url := storetest.NewMigratedDatabase(t, store.Migrate)
 	ctx := context.Background()
 	pool, err := store.Connect(ctx, url)
@@ -326,6 +330,7 @@ func TestStatusAgainstTheDispatcher(t *testing.T) {
 }
 
 func TestPrintStatusNamesBlockedIssuesAndUnreadRepositories(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 12, 22, 12, 0, 0, 0, time.UTC)
 	state := protocol.ReadState{
 		ReadAt: now,
@@ -358,6 +363,7 @@ func TestPrintStatusNamesBlockedIssuesAndUnreadRepositories(t *testing.T) {
 }
 
 func TestPrintStatusNamesTheIssuesWhoseBreakdownLabelStartsNothing(t *testing.T) {
+	t.Parallel()
 	state := protocol.ReadState{RefusedBreakdowns: []protocol.ReadRefusedBreakdown{
 		{Repo: "o/r", Number: 6, Reason: "the issue is not a Feature"}, {Repo: "o/other", Number: 1, Reason: "x"},
 	}}
@@ -379,6 +385,7 @@ func TestPrintStatusNamesTheIssuesWhoseBreakdownLabelStartsNothing(t *testing.T)
 }
 
 func TestPrintStatusNamesOpenReleases(t *testing.T) {
+	t.Parallel()
 	state := protocol.ReadState{Releases: []protocol.ReadRelease{
 		{Repo: "o/r", Number: 2, Step: "testing", Open: true, Waiting: "a person\x1b[31m", NeedsPerson: true},
 		{Repo: "o/r", Number: 1, Step: "stopped", Reason: "a person stopped it"},
@@ -403,6 +410,7 @@ func TestPrintStatusNamesOpenReleases(t *testing.T) {
 }
 
 func TestStatusListsAReleasedHandoverWithTheBlockedIssuesOnly(t *testing.T) {
+	t.Parallel()
 	state := protocol.ReadState{
 		Items: []protocol.ReadItem{
 			{Repo: "o/r", Number: 6, Step: "handover", HandoverReason: "taken back",
@@ -422,6 +430,7 @@ func TestStatusListsAReleasedHandoverWithTheBlockedIssuesOnly(t *testing.T) {
 }
 
 func TestStatusShowsTheLastBackup(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2030, 1, 2, 10, 0, 0, 0, time.UTC)
 	at := now.Add(-2 * time.Hour)
 	for name, tc := range map[string]struct {
@@ -463,6 +472,7 @@ func TestStatusWordsTheReasonsOfARight(t *testing.T) {
 }
 
 func TestPrintStatusNamesTheRepositoriesThatCannotBeRead(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 12, 25, 12, 0, 0, 0, time.UTC)
 	state := protocol.ReadState{ReadAt: now, UnreadableRepos: []protocol.ReadUnreadableRepo{
 		{Repo: "o/r", Code: protocol.UnreadableBaseBranchMissing, Reason: "the base branch does not exist",
@@ -490,6 +500,7 @@ func TestPrintStatusNamesTheRepositoriesThatCannotBeRead(t *testing.T) {
 }
 
 func TestPrintKeptWorktrees(t *testing.T) {
+	t.Parallel()
 	state := protocol.ReadState{Workers: []protocol.ReadWorker{
 		{User: "owner", Name: "server", KeptWorktrees: new(5), Kept: []protocol.ReadKept{
 			{Job: "job-1", Lease: "lease-2", Repo: "o/r", Number: 3, Title: "Done\x1b[2J", Ended: protocol.EndedMerged},
@@ -529,6 +540,7 @@ func TestPrintKeptWorktrees(t *testing.T) {
 }
 
 func TestPrintStatusSaysSinceWhenTheInstanceIsIdle(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 12, 26, 4, 0, 0, 0, time.UTC)
 	state := protocol.ReadState{ReadAt: now, Idle: &protocol.ReadIdle{Since: now.Add(-time.Hour), Holders: []protocol.ReadIdleHolder{
 		{Repo: "o/r", Number: 7, Reason: protocol.HolderNotReleased, Holds: 3, Title: "Pay\x1b[2J by card"},
@@ -562,6 +574,7 @@ func TestPrintStatusSaysSinceWhenTheInstanceIsIdle(t *testing.T) {
 }
 
 func TestPrintStatusNamesTheMergeTrains(t *testing.T) {
+	t.Parallel()
 	state := protocol.ReadState{Trains: []protocol.ReadTrain{
 		{Repo: "o/r", Base: "main", Number: 3, State: protocol.TrainTesting, Pulls: []int{12, 13}},
 		{Repo: "o/r", Base: "main", State: protocol.TrainWaiting, Pulls: []int{14}},
@@ -585,6 +598,7 @@ func TestPrintStatusNamesTheMergeTrains(t *testing.T) {
 }
 
 func TestStatusCountsAHandoverOfAReplayRunApart(t *testing.T) {
+	t.Parallel()
 	var out bytes.Buffer
 	item := protocol.ReadItem{Repo: "o/r", Number: 7, Step: flow.StepHandover, Inactive: protocol.InactiveReplay}
 	if err := printStatus(&out, protocol.ReadState{Items: []protocol.ReadItem{item}}); err != nil {

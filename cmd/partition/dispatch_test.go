@@ -23,6 +23,7 @@ import (
 	"github.com/GravionLabs/partition/internal/store/storetest"
 )
 
+// Not parallel: it sets environment variables.
 func TestDispatchChecksItsArguments(t *testing.T) {
 	t.Setenv(envDatabaseURL, "")
 	dir := t.TempDir()
@@ -109,6 +110,7 @@ routes: [{policy: standard}]
 	}
 }
 
+// Not parallel: it sets environment variables.
 func TestLoadGitHub(t *testing.T) {
 	dir := t.TempDir()
 	key, err := rsa.GenerateKey(rand.Reader, 2048)
@@ -168,6 +170,7 @@ func TestLoadGitHub(t *testing.T) {
 	}
 }
 
+// Not parallel: it sets environment variables.
 func TestGitHubWithoutAnApp(t *testing.T) {
 	t.Setenv(envDatabaseURL, "")
 	t.Setenv(config.EnvAppID, "")
@@ -224,6 +227,7 @@ func TestGitHubWithoutAnApp(t *testing.T) {
 }
 
 func TestCertInit(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	crt, key := filepath.Join(dir, "d.crt"), filepath.Join(dir, "d.key")
 	var stdout, stderr bytes.Buffer
@@ -248,6 +252,7 @@ func TestCertInit(t *testing.T) {
 	}
 }
 
+// Not parallel: it sets environment variables.
 func TestDispatchRefusesAnUnknownFlowAndUser(t *testing.T) {
 	url := storetest.NewMigratedDatabase(t, store.Migrate)
 	t.Setenv(envDatabaseURL, url)
@@ -280,12 +285,17 @@ func TestDispatchRefusesAnUnknownFlowAndUser(t *testing.T) {
 
 // `partition settings backup` says from the log whether a backup runs.
 func TestDispatchRecordsWhetherThereIsABackupCommand(t *testing.T) {
+	t.Parallel()
 	d := startDispatcher(t, "")
 	d.serves(1)
-	ran(t, 0, []string{"settings", "backup"}, "No backup runs: the partition.yaml of the dispatcher has no backup.command")
+	const want = "No backup runs: the partition.yaml of the dispatcher has no backup.command"
+	if code, out, errOut := d.run("settings", "backup"); code != 0 || !strings.Contains(out, want) {
+		t.Errorf("settings backup: %d %q %q, want %q", code, out, errOut, want)
+	}
 	d.stop()
 }
 
+// Not parallel: it sets environment variables.
 func TestConfigCheck(t *testing.T) {
 	t.Setenv(envDatabaseURL, "")
 	dir := t.TempDir()

@@ -14,6 +14,7 @@ import (
 	"github.com/GravionLabs/partition/internal/store/storetest"
 )
 
+// Not parallel: it sets environment variables.
 func TestReleaseStartStatusAndStop(t *testing.T) {
 	url := storetest.NewMigratedDatabase(t, store.Migrate)
 	t.Setenv(envDatabaseURL, url)
@@ -168,6 +169,7 @@ func TestReleaseStartStatusAndStop(t *testing.T) {
 }
 
 func TestReleaseChecksItsArguments(t *testing.T) {
+	t.Parallel()
 	for _, args := range [][]string{
 		{"release"}, {"release", "start"}, {"release", "approve", "o/r"}, {"release", "stop", "no-repo"},
 		{"release", "approve", "owner", "no-repo", "1.0.0"}, {"release", "start", "owner", "o/r", "1.0.0"},
@@ -180,6 +182,7 @@ func TestReleaseChecksItsArguments(t *testing.T) {
 	}
 }
 
+// Not parallel: it sets environment variables.
 func TestReleaseStatusNamesTheMilestones(t *testing.T) {
 	url := storetest.NewMigratedDatabase(t, store.Migrate)
 	t.Setenv(envDatabaseURL, url)

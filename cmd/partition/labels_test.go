@@ -87,6 +87,7 @@ func runLabels(stdin string, args ...string) (int, string) {
 	return code, out.String()
 }
 
+// Not parallel: it sets environment variables and the address of GitHub.
 func TestLabelsRename(t *testing.T) {
 	h := newLabelsHub(t)
 	s := database(t)
@@ -207,6 +208,7 @@ func TestLabelsRename(t *testing.T) {
 	expect(code, 0, out, "Done: the settings")
 }
 
+// Not parallel: it sets environment variables and the address of GitHub.
 func TestLabelsRenameEndsWithForce(t *testing.T) {
 	newLabelsHub(t)
 	database(t)
@@ -218,6 +220,7 @@ func TestLabelsRenameEndsWithForce(t *testing.T) {
 }
 
 func TestLabelsRenameUsage(t *testing.T) {
+	t.Parallel()
 	for _, args := range [][]string{nil, {"o/r"}, {"--by", "a"}, {"o/r", "o/s", "--by", "a"},
 		{"o/r", "--by", "a", "--back", "--end"}, {"o/r", "--by", "a", "--force"}} {
 		if code, out := runLabels("", args...); code != 2 {

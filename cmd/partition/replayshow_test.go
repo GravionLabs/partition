@@ -8,6 +8,7 @@ import (
 )
 
 func TestReplayShowAndStopArguments(t *testing.T) {
+	t.Parallel()
 	for _, args := range [][]string{
 		{"replay", "show", "a", "b"}, {"replay", "stop"}, {"replay", "stop", "a"}, {"replay", "stop", "--by", "alice"},
 	} {
@@ -15,6 +16,7 @@ func TestReplayShowAndStopArguments(t *testing.T) {
 	}
 }
 
+// Not parallel: it sets environment variables.
 func TestReplayShowAndStop(t *testing.T) {
 	s := database(t)
 	ran(t, 0, []string{"replay", "show"}, "There is no replay run.")

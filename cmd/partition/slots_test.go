@@ -12,6 +12,7 @@ import (
 	"github.com/GravionLabs/partition/internal/store/storetest"
 )
 
+// Not parallel: it sets environment variables.
 func TestSlotsChecksItsArguments(t *testing.T) {
 	t.Setenv(envDatabaseURL, "")
 	for _, args := range [][]string{
@@ -26,6 +27,7 @@ func TestSlotsChecksItsArguments(t *testing.T) {
 	}
 }
 
+// Not parallel: it sets environment variables.
 func TestSlots(t *testing.T) {
 	url := storetest.NewMigratedDatabase(t, store.Migrate)
 	t.Setenv(envDatabaseURL, url)
@@ -59,6 +61,7 @@ func TestSlots(t *testing.T) {
 }
 
 func TestPrintStatusShowsTheLimitOfSlots(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 12, 23, 12, 0, 0, 0, time.UTC)
 	one, until := 1, now.Add(time.Hour)
 	state := protocol.ReadState{ReadAt: now, Workers: []protocol.ReadWorker{
