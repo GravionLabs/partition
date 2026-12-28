@@ -100,6 +100,9 @@ jobs:
         if: steps.base.outputs.sha != ''
         with:
           go-version-file: go.mod
+          # The light check goes on with what the part rest of a push to release/next compiled, above all the linter.
+          # Another push has the key of its own that is the default, or this short job would write that cache first.
+          cache-dependency-path: ${{ github.event_name == 'pull_request' && 'tools/go.sum' || '' }}
       # The selection and its rules are those of the base commit, so that a change does not choose its own checks.
       - name: Select
         id: select
@@ -193,6 +196,8 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
+          # Only rest compiles the linter (see select).
+          cache-dependency-path: ${{ matrix.part == 'rest' && 'tools/go.sum' || '' }}
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: web/.nvmrc

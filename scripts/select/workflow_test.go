@@ -173,6 +173,14 @@ func TestThePartsComeFromTheSelection(t *testing.T) {
 	if from.If != "" || gate.If != "needs.select.outputs.train == '' && needs.select.outputs.step != 'light'" {
 		t.Errorf("a condition: select %q, gate %q", from.If, gate.If)
 	}
+	// One cache for the light check and the part that fills it; the short job of a push must not write it.
+	for name, want := range map[string]string{"select": "${{ github.event_name == 'pull_request' && 'tools/go.sum' || '' }}", "gate": "${{ matrix.part == 'rest' && 'tools/go.sum' || '' }}"} {
+		for _, step := range jobs[name].Steps {
+			if got := step.With["cache-dependency-path"]; strings.HasPrefix(step.Uses, "actions/setup-go@") && got != want {
+				t.Errorf("the cache of %s goes by %v", name, got)
+			}
+		}
+	}
 	if gate.Needs != "select" || gate.Strategy.Matrix.Part != "${{ fromJSON(needs.select.outputs.parts) }}" {
 		t.Errorf("the gate needs %v and runs the parts %q", gate.Needs, gate.Strategy.Matrix.Part)
 	}

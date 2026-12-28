@@ -125,6 +125,15 @@
         "TestUpdateGoesBackWhenAProcessDoesNotComeUp",
         "TestUpdateStartsNothingThatDidNotRun"],
         "why": "they update real processes and wait for them to come up"},
+      {"file": "cmd/partition/rollout_test.go", "run": [
+        "TestUpdateAfterAMigrationNamesTheBackup",
+        "TestUpdateAgainAfterAMigrationPutsNothingBack",
+        "TestUpdateExchangesProcessesInOrder",
+        "TestUpdateGoesBackAfterACompatibleMigration"],
+        "why": "they build several versions and are then skipped, as the light check has no database"},
+      {"file": "cmd/partition/updateworkers_test.go", "run": [
+        "TestOneCommandUpdatesTheDispatcherAndTheWorker"],
+        "why": "it builds several versions and is then skipped, as the light check has no database"},
       {"file": "cmd/partition/service_test.go", "run": [
         "TestUpdateGoesBackThroughTheManager"],
         "why": "it updates processes under a manager and goes back"}

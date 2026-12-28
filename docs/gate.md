@@ -107,12 +107,15 @@ A pull request that goes by the [merge train](flow.md#merge-train) would run the
 
 **Which one it is** says the rule `light` in [`scripts/changed-paths.json`](../scripts/changed-paths.json): `branches` are the starts of the branches, `gate` the paths that keep the whole gate, a copy of the list of protected paths that a test compares with it. The job `select` asks the program and the rule of the base commit (`--step`), so no pull request gives itself the light check. In doubt it is the whole gate: without a rule in the base, when the difference cannot be read, when nothing changed, and when the selection says that [everything runs](#who-runs-it), as for `go.mod` or a path no rule knows. Paths that only `partition.yaml` protects are not known to CI: such a pull request gets the light check, its merge is refused, and the handover starts the whole gate.
 
-**What the light check runs** is `scripts/verify.sh --changed --light`: `gofmt`, `go vet`, the linter, `go build ./...`, the web app and the site when they are reached, and the Go tests of every package the change reaches, in [parts](#the-parts) as before. The jobs `lint-workflows` and `secrets` run beside it. It leaves to the train, and says so in its output:
+**What the light check runs** is `scripts/verify.sh --changed --light`: `gofmt`, `go vet`, the linter, `go build ./...`, the web app and the site when they are reached, and the Go tests of every package the change reaches. It has no [parts](#the-parts): the job `select` goes on with it after the selection, so only the job with the result, the check `light`, waits for another runner after it. On that one machine the app is built first, and its lint and tests run last and alone, as each of these tests has a limit of 5 seconds. A step that fails ends none of the others, so one run shows every finding. What Go compiled, the linter above all, comes from a cache that the part `rest` of a push to `release/next` writes when `tools/go.sum` changed. The jobs `lint-workflows` and `secrets` run beside it. It leaves to the train, and says so in its output:
 
 - the tests that need Postgres, as it starts no database and `PARTITION_TEST_DATABASE_URL` is not set,
 - the part `containers`, whatever changed, but for the one test that looks for the picture of a route,
 - the tests that need the built web app, unless `web/` is reached,
+- the slow tests that `leaves` of the rule `light` names, see below,
 - the race detector: a race shows in the train.
+
+**The slow tests** that start and restart real processes, or build several versions only to be skipped without a database, are named in `light.leaves` of [`scripts/changed-paths.json`](../scripts/changed-paths.json), each by its file, with the reason. A test of the list still runs in the light check when its own file changed. Nothing but the light check leaves them out: the selection writes them as a line `skip=` of its plan, and `verify.sh` runs everything when a plan that is not light has one. The list stays as short as the aim of about four minutes allows. With an empty list the light check leaves out no test by its name.
 
 A push to `partition/train/**` selects nothing and leaves nothing out. A test of `scripts/select` holds what each of the two steps runs.
 
@@ -152,7 +155,7 @@ A commit inside a train is not the last green one: `last-green.sh` takes a run o
 
 ### The parts
 
-CI runs the gate in parts, one job each, beside each other on runners of their own, so that the checks take as long as the longest part. Only the parts a change reaches get a runner:
+CI runs the whole gate in parts, one job each, beside each other on runners of their own, so that the checks take as long as the longest part. Only the parts a change reaches get a runner:
 
 | Part | Runs |
 | :--- | :--- |
@@ -164,7 +167,7 @@ CI runs the gate in parts, one job each, beside each other on runners of their o
 
 The job `select` runs before them. It makes the selection once, with the selection and rules of the base commit; `verify.sh` of the change says which parts have something of it to run. These parts start, and each runs what the selection names for it. `rest` always starts, as format, vet and the linter always run: a pull request that changes only an ADR starts `rest` and no other part. In doubt every part starts and runs everything: when the base has no selection, when it fails or answers something unknown, and whenever [everything runs](#who-runs-it) without a selection.
 
-A part with tests builds the web app first when they need it, so no test is skipped for a missing app. The check `verify`, or `light` for the [light check](#the-two-steps), sums them up: it is green only when the job `select` and every part it started ended green, or when [a train tested the tree](#the-merges-of-a-green-train), so a `select` that fails or is canceled makes it red. It also runs in a canceled run, as a required check that is skipped counts as passed; only for a [push to `release/next`](#the-pushes-to-releasenext) it does not, in a canceled run and for a commit [inside a merge train](#the-merges-of-a-green-train). A checked commit of a candidate that is older than the parts runs as a whole in `rest`.
+A part with tests builds the web app first when they need it, so no test is skipped for a missing app. The check `verify`, or `light` for the [light check](#the-two-steps), sums them up: it is green only when the job `select`, which holds the light check, and every part it started ended green, or when [a train tested the tree](#the-merges-of-a-green-train), so a `select` that fails or is canceled makes it red. It also runs in a canceled run, as a required check that is skipped counts as passed; only for a [push to `release/next`](#the-pushes-to-releasenext) it does not, in a canceled run and for a commit [inside a merge train](#the-merges-of-a-green-train). A checked commit of a candidate that is older than the parts runs as a whole in `rest`.
 
 The tests of `internal/dispatcher` run beside each other, each with a database of its own: every test begins with `t.Parallel()`, or has a line `Not parallel: <reason>` in its comment, and a test holds this. In every package whose `TestMain` calls `storetest.Run`, 8 tests run at once unless `-parallel` says otherwise. All packages of a run share the 100 connections of one Postgres.
 

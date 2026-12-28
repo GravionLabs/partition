@@ -23,9 +23,8 @@
 #                                       the merge train: what --pull selects, without a
 #                                       database, containers, the race detector and the
 #                                       slow tests changed-paths.json names; what it leaves
-#                                       out is left to the train, and it says what. The web
-#                                       app, the checks and the tests run beside each other.
-#                                       In doubt everything runs, as without --light
+#                                       out is left to the train, and it says what. In
+#                                       doubt everything runs, as without --light
 #        verify.sh --part <part> [...]  one part of any of these: dispatcher
 #                                       (internal/dispatcher), flow (internal/flow),
 #                                       cmd (cmd/partition), containers (deploy and
@@ -225,7 +224,9 @@ check_format() {
 	fi
 }
 
-# The whole light check runs on one machine, so it does things beside each other.
+# The whole light check runs on one machine. What mostly waits runs beside the rest,
+# but nothing beside the tests of the web app: they have 5 seconds each, and four
+# processors that also compile Go make them fail.
 # beside_this starts a command under a name, and finish waits for all of them, prints
 # what each said and sets failed when one failed. A failure ends nothing early: one run
 # shows every finding.
@@ -242,6 +243,7 @@ beside_this() {
 	) >"$logs/${#pids[@]}" 2>&1 &
 	pids+=("$!") started+=("$name")
 }
+# finish also runs the lint and tests of the web app in the end, once.
 finish() {
 	local i status
 	for i in ${pids[@]+"${!pids[@]}"}; do
@@ -255,6 +257,9 @@ finish() {
 		fi
 	done
 	pids=() started=()
+	if ((at_once)) && [[ "$web" == all ]]; then
+		(cd web && npm run lint && npm test) || failed=1
+	fi
 }
 at_once=0
 if ((light)) && [[ -z "$part" ]]; then at_once=1; fi
@@ -267,18 +272,16 @@ fi
 if ((at_once)); then
 	[[ "$site" == 0 ]] || beside_this 'the site' check_site
 	if [[ "$web" != none ]]; then
-		# The app before all Go, which embeds it, then its lint and tests beside Go.
+		# The app before all Go, which embeds it; its lint and tests come last.
 		(cd web && npm ci && npm run build) || failed=1
-		[[ "$web" != all ]] || beside_this 'lint and tests of the web app' bash -c 'cd web && npm run lint && npm test'
 	fi
 	check_format || failed=1
-	# These compile what the linter and the tests need too.
 	go vet ./... || failed=1
 	# Nothing else in the light check links the binaries.
 	go build ./... || failed=1
 	# Tests of docs/ read the folder the site is built in.
 	[[ "$site" == 0 ]] || wait "${pids[0]}" || failed=1
-	beside_this 'the linter' go run ./scripts/lint
+	go run ./scripts/lint || failed=1
 else
 	# The web app first: the Go tests then run with the app embedded.
 	case $web in
@@ -377,8 +380,11 @@ fi
 #
 # The heavy tests of deploy take turns with those of other runs on the machine
 # (docs/gate.md), and the wait counts against its time limit.
+# go vet ran for every package before.
+vetted=()
+if ((at_once)); then vetted=(-vet=off); fi
 for package in ${thinned[@]+"${thinned[@]}"}; do
-	thin=(go test ${race[@]+"${race[@]}"} -timeout 30m -skip "$(skip_of "$package")" "$package")
+	thin=(go test ${race[@]+"${race[@]}"} ${vetted[@]+"${vetted[@]}"} -timeout 30m -skip "$(skip_of "$package")" "$package")
 	if ((at_once)); then
 		beside_this "the tests of $package" "${thin[@]}"
 	else
@@ -386,7 +392,7 @@ for package in ${thinned[@]+"${thinned[@]}"}; do
 	fi
 done
 if [[ ${#beside[@]} -gt 0 ]]; then
-	go test ${race[@]+"${race[@]}"} -timeout 30m "${beside[@]}" || failed=1
+	go test ${race[@]+"${race[@]}"} ${vetted[@]+"${vetted[@]}"} -timeout 30m "${beside[@]}" || failed=1
 fi
 # The packages of which only some tests run, one after the other, so that those
 # with containers are alone here too.

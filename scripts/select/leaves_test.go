@@ -110,9 +110,9 @@ func TestVerifyLeavesATestOutOnlyInTheLightCheck(t *testing.T) {
 	t.Parallel()
 	const packages = "all=0\nweb=none\nsite=0\npackage=./a\npackage=./cmd/partition\n"
 	const skip = "skip=./cmd/partition=^(TestX|TestY)$\n"
-	for _, args := range [][]string{{"--changed", "--light"}, {"--part", "cmd", "--changed", "--light"}} {
+	for vet, args := range map[string][]string{"-vet=off ": {"--changed", "--light"}, "": {"--part", "cmd", "--changed", "--light"}} {
 		log, out, ok := runLight(t, packages+"light=1\n"+skip, nil, args...)
-		if !ok || !strings.Contains(log, "go test -timeout 30m -skip ^(TestX|TestY)$ example.com/partition/cmd/partition full=\n") ||
+		if !ok || !strings.Contains(log, "go test "+vet+"-timeout 30m -skip ^(TestX|TestY)$ example.com/partition/cmd/partition full=\n") ||
 			strings.Count(log, "-skip") != 1 || strings.Count(log, "example.com/partition/cmd/partition") != 1 ||
 			!strings.Contains(out, "leaves these tests of example.com/partition/cmd/partition to the merge train: ^(TestX|TestY)$") {
 			t.Errorf("%q: passed %t: %s\n%s", args, ok, log, out)
@@ -145,22 +145,27 @@ func TestTheLightCheckFailsWithWhatRunsBesideIt(t *testing.T) {
 	}
 	order("npm run build full=\n", "go vet")
 	order("npm run build full= in site", "go test")
-	order("go build ./...", lintRun)
-	for _, name := range []string{"the site", "lint and tests of the web app", "the linter", "the tests of example.com/partition/cmd/partition"} {
+	// They have a time limit each and get a quiet machine.
+	order("go test -vet=off -timeout 30m example.com/partition/a", "npm run lint")
+	order("-skip ^(TestX)$", "npm run lint")
+	if strings.Count(log, "npm test full=\n") != 1 {
+		t.Errorf("the tests of the web app do not run once: %s", log)
+	}
+	for _, name := range []string{"the site", "the tests of example.com/partition/cmd/partition"} {
 		if !strings.Contains(out, "verify: "+name+", which ran beside the rest:\n") {
 			t.Errorf("the output of %s is not shown: %s", name, out)
 		}
 	}
 	for _, c := range []struct{ name, tool, arguments, says string }{
 		{"the site", "npm", "run build in site", "the site failed"},
-		{"the lint of the web app", "npm", "run lint", "lint and tests of the web app failed"},
-		{"the tests of the web app", "npm", "test", "lint and tests of the web app failed"},
+		{"the lint of the web app", "npm", "run lint", ""},
+		{"the tests of the web app", "npm", "test", ""},
 		{"the build of the web app", "npm", "run build", ""},
 		{"vet", "go", "vet ./...", ""},
 		{"the build", "go", "build ./...", ""},
-		{"the linter", "go", "run ./scripts/lint", "the linter failed"},
-		{"the tests of which some are left out", "go", "test -timeout 30m -skip ^(TestX)$ example.com/partition/cmd/partition", "partition/cmd/partition failed"},
-		{"the other tests", "go", "test -timeout 30m example.com/partition/a", ""},
+		{"the linter", "go", "run ./scripts/lint", ""},
+		{"the tests of which some are left out", "go", "test -vet=off -timeout 30m -skip ^(TestX)$ example.com/partition/cmd/partition", "partition/cmd/partition failed"},
+		{"the other tests", "go", "test -vet=off -timeout 30m example.com/partition/a", ""},
 	} {
 		log, out, ok := failing(t, plan, c.tool, c.arguments)
 		if ok || !strings.Contains(out, c.says) || c.name != "the other tests" && !strings.Contains(log, "example.com/partition/a ") {
