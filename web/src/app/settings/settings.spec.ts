@@ -226,10 +226,23 @@ describe('SettingsPage', () => {
 
   afterEach(tearDown);
 
+  it('says that there is no cost limit and that nobody set one', async () => {
+    dispatcher.settings = [];
+    dispatcher.snapshot = state(10);
+    await render();
+
+    expect(field('usd').value).toBe('');
+    expect(text(main())).toContain('No limit, the default.');
+    expect(text(main())).toContain('Never changed');
+    expect(text(main())).not.toContain('Spent today');
+  });
+
   it('shows the cost limit and the schedules, with who changed them and when', async () => {
     await render();
 
-    expect(text(main())).toContain('$10.00 a day');
+    expect(field('usd').value).toBe('10.00');
+    expect(field('usd').closest('hx-field')!.textContent).not.toContain('In force');
+    expect(text(main())).toContain('Spent today so far: $0.00');
     expect(text(main())).toContain('Changed by bob, 1 d ago');
     await open(mac);
     expect(text(main())).toContain('mon, tue 22:00–06:00: 1 slot');
@@ -478,6 +491,7 @@ describe('SettingsPage', () => {
     expect(controls()).toBeNull();
     expect(text(main())).toContain('$10.00 a day');
     expect(text(main())).toContain('only an admin changes the cost limit');
+    expect(text(main())).toContain('Spent today so far: $0.00');
     await open(mac);
     expect(form('Schedule of alice / mac')).not.toBeNull();
   });
@@ -2623,8 +2637,8 @@ describe('SettingsPage, the labels', () => {
 
   it('sets and removes the accept label, from the defaults that were never set', async () => {
     await render('labels');
-    expect(text(main())).toContain('The default: ready');
-    expect(text(main())).toContain('Never changed.');
+    expect(text(main())).toContain('Never changed');
+    expect(text(main())).not.toContain('The default: ready');
     expect(described(input('accept_label'))).toContain('In force: ready (default)');
 
     await type(input('accept_label'), ' go ');
@@ -2647,10 +2661,35 @@ describe('SettingsPage, the labels', () => {
     });
   });
 
+  it('shows a value of its own in the field alone, with the default and who changed it', async () => {
+    dispatcher.settings = [accept('go'), skip(['later'])];
+    await render('labels');
+
+    expect(input('accept_label').value).toBe('go');
+    expect(described(input('accept_label'))).toContain('Overridden, instead of ready (default)');
+    expect(entries(input('skip_labels'))).toEqual(['later']);
+    expect(text(main())).not.toContain('In force');
+    expect(text(main())).toContain('Changed by bob, 1 h ago');
+  });
+
+  it('says which former name of a label still counts', async () => {
+    dispatcher.settings = [accept('agent:auto'), skip(['later', 'partition:plan'])];
+    await render('labels');
+
+    expect(text(acceptForm().parentElement!)).toContain(
+      'Both names count: partition:auto or agent:auto.',
+    );
+    expect(text(skipForm().parentElement!)).toContain(
+      'Both names count: partition:plan or agent:plan.',
+    );
+  });
+
   it('tells no skip label from the default', async () => {
     dispatcher.settings = [skip([])];
     await render('labels');
-    expect(text(main())).toContain('No skip label');
+    expect(text(main())).toContain(
+      'Overridden, instead of interactive, needs-decision, needs-refinement (default).',
+    );
     expect(none().checked).toBe(true);
 
     await toggleNone();
@@ -2734,11 +2773,14 @@ describe('SettingsPage, the labels', () => {
   it('lists the labels with a fixed name, and says the ready mark is needed', async () => {
     await render('labels');
 
-    expect([...main().querySelectorAll('dt')].map((e) => text(e))).toEqual(
+    const cells = (selector: string) =>
+      [...main().querySelectorAll(`app-fixed-labels ${selector}`)].map((e) => text(e));
+    expect(cells('thead th')).toEqual(['Label', 'What it does']);
+    expect(cells('tbody th')).toEqual(
       expect.arrayContaining(['agent:handover', 'partition:proposal', 'partition:plan']),
     );
-    expect([...main().querySelectorAll('dd')].every((e) => text(e).endsWith('.'))).toBe(true);
-    expect(main().querySelector('dl')!.querySelector('input, button')).toBeNull();
+    expect(cells('tbody td').every((use) => use.endsWith('.'))).toBe(true);
+    expect(main().querySelector('app-fixed-labels table')!.querySelector('input, button')).toBeNull();
     expect(text(main())).toContain(
       'Whatever the accept label is, an issue also needs the ready mark',
     );

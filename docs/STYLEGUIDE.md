@@ -49,6 +49,11 @@ An AG Grid of the app:
 - has `getRowId` and columns that a new state does not replace, so that the place, the focus and the widths stay;
 - below 60rem of width has one column with the whole row as a block, each value with the name of its column, and its sorting and filters above the grid.
 
+## Settings
+
+- A value in force stands once, in its field: no row beside the form repeats it. An empty field with a default says it as the inherited value, and only what a field cannot show, such as a former name of a label that still counts, stands as text.
+- The last change of a setting is one muted line, such as **Changed by owner, 12 h ago** or **Never changed** (`app-last-change`). The pages **Cost limit** and **Labels** follow these two rules.
+
 ## Deviations
 
 - **The answer of a write is a `role="status"` line on the page**, not a toast when it passes and not an `hx-message` when it has to be read ([which element for what](https://github.com/GravionLabs/helix/blob/main/docs/styleguide/ux-rules.md#which-element-for-what)). Reason: an answer can say from when a change holds, that it was refused or that it is unknown, so it has to stay until it is read, and every outcome of a write is found in the same place.
