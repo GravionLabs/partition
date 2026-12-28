@@ -35,8 +35,9 @@ func TestChecksStillRedAfterAFixWithoutACommitHandOverAfterOneMoreRead(t *testin
 	if e.step() != flow.StepHandover || len(got) != 1 || !strings.Contains(got[0], "still red after a fix session without a new commit: `test`") {
 		t.Fatalf("step %s, handovers %q", e.step(), got)
 	}
-	if e.host.Reads() != reads+1 || len(e.host.Merges()) != 0 {
-		t.Errorf("%d reads and merges %+v, want one read and no merge", e.host.Reads()-reads, e.host.Merges())
+	// The merge reads once, and the handover for the step of CI.
+	if e.host.Reads() != reads+2 || len(e.host.Merges()) != 0 {
+		t.Errorf("%d reads and merges %+v, want two reads and no merge", e.host.Reads()-reads, e.host.Merges())
 	}
 }
 

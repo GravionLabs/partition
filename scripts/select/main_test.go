@@ -436,6 +436,14 @@ func TestEveryPathOfTheRulesIsThere(t *testing.T) {
 			}
 		}
 	}
+	for _, g := range r.Light.Gate {
+		patterns = append(patterns, g.Paths...)
+		if g.Why == "" {
+			t.Errorf("%v has no reason", g.Paths)
+		}
+	}
+	// The repository has no .claude/ yet.
+	patterns = slices.DeleteFunc(patterns, func(p string) bool { return p == ".claude/" })
 	for _, p := range patterns {
 		if !slices.ContainsFunc(files, func(f string) bool { return match(p, f) }) {
 			t.Errorf("no file matches %s", p)
@@ -561,7 +569,7 @@ func TestVerify(t *testing.T) {
 				if last := c.args[len(c.args)-1]; !strings.HasPrefix(last, "--") && !strings.Contains(line, "--base "+last) {
 					t.Errorf("%s: the base is not passed: %s", c.name, line)
 				}
-				for _, narrower := range []string{"--local", "--pull"} {
+				for _, narrower := range []string{"--local", "--pull", "--light"} {
 					if strings.Contains(line+" ", " "+narrower+" ") != slices.Contains(c.args, narrower) {
 						t.Errorf("%s: %s is not passed as given: %s", c.name, narrower, line)
 					}
@@ -655,7 +663,7 @@ func TestVerify(t *testing.T) {
 
 	dir, env = fake(t)
 	write(t, dir, map[string]string{"scripts/verify.sh": string(script)})
-	for _, args := range [][]string{{"--change"}, {"--local"}, {"--changed", "abc", "--local"}, {"--changed", "--loca"}, {"--changed", "--pull", "--local"}, {"--pull"}} {
+	for _, args := range [][]string{{"--change"}, {"--local"}, {"--changed", "abc", "--local"}, {"--changed", "--loca"}, {"--changed", "--pull", "--local"}, {"--changed", "--light", "--pull"}, {"--pull"}} {
 		cmd = exec.Command("bash", append([]string{filepath.Join(dir, "scripts/verify.sh")}, args...)...)
 		cmd.Env = env
 		if out, err := cmd.CombinedOutput(); err == nil || !strings.Contains(string(out), "usage:") {

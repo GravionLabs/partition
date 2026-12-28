@@ -33,7 +33,29 @@ func (c *Client) RequiredChecks(ctx context.Context, repo string, number int, he
 	if err != nil || len(names) == 0 {
 		return p.Conclusion(), nil
 	}
-	return p.required(names), nil
+	out := p.required(p.withLight(names))
+	if out == events.ConclusionSuccess && p.stepped && p.Gate == "" {
+		// Only a commit status says verify, and no step of CI tested the head.
+		return "", nil
+	}
+	return out, nil
+}
+
+// withLight are the required checks with the light one in place of the whole
+// gate, for a head CI has given only the light check: the merge train runs the
+// gate, and the dispatcher sets the required status right before the merge.
+func (p PullState) withLight(names []string) []string {
+	reported := slices.ContainsFunc(p.Checks, func(c Check) bool { return c.Name == events.CheckFull })
+	if p.Gate != events.GateLight || reported {
+		return names
+	}
+	out := slices.Clone(names)
+	for i, name := range out {
+		if name == events.CheckFull {
+			out[i] = events.CheckLight
+		}
+	}
+	return out
 }
 
 // requiredNames are the names of the checks the active rulesets of a branch

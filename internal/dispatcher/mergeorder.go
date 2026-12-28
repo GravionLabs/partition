@@ -86,7 +86,7 @@ func (r *Reactor) dueMerges(ctx context.Context, held store.Held, ref store.Item
 			first = nil
 		}
 	}
-	return slices.DeleteFunc(merges, func(m pendingMerge) bool { return r.stillWaits(m.key, first) }), first, nil
+	return slices.DeleteFunc(merges, func(m pendingMerge) bool { return r.stillWaits(m.key, first) || r.gateStillWaits(m.key) }), first, nil
 }
 
 // stillWaits reports whether the merge waited at its last read, for the same

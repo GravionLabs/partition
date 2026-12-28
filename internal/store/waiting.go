@@ -123,9 +123,9 @@ func limitReasonsTx(ctx context.Context, tx pgx.Tx, work InWork, jobs []WaitingJ
 		switch j.Reason {
 		case protocol.WaitPaused, protocol.WaitCostLimit, protocol.WaitUserDisabled, protocol.WaitNotGranted:
 		default:
-			if held[j.Item] {
-				jobs[i].Reason, jobs[i].takeable = protocol.WaitOpenItemsLimit, false
-				if _, paused := work.pauses.CoveringNewItems(j.Item.Repo); paused {
+			if h, ok := held[j.Item]; ok {
+				jobs[i].Reason, jobs[i].OpenItemsBound, jobs[i].takeable = protocol.WaitOpenItemsLimit, h.bound, false
+				if h.paused {
 					jobs[i].Reason = protocol.WaitPaused
 				}
 			}
@@ -249,5 +249,6 @@ func (s *Store) judgeQueueTx(ctx context.Context, tx pgx.Tx, work InWork, now ti
 // judge sets on the job what queueTx found of it.
 func (j *WaitingJob) judge(queue map[int64]WaitingJob) {
 	found := queue[j.JobID]
+	j.OpenItemsBound = found.OpenItemsBound
 	j.Reason, j.Place, j.Overlaps, j.RepairsRedBase = found.Reason, found.Place, found.Overlaps, found.RepairsRedBase
 }
