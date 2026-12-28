@@ -281,7 +281,7 @@ if ((at_once)); then
 	go build ./... || failed=1
 	# Tests of docs/ read the folder the site is built in.
 	[[ "$site" == 0 ]] || wait "${pids[0]}" || failed=1
-	go run ./scripts/lint || failed=1
+	beside_this 'the linter' go run ./scripts/lint
 else
 	# The web app first: the Go tests then run with the app embedded.
 	case $web in
@@ -332,16 +332,19 @@ skip_of() {
 		if [[ "$1" == */partition/"${folder#./}" ]]; then echo "${entry#*=}"; fi
 	done
 }
-beside=() alone=() thinned=()
+# The tests of internal/worker mostly wait, for longer than all others take. The whole
+# light check starts them first and beside the rest.
+beside=() alone=() thinned=() waiting=()
 while IFS= read -r package; do
 	[[ -z "$package" ]] || in_part "$package" || continue
 	case $package in
 	'') ;;
 	*/partition/deploy | */partition/scripts) alone+=("$package") ;;
+	*/partition/internal/worker) if ((at_once)); then waiting+=("$package"); else beside+=("$package"); fi ;;
 	*) if [[ -n "$(skip_of "$package")" ]]; then thinned+=("$package"); else beside+=("$package"); fi ;;
 	esac
 done <<<"$listed"
-if [[ ${#beside[@]} -eq 0 && ${#thinned[@]} -eq 0 && ${#alone[@]} -eq 0 && ${#only[@]} -eq 0 ]]; then
+if [[ ${#beside[@]} -eq 0 && ${#thinned[@]} -eq 0 && ${#waiting[@]} -eq 0 && ${#alone[@]} -eq 0 && ${#only[@]} -eq 0 ]]; then
 	echo "verify: no Go test runs for this change"
 	finish
 	exit "$failed"
@@ -383,6 +386,9 @@ fi
 # go vet ran for every package before.
 vetted=()
 if ((at_once)); then vetted=(-vet=off); fi
+for package in ${waiting[@]+"${waiting[@]}"}; do
+	beside_this "the tests of $package" go test "${vetted[@]}" -timeout 30m "$package"
+done
 for package in ${thinned[@]+"${thinned[@]}"}; do
 	thin=(go test ${race[@]+"${race[@]}"} ${vetted[@]+"${vetted[@]}"} -timeout 30m -skip "$(skip_of "$package")" "$package")
 	if ((at_once)); then

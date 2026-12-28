@@ -106,25 +106,6 @@
       {"paths": ["AGENTS.md", ".agents/", ".claude/"], "why": "a protected path: a decision of the owner"}
     ],
     "leaves": [
-      {"file": "cmd/partition/follow_test.go", "run": [
-        "TestABuiltWorkerFollowsTheDispatcherWithoutEndingASession",
-        "TestABuiltWorkerGoesBackWithoutAPerson",
-        "TestABuiltWorkerOfAServiceGoesBackWithoutAPerson",
-        "TestAStopUndoesTheInstall"],
-        "why": "they build workers and let them exchange themselves"},
-      {"file": "cmd/partition/helper_test.go", "run": [
-        "TestSignalsStopTheHelperToo",
-        "TestTheHelperEndsWhenTheMainProcessDies",
-        "TestTheNewVersionTakesJobsWhileTheOldOneEndsItsSessions"],
-        "why": "they start a worker with its helper process and end one of them"},
-      {"file": "cmd/partition/restart_test.go", "run": [
-        "TestRestartOfABuiltWorker"],
-        "why": "it restarts a built worker"},
-      {"file": "cmd/partition/rollout_test.go", "run": [
-        "TestUpdateGoesBackWhenACheckRefuses",
-        "TestUpdateGoesBackWhenAProcessDoesNotComeUp",
-        "TestUpdateStartsNothingThatDidNotRun"],
-        "why": "they update real processes and wait for them to come up"},
       {"file": "cmd/partition/rollout_test.go", "run": [
         "TestUpdateAfterAMigrationNamesTheBackup",
         "TestUpdateAgainAfterAMigrationPutsNothingBack",
@@ -133,10 +114,7 @@
         "why": "they build several versions and are then skipped, as the light check has no database"},
       {"file": "cmd/partition/updateworkers_test.go", "run": [
         "TestOneCommandUpdatesTheDispatcherAndTheWorker"],
-        "why": "it builds several versions and is then skipped, as the light check has no database"},
-      {"file": "cmd/partition/service_test.go", "run": [
-        "TestUpdateGoesBackThroughTheManager"],
-        "why": "it updates processes under a manager and goes back"}
+        "why": "it builds several versions and is then skipped, as the light check has no database"}
     ]
   },
   "not_in_app": ["**/*.spec.ts", "web/src/testing/"],

@@ -133,7 +133,7 @@ func TestVerifyLeavesATestOutOnlyInTheLightCheck(t *testing.T) {
 // What runs beside the rest is waited for, its output is shown, and its failure is one of the light check.
 func TestTheLightCheckFailsWithWhatRunsBesideIt(t *testing.T) {
 	t.Parallel()
-	const plan = "all=0\nweb=all\nsite=1\nlight=1\npackage=./a\npackage=./cmd/partition\nskip=./cmd/partition=^(TestX)$\n"
+	const plan = "all=0\nweb=all\nsite=1\nlight=1\npackage=./a\npackage=./cmd/partition\npackage=./internal/worker\nskip=./cmd/partition=^(TestX)$\n"
 	log, out, ok := runLight(t, plan, nil, "--changed", "--light")
 	if !ok {
 		t.Fatalf("it fails: %s\n%s", log, out)
@@ -148,10 +148,14 @@ func TestTheLightCheckFailsWithWhatRunsBesideIt(t *testing.T) {
 	// They have a time limit each and get a quiet machine.
 	order("go test -vet=off -timeout 30m example.com/partition/a", "npm run lint")
 	order("-skip ^(TestX)$", "npm run lint")
+	order("go test -vet=off -timeout 30m example.com/partition/internal/worker full=", "npm run lint")
+	if strings.Count(log, "internal/worker") != 1 {
+		t.Errorf("the tests of internal/worker do not run once: %s", log)
+	}
 	if strings.Count(log, "npm test full=\n") != 1 {
 		t.Errorf("the tests of the web app do not run once: %s", log)
 	}
-	for _, name := range []string{"the site", "the tests of example.com/partition/cmd/partition"} {
+	for _, name := range []string{"the site", "the linter", "the tests of example.com/partition/internal/worker", "the tests of example.com/partition/cmd/partition"} {
 		if !strings.Contains(out, "verify: "+name+", which ran beside the rest:\n") {
 			t.Errorf("the output of %s is not shown: %s", name, out)
 		}
@@ -163,8 +167,9 @@ func TestTheLightCheckFailsWithWhatRunsBesideIt(t *testing.T) {
 		{"the build of the web app", "npm", "run build", ""},
 		{"vet", "go", "vet ./...", ""},
 		{"the build", "go", "build ./...", ""},
-		{"the linter", "go", "run ./scripts/lint", ""},
+		{"the linter", "go", "run ./scripts/lint", "the linter failed"},
 		{"the tests of which some are left out", "go", "test -vet=off -timeout 30m -skip ^(TestX)$ example.com/partition/cmd/partition", "partition/cmd/partition failed"},
+		{"the tests that wait", "go", "test -vet=off -timeout 30m example.com/partition/internal/worker", "internal/worker failed"},
 		{"the other tests", "go", "test -vet=off -timeout 30m example.com/partition/a", ""},
 	} {
 		log, out, ok := failing(t, plan, c.tool, c.arguments)
