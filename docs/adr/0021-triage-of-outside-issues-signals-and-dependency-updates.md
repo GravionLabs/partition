@@ -7,11 +7,13 @@
 
 The numbers 0018 to 0020 are taken by ADRs in open pull requests, so this one is 0021.
 
+**Note, 2026-12-27 (#1145):** partition no longer writes issues for code scanning alerts or for red dependency updates, and sends no message for secret scanning alerts. GitHub reports all of these itself, and its own alerts are used. The issues of dependency alerts, red bases and flaky checks stay. The text below describes what held when this ADR was written.
+
 ## Context
 
 An issue is accepted only with the [ready mark](../github-app.md#the-ready-mark) of a person with write access. An issue of anybody else therefore stays untouched until such a person reads it.
 
-partition writes issues about what it sees itself: a red base, a [flaky check](../github-app.md#flaky-checks), a [red dependency update](../github-app.md#dependency-updates), [dependency alerts](../github-app.md#dependency-alerts) and [code scanning alerts](../github-app.md#code-scanning-alerts). [Secret scanning alerts](../github-app.md#secret-scanning-alerts) give a message and no issue. Nothing from a running product reaches partition, and #135 puts faults from operation out of scope. A green dependency update [gives no issue](../github-app.md#dependency-updates): a person merges it.
+partition writes issues about what it sees itself: a red base, a [flaky check](../github-app.md#flaky-checks), a red dependency update, [dependency alerts](../github-app.md#dependency-alerts) and code scanning alerts. Secret scanning alerts give a message and no issue. Nothing from a running product reaches partition, and #135 puts faults from operation out of scope. A green dependency update gives no issue: a person merges it.
 
 Taken as given, not asked again: what GitHub can reach from outside is decided in #470, and the listener of the mode `webhook` serves the webhook route and nothing else (#936). Red updates and alerts are covered. Nothing partition writes by itself is released, except the repair of a red base ([ADR 0017](0017-what-partition-starts-and-merges-without-a-person.md)).
 
@@ -57,7 +59,7 @@ The question: does a new issue of an author without write access get one comment
 | `missing` | entries of a fixed list: steps to reproduce, expected behavior, actual behavior, version, environment, desired behavior, acceptance criteria |
 | `security` | whether the text may report a security flaw |
 
-**How the comment is kept from mentioning people or closing issues.** No free text of the session or of the issue is in it. The dispatcher checks each field against its values, drops a number it did not offer and writes the comment from fixed phrases. So the comment holds no `@`, no link but the numbers of the duplicates, no closing keyword, no `Touches:` or `Requires:` line and no HTML comment of anybody's choosing. Closing keywords act in pull request descriptions and commit messages, and triage writes neither. The first line is the mark of the dispatcher, and only a text of [its app counts as partition's own](../github-app.md#what-counts-as-a-text-of-partition), so the comment releases nothing and answers nothing. Free text, such as a sentence on what is missing, was weighed and left out: even [set as code](../github-app.md#dependency-updates) it would carry whatever the stranger wants partition to say.
+**How the comment is kept from mentioning people or closing issues.** No free text of the session or of the issue is in it. The dispatcher checks each field against its values, drops a number it did not offer and writes the comment from fixed phrases. So the comment holds no `@`, no link but the numbers of the duplicates, no closing keyword, no `Touches:` or `Requires:` line and no HTML comment of anybody's choosing. Closing keywords act in pull request descriptions and commit messages, and triage writes neither. The first line is the mark of the dispatcher, and only a text of [its app counts as partition's own](../github-app.md#what-counts-as-a-text-of-partition), so the comment releases nothing and answers nothing. Free text, such as a sentence on what is missing, was weighed and left out: even set as code it would carry whatever the stranger wants partition to say.
 
 **What is left.** A stranger can get a wrong kind, wrong duplicates or a wrong list of what is missing, can put a "mentioned" line on up to 3 issues through the duplicates, and can use up the limits of the day so that the issues of others get no comment.
 
@@ -123,7 +125,7 @@ An error report can hold: names, e-mail addresses, user and session identifiers,
 
 In a public repository an issue is seen by everybody: it is indexed by search engines, sent by mail to watchers and copied by anyone who reads the API, and editing or deleting it does not reach those copies. In a private repository its collaborators see it, and once it is released the sessions read it, so it goes to the provider of the model.
 
-So the example workflow writes a list of fields it allows and nothing else: type of the error, file, function and line, version, count, first and last time seen, and a link to the report in the error tracker, which shows it only to who may see it. The message of the error and the text of feedback do not go into an issue. In a public repository no option changes this. An error that looks like a security flaw goes into no public issue, as with [code scanning](../github-app.md#code-scanning-alerts).
+So the example workflow writes a list of fields it allows and nothing else: type of the error, file, function and line, version, count, first and last time seen, and a link to the report in the error tracker, which shows it only to who may see it. The message of the error and the text of feedback do not go into an issue. In a public repository no option changes this. An error that looks like a security flaw goes into no public issue, as with code scanning.
 
 ## 3. Merge of green dependency updates
 

@@ -192,7 +192,6 @@ func (d *dispatchService) newServer(resumed bool) (*dispatcher.Server, error) {
 		Repositories:          func() dispatcher.ReadRepositories { return d.repos.Current() },
 		ReachableRepositories: reachableRepositories(gh),
 		OpenIssues:            d.intake.openIssues,
-		Installation:          installations(gh),
 		RepositoryCheck:       repositoryCheckSource(gh, settings),
 		WorkerListener:        workerListener(d.files.pair, d.flags.listen),
 		Reactor:               d.reactor.Loop(),

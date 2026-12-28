@@ -27,9 +27,3 @@ export interface ReadRefusedBreakdown {
   number: number;
   reason: string;
 }
-
-/** How many secret scanning alerts of a repository are open. */
-export interface ReadSecretAlerts {
-  repo: string;
-  open: number;
-}

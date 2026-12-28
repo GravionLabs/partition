@@ -1,6 +1,6 @@
 // What the state says of a repository and of the store beside its items: a red
-// base, an untold release, secret scanning alerts, a repository that cannot be read, a breakdown
-// label that starts nothing and the last backup.
+// base, an untold release, a repository that cannot be read, a breakdown label
+// that starts nothing and the last backup.
 
 package protocol
 
@@ -30,13 +30,6 @@ type ReadUntoldRelease struct {
 	Reason string `json:"reason"`
 	// Since is when partition stopped to try.
 	Since time.Time `json:"since"`
-}
-
-// ReadSecretAlerts is how many secret scanning alerts of a repository are
-// open. It says nothing of any of them.
-type ReadSecretAlerts struct {
-	Repo string `json:"repo"`
-	Open int    `json:"open"`
 }
 
 // ReadUnreadableRepo is a repository whose last read by the reader of GitHub

@@ -19,14 +19,8 @@ func TestTheTypesOfTheReactionsKeepTheirValues(t *testing.T) {
 		events.ProposalState:            "proposal.state",
 		events.SyncStopped:              "release.sync_stopped",
 		events.SyncCommentDropped:       "release.sync_comment_dropped",
-		events.DependencyReported:       "dependency.reported",
 		events.DependencyAlertsRead:     "dependency.alerts_read",
 		events.DependencyAlertsReported: "dependency.alerts_reported",
-		events.CodeScanningRead:         "code_scanning.read",
-		events.CodeScanningDue:          "code_scanning.due",
-		events.CodeScanningReported:     "code_scanning.reported",
-		events.SecretScanningRead:       "secret_scanning.read",
-		events.SecretScanningOpen:       "secret_scanning.open",
 		events.FlakyReported:            "check.flaky_reported",
 	} {
 		if got != want {

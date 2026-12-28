@@ -35,10 +35,6 @@ export interface Repository {
   red_base_revert_after?: number | null;
   /** Absent in a setting stored before the key, which is off. */
   dependency_issues?: boolean;
-  /** Absent or null without issues of code scanning alerts; the web app does not set it. */
-  code_scanning?: { severity?: string; days?: number; label?: string } | null;
-  /** Absent unless secret scanning alerts are notified; the web app does not set it. */
-  secret_scanning?: boolean;
   proposals: boolean;
   breakdown_issues?: boolean;
   breakdown_label?: string | null;

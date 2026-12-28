@@ -35,11 +35,11 @@ var goFiles = kind{
 	split:   "move a responsibility to a file of its own",
 	longer: map[string]int{
 		"internal/dispatcher/proposal.go": 1078,
-		"internal/dispatcher/server.go":   1024,
-		"internal/fake/fake.go":           1286,
+		"internal/dispatcher/server.go":   1017,
+		"internal/fake/fake.go":           1113,
 		"internal/flow/default.go":        1709,
 		"internal/github/tracker.go":      814,
-		"internal/protocol/read.go":       1365,
+		"internal/protocol/read.go":       1362,
 		"internal/report/report.go":       874,
 		"internal/store/jobs.go":          809,
 		"internal/store/read.go":          886,
@@ -53,7 +53,7 @@ var webFiles = kind{
 	split:   "move the template and styles of a part into a component of its own, then rules without Angular into a file with a test",
 	longer: map[string]int{
 		"web/src/app/dashboard/dashboard-page.ts": 550,
-		"web/src/app/data/read.ts":                640,
+		"web/src/app/data/read.ts":                633,
 		"web/src/app/room/view.ts":                625,
 		"web/src/app/settings/settings-page.ts":   1059,
 		"web/src/testing/dispatcher.ts":           635,

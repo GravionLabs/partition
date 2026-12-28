@@ -104,11 +104,6 @@ type Options struct {
 	// RepositoryCheck is what GET /v1/github/repository-check is made of; nil
 	// without a GitHub App.
 	RepositoryCheck *RepositoryCheckSource
-	// Installation reads the installation of the GitHub App on a repository,
-	// see github.Client.Installation; nil without a GitHub App, and code
-	// scanning issues and secret scanning alerts are then switched on for no
-	// repository.
-	Installation func(ctx context.Context, repo string) (github.Installation, error)
 	// WorkerListener is how a worker reaches this dispatcher, for the steps of
 	// a new worker; without it no worker is added on the web listener.
 	WorkerListener WorkerListener
@@ -184,7 +179,6 @@ type Server struct {
 	// without a GitHub App.
 	openReader     OpenIssueReader
 	openLists      openLists
-	installation   func(context.Context, string) (github.Installation, error)
 	listReachable  func(context.Context) (protocol.ReachableRepositories, error)
 	reachable      reachableList
 	workerListener WorkerListener
@@ -237,7 +231,6 @@ func New(opts Options) (*Server, error) {
 
 		issueWrites:    opts.Issues,
 		openReader:     opts.OpenIssues,
-		installation:   opts.Installation,
 		listReachable:  opts.ReachableRepositories,
 		workerListener: opts.WorkerListener,
 		checkSource:    opts.RepositoryCheck,

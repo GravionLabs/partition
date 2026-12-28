@@ -680,9 +680,6 @@ type ReadState struct {
 	// that need a person whom partition could not tell; left out without one,
 	// also by a dispatcher of an older release.
 	UntoldReleases []ReadUntoldRelease `json:"untold_releases,omitempty"`
-	// SecretAlerts count the open secret scanning alerts of the reader's
-	// repositories; absent without one.
-	SecretAlerts []ReadSecretAlerts `json:"secret_alerts,omitzero"`
 	// Backup says how old the last good backup is. A dispatcher of an older
 	// release sends none.
 	Backup *ReadBackup `json:"backup,omitempty"`

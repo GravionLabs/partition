@@ -151,7 +151,7 @@ Three things are expected to change, so the design keeps them behind seams.
 
 **The tracker.** GitHub is the first adapter, not the model:
 
-![Class diagram of the seams: the interfaces Tracker, IssueTracker, CodeHost, PlanTracker, ProposalTracker, DependencyTracker, CodeScanningTracker, ReleaseHost and SyncHost, implemented by the GitHub client and a fake, and Log, implemented by the store and written by the GitHub source.](https://gravionlabs.github.io/partition/pictures/diagram-seams-light.png)
+![Class diagram of the seams: the interfaces Tracker, IssueTracker, CodeHost, PlanTracker, ProposalTracker, DependencyTracker, ReleaseHost and SyncHost, implemented by the GitHub client and a fake, and Log, implemented by the store and written by the GitHub source.](https://gravionlabs.github.io/partition/pictures/diagram-seams-light.png)
 
 The picture [at full size](https://gravionlabs.github.io/partition/pictures/diagram-seams-light.png) and [in the dark theme](https://gravionlabs.github.io/partition/pictures/diagram-seams-dark.png); its source is [seams.uml.yaml](diagrams/seams.uml.yaml).
 

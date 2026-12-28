@@ -44,7 +44,7 @@ func sessionApp(t *testing.T, granted string) (*fake, *Client, *map[string]strin
 }
 
 const sessionGranted = `{"contents":"write","pull_requests":"write","issues":"write","actions":"write","workflows":"write",` +
-	`"checks":"read","metadata":"read","secret_scanning_alerts":"read","members":"read"}`
+	`"checks":"read","metadata":"read","deployments":"read","members":"read"}`
 
 func TestASessionTokenAsksForWhatItsRoleNeeds(t *testing.T) {
 	reads := map[string]string{"contents": "read", "pull_requests": "read", "issues": "read", "actions": "read", "checks": "read", "metadata": "read"}

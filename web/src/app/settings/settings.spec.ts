@@ -1131,7 +1131,7 @@ describe('the repositories on the page', () => {
     expect(dialogs()).toBe(0);
   });
 
-  it('switches the issues of dependency updates, off for a setting without the key', async () => {
+  it('switches the issues of dependency alerts, off for a setting without the key', async () => {
     const stored = shop();
     delete (stored.value as Partial<Repository>).dependency_issues;
     dispatcher.settings = [stored];
@@ -1139,13 +1139,13 @@ describe('the repositories on the page', () => {
 
     const toggle = box('dependency_issues');
     expect(toggle.checked).toBe(false);
-    expect(text(sheet())).toContain('Issues for red dependency updates and alerts');
+    expect(text(sheet())).toContain('Issues for dependency alerts');
     toggle.click();
     await change();
 
     expect(posts()).toMatchObject([{ repo: 'acme/shop', value: { dependency_issues: true } }]);
     await open('repositories');
-    expect(text(row('acme/shop'))).toContain('Issues for red dependency updates and alerts');
+    expect(text(row('acme/shop'))).toContain('Issues for dependency alerts');
   });
 
   it('has the deletion of merged branches on until a person switches it off', async () => {
@@ -2086,8 +2086,6 @@ describe('the values of a repository', () => {
       dependency_issues: true,
       breakdown_issues: false,
       breakdown_label: null,
-      code_scanning: null,
-      secret_scanning: false,
       observe_patterns: false,
       review_proposals_limit: null,
       open_items_limit: null,
@@ -2103,7 +2101,7 @@ describe('the values of a repository', () => {
       rhythms: null,
     };
     // The web app sets none of these.
-    const unset = ['code_scanning', 'secret_scanning', 'old_labels_ended'];
+    const unset = ['old_labels_ended'];
     const grouped = groups.flatMap((g) => [...g.keys]);
     expect([...grouped].sort()).toEqual(
       Object.keys(all)

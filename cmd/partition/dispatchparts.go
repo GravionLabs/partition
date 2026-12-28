@@ -204,7 +204,7 @@ func newDispatchReactor(gh *githubSettings, source *github.Source, s *dispatchSt
 		opts.Closed = source.Wake
 		opts.Tracker, opts.CodeHost, opts.Trains = gh.client, gh.client, gh.client
 		opts.Issues, opts.Plans, opts.Proposals = gh.client, gh.client, gh.client
-		opts.Dependencies, opts.CodeScanning, opts.SecretScanning = gh.client, gh.client, gh.client
+		opts.Dependencies = gh.client
 		opts.Releases, opts.Sync, opts.Onboard = gh.client, gh.client, gh.client
 		opts.Marks, opts.Refine, opts.Refinements = gh.client, gh.client, gh.client
 		opts.Breakdowns = gh.client

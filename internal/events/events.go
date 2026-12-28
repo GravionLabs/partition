@@ -220,46 +220,6 @@ type Pull struct {
 // AuthorBot is the AuthorType of a bot.
 const AuthorBot = "Bot"
 
-// DependencyBranch says whether a branch is one a bot updates dependencies on.
-func DependencyBranch(ref string) bool {
-	return strings.HasPrefix(ref, "renovate/") || strings.HasPrefix(ref, "dependabot/")
-}
-
-// What is new about a dependency update, the News of a DependencyReport.
-const (
-	DependencyRed    = "red"
-	DependencyGreen  = "green"
-	DependencyMerged = "merged"
-	DependencyClosed = "closed"
-)
-
-// DependencyReport is what the dispatcher tells the tracker about a
-// dependency update pull request.
-type DependencyReport struct {
-	Pull int
-	// Head is the head commit the news is of, Base the base of the repository.
-	Head string
-	Base string
-	News string
-	// Failed names the checks that failed on Head, with DependencyRed.
-	Failed []FailedCheck
-	// Issue is the issue the log records for the pull request, 0 for none.
-	Issue int
-	// Create makes the issue when there is none.
-	Create bool
-}
-
-// DependencyIssue is what came of a DependencyReport.
-type DependencyIssue struct {
-	// Number is the issue of the pull request, 0 when there is none.
-	Number int
-	// Wait, when set, says that nothing was written: the report is tried
-	// again from then on.
-	Wait time.Time
-	// NotOne says that the pull request is no dependency update of a bot.
-	NotOne bool
-}
-
 // DependencyAlert is an open Dependabot alert with a fixed version. Everything
 // but Number and CreatedAt is text of an advisory or a repository.
 type DependencyAlert struct {
@@ -604,52 +564,4 @@ type RefineLabel struct {
 // RefineLabelKey is the key of RefineLabeled.
 func RefineLabelKey(repo string, issue int, labelEvent int64) string {
 	return subject(repo, issue) + RefineLabeled + "/" + strconv.FormatInt(labelEvent, 10)
-}
-
-// SecretScanningAlerts is what a read of the secret scanning alerts of a
-// repository answers. An alert is its number and nothing else: no secret, no
-// type and no place of it goes further than the read.
-type SecretScanningAlerts struct {
-	// Open are the numbers of the open alerts.
-	Open []int
-	// Missing says what the app lacks to read them; the other field is empty.
-	Missing string
-}
-
-// CodeScanningAlert is an open code scanning alert. Rule, Path and Line say
-// where a flaw is: they go into no public place.
-type CodeScanningAlert struct {
-	Number int
-	// Severity is critical, high, medium or low, empty for a note of no
-	// severity.
-	Severity  string
-	Rule      string
-	Path      string
-	Line      int
-	CreatedAt time.Time
-}
-
-// CodeScanningAlerts is what a read of the code scanning alerts of a
-// repository gave.
-type CodeScanningAlerts struct {
-	Alerts []CodeScanningAlert
-	// Missing says what has to be added before they can be read, empty when
-	// they were.
-	Missing string
-}
-
-// CodeScanningReport is what the dispatcher tells the tracker about code
-// scanning alerts that are due.
-type CodeScanningReport struct {
-	// Batch names the issue, so that one written before a stop is found again.
-	Batch  string
-	Label  string
-	Alerts []CodeScanningAlert
-}
-
-// CodeScanningIssue is an issue of code scanning alerts that the app wrote.
-type CodeScanningIssue struct {
-	Number int
-	Batch  string
-	Open   bool
 }

@@ -54,7 +54,7 @@ The [image of the dispatcher](container.md#the-dispatcher-in-a-container) has th
 | `partition settings backup` | show or change the time of the backup of the day and when the last one is too old, without a restart | [backup](configuration.md#backup) |
 | `partition settings labels` | print or set the accept and skip labels of the instance | [repositories and labels](configuration.md#repositories-and-labels) |
 | `partition settings repo add` | add a repository, switched off | [repositories and labels](configuration.md#repositories-and-labels) |
-| `partition settings repo set` | change the keys of a repository, such as `--dependency-issues` for [issues of red dependency updates](github-app.md#dependency-updates) and [of dependency alerts](github-app.md#dependency-alerts) | [repositories and labels](configuration.md#repositories-and-labels) |
+| `partition settings repo set` | change the keys of a repository, such as `--dependency-issues` for [issues of dependency alerts](github-app.md#dependency-alerts) | [repositories and labels](configuration.md#repositories-and-labels) |
 | `partition settings repo on` | switch a repository on; its user needs the grant | [repositories and labels](configuration.md#repositories-and-labels) |
 | `partition settings repo off` | switch a repository off: no new item and no new task but `onboard`, items in work go on | [repositories and labels](configuration.md#repositories-and-labels) |
 | `partition settings repo remove` | take a repository that is switched off and has nothing in work out of the store; its history stays | [repositories and labels](configuration.md#repositories-and-labels) |
@@ -343,13 +343,7 @@ Without a flag that changes something it prints every key with its value and `de
 | `--red-base-repairs` | release the repair of a red base without a person; needs `--red-base-issues`; default `false` |
 | `--red-base-revert` | take back the merge that turned the base red when its repair takes too long; default `false` |
 | `--red-base-revert-after` | how many minutes the repair has; needs `--red-base-revert`; default 60 |
-| `--dependency-issues` | write issues for red dependency updates and open dependency alerts; default `false` |
-| `--code-scanning-issues` | write an issue for code scanning alerts that stayed open; `false` removes it; default off; needs `--config` to switch on |
-| `--code-scanning-severity` | the lowest severity that counts; default `high` |
-| `--code-scanning-days` | days an alert stays open before it counts; default 7 |
-| `--code-scanning-label` | the label of that issue; default `security` |
-| `--secret-scanning-alerts` | notify new secret scanning alerts and count the open ones; default `false`; needs `--config` to switch on |
-| `--config` | `partition.yaml`, to check the permission of `--code-scanning-issues` and `--secret-scanning-alerts` |
+| `--dependency-issues` | write issues for open dependency alerts; default `false` |
 | `--sandbox <on\|off>` | mark the repository as a sandbox of [replays](replay.md), or end the mark; default `off` |
 | `--proposals` | write proposals as issues; default `false` |
 | `--breakdown-issues` | write the issues of a done breakdown as proposed sub-issues of its Feature; default `false` |

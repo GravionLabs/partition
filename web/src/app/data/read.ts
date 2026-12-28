@@ -8,12 +8,7 @@ import type { ReadFlows, ReadFlowVersion, ReadRoute } from './read-flows';
 import type { ReadIdle, ReadIdleHolder } from './read-idle';
 import type { ReadKept } from './read-kept';
 import type { ReadMe } from './read-me';
-import type {
-  ReadRedBase,
-  ReadRefusedBreakdown,
-  ReadSecretAlerts,
-  ReadUntoldRelease,
-} from './read-repos';
+import type { ReadRedBase, ReadRefusedBreakdown, ReadUntoldRelease } from './read-repos';
 import type { ReadItemTrain, ReadTrain } from './read-train';
 import type { SettingName } from './setting-name';
 
@@ -22,7 +17,7 @@ export type { ReadFlows, ReadFlowVersion, ReadRoute };
 
 export type { ReadEventData, ReadKept, ReadValue };
 export type { ReadIdle, ReadIdleHolder, ReadMe };
-export type { ReadRedBase, ReadRefusedBreakdown, ReadSecretAlerts, ReadUntoldRelease };
+export type { ReadRedBase, ReadRefusedBreakdown, ReadUntoldRelease };
 export type { ReadItemTrain, ReadTrain };
 
 export interface ReadWorker {
@@ -169,8 +164,6 @@ export interface ReadState {
   red_bases?: ReadRedBase[];
   /** The release pull requests that need a person whom no comment tells; absent without one. */
   untold_releases?: ReadUntoldRelease[];
-  /** The open secret scanning alerts per repository; absent without one. */
-  secret_alerts?: ReadSecretAlerts[];
   /** The issues whose breakdown label starts nothing. */
   refused_breakdowns?: ReadRefusedBreakdown[];
   /** How old the last good backup is. A dispatcher of an older release sends none. */

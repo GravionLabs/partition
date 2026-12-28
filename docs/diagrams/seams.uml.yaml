@@ -112,29 +112,12 @@ classes:
     stereotype: interface
     methods:
       - visibility: +
-        name: ReportDependency
-        params: repo, report
-      - visibility: +
         name: DependencyAlerts
         params: repo
       - visibility: +
         name: ReportAlerts
         params: repo, report
     position: { x: 420, y: 780 }
-  - id: CodeScanningTracker
-    name: CodeScanningTracker
-    stereotype: interface
-    methods:
-      - visibility: +
-        name: CodeScanningAlerts
-        params: repo
-      - visibility: +
-        name: CodeScanningIssues
-        params: repo, since
-      - visibility: +
-        name: ReportCodeScanning
-        params: repo, report
-    position: { x: 840, y: 780 }
   - id: ReleaseHost
     name: ReleaseHost
     stereotype: interface
@@ -257,10 +240,6 @@ relations:
     kind: realization
     from: Client
     to: DependencyTracker
-  - id: Client-CodeScanningTracker
-    kind: realization
-    from: Client
-    to: CodeScanningTracker
   - id: Client-ReleaseHost
     kind: realization
     from: Client
@@ -281,10 +260,6 @@ relations:
     kind: realization
     from: Fake
     to: DependencyTracker
-  - id: Fake-CodeScanningTracker
-    kind: realization
-    from: Fake
-    to: CodeScanningTracker
   - id: Fake-ReleaseHost
     kind: realization
     from: Fake
