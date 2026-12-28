@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/GravionLabs/partition/internal/events"
 	"github.com/GravionLabs/partition/internal/store"
 )
 
@@ -68,8 +69,6 @@ func (r *Reactor) cleanReplay(ctx context.Context, run store.ReplayRun) error {
 	reason := ""
 	if failed != nil {
 		reason = failed.Error()
-	}
-	if failed != nil {
 		r.log.Warn("the clean-up of a replay run failed and is repeated", "run", run.Name, "error", failed)
 	}
 	return r.store.SetReplayCleanup(ctx, run.Name, reason)
@@ -92,7 +91,7 @@ func (r *Reactor) cleanReplayItem(ctx context.Context, run store.ReplayRun, item
 		}
 	}
 	if item.Issue != 0 {
-		if err := r.cleanReplayIssue(ctx, run.Repo, item.Issue); err != nil {
+		if err := r.cleanReplayIssue(ctx, run, item.Issue); err != nil {
 			return err
 		}
 	}
@@ -106,7 +105,8 @@ func (r *Reactor) cleanReplayItem(ctx context.Context, run store.ReplayRun, item
 
 // cleanReplayIssue closes the pull requests of the sessions of an issue and the
 // issue, and deletes their branches. Without a session there are none.
-func (r *Reactor) cleanReplayIssue(ctx context.Context, repo string, issue int) error {
+func (r *Reactor) cleanReplayIssue(ctx context.Context, run store.ReplayRun, issue int) error {
+	repo := run.Repo
 	had, err := r.store.HadSession(ctx, repo, issue)
 	if err != nil {
 		return err
@@ -114,6 +114,9 @@ func (r *Reactor) cleanReplayIssue(ctx context.Context, repo string, issue int) 
 	var heads []string
 	if had {
 		heads = []string{fmt.Sprintf("agent/%d-delivery", issue), fmt.Sprintf("agent/%d-report", issue)}
+		if err := r.cleanReplayFaults(ctx, run, issue); err != nil {
+			return err
+		}
 	}
 	for _, head := range heads {
 		if err := r.replays.CloseReplayPulls(ctx, repo, head); err != nil {
@@ -125,6 +128,30 @@ func (r *Reactor) cleanReplayIssue(ctx context.Context, repo string, issue int) 
 	}
 	for _, head := range heads {
 		if err := r.replays.DeleteReplayBranch(ctx, repo, head, ""); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// cleanReplayFaults closes the issues written for the faults of the repair
+// sessions of an issue. A run opens none any more (repairfaults.go), but one of
+// version 0.15.0 did; the mark finds also those whose record is missing.
+func (r *Reactor) cleanReplayFaults(ctx context.Context, run store.ReplayRun, issue int) error {
+	if r.releaseHost == nil {
+		return nil
+	}
+	of := events.FaultMark{Item: issue}
+	found, err := r.releaseHost.FaultIssues(ctx, run.Repo, of, run.CreatedAt.Add(-time.Hour), nil)
+	if err != nil {
+		return err
+	}
+	for _, f := range found {
+		// An issue somebody else gave the mark comes without it.
+		if !f.Open || !f.Mark.SameSource(of) {
+			continue
+		}
+		if err := r.replays.CloseReplayIssue(ctx, run.Repo, f.Number); err != nil {
 			return err
 		}
 	}

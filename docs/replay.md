@@ -70,6 +70,7 @@ Each branch and issue is written once, also after a stop of the dispatcher. The 
 - The items of the run use the policies of the file, with its prompts. A [prompt stored in the web app](configuration.md) does not reach them. Every other item keeps its own.
 - A pull request of the run has the branch of its item as base, and an approved one is merged into it. A merge into any other branch, above all the base of the repository, is refused and the item is handed over. A run merges directly, without a [merge train](flow.md#merge-train).
 - The checks of the sandbox have to run on a pull request into any branch.
+- A [fault that a repair session reports](flow.md#repair-sessions) and that is not of its change gets no issue and no comment on another issue. One comment on the issue of the item names these faults.
 
 ## One session at a time, up to the limit
 
@@ -109,6 +110,7 @@ When a run ended, for any reason, the dispatcher removes what the run left open.
 
 - Only what the run wrote is touched: branches of an issue only when it had a session, and a base branch whose writing was not recorded only when it is at the start commit.
 - A branch with another open pull request from or into it is kept, as its deletion would close that one. This is a failed clean-up until the pull request is closed or merged.
+- An issue that version 0.15.0 opened for a [fault a repair session of the run reported](flow.md#repair-sessions) is closed as not planned with the issue of its item. One that only got a comment stays open.
 - Each issue is recorded once it is done, so after a stop of the dispatcher the clean-up goes on. A failed one is repeated; [`replay show`](#show-the-runs) says why it failed.
 - A [pause](queue.md) holds the clean-up back.
 - A run stopped because the mark was taken off is cleaned up too.

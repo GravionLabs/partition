@@ -405,6 +405,7 @@ None starts for a pull request that was closed, an issue that was taken back, a 
 - **Only quoted data.** Each text is cut (title 150, check and run 1000, error 2000 characters), freed of control characters and set in a code block, so it mentions nobody and no line of it, such as `Touches:` or `Requires:`, counts.
 - **At most three new issues per session.** One comment on the issue of the item names the other faults. Comments on open issues do not count.
 - **Once.** Each fault is recorded as `item.fault_recorded`. An issue or comment whose record is missing, after a lost answer or a restart, is found by its [mark](github-app.md#faults-of-releases-and-repairs).
+- **Not in a replay.** For an item of a [replay run](replay.md#what-the-dispatcher-does) nothing is opened and no other issue gets a comment: the comment on the issue of the item names every fault.
 - **It holds nothing up.** The item goes on or is handed over at once. A failed write is tried again like the [comment of a report](#the-reaction-loop).
 - **The red base.** Of a session with the cause `base` the first fault is that of the base: its issue is named as [the repair](queue.md#the-repair-of-a-red-base), when the base is still red.
 

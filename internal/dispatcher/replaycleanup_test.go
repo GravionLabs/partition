@@ -194,3 +194,90 @@ func TestAMergeDoesNotCloseTheIssueOfAReplayRunAsCompleted(t *testing.T) {
 		t.Errorf("%d writes that close the issue", n)
 	}
 }
+
+// repairOfReplay brings item 7 of a run to its repair session: its merge failed
+// for good, or with red the base is red.
+func repairOfReplay(t *testing.T, red bool) *reportingRepair {
+	t.Helper()
+	e := replayed(t)
+	e.reactor.releaseHost = e.host
+	e.host.Retarget(repo, 12, "partition/replay-first-1")
+	conclusion := events.ConclusionSuccess
+	if red {
+		conclusion = events.ConclusionFailure
+		e.base(events.BaseRed, headA, 0)
+		e.host.BaseChecks(conclusion)
+	} else {
+		e.host.FailMerges(errors.New("HTTP 405"), false)
+	}
+	e.finishCosting(e.take(), `{"verdict":"approve","commit":"`+headA+`","findings":[],`+evidence+`}`, 0.5)
+	e.react()
+	e.checks(conclusion)
+	for range 2 {
+		if !red {
+			e.clock.Advance(time.Minute)
+			e.react()
+		}
+	}
+	e.host.AddIssue(repo, 7)
+	e.host.AddIssue(repo, 40)
+	job := e.take()
+	if job.Session.Role != flow.RoleRepair {
+		t.Fatalf("session %+v, want a repair", job.Session)
+	}
+	return &reportingRepair{releaseEnv: &releaseEnv{reactEnv: e}, job: job}
+}
+
+func TestAFaultFoundInAReplayRunIsNamedOnItsIssueOnly(t *testing.T) {
+	for name, red := range map[string]bool{"a merge that failed": false, "a red base": true} {
+		t.Run(name, func(t *testing.T) {
+			e := repairOfReplay(t, red)
+			e.finishCosting(e.job, `{"verdict":"changes","commit":"`+headA+`","findings":[{"text":"x"}],"faults":[`+
+				otherFault("new one", 0)+`,`+otherFault("known one", 40)+`]}`, 0.1)
+			e.react()
+			issues, comments := e.written()
+			if len(issues) != 1 || len(issues[0].Comments) != 0 {
+				t.Errorf("written beside the issue of the item: %+v", issues)
+			}
+			if len(comments) != 1 || !strings.Contains(comments[0], "opens no issue for a fault found in a replay run") ||
+				!strings.Contains(comments[0], "```text\n- new one\n- known one\n```") {
+				t.Errorf("comments on the item: %q", comments)
+			}
+			if n := e.count(`SELECT count(*) FROM events WHERE type = $1 AND payload->>'result' = 'left'`, EventRepairFaultRecorded); n != 2 {
+				t.Errorf("%d records", n)
+			}
+			if got := e.repairs(); len(got) != 0 {
+				t.Errorf("repairs of the base %v", got)
+			}
+		})
+	}
+}
+
+// Version 0.15.0 opened issues for the faults found in a run.
+func TestTheCleanUpClosesTheIssuesOfTheFaultsOfAReplayRunOnly(t *testing.T) {
+	e := replayed(t)
+	e.reactor.releaseHost = e.host
+	host := e.reactor.replays.(*replayHost)
+	for _, item := range []int{7, 7, 8} {
+		mark := events.FaultMark{Item: item, Write: 5, Fault: 1}
+		if _, err := e.host.CreateFault(e.ctx, repo, events.NewProposal{Title: "fault", Body: mark.String() + "\n"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// A person closed the second one.
+	e.host.SetOpen(701, false)
+	if err := e.store.StopReplayBy(e.ctx, "first", "owner"); err != nil {
+		t.Fatal(err)
+	}
+	e.host.FailFaults(errors.New("GitHub is away"))
+	e.react()
+	if runs := e.uncleaned(); len(host.cleaned) != 0 || len(runs) != 1 || !strings.Contains(runs[0].CleanupError, "GitHub is away") {
+		t.Fatalf("cleaned %q, runs %+v", host.cleaned, runs)
+	}
+	e.host.FailFaults(nil)
+	e.react()
+	want := append([]string{"issue " + repo + "#700"}, cleanedUp("7", "1")...)
+	if !slices.Equal(host.cleaned, want) || len(e.uncleaned()) != 0 {
+		t.Errorf("cleaned %q, want %q", host.cleaned, want)
+	}
+}
