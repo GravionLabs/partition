@@ -39,7 +39,6 @@ func TestTheTypesRoundTripThroughTheirSchemas(t *testing.T) {
 			Actions: []flow.Action{
 				{Kind: flow.ActionMerge, Pull: 12, Head: commitA, Gates: []string{flow.GateChecksGreen}, Method: "squash"},
 				{Kind: flow.ActionHandover, Reason: "r", Code: flow.CodeBudgetUsed},
-				{Kind: flow.ActionMirror, Step: "merge"},
 				{Kind: flow.ActionTimer, Name: flow.TimerChecks, At: time.Date(2030, 1, 2, 11, 0, 0, 0, time.UTC)},
 			},
 			Events: []flow.NewEvent{{Type: "item.step_changed", Key: "step_changed", Payload: json.RawMessage(`{"to":"merge"}`)}},

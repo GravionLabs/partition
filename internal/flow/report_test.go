@@ -20,7 +20,7 @@ func TestTheReportFlowAllowsNoActionOnAPullRequest(t *testing.T) {
 			t.Errorf("%s is allowed", kind)
 		}
 	}
-	for _, kind := range []string{flow.ActionHandover, flow.ActionMirror, flow.ActionPublishReport} {
+	for _, kind := range []string{flow.ActionHandover, flow.ActionPublishReport} {
 		if !only.Allows(kind) {
 			t.Errorf("%s is refused", kind)
 		}

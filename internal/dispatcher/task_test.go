@@ -211,7 +211,6 @@ func TestADecisionOfATaskThatWritesIsRefused(t *testing.T) {
 		{Kind: flow.ActionReadPull, Pull: 1, Head: headA},
 		{Kind: flow.ActionHandover, Reason: "r"},
 		{Kind: flow.ActionResume},
-		{Kind: flow.ActionMirror, Step: "done"},
 		{Kind: writeClose, Pull: 1},
 	} {
 		t.Run(action.Kind, func(t *testing.T) {

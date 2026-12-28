@@ -67,12 +67,6 @@
               "priority": 3
             }
           ],
-          "actions": [
-            {
-              "kind": "mirror",
-              "step": "investigate"
-            }
-          ],
           "events": [
             {
               "type": "item.step_changed",
@@ -205,12 +199,6 @@
               "priority": 2
             }
           ],
-          "actions": [
-            {
-              "kind": "mirror",
-              "step": "check"
-            }
-          ],
           "events": [
             {
               "type": "item.step_changed",
@@ -324,10 +312,6 @@
                 ],
                 "untried": []
               }
-            },
-            {
-              "kind": "mirror",
-              "step": "publish"
             }
           ],
           "events": [
@@ -394,12 +378,6 @@
               "untried": []
             }
           },
-          "actions": [
-            {
-              "kind": "mirror",
-              "step": "done"
-            }
-          ],
           "events": [
             {
               "type": "item.step_changed",
@@ -538,12 +516,6 @@
               "priority": 3
             }
           ],
-          "actions": [
-            {
-              "kind": "mirror",
-              "step": "investigate"
-            }
-          ],
           "events": [
             {
               "type": "item.step_changed",
@@ -676,12 +648,6 @@
               "priority": 2
             }
           ],
-          "actions": [
-            {
-              "kind": "mirror",
-              "step": "check"
-            }
-          ],
           "events": [
             {
               "type": "item.step_changed",
@@ -795,12 +761,6 @@
               "user": "owner",
               "counted": true,
               "priority": 1
-            }
-          ],
-          "actions": [
-            {
-              "kind": "mirror",
-              "step": "investigate"
             }
           ],
           "events": [
@@ -934,12 +894,6 @@
               "user": "owner",
               "counted": true,
               "priority": 2
-            }
-          ],
-          "actions": [
-            {
-              "kind": "mirror",
-              "step": "check"
             }
           ],
           "events": [
@@ -1061,10 +1015,6 @@
                 ],
                 "untried": []
               }
-            },
-            {
-              "kind": "mirror",
-              "step": "publish"
             }
           ],
           "events": [
@@ -1134,12 +1084,6 @@
             },
             "returned": true
           },
-          "actions": [
-            {
-              "kind": "mirror",
-              "step": "done"
-            }
-          ],
           "events": [
             {
               "type": "item.step_changed",
@@ -1221,12 +1165,6 @@
               "user": "owner",
               "counted": true,
               "priority": 3
-            }
-          ],
-          "actions": [
-            {
-              "kind": "mirror",
-              "step": "investigate"
             }
           ],
           "events": [
@@ -1361,12 +1299,6 @@
               "priority": 2
             }
           ],
-          "actions": [
-            {
-              "kind": "mirror",
-              "step": "check"
-            }
-          ],
           "events": [
             {
               "type": "item.step_changed",
@@ -1475,12 +1407,6 @@
               "user": "owner",
               "counted": true,
               "priority": 1
-            }
-          ],
-          "actions": [
-            {
-              "kind": "mirror",
-              "step": "investigate"
             }
           ],
           "events": [
@@ -1616,12 +1542,6 @@
               "priority": 2
             }
           ],
-          "actions": [
-            {
-              "kind": "mirror",
-              "step": "check"
-            }
-          ],
           "events": [
             {
               "type": "item.step_changed",
@@ -1736,10 +1656,6 @@
                 ],
                 "untried": []
               }
-            },
-            {
-              "kind": "mirror",
-              "step": "publish"
             }
           ],
           "events": [
@@ -1823,12 +1739,6 @@
               "user": "owner",
               "counted": true,
               "priority": 3
-            }
-          ],
-          "actions": [
-            {
-              "kind": "mirror",
-              "step": "investigate"
             }
           ],
           "events": [
@@ -1964,12 +1874,6 @@
               "priority": 2
             }
           ],
-          "actions": [
-            {
-              "kind": "mirror",
-              "step": "check"
-            }
-          ],
           "events": [
             {
               "type": "item.step_changed",
@@ -2087,12 +1991,6 @@
               "user": "owner",
               "counted": true,
               "priority": 1
-            }
-          ],
-          "actions": [
-            {
-              "kind": "mirror",
-              "step": "investigate"
             }
           ],
           "events": [
@@ -2232,12 +2130,6 @@
               "priority": 2
             }
           ],
-          "actions": [
-            {
-              "kind": "mirror",
-              "step": "check"
-            }
-          ],
           "events": [
             {
               "type": "item.step_changed",
@@ -2360,10 +2252,6 @@
                 "security": true,
                 "security_lost": true
               }
-            },
-            {
-              "kind": "mirror",
-              "step": "publish"
             }
           ],
           "events": [
@@ -2442,10 +2330,6 @@
               "kind": "handover",
               "reason": "the report names a security flaw and the repository is public: open a private security advisory and take the finding from the log of this item, where alone it is",
               "code": "report_withheld"
-            },
-            {
-              "kind": "mirror",
-              "step": "handover"
             }
           ],
           "events": [
@@ -2529,12 +2413,6 @@
               "user": "owner",
               "counted": true,
               "priority": 3
-            }
-          ],
-          "actions": [
-            {
-              "kind": "mirror",
-              "step": "investigate"
             }
           ],
           "events": [
@@ -2669,12 +2547,6 @@
               "priority": 2
             }
           ],
-          "actions": [
-            {
-              "kind": "mirror",
-              "step": "check"
-            }
-          ],
           "events": [
             {
               "type": "item.step_changed",
@@ -2792,10 +2664,6 @@
                 "untried": [],
                 "security": true
               }
-            },
-            {
-              "kind": "mirror",
-              "step": "publish"
             }
           ],
           "events": [
@@ -2879,12 +2747,6 @@
               "user": "owner",
               "counted": true,
               "priority": 3
-            }
-          ],
-          "actions": [
-            {
-              "kind": "mirror",
-              "step": "investigate"
             }
           ],
           "events": [
@@ -3133,12 +2995,6 @@
               "priority": 2
             }
           ],
-          "actions": [
-            {
-              "kind": "mirror",
-              "step": "check"
-            }
-          ],
           "events": [
             {
               "type": "item.step_changed",
@@ -3299,10 +3155,6 @@
               "kind": "handover",
               "reason": "the budget of 5 worker sessions is used; last: the check-report session ended failed",
               "code": "budget_used"
-            },
-            {
-              "kind": "mirror",
-              "step": "handover"
             }
           ],
           "events": [
@@ -3386,12 +3238,6 @@
               "user": "owner",
               "counted": true,
               "priority": 3
-            }
-          ],
-          "actions": [
-            {
-              "kind": "mirror",
-              "step": "investigate"
             }
           ],
           "events": [
@@ -3552,10 +3398,6 @@
               "kind": "handover",
               "reason": "3 sessions in a row were cancelled; last: the research session ended cancelled",
               "code": "sessions_cancelled"
-            },
-            {
-              "kind": "mirror",
-              "step": "handover"
             }
           ],
           "events": [
@@ -3653,12 +3495,6 @@
               "user": "owner",
               "counted": true,
               "priority": 3
-            }
-          ],
-          "actions": [
-            {
-              "kind": "mirror",
-              "step": "investigate"
             }
           ],
           "events": [
@@ -3766,10 +3602,6 @@
               "kind": "handover",
               "reason": "the budget of 1 worker sessions is used; the next check-report session is not started",
               "code": "budget_used"
-            },
-            {
-              "kind": "mirror",
-              "step": "handover"
             }
           ],
           "events": [
@@ -3855,12 +3687,6 @@
               "priority": 3
             }
           ],
-          "actions": [
-            {
-              "kind": "mirror",
-              "step": "investigate"
-            }
-          ],
           "events": [
             {
               "type": "item.step_changed",
@@ -3905,10 +3731,6 @@
               "kind": "handover",
               "reason": "the research session gave no report",
               "code": "result_unusable"
-            },
-            {
-              "kind": "mirror",
-              "step": "handover"
             }
           ],
           "events": [
@@ -3992,12 +3814,6 @@
               "user": "owner",
               "counted": true,
               "priority": 3
-            }
-          ],
-          "actions": [
-            {
-              "kind": "mirror",
-              "step": "investigate"
             }
           ],
           "events": [
@@ -4132,12 +3948,6 @@
               "priority": 2
             }
           ],
-          "actions": [
-            {
-              "kind": "mirror",
-              "step": "check"
-            }
-          ],
           "events": [
             {
               "type": "item.step_changed",
@@ -4211,10 +4021,6 @@
               "kind": "handover",
               "reason": "the check-report session gave no check",
               "code": "result_unusable"
-            },
-            {
-              "kind": "mirror",
-              "step": "handover"
             }
           ],
           "events": [

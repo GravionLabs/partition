@@ -133,7 +133,7 @@ func TestABreakdownThatDoesNotFitFailsTheTaskWithTheReason(t *testing.T) {
 
 func TestABreakdownWritesNothing(t *testing.T) {
 	only := flow.Restricted(flow.Breakdown{})
-	for _, action := range []string{flow.ActionMerge, flow.ActionHandover, flow.ActionMirror, flow.ActionPublishReport,
+	for _, action := range []string{flow.ActionMerge, flow.ActionHandover, flow.ActionPublishReport,
 		flow.ActionWriteFaults, flow.ActionOpenRelease, flow.ActionMergeRelease, flow.ActionCloseRelease, flow.ActionStartRun, flow.ActionClaim} {
 		if only.Allows(action) {
 			t.Errorf("%s is allowed", action)

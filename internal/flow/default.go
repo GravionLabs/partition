@@ -557,7 +557,7 @@ func (d *decider) next() Decision {
 func (d *decider) stay() Decision { return Decision{Step: d.item.Step} }
 
 // to moves the item to a step with the state and jobs. A change of the step
-// is mirrored to the tracker and appended as item.step_changed.
+// is appended as item.step_changed.
 func (d *decider) to(step string, jobs []Job, actions ...Action) Decision {
 	actions = append(actions, d.releases(step)...)
 	state, err := json.Marshal(d.st)
@@ -566,7 +566,6 @@ func (d *decider) to(step string, jobs []Job, actions ...Action) Decision {
 	}
 	dec := Decision{Step: step, State: state, Jobs: jobs, Actions: actions, ResetSessions: d.reset}
 	if step != d.item.Step {
-		dec.Actions = append(dec.Actions, Action{Kind: ActionMirror, Step: step})
 		payload, err := json.Marshal(map[string]any{"from": d.item.Step, "to": step, "at": d.ev.Time})
 		if err != nil {
 			panic(err)

@@ -26,6 +26,11 @@ const writeClose = "close"
 // of the merged pull request of an item. It is tried by time like a close.
 const writeDeleteBranch = "delete_branch"
 
+// writeMirror is the kind of a tracker write only a version before #1149 asked
+// for: the step as a status, which an issue on GitHub does not have. One it left
+// open is done without a call. The release after the one with #1149 drops it.
+const writeMirror = "mirror"
+
 // The wait before a failed close is tried again without an event of its item,
 // which a merged item may never get. It doubles with each failure.
 const (
@@ -547,7 +552,10 @@ func (r *Reactor) recordPublished(ctx context.Context, held store.Held, ref stor
 }
 
 func (r *Reactor) write(ctx context.Context, ref store.ItemRef, a flow.Action) error {
-	if a.Kind == flow.ActionCloseRelease {
+	switch a.Kind {
+	case writeMirror:
+		return nil
+	case flow.ActionCloseRelease:
 		if r.releaseHost == nil {
 			return errNoCodeHost
 		}
@@ -563,8 +571,6 @@ func (r *Reactor) write(ctx context.Context, ref store.ItemRef, a flow.Action) e
 		return r.tracker.Resume(ctx, ref)
 	case writeMark:
 		return r.tracker.Mark(ctx, ref)
-	case flow.ActionMirror:
-		return r.tracker.Mirror(ctx, ref, a.Step)
 	case writeClose:
 		return r.tracker.Close(ctx, ref, a.Pull)
 	}

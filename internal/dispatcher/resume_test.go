@@ -107,9 +107,7 @@ func TestAnItemGivenBackIsReviewedAndMerged(t *testing.T) {
 	}
 	var kinds []string
 	for _, w := range e.tracker.Writes() {
-		if w.Kind != fake.WriteMirror {
-			kinds = append(kinds, w.Kind)
-		}
+		kinds = append(kinds, w.Kind)
 	}
 	if want := []string{fake.WriteHandover, fake.WriteResume}; !reflect.DeepEqual(kinds, want) {
 		t.Errorf("tracker writes %v, want %v", kinds, want)

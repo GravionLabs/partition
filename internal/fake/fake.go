@@ -31,7 +31,6 @@ func appendEvent(ctx context.Context, log events.Log, typ, key string, item *sto
 // Kinds of a Write.
 const (
 	WriteHandover = "handover"
-	WriteMirror   = "mirror"
 	WriteResume   = "resume"
 	WriteMark     = "mark"
 	WriteClose    = "close"
@@ -50,8 +49,8 @@ const (
 type Write struct {
 	Item store.ItemRef
 	Kind string
-	// Text is the reason of a handover, the step of a mirror or the pull
-	// request of a close, "#12".
+	// Text is the reason of a handover or the pull request of a close,
+	// "#12".
 	Text string
 }
 
@@ -337,17 +336,6 @@ func (t *Tracker) HoldFlakyComments(until time.Time) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	t.flakyWait = until
-}
-
-// Mirror records the step as the status of the item.
-func (t *Tracker) Mirror(_ context.Context, item store.ItemRef, step string) error {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	if t.fail != nil {
-		return t.fail
-	}
-	t.writes = append(t.writes, Write{Item: item, Kind: WriteMirror, Text: step})
-	return nil
 }
 
 // Writes returns the writes so far, in order.

@@ -116,7 +116,7 @@ func refuseWrites(kind store.Kind, f flow.Flow, d flow.Decision) error {
 			continue
 		}
 		switch a.Kind {
-		case flow.ActionMerge, flow.ActionReadPull, flow.ActionHandover, flow.ActionResume, flow.ActionMirror, writeClose, writeDeleteBranch, flow.ActionPublishReport, flow.ActionFileFaults:
+		case flow.ActionMerge, flow.ActionReadPull, flow.ActionHandover, flow.ActionResume, writeClose, writeDeleteBranch, flow.ActionPublishReport, flow.ActionFileFaults:
 			return fmt.Errorf("a %s may not %s", kind, a.Kind)
 		}
 	}

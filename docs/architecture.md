@@ -153,7 +153,7 @@ Three things are expected to change, so the design keeps them behind seams.
 
 The picture [at full size](https://gravionlabs.github.io/partition/pictures/diagram-seams-light.png) and [in the dark theme](https://gravionlabs.github.io/partition/pictures/diagram-seams-dark.png); its source is [seams.uml.yaml](diagrams/seams.uml.yaml).
 
-- The store (Postgres) is the authority: the event log and the state of every item. The tracker only mirrors the state, and the mirror is optional.
+- The store (Postgres) is the authority: the event log and the state of every item. The step of an item is not written to the tracker: `item.step_changed` in the log shows it.
 - Events come from a source that writes into the log: the GitHub source reads or takes in webhooks and turns changes into events.
 - A fake tracker and code host prove the seam in tests: the dispatcher and the flow run without GitHub.
 - Other trackers (Linear, Azure DevOps, a local file) are not planned.

@@ -157,6 +157,18 @@ func (e *reactEnv) writes() []string {
 	return out
 }
 
+// askWrite appends the request of a tracker write, as a decision does.
+func (e *reactEnv) askWrite(number int, action string) {
+	e.t.Helper()
+	item := ref(number)
+	if _, _, err := e.store.AppendEvent(e.ctx, store.NewEvent{
+		Source: store.SourceDispatcher, Key: "write/asked", Type: events.TrackerWrite, Item: &item,
+		Payload: json.RawMessage(`{"id":"write/asked","action":` + action + `}`),
+	}); err != nil {
+		e.t.Fatal(err)
+	}
+}
+
 func TestTheReactionLoopDeliversAnItemWithoutGitHub(t *testing.T) {
 	t.Parallel()
 	e := newReactEnv(t, ReactorOptions{}, "gpu")
@@ -229,9 +241,8 @@ func TestTheReactionLoopDeliversAnItemWithoutGitHub(t *testing.T) {
 	if len(merge) != 1 || !strings.Contains(string(merge[0].Payload), headB) || !strings.Contains(string(merge[0].Payload), "checks-green") {
 		t.Errorf("merge requests %+v", merge)
 	}
-	want := []string{"mirror implement", "mirror review", "mirror fix", "mirror review", "mirror merge", "mirror merged"}
-	if got := e.writes(); !reflect.DeepEqual(got, want) {
-		t.Errorf("tracker writes %q, want %q", got, want)
+	if got := e.writes(); len(got) != 0 {
+		t.Errorf("tracker writes %q, want none", got)
 	}
 	if n := e.count(`SELECT count(*) FROM events WHERE type = $1`, flow.EventStepChanged); n != 6 {
 		t.Errorf("%d step changes, want 6", n)
@@ -411,10 +422,12 @@ func TestAFailedDecisionEnqueuesNothingAndTheEventIsHandledAgain(t *testing.T) {
 func TestAFailedTrackerWriteIsRecordedAndTriedAgainOnTheNextEvent(t *testing.T) {
 	t.Parallel()
 	e := newReactEnv(t, ReactorOptions{})
-	e.tracker.Fail(errors.New("GitHub is down"))
 	if err := e.tracker.Accept(e.ctx, ref(7)); err != nil {
 		t.Fatal(err)
 	}
+	e.react()
+	e.tracker.Fail(errors.New("GitHub is down"))
+	e.askWrite(7, `{"kind":"handover","reason":"red"}`)
 	e.react()
 	if n := e.count(`SELECT count(*) FROM events WHERE type = $1 AND payload->>'error' = 'GitHub is down'`, events.TrackerWriteFailed); n != 1 {
 		t.Errorf("%d recorded failures, want 1", n)
@@ -426,8 +439,8 @@ func TestAFailedTrackerWriteIsRecordedAndTriedAgainOnTheNextEvent(t *testing.T) 
 	}
 	e.take() // job.leased is the next event of the item
 	e.react()
-	if got := e.writes(); !slices.Equal(got, []string{"mirror implement"}) {
-		t.Errorf("writes %q, want the mirror once", got)
+	if got := e.writes(); !slices.Equal(got, []string{"handover red"}) {
+		t.Errorf("writes %q, want the handover once", got)
 	}
 	if n := e.count(`SELECT count(*) FROM events WHERE type = $1`, events.TrackerWriteDone); n != 1 {
 		t.Errorf("%d done events, want 1", n)
@@ -531,6 +544,8 @@ func TestWithoutATrackerEveryWriteIsRecordedAsFailed(t *testing.T) {
 	if err := e.tracker.Accept(e.ctx, ref(7)); err != nil {
 		t.Fatal(err)
 	}
+	e.react()
+	e.askWrite(7, `{"kind":"handover","reason":"red"}`)
 	e.react()
 	if n := e.count(`SELECT count(*) FROM events WHERE type = $1 AND payload->>'error' = $2`,
 		events.TrackerWriteFailed, errNoTracker.Error()); n != 1 {

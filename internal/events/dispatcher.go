@@ -3,7 +3,7 @@ package events
 // Types of the events the reactions of the dispatcher write and its API reads
 // too. Those only the reactions use are declared beside them.
 const (
-	// TrackerWrite asks for a write to the tracker, a handover, a mirror
+	// TrackerWrite asks for a write to the tracker, such as a handover
 	// or a close, done after the commit.
 	TrackerWrite = "tracker.write"
 	// TrackerWriteDone and TrackerWriteFailed are its outcomes. A
