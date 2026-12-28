@@ -91,6 +91,21 @@
       {"paths": ["internal/store/migrations/"], "why": "try-candidate.sh migrates a database of the last release"},
       {"paths": ["cmd/partition/main.go", "cmd/partition/dispatch.go", "cmd/partition/dispatchflags.go", "cmd/partition/dispatchparts.go", "cmd/partition/dispatchserve.go", "cmd/partition/worker.go"], "why": "the flags and the start of dispatch and worker, which try-candidate.sh starts"}]}
   ],
+  "light": {
+    "branches": ["agent/"],
+    "gate": [
+      {"paths": [".github/workflows/", "docs/adr/", "internal/dispatcher/protected.go", "scripts/verify.sh"], "tests": true, "why": "a protected path the dispatcher never merges"},
+      {"paths": ["internal/dispatcher/merge.go", "internal/dispatcher/fullgate.go", "internal/dispatcher/releasemerge.go", "internal/dispatcher/issuerelease.go", "internal/flow/gates.go", "internal/flow/protectedpath.go",
+        "internal/github/codehost.go", "internal/github/fullgate.go", "internal/github/base.go", "internal/github/syncmerge.go", "internal/github/requiredchecks.go", "internal/github/ready.go",
+        "internal/github/tracker.go", "internal/github/own.go", "internal/github/release.go"], "why": "a protected path: it decides about a merge"},
+      {"paths": ["scripts/select/", ".github/"], "why": "a protected path: the gate and CI"},
+      {"paths": ["internal/webauth/", "internal/pinned/", "web/src/app/auth/", "internal/github/auth.go", "internal/github/sessiontoken.go", "internal/dispatcher/sessiontoken.go",
+        "internal/worker/sessiontoken.go", "internal/worker/sessiontokengit.go", "internal/worker/environment.go", "internal/worker/guard.go", "internal/worker/sessiongit.go"], "why": "a protected path: access"},
+      {"paths": ["deploy/", "internal/update/", "internal/store/migrations/"], "why": "a protected path: it runs on the machines"},
+      {"paths": ["**/go.mod", "**/go.sum", "**/package.json", "**/*-lock.json"], "why": "a protected path: the dependencies"},
+      {"paths": ["AGENTS.md", ".agents/", ".claude/"], "why": "a protected path: a decision of the owner"}
+    ]
+  },
   "not_in_app": ["**/*.spec.ts", "web/src/testing/"],
   "apps": [
     {"package": "cmd/partition", "run": [
