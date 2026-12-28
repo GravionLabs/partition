@@ -143,7 +143,7 @@ func selectParts(t *testing.T, dir string, env ...string) (parts, plan, out stri
 	if err != nil {
 		t.Fatal(err)
 	}
-	m := regexp.MustCompile(`(?s)^parts=([^\n]*)\nplan<<END_OF_PLAN\n(.*)\nEND_OF_PLAN\n$`).FindStringSubmatch(string(data))
+	m := regexp.MustCompile(`(?s)^step=(?:light|gate)\nparts=([^\n]*)\nplan<<END_OF_PLAN\n(.*)\nEND_OF_PLAN\n$`).FindStringSubmatch(string(data))
 	if m == nil {
 		t.Fatalf("%q: the outputs %q", env, data)
 	}

@@ -105,6 +105,9 @@ type ReactorOptions struct {
 	CodeHost CodeHost
 	// Trains builds the branches of merge trains; nil refuses every train.
 	Trains TrainHost
+	// Gate has the two steps of CI of partition's own repository; nil fails each
+	// merge of a head that has only the light check.
+	Gate GateHost
 	// CloseIssues says whether the merge of the pull request of an item, by the
 	// dispatcher or a person, closes its issue in this repository; nil closes
 	// none.
@@ -209,6 +212,12 @@ type Reactor struct {
 	trainMu sync.Mutex
 	trainCI map[string]time.Time
 	trains  TrainHost
+	gate    GateHost
+	// gateWaits holds the merges that wait for the whole gate, by the key of their
+	// request, and statusMissing that the log named the missing right. Both are
+	// under mu; after a restart each merge is read at once.
+	gateWaits     map[string]gateWait
+	statusMissing bool
 	// repositories gives the current repositories, see state.
 	repositories func() ReactorRepositories
 
@@ -340,7 +349,7 @@ func NewReactor(opts ReactorOptions) (*Reactor, error) {
 	}
 	r := &Reactor{
 		store: opts.Store, flows: opts.Flows, route: opts.Route, tasks: opts.TaskPolicy, tracker: opts.Tracker, host: opts.CodeHost,
-		trains: opts.Trains, version: opts.Version, trainCI: map[string]time.Time{}, now: opts.Now, sweep: opts.Sweep, pause: opts.ConflictPause, log: opts.Logger,
+		trains: opts.Trains, gate: opts.Gate, gateWaits: map[string]gateWait{}, version: opts.Version, trainCI: map[string]time.Time{}, now: opts.Now, sweep: opts.Sweep, pause: opts.ConflictPause, log: opts.Logger,
 		closeIssues: opts.CloseIssues, protectedPaths: opts.ProtectedPaths, requiredChecksOnly: opts.RequiredChecksOnly, deleteBranches: opts.DeleteBranches, closed: opts.Closed, retries: map[timedWrite]retry{}, mergeWaits: map[string]mergeWait{},
 		flakyIssues: opts.FlakyIssues, issues: opts.Issues, flakyRetries: map[flakyCheck]retry{},
 		redBaseRepos: opts.RedBaseRepos, redRepairRepos: opts.RedRepairRepos, redRepairs: opts.RedRepairs,
@@ -551,7 +560,7 @@ func (r *Reactor) processAll(ctx context.Context) error {
 	}
 	var closes []store.ItemRef
 	for _, kind := range []string{
-		writeClose, writeUnmark, writeMark, flow.ActionCloseRelease, flow.ActionPublishReport, flow.ActionFileFaults, writeDeleteBranch, writeMirror,
+		writeClose, writeUnmark, writeMark, flow.ActionCloseRelease, flow.ActionPublishReport, flow.ActionFileFaults, writeDeleteBranch, writeFullGate, writeMirror,
 	} {
 		refs, err := r.store.OpenWrites(ctx, events.TrackerWrite, kind, keyWriteDone)
 		if err != nil {

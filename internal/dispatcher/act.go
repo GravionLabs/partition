@@ -555,6 +555,8 @@ func (r *Reactor) write(ctx context.Context, ref store.ItemRef, a flow.Action) e
 	switch a.Kind {
 	case writeMirror:
 		return nil
+	case writeFullGate:
+		return r.labelForPerson(ctx, ref.Repo, a.Pull)
 	case flow.ActionCloseRelease:
 		if r.releaseHost == nil {
 			return errNoCodeHost

@@ -280,6 +280,14 @@ Names: command line `partition status` (section Trains); configuration `merge: t
 
 _Avoid_: merge queue, batch, stack
 
+### Light check
+
+The light check is what CI runs on a pull request of partition's own repository that goes by a [merge train](#merge-train), without a database, containers and the race detector, while the whole gate runs in the train.
+
+Names: command line `scripts/verify.sh --changed --light`; protocol none; labels `partition:full-gate` asks for the whole gate instead; web app none. On GitHub it is the check `light`, the whole gate the check `verify` ([the two steps](docs/gate.md#the-two-steps)).
+
+_Avoid_: quick check, small gate
+
 ### Palette
 
 The palette is the search of the web app that Ctrl K opens and that jumps to an item, a page, a worker, the settings of a repository or a control of the current page, and writes nothing.

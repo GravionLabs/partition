@@ -16,7 +16,7 @@ import (
 )
 
 // ownRepo is the repository the list of the binary is that of.
-const ownRepo = "GravionLabs/partition"
+const ownRepo = events.OwnRepo
 
 // protectedPaths are the folders and files of this repository no session changes
 // without a person. A file that is moved out of it becomes open, so a test names
@@ -24,7 +24,7 @@ const ownRepo = "GravionLabs/partition"
 var protectedPaths = []string{
 	// What decides about a merge: its checks, the required ones, the ready mark
 	// and this list.
-	"internal/dispatcher/protected.go", "internal/dispatcher/merge.go",
+	"internal/dispatcher/protected.go", "internal/dispatcher/merge.go", "internal/dispatcher/fullgate.go", "internal/github/fullgate.go",
 	"internal/dispatcher/releasemerge.go", "internal/flow/gates.go", "internal/flow/protectedpath.go",
 	"internal/github/codehost.go", "internal/github/base.go",
 	"internal/github/syncmerge.go", "internal/github/requiredchecks.go", "internal/github/ready.go",

@@ -291,7 +291,7 @@ Every key of `partition.yaml`. A section, map or list has a row of its own. "req
 | `flows.<name>.roles.<role>.harness` | string | `claude` | the harness of the sessions of the role |
 | `flows.<name>.roles.<role>.model` | string | of the tier | the model the sessions of the role name, whatever their tier, also from `strong_from` on. Without the key a job names none and the [worker](worker.md) takes that of the tier. An empty value and one with a space or a control character are refused. The harness of the worker has to know the model: a session with one it does not know fails, and no other model is taken. Like the rest of the policy, an item keeps it from its acceptance |
 | `flows.<name>.merge_method` | string | `squash` | `merge`, `squash` or `rebase`; the [solution of a conflicting release pull request](flow.md#a-conflicting-release-pull-request) is always merged with `merge` |
-| `flows.<name>.merge` | string | none | without it or with `direct`, each approved pull request is merged by itself; `train` tests several together on top of the base and merges them only when that is green ([merge train](flow.md#merge-train)). `train` needs CI on a push to `partition/train/**`; `direct` is the way back |
+| `flows.<name>.merge` | string | none | without it or with `direct`, each approved pull request is merged by itself; `train` tests several together on top of the base and merges them only when that is green ([merge train](flow.md#merge-train)). `train` needs CI on a push to `partition/train/**`; `direct` is the way back. In partition's own repository `train` lets a pull request on with the [light check](gate.md#the-two-steps), and `direct` waits for `verify` from CI |
 | `flows.<name>.train_size` | integer | none | 3 without the key; with `merge: train`, the pull requests with which a train is full, at most 1000; refused without `train` |
 | `flows.<name>.train_wait_minutes` | integer | none | 10 without the key; with `merge: train`, how long the first pull request waits for a train that is not full, at most 10080; refused without `train` |
 | `tasks` | map | none | what changes for the sessions of a kind of [task](#tasks) |
@@ -566,7 +566,7 @@ repositories:
 ```
 
 - It pays off in a repository whose slowest checks are not required, such as builds for further platforms. **What only such a check shows is then found after the merge and turns the base red**, so these checks have to run on the base too. The [comparison of two periods](report.md#compare-two-periods) shows how often and how long the base was red before and after.
-- A required check that has not reported yet counts as running.
+- A required check that has not reported yet counts as running. In partition's own repository the check `light` stands for `verify` until the train is green ([the two steps](gate.md#the-two-steps)).
 - A check that is not required and has already failed still holds the merge, as before.
 - When the rulesets cannot be read, or require no check, every check counts. Only active rulesets are read, not the older branch protection ([github-app.md](github-app.md#the-required-checks)).
 - It holds for the pull requests of items, with every flow and also for those already in work. A [task](flow.md#tasks) and a [release](flow.md#releases) wait for every check.
