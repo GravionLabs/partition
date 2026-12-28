@@ -313,7 +313,7 @@ func (w *Worker) learn(state shared, all bool) {
 			w.log.Warn("settings of the other process not read", "error", err)
 			return
 		}
-		w.asking()(&sent)
+		w.asking()(&sent, w.wanted.current())
 	}
 }
 

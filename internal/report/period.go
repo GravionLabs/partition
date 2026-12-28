@@ -5,12 +5,16 @@ package report
 
 import (
 	"context"
+	"fmt"
 	"slices"
 	"time"
 
 	"github.com/GravionLabs/partition/internal/events"
 	"github.com/GravionLabs/partition/internal/store"
 )
+
+// repoTypes are the events of a repository on GitHub a report reads.
+var repoTypes = []string{events.BaseRed, events.BaseGreen, events.CheckFlaky}
 
 // Period is one read of the log of a period, for one reader. Its methods leave
 // what was read as it is, so they may be called at the same time.
@@ -33,6 +37,32 @@ type Period struct {
 // counted, so a base that is still red counts up to it.
 func ReadPeriod(ctx context.Context, s *store.Store, reader store.Reader, repoUsers map[string]string,
 	since, until, now time.Time, repo string) (*Period, error) {
+	end := periodEnd(since, until, now)
+	visible, err := s.VisibleItems(ctx, reader, repoUsers)
+	if err != nil {
+		return nil, err
+	}
+	records, err := s.Records(ctx, since, end, repo, eventTypes,
+		events.SourceGitHub, repoTypes, taskTypes, reviewQuery)
+	if err != nil {
+		return nil, err
+	}
+	return &Period{
+		records: records, visible: visible, reader: reader, repoUsers: repoUsers, repo: repo, since: since, end: end,
+		ReadAt: now,
+	}, nil
+}
+
+// checkPeriod refuses a period that does not end after its start.
+func checkPeriod(since, until time.Time) error {
+	if !until.After(since) {
+		return fmt.Errorf("the period ends at %s, not after its start %s", stamp(until), stamp(since))
+	}
+	return nil
+}
+
+// periodEnd is where the figures of a period that is read at now end.
+func periodEnd(since, until, now time.Time) time.Time {
 	// What happens at now is in the period; the store keeps microseconds.
 	end := now.Add(time.Microsecond)
 	if until.Before(end) {
@@ -43,19 +73,7 @@ func ReadPeriod(ctx context.Context, s *store.Store, reader store.Reader, repoUs
 	if end.Before(since) {
 		end = since
 	}
-	visible, err := s.VisibleItems(ctx, reader, repoUsers)
-	if err != nil {
-		return nil, err
-	}
-	records, err := s.Records(ctx, since, end, repo, eventTypes,
-		events.SourceGitHub, []string{events.BaseRed, events.BaseGreen, events.CheckFlaky}, taskTypes, reviewQuery)
-	if err != nil {
-		return nil, err
-	}
-	return &Period{
-		records: records, visible: visible, reader: reader, repoUsers: repoUsers, repo: repo, since: since, end: end,
-		ReadAt: now,
-	}, nil
+	return end
 }
 
 // Totals are the totals of the items the reader may see.

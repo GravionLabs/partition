@@ -61,6 +61,9 @@ type Config struct {
 	// Inherit names the variables a session takes over beyond the default
 	// (environment.go). The dispatcher cannot send it.
 	Inherit Inherit `yaml:"inherit"`
+	// FollowVersion lets the worker install the release the dispatcher asks for
+	// and go on as it (follow.go). Only this file can allow it.
+	FollowVersion bool `yaml:"follow_version"`
 	// Harnesses are the coding agents of this machine.
 	Harnesses []Harness `yaml:"harnesses"`
 	// Fingerprint pins the certificate of the dispatcher, "sha256:<64 hex>".

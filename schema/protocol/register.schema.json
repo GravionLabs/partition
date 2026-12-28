@@ -47,6 +47,15 @@
           "maxItems": 16,
           "items": { "$ref": "common.schema.json#/$defs/precondition" }
         },
+        "follows_version": { "type": "boolean" },
+        "refused_version": {
+          "type": "object",
+          "required": ["version", "reason"],
+          "properties": {
+            "version": { "$ref": "common.schema.json#/$defs/wantedVersion" },
+            "reason": { "type": "string", "maxLength": 500, "pattern": "^\\P{Cc}*$" }
+          }
+        },
         "revision": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
         "refused": {
           "type": "array",
@@ -71,7 +80,8 @@
         "user": { "$ref": "common.schema.json#/$defs/name" },
         "worker": { "$ref": "common.schema.json#/$defs/name" },
         "reason": { "enum": ["unknown_token", "revoked_token", "protocol_version"] },
-        "settings": { "$ref": "common.schema.json#/$defs/sentSettings" }
+        "settings": { "$ref": "common.schema.json#/$defs/sentSettings" },
+        "wanted_version": { "$ref": "common.schema.json#/$defs/wantedVersion" }
       },
       "if": { "properties": { "accepted": { "const": true } }, "required": ["accepted"] },
       "then": { "required": ["user", "worker"] },

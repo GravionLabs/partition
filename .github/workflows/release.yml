@@ -2,6 +2,9 @@
 # v<version> on the pushed commit, a draft release with notes, the archives, and only then is it published.
 # The pictures of the web app, taken from that commit, are attached as one more archive, and the website is
 # deployed with them; without them the release is published all the same, with a warning.
+# Each archive and the binary in it get a GitHub artifact attestation, attached to the draft as
+# partition-<version>.sigstore.jsonl; partition update installs nothing without it. A failure there
+# leaves the release a draft.
 # The image of the dispatcher (ghcr.io/gravionlabs/partition) is pushed before the draft is published: a
 # failed push leaves the release a draft.
 # A pull request that changes the release files, and a run started by hand, build the archives and the
@@ -61,6 +64,7 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
+          cache: false # what is signed or tried is built from the commit alone
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: web/.nvmrc
@@ -143,6 +147,7 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
+          cache: false # what is signed or tried is built from the commit alone
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: web/.nvmrc
@@ -190,6 +195,8 @@ jobs:
     permissions:
       contents: write # tag, GitHub Release and its assets
       packages: write # the image; no other job may
+      id-token: write # the identity the attestation is signed with
+      attestations: write # the attestation
     outputs:
       pictures: ${{ steps.publish.outputs.pictures }}
     env:
@@ -254,6 +261,29 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin <<<"$GH_TOKEN"
+
+      # The binary of each archive, under a name of its own: an installed file can be checked too.
+      - name: Take the binaries out of the archives
+        run: |
+          mkdir "$RUNNER_TEMP/binaries"
+          for archive in "$RUNNER_TEMP/dist/partition-$VERSION"-*.tar.gz; do
+            tar -xOzf "$archive" partition >"$RUNNER_TEMP/binaries/$(basename "$archive" .tar.gz)"
+          done
+
+      # One attestation of all of them; it is signed for this workflow, on the branch of this run.
+      - name: Attest the archives and binaries
+        id: attest
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: |
+            ${{ runner.temp }}/dist/*.tar.gz
+            ${{ runner.temp }}/binaries/*
+
+      # partition update looks for this name, and gh attestation verify --bundle reads it.
+      - name: Put the attestation beside the archives
+        env:
+          BUNDLE: ${{ steps.attest.outputs.bundle-path }}
+        run: jq -c . "$BUNDLE" >"$RUNNER_TEMP/dist/partition-$VERSION.sigstore.jsonl"
 
       # A published release has all its assets and its image already and is left as it is: a later run
       # would move latest back.

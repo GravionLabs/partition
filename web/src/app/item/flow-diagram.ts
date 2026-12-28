@@ -16,6 +16,7 @@ import {
 import { HxFlow, HxFlowNodeTemplate } from '@gravionlabs/helix-flow';
 import { HxBadge, HxSwitch, HxTooltip } from '@gravionlabs/helix-ui';
 import type { ReadEvent, ReadFlowVersion } from '../data/read';
+import { span } from '../room/time';
 import { diagram, type StepNode } from './diagram';
 
 /** The keys by which `hx-flow` moves and zooms. */
@@ -23,8 +24,8 @@ const moves = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', '+', '
 
 /**
  * The way of an item through its flow, as a diagram with how often the item was in each step and
- * took each way. It takes the height that is left to it, and
- * fits the flow anew when its size changes, unless the person zoomed or moved the view.
+ * took each way, and whether a session runs in the step it is in. It takes the height that is left
+ * to it, and fits the flow anew when its size changes, unless the person zoomed or moved the view.
  */
 @Component({
   selector: 'app-flow-diagram',
@@ -68,6 +69,21 @@ const moves = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', '+', '
     .step hx-badge {
       margin-inline-start: auto;
     }
+    .step .hx-flow-state {
+      display: flex;
+      align-items: center;
+      gap: var(--h-space-1);
+      white-space: nowrap;
+    }
+    /* Stands still with reduced motion, as everything does (accessibility.css). */
+    .running .pi {
+      animation: beat 1.2s ease-in-out infinite;
+    }
+    @keyframes beat {
+      50% {
+        transform: scale(0.6);
+      }
+    }
   `,
   template: `
     <label>
@@ -101,21 +117,37 @@ const moves = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', '+', '
           #step
           class="step"
           [class.pill]="node.shape !== 'card'"
-          [hx-tooltip]="node.note"
+          [hx-tooltip]="node.tip"
           [hxTooltipShowDelay]="tooltipDelay"
         >
           <span class="hx-flow-row">
             <span class="hx-flow-type">
               <span class="hx-flow-icon" aria-hidden="true"><span [class]="node.icon"></span></span>
               <span class="hx-flow-kind">{{ node.kind }}</span>
-              @if (node.optional) {
+              @if (node.optional && !node.work) {
                 <span class="hx-flow-optional">optional</span>
               }
             </span>
-            <span class="hx-flow-state">{{ state }}</span>
+            @if (node.work === 'running') {
+              <span class="hx-flow-state running">
+                <span class="pi pi-play" aria-hidden="true"></span>
+                running · {{ lasted(node.since!) }}
+              </span>
+            } @else if (node.work === 'waiting') {
+              <span class="hx-flow-state">
+                <span class="pi pi-clock" aria-hidden="true"></span>
+                waiting
+              </span>
+            } @else {
+              <span class="hx-flow-state">{{ state }}</span>
+            }
           </span>
           <span class="hx-flow-row">
             <span class="hx-flow-label">{{ node.label }}</span>
+            <!-- Beside the kind there is no room for it and the word of the work. -->
+            @if (node.optional && node.work) {
+              <span class="hx-flow-optional">optional</span>
+            }
             @if (node.passes) {
               <hx-badge [value]="node.passes + '×'" />
             }
@@ -130,6 +162,8 @@ export class FlowDiagram {
   /** The step the item is in. */
   readonly current = input.required<string>();
   readonly events = input.required<ReadEvent[]>();
+  /** The time by which a running session is measured, in milliseconds. */
+  readonly now = input.required<number>();
   /** Whether every disturbance is drawn, also those the item did not meet. */
   readonly all = model(false);
   /** The name of the step a person chose. */
@@ -178,6 +212,11 @@ export class FlowDiagram {
       }
     });
     inject(DestroyRef).onDestroy(() => observer?.disconnect());
+  }
+
+  /** How long a session has run that began at `since`; the clocks may put that just ahead. */
+  protected lasted(since: number): string {
+    return span(since, Math.max(since, this.now()));
   }
 
   /**

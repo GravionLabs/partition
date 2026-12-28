@@ -20,6 +20,7 @@ import (
 	"testing"
 
 	"github.com/GravionLabs/partition/internal/update"
+	"github.com/GravionLabs/partition/internal/update/testdata/updatetest"
 )
 
 // fakeBinary is a script that answers version as a partition of that version.
@@ -54,6 +55,11 @@ type fakeRelease struct {
 	sum     string // of the archive when empty
 	noFiles bool
 	body    string // the text of the release
+	// signed makes the attestation of the archive; nil signs it as a release,
+	// and an answer of nil leaves the release without one.
+	signed func(s *updatetest.Sigstore, archive []byte) []byte
+	// lost has the attestation listed, but the download of it fails.
+	lost bool
 }
 
 // releaseServer serves releases as the API of GitHub does and points update at
@@ -64,6 +70,10 @@ func releaseServer(t *testing.T, installed, latest string, releases map[string]f
 	mux := http.NewServeMux()
 	server := httptest.NewServer(mux)
 	t.Cleanup(server.Close)
+	sigstore := updatetest.New(t)
+	oldSignature := signature
+	t.Cleanup(func() { signature = oldSignature })
+	signature = update.Signature{Trusted: sigstore}
 	for v, r := range releases {
 		name := "partition-" + v + "-" + runtime.GOOS + "-" + runtime.GOARCH + ".tar.gz"
 		sum := r.sum
@@ -75,7 +85,21 @@ func releaseServer(t *testing.T, installed, latest string, releases map[string]f
 		if !r.noFiles {
 			files[name] = r.archive
 			files[name+".sha256"] = []byte(sum + "  " + name + "\n")
-			for _, n := range []string{name, name + ".sha256"} {
+			names := []string{name, name + ".sha256"}
+			sign := r.signed
+			if sign == nil {
+				sign = func(s *updatetest.Sigstore, archive []byte) []byte {
+					return s.Attest(t, updatetest.Release(), archive)
+				}
+			}
+			if attestation := sign(sigstore, r.archive); attestation != nil {
+				bundles := "partition-" + v + ".sigstore.jsonl"
+				names = append(names, bundles)
+				if !r.lost {
+					files[bundles] = attestation
+				}
+			}
+			for _, n := range names {
 				assets = append(assets, map[string]string{"name": n, "browser_download_url": server.URL + "/files/" + n})
 			}
 		}
@@ -89,7 +113,14 @@ func releaseServer(t *testing.T, installed, latest string, releases map[string]f
 			mux.HandleFunc("/releases/latest", serve)
 		}
 	}
-	mux.HandleFunc("/files/{name}", func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write(files[r.PathValue("name")]) })
+	mux.HandleFunc("/files/{name}", func(w http.ResponseWriter, r *http.Request) {
+		file, ok := files[r.PathValue("name")]
+		if !ok {
+			http.Error(w, "gone", http.StatusBadGateway)
+			return
+		}
+		_, _ = w.Write(file)
+	})
 
 	path := filepath.Join(t.TempDir(), "partition")
 	if err := os.WriteFile(path, []byte(fakeBinary(installed)), 0o755); err != nil {
@@ -323,7 +354,7 @@ func TestUpdateNamesABinaryItMayNotReplace(t *testing.T) {
 }
 
 func TestUpdateUsage(t *testing.T) {
-	for _, args := range [][]string{{"--back", "--check"}, {"--back", "--version", "1.0.0"}, {"--version", "../x"}, {"extra"}} {
+	for _, args := range [][]string{{"--back", "--check"}, {"--back", "--allow-unsigned"}, {"--back", "--version", "1.0.0"}, {"--version", "../x"}, {"extra"}} {
 		if code, _, errOut := updateRun(args...); code != 2 || errOut == "" {
 			t.Errorf("%v: exit %d, stderr %q", args, code, errOut)
 		}
@@ -446,6 +477,76 @@ func TestUpdateGoesToNoOlderVersionByItself(t *testing.T) {
 	wantFiles(t, path, map[string]string{"partition": "1.1.0"})
 	if code, _, errOut := updateRun("--version", "1.0.0"); code != 0 {
 		t.Fatalf("--version: %s", errOut)
+	}
+	wantFiles(t, path, map[string]string{"partition": "1.0.0", "partition.previous": "1.1.0"})
+}
+
+func TestUpdateRefusesAWrongSignature(t *testing.T) {
+	claims := func(change func(*updatetest.Claims)) func(*updatetest.Sigstore, []byte) []byte {
+		return func(s *updatetest.Sigstore, archive []byte) []byte {
+			c := updatetest.Release()
+			change(&c)
+			return s.Attest(t, c, archive)
+		}
+	}
+	const wrong = "does not hold, so nothing is installed"
+	for _, tt := range []struct {
+		name   string
+		signed func(*updatetest.Sigstore, []byte) []byte
+		lost   bool
+		want   string
+	}{
+		{name: "another repository", signed: claims(func(c *updatetest.Claims) { c.Repository = "https://github.com/someone/partition" }), want: wrong},
+		{name: "another workflow", signed: claims(func(c *updatetest.Claims) { c.Workflow = ".github/workflows/candidate.yml" }), want: wrong},
+		{name: "another branch", signed: claims(func(c *updatetest.Claims) { c.Ref = "refs/heads/release/next" }), want: wrong},
+		{name: "another file", signed: func(s *updatetest.Sigstore, _ []byte) []byte {
+			return s.Attest(t, updatetest.Release(), []byte("another"))
+		}, want: wrong},
+		{name: "none", signed: func(*updatetest.Sigstore, []byte) []byte { return nil }, want: "has no signature"},
+		{name: "cannot be read", lost: true, want: "cannot be checked, so nothing is installed: downloading partition-1.1.0.sigstore.jsonl: the server answered 502"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			release := good(t, "1.1.0")
+			release.signed, release.lost = tt.signed, tt.lost
+			path := releaseServer(t, "1.0.0", "1.1.0", map[string]fakeRelease{"1.1.0": release})
+			// The flag is for releases from before the signature only.
+			for _, args := range [][]string{{}, {"--force", "--allow-unsigned"}} {
+				code, _, errOut := updateRun(args...)
+				if code != 1 || !strings.Contains(errOut, tt.want) {
+					t.Errorf("%q: exit %d, stderr %q, want %q", args, code, errOut, tt.want)
+				}
+			}
+			wantFiles(t, path, map[string]string{"partition": "1.0.0"})
+		})
+	}
+}
+
+func TestUpdateToAReleaseFromBeforeTheSignature(t *testing.T) {
+	old := good(t, "0.16.0")
+	old.signed = func(*updatetest.Sigstore, []byte) []byte { return nil }
+	path := releaseServer(t, "1.0.0", "1.0.0", map[string]fakeRelease{"0.16.0": old})
+
+	code, _, errOut := updateRun("--version", "0.16.0", "--force")
+	if code != 1 || !strings.Contains(errOut, "--allow-unsigned") {
+		t.Errorf("without the flag: %d %q", code, errOut)
+	}
+	wantFiles(t, path, map[string]string{"partition": "1.0.0"})
+	if code, _, errOut := updateRun("--version", "0.16.0", "--allow-unsigned"); code != 0 {
+		t.Fatal(errOut)
+	}
+	wantFiles(t, path, map[string]string{"partition": "0.16.0", "partition.previous": "1.0.0"})
+}
+
+// The way back needs no server and no signature.
+func TestUpdateBackWithoutANetwork(t *testing.T) {
+	path := releaseServer(t, "1.1.0", "1.1.0", nil)
+	releasesURL = "http://127.0.0.1:1/releases"
+	signature = update.Signature{}
+	if err := os.WriteFile(path+".previous", []byte(fakeBinary("1.0.0")), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if code, _, errOut := updateRun("--back"); code != 0 {
+		t.Fatal(errOut)
 	}
 	wantFiles(t, path, map[string]string{"partition": "1.0.0", "partition.previous": "1.1.0"})
 }

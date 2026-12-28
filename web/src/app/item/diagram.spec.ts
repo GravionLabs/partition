@@ -1,6 +1,6 @@
 import { event } from '../../testing/dispatcher';
 import { defaultFlow } from '../../testing/flows';
-import type { ReadEvent } from '../data/read';
+import type { ReadEvent, ReadFlowVersion } from '../data/read';
 import { diagram } from './diagram';
 
 let position = 0;
@@ -89,7 +89,7 @@ describe('diagram', () => {
     draw(current, events).connections.find((c) => c.from === from && c.to === to)!.state;
 
   it('moves the last way into the step the item is in, and only that one', () => {
-    const past = way('new', 'implement', 'review', 'fix', 'review');
+    const past = [...way('new', 'implement', 'review', 'fix', 'review'), ...session(1, 'review')];
     expect(state('review', past, 'fix', 'review')).toBe('current');
     expect(state('review', past, 'implement', 'review')).toBe('done');
     const moving = draw('review', past).connections.filter((c) => c.state === 'current');
@@ -101,6 +101,68 @@ describe('diagram', () => {
     past.push(...session(2, 'implement'));
     expect(state('implement', past, 'implement', 'implement')).toBe('current');
     expect(state('implement', past, 'new', 'implement')).toBe('done');
+  });
+
+  const current = (name: string, events: ReadEvent[]) => {
+    const { state, work, since, note } = draw(name, events).nodes.find((n) => n.id === name)!;
+    return { state, work, since, note };
+  };
+
+  it('says running and since when while a session of the step runs', () => {
+    const past = [...way('new', 'implement'), ...session(1, 'implement')];
+    expect(current('implement', past)).toEqual({
+      state: 'current',
+      work: 'running',
+      since: Date.parse(past[1].time),
+      note: '1 pass, 1 session, running',
+    });
+    expect(state('implement', past, 'new', 'implement')).toBe('current');
+    expect(draw('implement', past).nodes.filter((n) => n.work)).toHaveLength(1);
+  });
+
+  it.each(['succeeded', 'failed', 'cancelled', 'lost'])(
+    'says waiting and moves no way once the session %s, until the next one',
+    (outcome) => {
+      const past = [...way('new', 'implement'), ...session(1, 'implement', outcome)];
+      expect(current('implement', past)).toMatchObject({
+        state: 'current',
+        work: 'waiting',
+        since: undefined,
+        note: '1 pass, 1 session, waiting',
+      });
+      expect(state('implement', past, 'new', 'implement')).toBe('done');
+
+      past.push(...session(2, 'implement'));
+      expect(current('implement', past)).toMatchObject({ work: 'running' });
+    },
+  );
+
+  it('says waiting once the job of the session is dropped', () => {
+    const past = [...way('new', 'implement'), ...session(1, 'implement')];
+    past.push(next('job.dropped', { job: 1 }));
+    expect(current('implement', past).work).toBe('waiting');
+  });
+
+  it('counts no session that runs but began in another step', () => {
+    const past = [...way('new', 'implement'), ...session(1, 'implement'), ...way('implement', 'review')];
+    expect(current('review', past).work).toBe('waiting');
+  });
+
+  const waits: ReadFlowVersion = {
+    ...defaultFlow,
+    steps: [...defaultFlow.steps, { name: 'checks', kind: 'wait' }],
+  };
+
+  it.each(['checks', 'merge'])('says waiting in %s, which runs no session', (name) => {
+    const past = way('new', 'implement', 'review', name);
+    const drawn = diagram(waits, name, past)!;
+    expect(drawn.nodes.find((n) => n.id === name)!.work).toBe('waiting');
+    expect(drawn.connections.filter((c) => c.state === 'current')).toEqual([]);
+  });
+
+  it.each(['handover', 'merged'])('says neither in %s, also with a session running', (name) => {
+    const past = [...way('new', 'implement', name), ...session(1, 'implement')];
+    expect(current(name, past)).toMatchObject({ work: undefined, note: '1 pass, 1 session' });
   });
 
   it.each([
@@ -198,7 +260,7 @@ describe('diagram', () => {
 
   it('counts the first step of an item no event has moved', () => {
     expect(passes('new', [])).toEqual({ new: 1 });
-    expect(notes('new', [])['new']).toBe('1 pass, 0 sessions');
+    expect(notes('new', [])['new']).toBe('1 pass, 0 sessions, waiting');
   });
 
   it('labels each way with how often it was taken, and no way that was not', () => {
@@ -219,7 +281,7 @@ describe('diagram', () => {
     const past = [...way('new', 'implement'), ...session(1, 'implement', 'succeeded')];
     past.push(...session(2, 'implement', 'succeeded'), ...session(3, 'implement'));
     expect(times('implement', past)['implement>implement']).toBe('2×');
-    expect(notes('implement', past)['implement']).toBe('1 pass, 3 sessions');
+    expect(notes('implement', past)['implement']).toBe('1 pass, 3 sessions, running');
   });
 
   it('says the passes and sessions of a step, a running session among them', () => {
@@ -233,7 +295,7 @@ describe('diagram', () => {
     expect(notes('review', past)).toMatchObject({
       new: '1 pass, 0 sessions',
       implement: '1 pass, 2 sessions',
-      review: '1 pass, 1 session',
+      review: '1 pass, 1 session, running',
       fix: undefined,
     });
   });
@@ -261,7 +323,7 @@ describe('diagram', () => {
     expect(states('implement', past)).toMatchObject({ review: 'open', implement: 'current' });
     expect(passes('implement', past)).toEqual({ new: 1, implement: 1 });
     expect(times('implement', past)).toEqual({ 'new>implement': '1×' });
-    expect(notes('implement', past)['implement']).toBe('1 pass, 1 session');
+    expect(notes('implement', past)['implement']).toBe('1 pass, 1 session, running');
   });
 
   it('is nothing for a step the description does not know', () => {

@@ -29,6 +29,7 @@ func (w *Worker) registration() *protocol.RegisterRequest {
 		req.KeptWorktrees, req.KeptBytes, req.Kept = &k.worktrees, &k.bytes, k.leases
 	}
 	req.Preconditions = w.preconditions.results()
+	req.FollowsVersion, req.RefusedVersion = &w.versions.Allowed, w.wanted.refusal()
 	for _, h := range w.config.Harnesses {
 		req.Harnesses = append(req.Harnesses, w.announced(h, in))
 	}
@@ -51,7 +52,7 @@ func (w *Worker) register(ctx context.Context) error {
 			w.repos.log = w.log
 			w.repos.worker = workerID(w.client.base, resp.User, resp.Worker)
 			w.log.Info("registered", "user", resp.User, "worker", resp.Worker)
-			answered(resp.Settings)
+			answered(resp.Settings, resp.WantedVersion)
 			return nil
 		case err == nil:
 			return fmt.Errorf("the dispatcher refused the worker: %s", resp.Reason)
@@ -77,6 +78,6 @@ func (w *Worker) registerAgain(ctx context.Context) error {
 	if !resp.Accepted {
 		return fmt.Errorf("the dispatcher refused the worker: %s", resp.Reason)
 	}
-	answered(resp.Settings)
+	answered(resp.Settings, resp.WantedVersion)
 	return nil
 }

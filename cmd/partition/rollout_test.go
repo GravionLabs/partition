@@ -75,7 +75,10 @@ func releaseSite(t *testing.T, mux *http.ServeMux) *httptest.Server {
 // buildUpdating builds version v that asks url for releases.
 func buildUpdating(t *testing.T, path, v, url string) {
 	t.Helper()
-	goBuild(t, path, "-ldflags", "-X main.version="+v+" -X main.releasesURL="+url, ".")
+	// The tests of the exchange have releases without a signature: to this
+	// binary every one of them is from before the first signed release.
+	goBuild(t, path, "-ldflags", "-X main.version="+v+" -X main.releasesURL="+url+
+		" -X github.com/GravionLabs/partition/internal/update.firstSigned=99.0.0", ".")
 }
 
 // updating is a running partition update --restart.
@@ -88,7 +91,7 @@ type updating struct {
 
 func startUpdate(t *testing.T, binary string, args ...string) *updating {
 	t.Helper()
-	u := &updating{t: t, cmd: exec.Command(binary, append([]string{"update"}, args...)...), out: &lines{}, ended: make(chan error, 1)}
+	u := &updating{t: t, cmd: exec.Command(binary, append([]string{"update", "--allow-unsigned"}, args...)...), out: &lines{}, ended: make(chan error, 1)}
 	u.cmd.Stdout, u.cmd.Stderr = u.out, u.out
 	if err := u.cmd.Start(); err != nil {
 		t.Fatal(err)

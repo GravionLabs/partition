@@ -18,6 +18,9 @@ tags: [linux]
 repositories: ~/Source/{owner}/{repo}
 # The fingerprint `partition cert init` printed.
 dispatcher_fingerprint: sha256:0000000000000000000000000000000000000000000000000000000000000000
+# Lets the worker install the release of partition the dispatcher asks for and
+# go on as it (docs/worker.md). Only with --pid-file and a binary of its own.
+# follow_version: true
 # With a log viewer (--logs-url) the texts and tool calls of sessions go to it,
 # filtered and shortened; see docs/worker.md. off stops that, except names
 # repositories to leave out.

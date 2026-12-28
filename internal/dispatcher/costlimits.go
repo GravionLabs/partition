@@ -89,6 +89,12 @@ func costsPassed(ctx context.Context, s *store.Store, kind string, runs []store.
 	if err != nil {
 		return "", err
 	}
+	return limits.passed(runs, week), nil
+}
+
+// passed says which of the limits the runs pass, empty when none is. runs, the
+// newest first, and week are those of taskRuns.
+func (limits CostLimits) passed(runs []store.TaskRun, week float64) string {
 	var passed []string
 	if len(runs) > 0 && runs[0].CostUSD > limits.RunCostUSD {
 		passed = append(passed, fmt.Sprintf("%s cost $%.2f, more than $%.2f a run", runs[0].Ref, runs[0].CostUSD, limits.RunCostUSD))
@@ -96,5 +102,5 @@ func costsPassed(ctx context.Context, s *store.Store, kind string, runs []store.
 	if week > limits.WeekCostUSD {
 		passed = append(passed, fmt.Sprintf("the runs of the last 7 days cost $%.2f, more than $%.2f", week, limits.WeekCostUSD))
 	}
-	return strings.Join(passed, "; "), nil
+	return strings.Join(passed, "; ")
 }
