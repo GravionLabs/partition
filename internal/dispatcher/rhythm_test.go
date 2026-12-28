@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -123,7 +124,7 @@ func (e *rhythmEnv) status() protocol.ReadRhythm {
 
 const day = 24 * time.Hour
 
-func TestAReviewStartsOnceWhenItsRhythmIsDue(t *testing.T) {
+func TestAReviewStartsOnceWhenItsRhythmIsDueAlsoOverARestart(t *testing.T) {
 	t.Parallel()
 	e := newRhythmEnv(t)
 	first := monthly.First(start)
@@ -136,138 +137,24 @@ func TestAReviewStartsOnceWhenItsRhythmIsDue(t *testing.T) {
 	if n := e.at(first); n != 1 {
 		t.Fatalf("%d reviews at the time of day", n)
 	}
+	restart := func() {
+		e.rhythmHostless(t)
+		e.reactor.rhythmHost = e.gh
+	}
+	restart()
 	if n := e.at(first.Add(time.Hour)); n != 1 {
-		t.Fatalf("%d reviews an hour later", n)
+		t.Fatalf("%d reviews while the first runs", n)
 	}
 	e.reviewed(1)
 	// Counted from the end of that one.
 	next := monthly.After(e.clock.Now())
 	e.gh.heads[repo] = headB
+	restart()
 	if n := e.at(next.Add(-time.Minute)); n != 1 {
 		t.Fatalf("%d reviews before the next is due", n)
 	}
 	if n := e.at(next); n != 2 {
 		t.Fatalf("%d reviews when the next is due", n)
-	}
-}
-
-func TestARhythmCountsFromAReviewStartedByHand(t *testing.T) {
-	t.Parallel()
-	e := newRhythmEnv(t)
-	e.react()
-	if _, err := e.review(false, e.clock.Now()); err != nil {
-		t.Fatal(err)
-	}
-	e.react()
-	e.reviewed(1)
-	ended := e.clock.Now()
-	e.gh.heads[repo] = headB
-	if n := e.at(monthly.After(ended).Add(-time.Minute)); n != 1 {
-		t.Fatalf("%d reviews before four weeks passed", n)
-	}
-	if n := e.at(monthly.After(ended)); n != 2 {
-		t.Fatalf("%d reviews after four weeks", n)
-	}
-}
-
-func TestARhythmReviewThatFailedIsNotStartedAgainAtOnce(t *testing.T) {
-	t.Parallel()
-	e := newRhythmEnv(t)
-	e.react()
-	began := monthly.First(start)
-	e.at(began)
-	e.end(e.take(), protocol.OutcomeFailed)
-	if n := e.at(began.Add(day)); n != 1 {
-		t.Fatalf("%d reviews the day after a failed one", n)
-	}
-	if n := e.at(monthly.After(began)); n != 2 {
-		t.Fatalf("%d reviews a rhythm after a failed one", n)
-	}
-}
-
-func TestOneMissedStartIsMadeUpFor(t *testing.T) {
-	t.Parallel()
-	e := newRhythmEnv(t)
-	// The rhythm was seen, then nothing ran for twenty weeks.
-	e.react()
-	late := start.Add(140 * day)
-	if n := e.at(late); n != 1 {
-		t.Fatalf("%d reviews after a stop", n)
-	}
-	e.reviewed(1)
-	e.gh.heads[repo] = headB
-	if n := e.at(late.Add(time.Hour)); n != 1 {
-		t.Fatalf("%d reviews after the one made up for", n)
-	}
-}
-
-func TestARhythmStartsNothingWhileSomethingHoldsItBack(t *testing.T) {
-	t.Parallel()
-	due := func(e *rhythmEnv) time.Time { return monthly.First(start) }
-	for name, test := range map[string]struct {
-		code, reason string
-		hold         func(e *rhythmEnv) time.Time
-	}{
-		"the instance is paused": {protocol.RhythmPaused, "the instance is paused", func(e *rhythmEnv) time.Time {
-			if _, _, err := e.store.Pause(e.ctx, "", "why", "owner"); err != nil {
-				e.t.Fatal(err)
-			}
-			return due(e)
-		}},
-		"the repository is paused": {protocol.RhythmPaused, "the repository is paused", func(e *rhythmEnv) time.Time {
-			if _, _, err := e.store.Pause(e.ctx, repo, "why", "owner"); err != nil {
-				e.t.Fatal(err)
-			}
-			return due(e)
-		}},
-		"a review is open": {protocol.RhythmOpen, "still runs", func(e *rhythmEnv) time.Time {
-			if _, err := e.review(false, e.clock.Now()); err != nil {
-				e.t.Fatal(err)
-			}
-			return due(e)
-		}},
-		"a limit of the reviews": {protocol.RhythmCostLimit, "more than $25.00 a run", func(e *rhythmEnv) time.Time {
-			if _, err := e.review(false, e.clock.Now()); err != nil {
-				e.t.Fatal(err)
-			}
-			e.react()
-			e.reviewed(30)
-			return monthly.After(e.clock.Now())
-		}},
-		"the cost limit of the day": {protocol.RhythmDailyLimit, "cost limit of the day", func(e *rhythmEnv) time.Time {
-			at := due(e)
-			e.to(at.Add(-time.Hour))
-			e.run(e.clock.Now(), `{"entries":[]}`, 2)
-			e.setLimit(1)
-			return at
-		}},
-	} {
-		t.Run(name, func(t *testing.T) {
-			e := newRhythmEnv(t)
-			e.react()
-			e.gh.heads[repo] = headB
-			at := test.hold(e)
-			before := len(e.tasks())
-			for range 3 {
-				e.at(at)
-				at = at.Add(time.Minute)
-			}
-			reviews := 0
-			for _, task := range e.tasks() {
-				if _, ok := rhythmStarted(task); ok {
-					reviews++
-				}
-			}
-			if reviews != 0 {
-				t.Fatalf("%d reviews started, %d before", reviews, before)
-			}
-			if n := e.notes(test.code); n != 1 {
-				t.Errorf("the reason is recorded %d times", n)
-			}
-			if got := e.status(); got.Code != test.code || !strings.Contains(got.Reason, test.reason) {
-				t.Errorf("status %+v", got)
-			}
-		})
 	}
 }
 
@@ -350,25 +237,6 @@ func TestARhythmThatCannotReadGitHubTriesAgainLater(t *testing.T) {
 	}
 }
 
-func TestARhythmSetAnewCountsFromThen(t *testing.T) {
-	t.Parallel()
-	e := newRhythmEnv(t)
-	e.react()
-	list := e.list
-	e.list = nil
-	e.react()
-	later := start.Add(60 * day)
-	e.to(later)
-	e.list = list
-	e.react()
-	if n := len(e.tasks()); n != 0 {
-		t.Fatalf("%d reviews at once", n)
-	}
-	if got := e.status(); !got.NextDue.Equal(monthly.First(later)) {
-		t.Errorf("due %s, want %s", got.NextDue, monthly.First(later))
-	}
-}
-
 func TestTheStateShowsTheRhythmsOfTheReader(t *testing.T) {
 	t.Parallel()
 	file, err := new(config.File).WithStored(config.Stored{Repos: []config.Repo{
@@ -390,5 +258,297 @@ func TestTheStateShowsTheRhythmsOfTheReader(t *testing.T) {
 	}
 	if !strings.Contains(body, `"next_due"`) || !strings.Contains(body, repo) || strings.Contains(body, otherRepo) {
 		t.Errorf("state %s", body)
+	}
+}
+
+// ended is a task of the repository, requested and last changed at a time.
+func ended(number int, step, cause string, started, changed time.Time) store.FlowTask {
+	return store.FlowTask{Ref: ref(number), Step: step, Cause: cause, Started: started, Changed: changed}
+}
+
+func startedAt(at time.Time) string { return causeRhythm + at.Format(time.RFC3339Nano) }
+
+func TestWhenARhythmIsDue(t *testing.T) {
+	t.Parallel()
+	// The rhythm was seen at start, 2 January 10:00.
+	seen := []rhythmNote{{Note: noteSet, Repo: repo, At: start, Rhythm: &monthly}}
+	first := jan(3, 2, 0)
+	other := ended(1, flow.StepDone, "", jan(5, 12, 0), jan(5, 13, 0))
+	other.Ref.Repo = otherRepo
+	upperCase := ended(1, flow.StepDone, "", jan(5, 12, 0), jan(5, 13, 0))
+	upperCase.Ref.Repo = strings.ToUpper(repo)
+	for name, c := range map[string]struct {
+		kind   string
+		rhythm config.Rhythm
+		notes  []rhythmNote
+		tasks  []store.FlowTask
+		now    time.Time
+		want   time.Time
+	}{
+		"never seen":              {flow.KindProjectReview, monthly, nil, nil, jan(20, 10, 0), jan(21, 2, 0)},
+		"seen, before the first":  {flow.KindProjectReview, monthly, seen, nil, start, first},
+		"a missed start stays":    {flow.KindProjectReview, monthly, seen, nil, start.Add(140 * day), first},
+		"changed, not seen yet":   {flow.KindProjectReview, daily, seen, nil, jan(20, 10, 0), jan(21, 2, 0)},
+		"removed and set anew":    {flow.KindProjectReview, monthly, append(slices.Clone(seen), rhythmNote{Note: noteSet, Repo: repo, At: jan(4, 0, 0)}, rhythmNote{Note: noteSet, Repo: repo, At: jan(60, 10, 0), Rhythm: &monthly}), nil, jan(60, 10, 0), jan(61, 2, 0)},
+		"one by hand ended":       {flow.KindProjectReview, monthly, seen, []store.FlowTask{ended(1, flow.StepDone, "", jan(5, 12, 0), jan(5, 13, 0))}, jan(6, 0, 0), jan(33, 2, 0)},
+		"the case of the name":    {flow.KindProjectReview, monthly, seen, []store.FlowTask{upperCase}, jan(6, 0, 0), jan(33, 2, 0)},
+		"one of another":          {flow.KindProjectReview, monthly, seen, []store.FlowTask{other}, jan(6, 0, 0), first},
+		"one by hand failed":      {flow.KindProjectReview, monthly, seen, []store.FlowTask{ended(1, flow.StepFailed, "", jan(2, 12, 0), jan(2, 13, 0))}, jan(6, 0, 0), first},
+		"one by rhythm failed":    {flow.KindProjectReview, monthly, seen, []store.FlowTask{ended(1, flow.StepFailed, startedAt(first), first, jan(3, 3, 0))}, jan(4, 2, 0), jan(31, 2, 0)},
+		"a late one counts anew":  {flow.KindProjectReview, monthly, seen, []store.FlowTask{ended(1, flow.StepDone, startedAt(jan(142, 10, 0)), jan(142, 10, 0), jan(142, 10, 0))}, jan(142, 11, 0), jan(170, 2, 0)},
+		"one was skipped":         {flow.KindProjectReview, monthly, append(slices.Clone(seen), rhythmNote{Note: noteSkipped, Repo: repo, At: first}), nil, jan(4, 0, 0), jan(31, 2, 0)},
+		"the latest of all":       {flow.KindProjectReview, monthly, append(slices.Clone(seen), rhythmNote{Note: noteSkipped, Repo: repo, At: jan(9, 2, 0)}), []store.FlowTask{ended(1, flow.StepDone, "", jan(5, 12, 0), jan(5, 13, 0))}, jan(10, 0, 0), jan(37, 2, 0)},
+		"a review past midnight":  {flow.KindProjectReview, monthly, nil, []store.FlowTask{ended(1, flow.StepDone, "", jan(5, 23, 0), jan(6, 1, 0))}, jan(7, 0, 0), jan(34, 2, 0)},
+		"a log kind by its start": {flow.KindObserve, daily, nil, []store.FlowTask{ended(1, flow.StepDone, "", jan(5, 23, 0), jan(6, 1, 0))}, jan(6, 1, 30), jan(6, 2, 0)},
+		"one of a pattern":        {flow.KindObserve, monthly, seen, []store.FlowTask{ended(1, flow.StepDone, causePattern+"1", jan(5, 12, 0), jan(5, 13, 0))}, jan(6, 0, 0), first},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			st := newRhythmState(c.tasks...)
+			for i, n := range c.notes {
+				st.add(n, int64(i+1))
+			}
+			rh := config.RepoRhythm{Repo: repo, Rhythm: c.rhythm}
+			if got := st.due(c.kind, rh, c.now); !got.Equal(c.want) {
+				t.Errorf("due %s, want %s", got, c.want)
+			}
+			if starts, due := st.starts(c.kind, []config.RepoRhythm{rh}, c.now), !c.want.After(c.now); (len(starts) == 1) != due {
+				t.Errorf("starts %+v, want one: %t", starts, due)
+			}
+		})
+	}
+}
+
+func TestTheRhythmThatBecameDueFirstStartsFirst(t *testing.T) {
+	t.Parallel()
+	later := config.RepoRhythm{Repo: otherRepo, Rhythm: config.Rhythm{EveryWeeks: 4, At: "03:00", TimeZone: "UTC"}}
+	sooner := config.RepoRhythm{Repo: repo, Rhythm: monthly}
+	notYet := config.RepoRhythm{Repo: "GravionLabs/third", Rhythm: monthly}
+	st := newRhythmState()
+	st.add(rhythmNote{Note: noteSet, Repo: later.Repo, At: start, Rhythm: &later.Rhythm}, 1)
+	st.add(rhythmNote{Note: noteSet, Repo: sooner.Repo, At: start, Rhythm: &sooner.Rhythm}, 2)
+	st.add(rhythmNote{Note: noteSet, Repo: notYet.Repo, At: jan(5, 9, 0), Rhythm: &notYet.Rhythm}, 3)
+	got := st.starts(flow.KindProjectReview, []config.RepoRhythm{later, notYet, sooner}, jan(5, 10, 0))
+	want := []rhythmStart{{sooner, jan(3, 2, 0)}, {later, jan(3, 3, 0)}}
+	if !slices.Equal(got, want) {
+		t.Errorf("starts %+v, want %+v", got, want)
+	}
+}
+
+func TestWhatIsNotedOfRhythmsThatChanged(t *testing.T) {
+	t.Parallel()
+	was := func(notes ...rhythmNote) rhythmState {
+		st := newRhythmState()
+		for i, n := range notes {
+			st.add(n, int64(i+1))
+		}
+		return st
+	}
+	set, removed := rhythmNote{Note: noteSet, Repo: repo, Rhythm: &monthly}, rhythmNote{Note: noteSet, Repo: repo}
+	listed := []config.RepoRhythm{{Repo: repo, Rhythm: monthly}}
+	for name, c := range map[string]struct {
+		st      rhythmState
+		rhythms []config.RepoRhythm
+		// want is the rhythm of the note, nil for a removal.
+		notes int
+		want  *config.Rhythm
+	}{
+		"first seen":      {was(), listed, 1, &monthly},
+		"unchanged":       {was(set), listed, 0, nil},
+		"changed":         {was(set), []config.RepoRhythm{{Repo: repo, Rhythm: daily}}, 1, &daily},
+		"removed":         {was(set), nil, 1, nil},
+		"removed before":  {was(set, removed), nil, 0, nil},
+		"set again":       {was(set, removed), listed, 1, &monthly},
+		"never set":       {was(), nil, 0, nil},
+		"in another case": {was(set), []config.RepoRhythm{{Repo: strings.ToUpper(repo), Rhythm: monthly}}, 0, nil},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			got := c.st.changes(c.rhythms)
+			if len(got) != c.notes {
+				t.Fatalf("notes %+v, want %d", got, c.notes)
+			}
+			for _, n := range got {
+				if n.Note != noteSet || n.Repo != repo || (n.Rhythm == nil) != (c.want == nil) || (c.want != nil && *n.Rhythm != *c.want) {
+					t.Errorf("note %+v, want the rhythm %+v", n, c.want)
+				}
+			}
+		})
+	}
+}
+
+func TestWhatHoldsARhythmBack(t *testing.T) {
+	t.Parallel()
+	open := ended(5, "review", "", start, start)
+	elsewhere := open
+	elsewhere.Ref.Repo = otherRepo
+	reached := &store.CostDay{LimitUSD: 1, SpentUSD: 2}
+	for name, c := range map[string]struct {
+		holds        rhythmHolds
+		code, reason string
+	}{
+		"nothing":                       {rhythmHolds{}, "", ""},
+		"a pause of the instance":       {rhythmHolds{pauses: store.Pauses{{}}}, protocol.RhythmPaused, "the instance is paused"},
+		"a pause of the repository":     {rhythmHolds{pauses: store.Pauses{{Repo: repo}}}, protocol.RhythmPaused, "the repository is paused"},
+		"a pause of another repository": {rhythmHolds{pauses: store.Pauses{{Repo: otherRepo}}}, "", ""},
+		"an open task":                  {rhythmHolds{tasks: []store.FlowTask{open}}, protocol.RhythmOpen, open.Ref.String() + " still runs"},
+		"an open task elsewhere":        {rhythmHolds{tasks: []store.FlowTask{elsewhere}}, "", ""},
+		"a task that ended":             {rhythmHolds{tasks: []store.FlowTask{ended(5, flow.StepFailed, "", start, start)}}, "", ""},
+		"10 open proposals":             {rhythmHolds{proposals: 10}, protocol.RhythmProposals, "10 proposals are open: close or finish some"},
+		"9 open proposals":              {rhythmHolds{proposals: 9}, "", ""},
+		"the cost limit of the day":     {rhythmHolds{day: reached}, protocol.RhythmDailyLimit, "the cost limit of the day is reached"},
+		"below the limit of the day":    {rhythmHolds{day: &store.CostDay{LimitUSD: 3, SpentUSD: 2}}, "", ""},
+		"a limit of the kind":           {rhythmHolds{costs: "too much"}, protocol.RhythmCostLimit, "too much: a start by hand with --allow-cost goes past it"},
+		"a pause before all else": {rhythmHolds{pauses: store.Pauses{{}}, tasks: []store.FlowTask{open}, proposals: 10, day: reached, costs: "too much"},
+			protocol.RhythmPaused, "the instance is paused"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			c.holds.repo = repo
+			if code, reason := c.holds.blocked(); code != c.code || reason != c.reason {
+				t.Errorf("%q, %q; want %q, %q", code, reason, c.code, c.reason)
+			}
+		})
+	}
+}
+
+func TestWhichCostLimitsRunsPass(t *testing.T) {
+	t.Parallel()
+	limits := CostLimits{RunCostUSD: 25, WeekCostUSD: 50}
+	run := func(cost float64) store.TaskRun { return store.TaskRun{Ref: ref(1), CostUSD: cost} }
+	aRun := ref(1).String() + " cost $30.00, more than $25.00 a run"
+	for name, c := range map[string]struct {
+		runs []store.TaskRun
+		week float64
+		want string
+	}{
+		"no run":                    {nil, 0, ""},
+		"at both limits":            {[]store.TaskRun{run(25)}, 50, ""},
+		"the last run":              {[]store.TaskRun{run(30)}, 30, aRun},
+		"an earlier run":            {[]store.TaskRun{run(1), run(30)}, 31, ""},
+		"the week":                  {[]store.TaskRun{run(20)}, 60, "the runs of the last 7 days cost $60.00, more than $50.00"},
+		"the last run and the week": {[]store.TaskRun{run(30)}, 60, aRun + "; the runs of the last 7 days cost $60.00, more than $50.00"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			if got := limits.passed(c.runs, c.week); got != c.want {
+				t.Errorf("%q, want %q", got, c.want)
+			}
+		})
+	}
+}
+
+func TestADueStartWaitsForTheOneThatRuns(t *testing.T) {
+	t.Parallel()
+	const waits = "it waits until x, which the dispatcher started by itself, has ended"
+	for name, c := range map[string]struct {
+		code, running string
+		unread        bool
+		want, reason  string
+	}{
+		"nothing":            {"", "", false, "", ""},
+		"held back":          {protocol.RhythmPaused, "x", true, protocol.RhythmPaused, "why"},
+		"another one runs":   {"", "x", true, protocol.RhythmWaiting, waits},
+		"GitHub is not read": {"", "", true, protocol.RhythmUnread, "the dispatcher does not read GitHub"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			why := ""
+			if c.code != "" {
+				why = "why"
+			}
+			if code, reason := startBlocked(c.code, why, c.running, c.unread); code != c.want || reason != c.reason {
+				t.Errorf("%q, %q; want %q, %q", code, reason, c.want, c.reason)
+			}
+		})
+	}
+	for name, c := range map[string]struct {
+		task store.FlowTask
+		want string
+	}{
+		"by a rhythm":        {ended(5, "review", startedAt(start), start, start), ref(5).String()},
+		"by a pattern":       {ended(5, "review", causePattern+"1", start, start), ref(5).String()},
+		"by hand":            {ended(5, "review", "", start, start), ""},
+		"by a rhythm, ended": {ended(5, flow.StepDone, startedAt(start), start, start), ""},
+	} {
+		if got := newRhythmState(c.task).running(); got != c.want {
+			t.Errorf("%s: %q runs, want %q", name, got, c.want)
+		}
+	}
+}
+
+func TestAReasonIsNotedOnceForAStart(t *testing.T) {
+	t.Parallel()
+	st := newRhythmState()
+	st.add(rhythmNote{Note: noteHeld, Repo: repo, Due: jan(3, 2, 0), Code: protocol.RhythmWaiting, Reason: "x"}, 1)
+	st.add(rhythmNote{Note: noteHeld, Repo: otherRepo, Due: jan(3, 2, 0), Code: protocol.RhythmOpen, Reason: "x"}, 2)
+	for name, c := range map[string]struct {
+		repo         string
+		due          time.Time
+		code, reason string
+		want         bool
+	}{
+		"the same":                      {repo, jan(3, 2, 0), protocol.RhythmWaiting, "x", true},
+		"it waits for another task":     {repo, jan(3, 2, 0), protocol.RhythmWaiting, "y", false},
+		"another code":                  {repo, jan(3, 2, 0), protocol.RhythmPaused, "x", false},
+		"another start":                 {repo, jan(31, 2, 0), protocol.RhythmWaiting, "x", false},
+		"other words of the same code":  {otherRepo, jan(3, 2, 0), protocol.RhythmOpen, "y", true},
+		"a repository without a reason": {"GravionLabs/third", jan(3, 2, 0), protocol.RhythmOpen, "x", false},
+	} {
+		start := rhythmStart{config.RepoRhythm{Repo: c.repo, Rhythm: monthly}, c.due}
+		if got := st.heldBefore(start, c.code, c.reason); got != c.want {
+			t.Errorf("%s: noted before %t, want %t", name, got, c.want)
+		}
+	}
+}
+
+func TestABaseWithoutACommitSinceTheLastReviewIsSkipped(t *testing.T) {
+	t.Parallel()
+	st := newRhythmState(
+		ended(1, flow.StepDone, "", jan(3, 2, 0), jan(3, 3, 0)),
+		ended(2, flow.StepDone, "", jan(4, 2, 0), jan(4, 3, 0)),
+		ended(3, flow.StepFailed, "", jan(5, 2, 0), jan(5, 3, 0)),
+	)
+	st.reviewed = map[int]string{1: headA, 2: headB, 3: "c"}
+	for commit, want := range map[string]string{headA: "", headB: "main has no commit since " + ref(2).String(), "c": ""} {
+		if got := st.unchanged(repo, "main", commit); got != want {
+			t.Errorf("at %s: %q, want %q", commit, got, want)
+		}
+	}
+	if got := newRhythmState().unchanged(repo, "main", headA); got != "" {
+		t.Errorf("without a review: %q", got)
+	}
+}
+
+func TestTheStatusOfARhythm(t *testing.T) {
+	t.Parallel()
+	rh := config.RepoRhythm{Repo: repo, Rhythm: monthly}
+	first := jan(3, 2, 0)
+	seen := rhythmNote{Note: noteSet, Repo: repo, At: start, Rhythm: &monthly}
+	unread := rhythmNote{Note: noteHeld, Repo: repo, Due: first, Code: protocol.RhythmUnread, Reason: "no answer"}
+	for name, c := range map[string]struct {
+		notes         []rhythmNote
+		code          string
+		now           time.Time
+		due           time.Time
+		want, skipped string
+	}{
+		"nothing holds it back":      {[]rhythmNote{seen}, "", start, first, "", ""},
+		"what the loop noted":        {[]rhythmNote{seen, unread}, "", jan(3, 2, 1), first, protocol.RhythmUnread, ""},
+		"what holds now comes first": {[]rhythmNote{seen, unread}, protocol.RhythmPaused, jan(3, 2, 1), first, protocol.RhythmPaused, ""},
+		"a note of an earlier start": {[]rhythmNote{seen, unread, {Note: noteSkipped, Repo: repo, At: jan(3, 2, 5), Reason: "no commit"}},
+			"", jan(4, 0, 0), jan(31, 2, 0), "", "no commit"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			st := newRhythmState()
+			for i, n := range c.notes {
+				st.add(n, int64(i+1))
+			}
+			got := st.status(flow.KindProjectReview, rh, c.code, "", c.now)
+			if got.Repo != repo || got.EveryWeeks != 4 || !got.NextDue.Equal(c.due) || got.Code != c.want || got.Skipped != c.skipped {
+				t.Errorf("status %+v", got)
+			}
+		})
 	}
 }
