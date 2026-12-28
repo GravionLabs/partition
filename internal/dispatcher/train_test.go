@@ -36,7 +36,7 @@ func newTrainEnv(t *testing.T, size int) *reactEnv {
 func (e *reactEnv) trainRestart(size int) {
 	e.t.Helper()
 	opts := trainOptions(size)
-	opts.Store, opts.Tracker, opts.CodeHost, opts.Trains, opts.Now = e.store, e.tracker, e.host, e.host, e.clock.Now
+	opts.Store, opts.Tracker, opts.CodeHost, opts.Trains, opts.Gate, opts.Now = e.store, e.tracker, e.host, e.host, e.host, e.clock.Now
 	r, err := NewReactor(opts)
 	if err != nil {
 		e.t.Fatal(err)
@@ -91,10 +91,15 @@ func TestAGreenTrainMergesAllAndDeletesItsBranch(t *testing.T) {
 	e := newTrainEnv(t, 2)
 	e.boarded(7, 12, headA)
 	e.wantMerged()
+	// The first has only the light check, the second the whole gate of CI.
+	e.host.SetGate(repo, 12, events.GateLight, events.ConclusionSuccess)
 	e.boarded(8, 13, headB)
 	e.settle()
 	e.wantMerged(12, 13)
 	e.wantNoBranches()
+	if got := e.host.Verified(); len(got) != 1 || got[0].Commit != headA || got[0].Run == "" || got[0].Merges != 0 {
+		t.Errorf("verified %+v, want only %s with the run of the train, before the first merge", got, headA)
+	}
 	if got := e.host.Builds(); len(got) != 1 {
 		t.Errorf("builds %v, want one", got)
 	}
@@ -121,8 +126,8 @@ func TestTheReportCountsTheMergesOfATrain(t *testing.T) {
 	e.boarded(8, 13, headB)
 	e.settle()
 	e.wantMerged(12, 13)
-	// Of each item a head, the push of its merge and half of the run they share.
-	e.wantMerges("train", 2, 2.5)
+	// Of each item a head and half of the run they share: the pushes of the merges start no gate.
+	e.wantMerges("train", 2, 1.5)
 }
 
 // wantMerges wants the report to have the merges of one way only.
@@ -159,6 +164,64 @@ func TestOfTwoThatAreRedTogetherTheSecondIsNotMerged(t *testing.T) {
 	e.wantNoBranches()
 	if step := e.itemState(8).Step; step != flow.StepFix {
 		t.Errorf("item 8 in %s, want the fix of the failed check", step)
+	}
+}
+
+// Train 3 has the tree of train 1, which failed twice: #13 goes to the fix with
+// those checks, and CI does not start for it. A restart after every pass
+// changes nothing.
+func TestATreeThatFailedTwiceIsNotTestedAgain(t *testing.T) {
+	t.Parallel()
+	e := newTrainEnv(t, 2)
+	e.host.TrainRed(headA, headB)
+	e.boarded(7, 12, headA)
+	e.boarded(8, 13, headB)
+	for range 8 {
+		e.trainRestart(2)
+		e.react()
+	}
+	e.wantMerged(12)
+	e.wantNoBranches()
+	if got := e.host.Builds(); len(got) != 3 {
+		t.Errorf("builds %v, want the train and its halves", got)
+	}
+	tested := []string{"partition/train/main/1", "partition/train/main/2"}
+	if got := e.host.TrainsPushed(); !slices.Equal(got, tested) {
+		t.Errorf("pushed %v, want %v", got, tested)
+	}
+	if got := e.host.TrainsChecked(); !slices.Equal(got, tested) {
+		t.Errorf("checked %v, want %v", got, tested)
+	}
+	if step := e.itemState(8).Step; step != flow.StepFix {
+		t.Errorf("item 8 in %s, want the fix", step)
+	}
+	if n := e.count(`SELECT count(*) FROM events WHERE type = $1 AND payload->'failed_checks' ? 'verify'`, flow.EventMergeRefused); n != 1 {
+		t.Errorf("%d refusals with the failed check, want 1", n)
+	}
+	if n := e.count(`SELECT count(*) FROM events WHERE type = $1 AND payload @> '{"train":3,"known_from":1,"pulls":[13],"checks":["verify"]}'`,
+		events.TrainFailed); n != 1 {
+		t.Errorf("%d events that the result was known from train 1, want 1", n)
+	}
+}
+
+// The base turned red after the first half was merged: no pull request is at
+// fault for a known tree either.
+func TestAKnownTreeOnARedBaseWaitsForTheBase(t *testing.T) {
+	t.Parallel()
+	e := newTrainEnv(t, 2)
+	e.host.TrainRed(headA, headB)
+	e.host.TrainRunning(true)
+	e.boarded(7, 12, headA)
+	e.boarded(8, 13, headB)
+	e.settle()
+	e.host.BaseChecks(events.ConclusionFailure, "go")
+	e.host.TrainRunning(false)
+	e.settle()
+	if n := e.count(`SELECT count(*) FROM events WHERE type = $1 AND payload ? 'known_from'`, events.TrainFailed); n == 0 {
+		t.Error("no build had a known tree")
+	}
+	if step := e.itemState(8).Step; step == flow.StepFix {
+		t.Errorf("item 8 in %s for the failure of the base", step)
 	}
 }
 

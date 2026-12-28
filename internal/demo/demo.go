@@ -28,6 +28,16 @@ import (
 // demo names it as the user of its repositories.
 const User = "demo"
 
+// Version is that of the dispatcher of the demo, whatever the binary is: the
+// demo has an update of the workers to it.
+const Version = "0.19.0"
+
+// The version before, which one worker still has, and the newest release.
+const (
+	olderVersion  = "0.18.0"
+	newestVersion = "0.20.0"
+)
+
 // The repositories of the demo; its configuration lists both.
 const (
 	Shop   = "acme/shop"

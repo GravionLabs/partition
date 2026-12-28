@@ -4,12 +4,13 @@ import { StateStore } from '../data/state.store';
 import { KeepFocus } from './keep-focus';
 import { injectNow, injectRepoFilter } from './page';
 import { RepoFilter } from './repo-filter';
+import { UpdatePanel } from './update-panel';
 import { WorkerCards } from './worker-cards';
 
 /** The workers side by side, each with its health, slots and work. */
 @Component({
   selector: 'app-workers-page',
-  imports: [HxPageHeader, KeepFocus, RepoFilter, WorkerCards],
+  imports: [HxPageHeader, KeepFocus, RepoFilter, UpdatePanel, WorkerCards],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: `
     :host {
@@ -27,8 +28,10 @@ import { WorkerCards } from './worker-cards';
     </hx-page-header>
     @if (store.state(); as state) {
       <div appKeepFocus>
+        <app-update-panel [versions]="state" [now]="now()" />
         <app-worker-cards
           [workers]="state.workers"
+          [versions]="state"
           [now]="now()"
           [sessions]="state.leases"
           [tasks]="state.tasks ?? []"

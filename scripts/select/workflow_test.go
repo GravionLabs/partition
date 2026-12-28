@@ -143,20 +143,20 @@ func selectParts(t *testing.T, dir string, env ...string) (parts, plan, out stri
 	if err != nil {
 		t.Fatal(err)
 	}
-	m := regexp.MustCompile(`(?s)^parts=([^\n]*)\nplan<<END_OF_PLAN\n(.*)\nEND_OF_PLAN\n$`).FindStringSubmatch(string(data))
+	m := regexp.MustCompile(`(?s)^step=(?:light|gate)\nparts=([^\n]*)\nplan<<END_OF_PLAN\n(.*)\nEND_OF_PLAN\n$`).FindStringSubmatch(string(data))
 	if m == nil {
 		t.Fatalf("%q: the outputs %q", env, data)
 	}
 	return m[1], m[2], string(said)
 }
 
-// The parts of the job select are the matrix, its plan is what each part runs, and nothing but a missing base
-// leaves a step of it out.
+// The parts of the job select are the matrix, its plan is what each part runs, and nothing but a missing base or a
+// green merge train leaves a step of it out.
 func TestThePartsComeFromTheSelection(t *testing.T) {
 	t.Parallel()
 	jobs := workflow(t, "ci.yml")
 	from, gate := jobs["select"], jobs["gate"]
-	if from.If != "" || gate.If != "" {
+	if from.If != "" || gate.If != "needs.select.outputs.train == ''" {
 		t.Errorf("a condition: select %q, gate %q", from.If, gate.If)
 	}
 	if gate.Needs != "select" || gate.Strategy.Matrix.Part != "${{ fromJSON(needs.select.outputs.parts) }}" {
@@ -175,7 +175,11 @@ func TestThePartsComeFromTheSelection(t *testing.T) {
 			want = "env.PULL_BASE != '' || env.PUSHED == 'true'"
 		case step.Uses != "":
 			want = "steps.base.outputs.sha != ''"
-		case i != last && step.ID != "base":
+		case step.ID == "train":
+			want = "env.PUSHED == 'true'"
+		case i == last || step.ID == "base":
+			want = "steps.train.outputs.state == ''"
+		default:
 			t.Errorf("step %d of select is not known", i)
 		}
 		if step.If != want {

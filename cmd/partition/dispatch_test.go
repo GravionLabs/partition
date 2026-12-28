@@ -338,25 +338,25 @@ func TestConfigCheck(t *testing.T) {
 	var stdout, stderr string
 	latest, _ := flow.Builtin().Latest("default")
 	pinned := filepath.Join(dir, "pinned.yaml")
-	two := "flows: {standard: {flow: default}, trial: {flow: default, version: 17}}\n" +
+	two := "flows: {standard: {flow: default}, trial: {flow: default, version: 18}}\n" +
 		"routes: [{repo: a/c, policy: trial}, {label: bug, policy: trial}, {policy: standard}]\n"
 	if err := os.WriteFile(pinned, []byte(two), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	_, stdout, stderr = check("check", pinned)
 	for _, want := range []string{
-		fmt.Sprintf("New items of a/b, label bug: flow default v17 (flows.trial, version set there; the latest is v%d).", latest.Version()),
+		fmt.Sprintf("New items of a/b, label bug: flow default v18 (flows.trial, version set there; the latest is v%d).", latest.Version()),
 		fmt.Sprintf("New items of a/b: flow default v%d (flows.standard).", latest.Version()),
-		fmt.Sprintf("New items of a/c: flow default v17 (flows.trial, version set there; the latest is v%d).", latest.Version()),
+		fmt.Sprintf("New items of a/c: flow default v18 (flows.trial, version set there; the latest is v%d).", latest.Version()),
 	} {
 		if !strings.Contains(stdout, want) {
 			t.Errorf("stdout %q %q, want %q", stdout, stderr, want)
 		}
 	}
-	if err := os.WriteFile(pinned, []byte(strings.Replace(two, "version: 17", "version: 99", 1)), 0o600); err != nil {
+	if err := os.WriteFile(pinned, []byte(strings.Replace(two, "version: 18", "version: 99", 1)), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if code, _, stderr := check("check", pinned); code != 1 || !strings.Contains(stderr, "has no version 99; its versions are [17 18 19]") {
+	if code, _, stderr := check("check", pinned); code != 1 || !strings.Contains(stderr, "has no version 99; its versions are [18 19]") {
 		t.Errorf("an unknown version: %d %q", code, stderr)
 	}
 }

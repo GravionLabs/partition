@@ -16,6 +16,7 @@ import (
 	"github.com/GravionLabs/partition/internal/github"
 	"github.com/GravionLabs/partition/internal/notify"
 	"github.com/GravionLabs/partition/internal/store"
+	"github.com/GravionLabs/partition/internal/update"
 	"github.com/GravionLabs/partition/internal/webauth"
 )
 
@@ -85,12 +86,14 @@ type dispatchStore struct {
 	now func() time.Time
 	// demoed says that the database holds a demo.
 	demoed bool
+	// version is that of this binary, but for a demo, which has an invented one.
+	version string
 }
 
 // openDispatchStore opens the store. Without GitHub the database may hold a
 // demo; its clock is set before anything is written.
 func openDispatchStore(ctx context.Context, pool *pgxpool.Pool, gh *githubSettings) (*dispatchStore, error) {
-	d := &dispatchStore{now: time.Now}
+	d := &dispatchStore{now: time.Now, version: version}
 	var err error
 	if d.Store, err = store.New(pool, store.Options{Now: func() time.Time { return d.now() }}); err != nil {
 		return nil, err
@@ -101,6 +104,7 @@ func openDispatchStore(ctx context.Context, pool *pgxpool.Pool, gh *githubSettin
 	if d.demoed, err = demo.Loaded(ctx, d.Store); err != nil || !d.demoed {
 		return d, err
 	}
+	d.version = demo.Version
 	at, err := demo.Clock(os.Getenv(demo.EnvClock))
 	if err != nil {
 		return nil, err
@@ -142,6 +146,7 @@ func newSource(gh *githubSettings, s *store.Store, repos *dispatcher.StoredRepos
 	}
 	source.UseRepositories(func() github.Repositories { return repos.Current() })
 	source.UseItems(s)
+	gh.client.UseTrainSteps(dispatcher.TrainSteps(s))
 	source.UseReleasers(s)
 	repos.OnChange(func(f *config.File) { source.KeepUnreadable(f) })
 	source.UseCollecting(func(ctx context.Context, repo string) ([]int, error) {
@@ -157,6 +162,18 @@ func newSource(gh *githubSettings, s *store.Store, repos *dispatcher.StoredRepos
 		source.UseDeliveries(gh.deliveries)
 	}
 	return source, nil
+}
+
+// newReleases returns the reader of the releases of partition, nil without the
+// web app. It uses no token. A demo has invented ones.
+func newReleases(files *dispatchFiles, s *dispatchStore) *dispatcher.Releases {
+	switch {
+	case files.web == nil:
+		return nil
+	case s.demoed:
+		return dispatcher.NewReleases(demo.FindRelease)
+	}
+	return dispatcher.NewReleases((&update.Updater{Releases: releasesURL}).Find)
 }
 
 // intakeReaders is where the dispatcher reads what is not in the event log:
@@ -201,11 +218,12 @@ func newIntakeReaders(ctx context.Context, gh *githubSettings, source *github.So
 func newDispatchReactor(gh *githubSettings, source *github.Source, s *dispatchStore, repos *dispatcher.StoredRepositories, blockedOf func([]string) ([]store.BlockedIssue, []string), logger *slog.Logger) (*dispatcher.Reactor, error) {
 	opts := dispatcher.ReactorOptions{
 		Store: s.Store, Repositories: func() dispatcher.ReactorRepositories { return repos.Current() },
-		Logger: logger, BlockedOf: blockedOf, Now: s.now,
+		Logger: logger, BlockedOf: blockedOf, Now: s.now, Version: s.version,
 	}
 	if gh != nil {
 		opts.Closed = source.Wake
 		opts.Tracker, opts.CodeHost, opts.Trains = gh.client, gh.client, gh.client
+		opts.Gate = gh.client
 		opts.Issues, opts.Plans, opts.Proposals = gh.client, gh.client, gh.client
 		opts.Dependencies = gh.client
 		opts.Releases, opts.Sync, opts.Onboard = gh.client, gh.client, gh.client

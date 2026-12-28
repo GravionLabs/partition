@@ -55,9 +55,10 @@ A new vulnerability fails the gate without any change of the repository. Raise t
 | :--- | :--- |
 | a person who wants to know before the push | `scripts/verify.sh --changed --local` |
 | a session of a coding agent: `implement`, `fix`, `repair`, `sync`, or one a person leads | the tests that fit the change; a fix for a failed check also that test or step. Not the gate, unless the change is about the gate itself, or the person asks for it; then once, and never two at the same time ([flow.md](flow.md#the-default-flow)) |
-| the checks of a pull request and of a push to `release/next` (CI) | the gate: what the change reaches, or everything, see below; a push may [wait and be dropped](#the-pushes-to-releasenext) for a newer one |
+| the checks of a pull request that goes by the merge train (CI) | the light check, and the train the whole gate ([the two steps](#the-two-steps)) |
+| the checks of every other pull request and of a push to `release/next` (CI) | the gate: what the change reaches, or everything, see below; a push may [wait and be dropped](#the-pushes-to-releasenext) for a newer one, and one from a [green train](#the-merges-of-a-green-train) runs nothing |
 
-The checks of the pull request are the one run of the gate for a change that a session delivers, beside its review, and nothing is merged before they are green.
+The checks of the pull request, with those of its merge train, are the one run of the gate for a change that a session delivers, beside its review, and nothing is merged before they are green.
 
 ### One gate at a time
 
@@ -95,13 +96,59 @@ A changed Go file still tests its package and every package that depends on it, 
 
 In CI a pull request into `release/next` and a push to it run what they reach, with the selection and its rules taken from the base commit. For a pull request that is the commit it is based on, for a push the [last green commit](#the-pushes-to-releasenext). Everything runs for a push to the branch of a merge train (`partition/train/**`), for a pull request into `main`, for a [release](releases.md#releases) and for a [candidate](releases.md#a-release-candidate).
 
+### The two steps
+
+A pull request that goes by the [merge train](flow.md#merge-train) would run the gate twice: by itself, and in its train. So it gets a **light check** in CI, and the train runs the whole gate. Nothing reaches `release/next` before the whole gate, or what the change reaches of it, was green.
+
+| Step | For | Its check |
+| :--- | :--- | :--- |
+| light check | a pull request into `release/next` from a branch `agent/**` of this repository, unless it changes a workflow file, a [protected path](flow.md#protected-paths) or takes a test away | `light` |
+| whole gate | every other pull request (of a person, of Renovate, of a fork), a push to `partition/train/**` or `main`, a candidate, a release, and every pull request with the label `partition:full-gate` | `verify` |
+
+**Which one it is** says the rule `light` in [`scripts/changed-paths.json`](../scripts/changed-paths.json): `branches` are the starts of the branches, `gate` the paths that keep the whole gate, a copy of the list of protected paths that a test compares with it. The job `select` asks the program and the rule of the base commit (`--step`), so no pull request gives itself the light check. In doubt it is the whole gate: without a rule in the base, when the difference cannot be read, when nothing changed, and when the selection says that [everything runs](#who-runs-it), as for `go.mod` or a path no rule knows. Paths that only `partition.yaml` protects are not known to CI: such a pull request gets the light check, its merge is refused, and the handover starts the whole gate.
+
+**What the light check runs** is `scripts/verify.sh --changed --light`: `gofmt`, `go vet`, the linter, `go build ./...`, the web app and the site when they are reached, and the Go tests of every package the change reaches, in [parts](#the-parts) as before. The jobs `lint-workflows` and `secrets` run beside it. It leaves to the train, and says so in its output:
+
+- the tests that need Postgres, as it starts no database and `PARTITION_TEST_DATABASE_URL` is not set,
+- the part `containers`, whatever changed, but for the one test that looks for the picture of a route,
+- the tests that need the built web app, unless `web/` is reached,
+- the race detector: a race shows in the train.
+
+A push to `partition/train/**` selects nothing and leaves nothing out. A test of `scripts/select` holds what each of the two steps runs.
+
+**`verify` for a light head.** The ruleset of `release/next` requires `verify`, and CI reports only `light` there, so GitHub refuses a merge by hand. Once its train is green, and right before the merge, the dispatcher sets the commit status `verify` on the head of each pull request of the train, with a link to the run that tested it, and in no other case. It needs [Commit statuses: write](github-app.md#settings-of-the-app). Only a check run counts as the gate of CI for partition, never this status.
+
+**To run the whole gate on a pull request**, set the label `partition:full-gate`. The workflow [`full-gate.yml`](../.github/workflows/full-gate.yml) then runs it without a new push, and `verify` comes from CI, so a person can merge. While the label is there, each later push gets the whole gate too. The dispatcher sets it
+
+- when it hands an item over whose pull request has no `verify` from CI,
+- when it may not write commit statuses: it says once in the log what is missing, and the pull request gets on the train once `verify` is green,
+- when the policy says `merge: direct`, as no train then tests the pull request.
+
+In the last two cases the merge waits for `verify`, at most 90 minutes; then it fails and is asked for again like any failed merge.
+
+**Way back.** Empty the list `light.branches` in `scripts/changed-paths.json`. Once that is in `release/next`, every pull request based on it gets the whole gate and `verify` from CI, and the dispatcher sets no status. One that has only the light check still gets there by its train or the label.
+
 ### The pushes to release/next
 
 The pushes to `release/next` share one concurrency group of `ci.yml`, so at most one run of the gate goes on and one waits, that of the newest commit. The running one is not canceled, so a base with many merges still gets results. GitHub drops the run that waited when a newer push takes its place; the commits between get no run of their own. A push to `main` or `partition/train/**`, a pull request, a [release](releases.md#releases) and a [candidate](releases.md#a-release-candidate) are in other groups.
 
-Nothing goes untested, as a push is compared with the newest ancestor of its commit whose run of `ci.yml` for a push to `release/next` ended green, not with the commit before it. [`scripts/last-green.sh`](../scripts/last-green.sh) finds it in the runs GitHub lists, for which the job `select` may read Actions. Without one, or when the runs cannot be read, everything runs. A red base may so come from several merges at once.
+Nothing goes untested, as a push is compared with the newest ancestor of its commit whose run of `ci.yml` for a push to `release/next` ended with a green `verify`, not with the commit before it. [`scripts/last-green.sh`](../scripts/last-green.sh) finds it in the runs GitHub lists, for which the job `select` may read Actions. Without one, or when the runs cannot be read, everything runs. A red base may so come from several merges at once.
 
 A run that waits, was dropped or was canceled says nothing about the base: `verify` does not run in it, so it is not red, and partition reads the workflow runs beside the check runs, so it is [not green either](github-app.md#the-base). partition judges the head of the base, whose run waits more often, so a judgment may take longer than with a run for each merge.
+
+### The merges of a green train
+
+A push to `release/next` that comes from a green [merge train](flow.md#merge-train) starts no part of the gate, as the train ran all of it. The job `select` asks [`scripts/train-tested.sh`](../scripts/train-tested.sh), and the proof is the tree of the pushed commit, never a branch name of the push, a commit message or a word of the dispatcher:
+
+| The tree of the commit is | The gate | `verify` |
+| :--- | :--- | :--- |
+| the one a successful run of `ci.yml` for a push to `partition/train/**` tested | does not run | green, and its output names that run |
+| that of a commit of such a train between its base and the tested one | does not run | skipped, and the check `train-step` is there: the commit counts neither as red nor as tested |
+| any other, or GitHub's answer cannot be read | runs, compared with the last green commit | as its parts end |
+
+The tree is read from the run and from the commits it names, so the proof holds after the branch of the train is deleted. The jobs `lint-workflows` and `secrets` are no part of the gate and run for every push.
+
+A commit inside a train is not the last green one: `last-green.sh` takes a run only when its check `verify` is green. partition knows these commits [from its record of the train and from the check `train-step`](github-app.md#the-base). The check is needed because CI goes by the tree alone: when a person merges a pull request by hand after its green train was dropped, CI spares that push too, and no record of a train names it. When a train is dropped after some of its merges, the newest of them stays untested until the next push, which is compared with the last green commit before the train.
 
 ### The parts
 
@@ -117,7 +164,7 @@ CI runs the gate in parts, one job each, beside each other on runners of their o
 
 The job `select` runs before them. It makes the selection once, with the selection and rules of the base commit; `verify.sh` of the change says which parts have something of it to run. These parts start, and each runs what the selection names for it. `rest` always starts, as format, vet and the linter always run: a pull request that changes only an ADR starts `rest` and no other part. In doubt every part starts and runs everything: when the base has no selection, when it fails or answers something unknown, and whenever [everything runs](#who-runs-it) without a selection.
 
-A part with tests builds the web app first when they need it, so no test is skipped for a missing app. The check `verify` sums them up: it is green only when the job `select` and every part it started ended green, so a `select` that fails or is canceled makes it red. It also runs in a canceled run, as a required check that is skipped counts as passed; only in a canceled run of a [push to `release/next`](#the-pushes-to-releasenext) it does not. A checked commit of a candidate that is older than the parts runs as a whole in `rest`.
+A part with tests builds the web app first when they need it, so no test is skipped for a missing app. The check `verify`, or `light` for the [light check](#the-two-steps), sums them up: it is green only when the job `select` and every part it started ended green, or when [a train tested the tree](#the-merges-of-a-green-train), so a `select` that fails or is canceled makes it red. It also runs in a canceled run, as a required check that is skipped counts as passed; only for a [push to `release/next`](#the-pushes-to-releasenext) it does not, in a canceled run and for a commit [inside a merge train](#the-merges-of-a-green-train). A checked commit of a candidate that is older than the parts runs as a whole in `rest`.
 
 The tests of `internal/dispatcher` run beside each other, each with a database of its own: every test begins with `t.Parallel()`, or has a line `Not parallel: <reason>` in its comment, and a test holds this. In every package whose `TestMain` calls `storetest.Run`, 8 tests run at once unless `-parallel` says otherwise. All packages of a run share the 100 connections of one Postgres.
 
@@ -134,7 +181,7 @@ Without `--part` the gate runs everything it selects on one machine, as before. 
 
 ### The containers of a pull request
 
-The part `containers` builds images and starts containers, about 10 minutes on a runner, and nearly every change reaches it, as its tests run the binary. A pull request into `release/next` therefore starts it only when it changes what the containers are made of (`--pull`):
+The part `containers` builds images and starts containers, about 10 minutes on a runner, and nearly every change reaches it, as its tests run the binary. A pull request into `release/next` with the whole gate therefore starts it only when it changes what the containers are made of (`--pull`):
 
 - a file of `deploy/`, a Go file of the folder `scripts/` itself, the `Dockerfile` or a script their tests run,
 - a migration, or the files with the flags and the start of `dispatch` and `worker`.

@@ -1,0 +1,1 @@
+lines-go +308 refine schedule, rhythms and patterns declare what they need of the store, and patterns read, decide and write apart

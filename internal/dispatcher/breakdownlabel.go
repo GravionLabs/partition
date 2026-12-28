@@ -147,7 +147,7 @@ func (r *Reactor) startBreakdown(ctx context.Context, log breakdownLog, request 
 		return r.closeBreakdown(ctx, request, breakdownRunning)
 	}
 	// A pause, another breakdown of the repository and the cost limits hold it.
-	code, _, err := rhythmBlocked(ctx, r.store, rhythmState{tasks: tasks}, flow.KindBreakdown, p.Repo, r.now())
+	code, _, err := rhythmBlocked(ctx, r.store, limitReadsOf(r.store), rhythmState{tasks: tasks}, flow.KindBreakdown, p.Repo, r.now())
 	if err != nil || code != "" || r.now().Before(r.labelRetries[request].at) {
 		return err
 	}

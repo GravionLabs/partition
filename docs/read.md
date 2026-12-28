@@ -1,6 +1,6 @@
 # Read side
 
-A display, for example [poimen](https://github.com/GravionLabs/poimen) (a desktop app that runs terminals and coding agents), reads the state of the dispatcher and follows the events that change it, without access to Postgres. It only reads: the read side changes no table and appends no event. The [web listener](#a-signed-in-person) has, beside it, writes for a signed-in person: to [take an item over](#take-an-item-over), to [change a setting](#read-and-change-settings), to [pause and unpause](#pause-and-unpause), to [set the priority of an issue](#priority-of-an-issue), to [limit the slots of a worker](#limit-the-slots-of-a-worker), to [give an item back](#give-an-item-back), to [dismiss a failed task](#dismiss-a-failed-task) and to [hand an issue over](#hand-an-issue-over). The decision is the amendment [Read side of ADR 0004](adr/0004-events-dispatcher-workers-and-jobs.md#amendment-read-side); the shapes of the messages are in [protocol.md](protocol.md#read-side). Terms: [read side](../GLOSSARY.md#read-side), [item](../GLOSSARY.md#item).
+A display, for example [poimen](https://github.com/GravionLabs/poimen) (a desktop app that runs terminals and coding agents), reads the state of the dispatcher and follows the events that change it, without access to Postgres. It only reads: the read side changes no table and appends no event. The [web listener](#a-signed-in-person) has, beside it, writes for a signed-in person: to [take an item over](#take-an-item-over), to [change a setting](#read-and-change-settings), to [pause and unpause](#pause-and-unpause), to [set the priority of an issue](#priority-of-an-issue), to [limit the slots of a worker](#limit-the-slots-of-a-worker), to [give an item back](#give-an-item-back), to [dismiss a failed task](#dismiss-a-failed-task), to [start the update of the workers](#start-the-update-of-the-workers) and to [hand an issue over](#hand-an-issue-over). The decision is the amendment [Read side of ADR 0004](adr/0004-events-dispatcher-workers-and-jobs.md#amendment-read-side); the shapes of the messages are in [protocol.md](protocol.md#read-side). Terms: [read side](../GLOSSARY.md#read-side), [item](../GLOSSARY.md#item).
 
 ## Read token
 
@@ -78,6 +78,20 @@ After a start the `reactor` and the `reader` are `ok` until their time is over. 
 The state names the version of the dispatcher (`dispatcher_version`) and of each worker (`version`), as each worker sent it at its last registration. A worker that sent none, one of an older version of partition, has no `version`: it is unknown. `version_differs` is true for a worker whose version is known and is not that of the dispatcher; an unknown one is not marked. Nothing is refused because of a version. `partition status` shows the same ([watching.md](watching.md#read-the-state)).
 
 The event log has them too, so figures can be read against versions: `dispatcher.started` with the `version` at a start of a dispatcher, and again when the repositories a release can start for change ([store.md](store.md#guarantees)), and `worker.version` with `user`, `worker` and `version` whenever a worker registers with another version than before, empty when it no longer names one. Both are events without an item, so the stream sends them to a reader with `--all` only.
+
+### The wanted version
+
+`update` of the state is the [update of every machine](updating.md#update-every-machine-with-one-command) a person started last: the `version`, `by` and `since`, `stopped`, which is true when no further worker is asked until it is started again, and `lacking`, the reader's workers without the version, each with `user`, `name` and the `reason` as a sentence. It is left out before the first one, and by a dispatcher of an older release. Beside these:
+
+- **`state`** is `goes_on` while a worker that follows lacks the version, `stopped`, `done` when each of them has it, or `held` when the dispatcher has another version and so asks nobody.
+- **`turn`** is the worker (`user`, `name`) that is asked now, or the one the update stopped at, and **`reason`** why it stopped. A reader gets both only for a worker they may see.
+- **`before`** is the update before this one when that one stopped, with its `version`, `by`, `since`, `turn` and `reason`.
+
+`workers_update` is about the version of the dispatcher itself. `lacking` lists the reader's workers without it, each with `user`, `name`, the `reason` in the same words and `asked`, whether an update asks that worker. `offered` is true when one can be started: a worker that is asked lacks the version, and no update to it goes on. `refused` says why none can be started, for a dispatcher that is a build of its own. The field is left out when the dispatcher names no version.
+
+### The newest release
+
+`newest_release` has the `version` of the newest release of partition, `newer`, whether it is newer than the dispatcher, and `read_at`. The dispatcher asks GitHub for it without a token, at most once an hour, and keeps the version number only. `unread` is true when the last read failed; `version` is then that of the read before, or absent. A withdrawn release is not named. The field is absent until the first read, and for a dispatcher without the web app or without a release version, which asks for none.
 
 ## Settings of the workers
 
@@ -419,6 +433,18 @@ The answer is `{"version":1,"user":"alice","worker":"laptop","max":2,"used":0,"l
 | 404 | `no_task` | there is no such task, or the person may not see it |
 | 409 | `not_failed` | the task did not fail |
 
+### Start the update of the workers
+
+`POST /v1/update-workers` with `{}` has the dispatcher ask the workers for the version it runs itself, one after the other, as [`partition update --workers`](updating.md#update-every-machine-with-one-command) does once the dispatcher has the version. The body holds no version, address or command: anything in it is 400 `invalid`. Only `partition-admin` may start it.
+
+The answer is `{"version":1,"wanted_version":"0.19.0","changed":true}`. When that update goes on already, also because someone else started it at the same moment, `changed` is `false` and no event is written. The event `update.requested` names the user in `by`. Before it stores anything, the dispatcher asks GitHub whether its own release is withdrawn.
+
+| Status | `error` | Means |
+| :-- | :-- | :-- |
+| 409 | `no_release` | the dispatcher is a build of its own; `message` says so |
+| 409 | `release_withdrawn` | the release of the dispatcher is withdrawn; `message` is the reason |
+| 502 | `github_read_failed` | GitHub does not say whether it is withdrawn; nothing was started |
+
 ### Give an item back
 
 `POST /v1/give-back` with `{"repo":"owner/name","number":7}` is [`partition item resume`](items.md#give-a-handed-over-item-back). It has the rights of the [take-over](#take-an-item-over): `partition-operator` gives back their own items of repositories granted to their user, with `partition-admin` too every item. The answer is `{"version":1,"repo":"owner/name","number":7}`; the item goes on when the dispatcher has followed. The event `item.resumed` names, for the item of another user, that one in `owner`.
@@ -616,7 +642,7 @@ An item with a pull request that merges through a train has `train` when it is i
 | `number` | the train it is on or left |
 | `state` | as above, of the train it is on or waits for; absent when it is on none |
 | `reason` | why it waits, or why it is on none, in the words of the train: left out (a conflict, failed checks, a changed head, a withdrawal), a base that changed, a refused merge, no CI for trains, or merged |
-| `ci_url` | the run of CI of that train, a failed one if it has one |
+| `ci_url` | the run of CI of that train, a failed one if it has one; of a train that was not tested because its [tree had failed](flow.md#merge-train), that of the earlier train |
 
 A train keeps the reasons of the newest 200 pull requests of its base. The events `train.*` belong to no item, so only a token with `--all` gets them on the stream; the others see a change with the next read of the state.
 
@@ -781,7 +807,7 @@ A waiting job names the tags it `needs` and a `reason`, the first of these that 
 | `daily_cost_limit` | the known [cost of the day](#cost-of-the-day) has reached its limit |
 | `user_disabled` | its user is [switched off](running.md#take-a-right-away) |
 | `not_granted` | its repository is not granted to its user |
-| `open_items_limit` | its repository has as many items in work as [its limit](queue.md#limit-the-items-in-work), and no session of the item was started yet |
+| `open_items_limit` | its repository is at a bound of [its items in work](queue.md#limit-the-items-in-work), named in `open_items_bound`, and no session of the item was started yet |
 | `no_worker` | no worker of its user, not revoked, may work in its repository |
 | `no_worker_seen` | none of them was seen in the last two minutes |
 | `no_worker_with_tags` | none of those has every tag the job needs |
@@ -789,6 +815,8 @@ A waiting job names the tags it `needs` and a `reason`, the first of these that 
 | `accounts_at_limit` | none of those has an account of the job's harness that is not at its limit, also when none runs that harness |
 | `slot_limit` | only a [limit of the slots](#slot-limits) keeps the job from one of them |
 | `queued` | none of the above: the job was just queued, waits for another job of its item, or is held by its [replay run](replay.md#one-session-at-a-time-up-to-the-limit) |
+
+With `open_items_limit`, `open_items_bound` is `places` when as many items as the limit take a place, and `all` when all items in work, those that only wait for their merge included, are twice the limit. When both hold it is `places`. It is left out with another reason, and by a dispatcher of an older version of partition.
 
 The reason is judged by the rules of the claim on what each worker last reported. A worker that restricts its pulls to some repositories says so only when it pulls, so that is not part of it. Overlapping `Touches:` only change the order of the jobs and are no reason.
 
@@ -860,6 +888,9 @@ A dot names a field of an object, or of each object of a list. Events of the sou
 | `dispatch.unpaused` | `repo`, `by` |
 | `worker.slots_limited` | `user`, `worker`, `limit`, `until`, `by` |
 | `worker.slots_unlimited`, `worker.added`, `worker.token_replaced`, `worker.removed` | `user`, `worker`, `by` |
+| `update.requested` | `version`, `by` |
+| `update.asked` | `version`, `user`, `worker` |
+| `update.stopped` | `version`, `user`, `worker`, `reason` |
 | `setting.changed` | `repo`, `user`, `worker`, `name`, `old`, `new`, `removed`, `by` |
 | `priority.changed` | `repo`, `number`, `old`, `new`, `by`, `reason` |
 

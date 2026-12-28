@@ -128,6 +128,10 @@ func (s *Server) writeState(w http.ResponseWriter, r *http.Request, reader store
 	out := readState(state, s.now())
 	addVersions(&out, s.version)
 	addTakeOver(&out, s.flows)
+	if err := s.addUpdate(r.Context(), &out, reader); err != nil {
+		s.internal(w, r, err)
+		return
+	}
 	if err := addTrains(&out, state, reader, users); err != nil {
 		s.internal(w, r, err)
 		return
@@ -389,6 +393,7 @@ func readWaitingJob(j store.WaitingJob) protocol.ReadWaitingJob {
 		Place: j.Place, Overlaps: overlaps, RepairsRedBase: j.RepairsRedBase,
 		Job: jobPrefix + strconv.FormatInt(j.JobID, 10), Repo: j.Item.Repo, Number: j.Item.Number,
 		User: j.User, Role: j.Role, Since: j.Since.UTC(), Needs: append([]string{}, j.Needs...), Reason: j.Reason,
+		OpenItemsBound: j.OpenItemsBound,
 	}
 }
 

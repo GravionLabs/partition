@@ -18,6 +18,12 @@
 #                                       release/next: the packages that build images
 #                                       and start containers are left to the run after
 #                                       the merge, unless the change is about them
+#        verify.sh --changed --light [<base>]
+#                                       the light check of a pull request that goes by
+#                                       the merge train: what --pull selects, without a
+#                                       database, containers and the race detector; what it leaves
+#                                       out is left to the train, and it says what. In
+#                                       doubt everything runs, as without --light
 #        verify.sh --part <part> [...]  one part of any of these: dispatcher
 #                                       (internal/dispatcher), flow (internal/flow),
 #                                       cmd (cmd/partition), containers (deploy and
@@ -26,7 +32,7 @@
 #                                       govulncheck). The parts
 #                                       together run what the gate without one runs;
 #                                       CI runs each on a runner of its own.
-#        verify.sh --parts <file> --changed [--pull] [<base>]
+#        verify.sh --parts <file> --changed [--pull | --light] [<base>]
 #                                       runs nothing: writes the selection to <file> and
 #                                       prints the parts that have something to run
 #        verify.sh [--part <part>] --plan <file>
@@ -43,8 +49,8 @@ set -euo pipefail
 
 parts=(dispatcher flow cmd containers rest)
 usage() {
-	echo "usage: verify.sh [--part $(IFS='|' && echo "${parts[*]}")] [--changed [--local | --pull] [<base>] | --plan <file>]" >&2
-	echo "       verify.sh --parts <file> --changed [--pull] [<base>]" >&2
+	echo "usage: verify.sh [--part $(IFS='|' && echo "${parts[*]}")] [--changed [--local | --pull | --light] [<base>] | --plan <file>]" >&2
+	echo "       verify.sh --parts <file> --changed [--pull | --light] [<base>]" >&2
 	exit 2
 }
 changed=0 base='' narrower=() part='' parts_to='' plan_from=''
@@ -71,7 +77,7 @@ if [[ "${1:-}" == --plan ]]; then
 elif [[ $# -gt 0 ]]; then
 	[[ "$1" == --changed ]] || usage
 	shift
-	if [[ "${1:-}" == --local || "${1:-}" == --pull ]]; then
+	if [[ "${1:-}" == --local || "${1:-}" == --pull || "${1:-}" == --light ]]; then
 		narrower=("$1")
 		shift
 	fi
@@ -81,7 +87,7 @@ fi
 cd "$(dirname "$0")/.."
 
 everything() {
-	all=1 web=all site=1 packages=(./...) only=()
+	all=1 light=0 web=all site=1 packages=(./...) only=()
 }
 everything
 if ((changed)); then
@@ -98,6 +104,7 @@ if ((changed)); then
 			value=${line#*=}
 			case $line in
 			all=0) ;;
+			light=1) light=1 ;;
 			web=all | web=build | web=none) web=$value ;;
 			site=0 | site=1) site=$value ;;
 			package=?*) packages+=("$value") ;;
@@ -177,6 +184,8 @@ fi
 if [[ -n "$part" && "$part" != rest ]]; then
 	site=0
 	[[ "$web" != all ]] || web=build
+	# Its tests that use the app need the database too.
+	((!light)) || web=none
 	if ! has_work "$part"; then
 		echo "verify: the part $part has nothing to run for this change"
 		exit 0
@@ -224,6 +233,8 @@ if [[ -z "$part" || "$part" == rest ]]; then
 		exit 1
 	fi
 	go vet ./...
+	# Nothing else in the light check links the binaries.
+	((!light)) || go build ./...
 	# What vet does not report, with a baseline that only shrinks (docs/gate.md).
 	go run ./scripts/lint
 	# A known vulnerability the code reaches stops a release. Only with everything selected,
@@ -267,7 +278,12 @@ if [[ ${#beside[@]} -eq 0 && ${#alone[@]} -eq 0 && ${#only[@]} -eq 0 ]]; then
 fi
 
 unset PARTITION_TEST_DATABASE_URL
-if docker info >/dev/null 2>&1 && docker compose version >/dev/null 2>&1; then
+race=(-race)
+if ((light)); then
+	race=()
+	echo "verify: the light check starts no database and no containers: tests that need one are skipped and left to the merge train"
+	echo "verify: the light check runs the Go tests without the race detector, which the merge train uses"
+elif docker info >/dev/null 2>&1 && docker compose version >/dev/null 2>&1; then
 	# A run that was killed did not remove its containers (docs/gate.md).
 	go run ./scripts/leftovers || echo "verify: could not remove what stopped test runs left behind" >&2
 	compose=(docker compose --project-name "partition-test-$$" --file deploy/compose.test.yaml)
@@ -293,16 +309,16 @@ fi
 # (docs/gate.md), and the wait counts against its time limit.
 failed=0
 if [[ ${#beside[@]} -gt 0 ]]; then
-	go test -race -timeout 30m "${beside[@]}" || failed=1
+	go test ${race[@]+"${race[@]}"} -timeout 30m "${beside[@]}" || failed=1
 fi
 # The packages of which only some tests run, one after the other, so that those
 # with containers are alone here too.
 for entry in ${only[@]+"${only[@]}"}; do
 	package=${entry%%=*} limit=30m
 	[[ "$package" != ./deploy ]] || limit=60m
-	go test -race -timeout "$limit" -run "${entry#*=}" "$package" || failed=1
+	go test ${race[@]+"${race[@]}"} -timeout "$limit" -run "${entry#*=}" "$package" || failed=1
 done
 if [[ ${#alone[@]} -gt 0 ]]; then
-	go test -race -timeout 60m -p 1 "${alone[@]}" || failed=1
+	go test ${race[@]+"${race[@]}"} -timeout 60m -p 1 "${alone[@]}" || failed=1
 fi
 exit "$failed"

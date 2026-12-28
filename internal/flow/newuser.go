@@ -1,5 +1,5 @@
-// A session of the flows draft and report is started anew for the user who has
-// the item now.
+// A session of the flow report is started anew for the user who has the item
+// now.
 
 package flow
 
@@ -8,23 +8,9 @@ import (
 	"slices"
 )
 
-// DraftV2 is the flow "draft" v2: v1, for an item whose user can change. It
+// ReportV2 is the flow "report" v2: v1, for an item whose user can change. It
 // hears of EventJobDropped, so the dispatcher stops the session of the user
-// before, and starts it anew for the user of the item.
-type DraftV2 struct{ Draft }
-
-// Version implements Flow.
-func (DraftV2) Version() int { return 2 }
-
-// Subscribes implements Flow.
-func (f DraftV2) Subscribes() []string { return append(f.Draft.Subscribes(), EventJobDropped) }
-
-// Decide implements Flow.
-func (f DraftV2) Decide(item Item, ev Event, policy Policy) Decision {
-	return decideForUser(f.Draft, item, ev, policy, StepImplement)
-}
-
-// ReportV2 is the flow "report" v2: v1 with the rule of DraftV2.
+// before, and starts it anew for the user of the item, as DraftV2 does.
 type ReportV2 struct{ Report }
 
 // Version implements Flow.

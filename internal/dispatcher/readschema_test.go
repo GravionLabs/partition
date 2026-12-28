@@ -27,7 +27,8 @@ var samples = map[string]any{
 	"pull": 3, "reason": "r", "removed": true, "repairs": 1, "repo": repo,
 	"at": "2030-01-02T10:00:00Z", "step": "implement", "summary": "s", "tier": "fast", "to": "merge",
 	"turns": 2, "until": "2030-01-02T11:00:00Z", "user": "owner", "verdict": "approve",
-	"worker": "mac",
+	"version": "1.1.0",
+	"worker":  "mac",
 }
 
 // payloadOf is a payload that has every field of f.

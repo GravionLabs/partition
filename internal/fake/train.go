@@ -19,6 +19,9 @@ type trains struct {
 	trees    map[string][]string
 	branches map[string]string
 	builds   [][]string
+	// pushed are the branches that were put somewhere, checked those whose
+	// checks were asked for, both in order and without repeats.
+	pushed, checked []string
 	// red are sets of heads whose tree fails; flaky fails the next runs,
 	// running keeps every run open.
 	red      [][]string
@@ -31,6 +34,8 @@ type trains struct {
 	extra       bool
 	runs        map[string]events.TrainChecks
 	buildFails  error
+	// gates are the two steps of CI, one of which the train runs.
+	gates gates
 }
 
 const trainBase = "main"
@@ -135,10 +140,36 @@ func (h *CodeHost) BranchHead(_ context.Context, repo, branch string) (string, e
 	return h.train.base(repo), nil
 }
 
-// BuildTrain merges the heads onto the commit and puts the branch there.
-func (h *CodeHost) BuildTrain(_ context.Context, _, branch, base string, heads []string) (string, []int, error) {
-	var commit string
-	var conflicts []int
+// TrainsPushed names the branches of trains that were ever pushed.
+func (h *CodeHost) TrainsPushed() []string {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return slices.Clone(h.train.pushed)
+}
+
+// TrainsChecked names the branches of trains whose checks were asked for.
+func (h *CodeHost) TrainsChecked() []string {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return slices.Clone(h.train.checked)
+}
+
+func appendNew(list []string, s string) []string {
+	if slices.Contains(list, s) {
+		return list
+	}
+	return append(list, s)
+}
+
+// treeOf names the tree with the heads, in whatever order they came in.
+func treeOf(heads []string) string {
+	return strings.Join(slices.Sorted(slices.Values(heads)), " ")
+}
+
+// BuildTrain merges the heads onto the commit and puts the branch there, unless
+// the tree is known.
+func (h *CodeHost) BuildTrain(_ context.Context, _, branch, base string, heads, known []string) (events.TrainBuild, error) {
+	var out events.TrainBuild
 	var failed error
 	h.set(func(t *trains) {
 		if failed = t.buildFails; failed != nil {
@@ -148,26 +179,30 @@ func (h *CodeHost) BuildTrain(_ context.Context, _, branch, base string, heads [
 		tree := slices.Clone(t.trees[base])
 		for i, head := range heads {
 			if slices.Contains(t.conflict, head) {
-				conflicts = append(conflicts, i)
+				out.Conflicts = append(out.Conflicts, i)
 				continue
 			}
 			tree = append(tree, head)
 		}
-		if len(conflicts) < len(heads) {
-			commit = t.commit(tree)
-			t.branches[branch] = commit
-			delete(t.runs, commit)
+		if len(out.Conflicts) == len(heads) {
+			return
+		}
+		out.Commit, out.Tree = t.commit(tree), treeOf(tree)
+		if !slices.Contains(known, out.Tree) {
+			t.branches[branch] = out.Commit
+			t.pushed = appendNew(t.pushed, branch)
 		}
 	})
-	return commit, conflicts, failed
+	return out, failed
 }
 
 // TrainChecks fails a tree as TrainRed and TrainFlaky say. The answer of a run
 // stays the same.
-func (h *CodeHost) TrainChecks(_ context.Context, repo, _, commit string, attempt int) (events.TrainChecks, error) {
+func (h *CodeHost) TrainChecks(_ context.Context, repo, branch, commit string, attempt int) (events.TrainChecks, error) {
 	var out events.TrainChecks
 	url := TrainRunURL(repo, commit)
 	h.set(func(t *trains) {
+		t.checked = appendNew(t.checked, branch)
 		if t.running {
 			out.URL = url
 			return
@@ -209,7 +244,7 @@ func (h *CodeHost) CommitTree(_ context.Context, _, commit string) (string, erro
 	if !ok {
 		return "", fmt.Errorf("fake: no commit %s", commit)
 	}
-	return strings.Join(slices.Sorted(slices.Values(tree)), " "), nil
+	return treeOf(tree), nil
 }
 
 // DeleteTrainBranch deletes the branch of a train.

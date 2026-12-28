@@ -6,19 +6,21 @@ import type { ReadEventData, ReadValue } from './read-event-data';
 import type { ReadEvidence, ReadFinding, ReadFindings, ReadNote } from './read-findings';
 import type { ReadFlows, ReadFlowVersion, ReadRoute } from './read-flows';
 import type { ReadIdle, ReadIdleHolder } from './read-idle';
+import type { ReadBackup, ReadVersions } from './read-instance';
 import type { ReadKept } from './read-kept';
 import type { ReadMe } from './read-me';
 import type { ReadRedBase, ReadRefusedBreakdown, ReadUntoldRelease } from './read-repos';
 import type { ReadItemTrain, ReadTrain } from './read-train';
+import type { ReadWaitingJob } from './read-waiting';
 import type { SettingName } from './setting-name';
 
 export type { ReadEvidence, ReadFinding, ReadFindings, ReadNote };
 export type { ReadFlows, ReadFlowVersion, ReadRoute };
 
 export type { ReadEventData, ReadKept, ReadValue };
-export type { ReadIdle, ReadIdleHolder, ReadMe };
+export type { ReadBackup, ReadIdle, ReadIdleHolder, ReadMe };
 export type { ReadRedBase, ReadRefusedBreakdown, ReadUntoldRelease };
-export type { ReadItemTrain, ReadTrain };
+export type { ReadItemTrain, ReadTrain, ReadWaitingJob };
 
 export interface ReadWorker {
   user: string;
@@ -101,23 +103,6 @@ export interface ReadItem {
   train?: ReadItemTrain;
 }
 
-export interface ReadWaitingJob {
-  job: string;
-  repo: string;
-  number: number;
-  user: string;
-  role: string;
-  since: string;
-  needs?: string[];
-  reason?: string;
-  /** Its turn among the jobs of its user a free slot is all it waits for, from 1. */
-  place?: number;
-  /** The item whose overlap put a later job before this one, `owner/repo#n`. */
-  overlaps?: string;
-  /** Its item repairs a red base, which puts it ahead of the other work. */
-  repairs_red_base?: boolean;
-}
-
 export interface ReadLease {
   job: string;
   lease: string;
@@ -130,7 +115,7 @@ export interface ReadLease {
   expires_at: string;
 }
 
-export interface ReadState {
+export interface ReadState extends ReadVersions {
   /** The trains of the reader's repositories that run or wait; left out without one. */
   trains?: ReadTrain[];
   version: number;
@@ -145,8 +130,6 @@ export interface ReadState {
   unread_repos?: string[];
   /** The repositories whose last read failed; absent when there is none. */
   unreadable_repos?: ReadUnreadableRepo[];
-  /** Absent when the dispatcher names none. */
-  dispatcher_version?: string;
   /** The pauses that hold. A dispatcher of an older release sends none, and none of the two after
    * it. */
   pauses?: ReadPause[];
@@ -168,14 +151,6 @@ export interface ReadState {
   refused_breakdowns?: ReadRefusedBreakdown[];
   /** How old the last good backup is. A dispatcher of an older release sends none. */
   backup?: ReadBackup;
-}
-
-/** The last good backup of the store. */
-export interface ReadBackup {
-  /** When it ended; absent when none is recorded. */
-  at?: string;
-  /** Older than `warn_after` of the setting `backup`; false without that key and without a backup. */
-  too_old: boolean;
 }
 
 /** The cost of the current day against its limit. */

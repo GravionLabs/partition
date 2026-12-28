@@ -234,9 +234,9 @@ _Avoid_: owner (the user of the item, who may be the user of the repository), au
 
 ### Items in work limit
 
-The items in work limit is how many items of a repository may be in work before partition starts no new one; 0 starts none.
+The items in work limit is how many items of a repository, without those that only wait for their merge, may be in work before partition starts no new one; 0 starts none.
 
-Names: command line `settings repo set --open-items-limit`; protocol `open_items_limit`, also the reason a job waits; labels none; web app "Items in work".
+Names: command line `settings repo set --open-items-limit`; protocol `open_items_limit`, also the reason a job waits, and `open_items_bound`; labels none; web app "Items in work".
 
 _Avoid_: slot limit (which is that of a worker), pause of new items (which starts none for a while, whatever the limit)
 
@@ -279,6 +279,14 @@ A merge train is the approved pull requests of one base that are tested together
 Names: command line `partition status` (section Trains); configuration `merge: train`; protocol the events `train.*`, `trains` and `train` of the state; labels none; web app merge train. `internal/train` holds its rules, the dispatcher drives it ([merge train](docs/flow.md#merge-train)).
 
 _Avoid_: merge queue, batch, stack
+
+### Light check
+
+The light check is what CI runs on a pull request of partition's own repository that goes by a [merge train](#merge-train), without a database, containers and the race detector, while the whole gate runs in the train.
+
+Names: command line `scripts/verify.sh --changed --light`; protocol none; labels `partition:full-gate` asks for the whole gate instead; web app none. On GitHub it is the check `light`, the whole gate the check `verify` ([the two steps](docs/gate.md#the-two-steps)).
+
+_Avoid_: quick check, small gate
 
 ### Palette
 
@@ -924,7 +932,7 @@ _Avoid_: release of partition
 
 The wanted version is the version of partition the dispatcher asks a worker to go on as.
 
-Names: command line `follow_version` of `worker.yaml` lets a worker follow it; protocol `wanted_version`, `follows_version`, `refused_version`; labels none; web app none.
+Names: command line `partition update --workers` and **Update the workers** of the web app set it, and `follow_version` of `worker.yaml` lets a worker follow it; protocol `wanted_version`, `follows_version`, `refused_version`; labels none; web app **Update the workers**.
 
 _Avoid_: target version, desired version
 

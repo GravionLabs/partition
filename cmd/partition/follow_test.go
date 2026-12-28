@@ -157,26 +157,28 @@ var sigstoreOfTheRun struct {
 	root  string
 }
 
+// followLimitOfTests is short: some tests wait for it to pass.
+const followLimitOfTests = "4s"
+
 // buildFollowing builds version v that updates from url and trusts the
-// Sigstore of the run.
-func buildFollowing(t *testing.T, path, v, url string) {
+// Sigstore of the run. A worker of it gives a new version limit to come up.
+func buildFollowing(t *testing.T, path, v, url, limit string) {
 	t.Helper()
 	s := &sigstoreOfTheRun
 	s.once.Do(func() { s.store = updatetest.New(t); s.root = s.store.Root(t) })
-	goBuild(t, path, "-ldflags", "-X main.version="+v+" -X main.releasesURL="+url+" -X main.followLimit=4s"+
+	goBuild(t, path, "-ldflags", "-X main.version="+v+" -X main.releasesURL="+url+" -X main.followLimit="+limit+
 		" -X github.com/GravionLabs/partition/internal/update.linkedRoot="+s.root, ".")
 }
 
-// startFollowing starts a built worker of version 1.0.0 with one session, that
-// may follow; there is a signed release 1.1.0.
-func startFollowing(t *testing.T) *startedWorker {
+// signedRelease serves a signed release v whose binary updates from there too,
+// and returns the URL of the releases.
+func signedRelease(t *testing.T, v string) string {
 	t.Helper()
-	const v = "1.1.0"
 	mux := http.NewServeMux()
 	server := releaseSite(t, mux)
 	url := server.URL + "/releases"
 	next := filepath.Join(t.TempDir(), "partition")
-	buildFollowing(t, next, v, url)
+	buildFollowing(t, next, v, url, followLimitOfTests)
 	binary, err := os.ReadFile(next)
 	if err != nil {
 		t.Fatal(err)
@@ -195,10 +197,17 @@ func startFollowing(t *testing.T) *startedWorker {
 		_, _ = fmt.Fprintf(w, `{"tag_name": "v%s", "assets": [%s]}`, v, strings.Join(assets, ","))
 	})
 	mux.HandleFunc("/files/{name}", func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write(files[r.PathValue("name")]) })
+	return url
+}
 
+// startFollowing starts a built worker of version 1.0.0 with one session, that
+// may follow; there is a signed release 1.1.0.
+func startFollowing(t *testing.T) *startedWorker {
+	t.Helper()
+	url := signedRelease(t, "1.1.0")
 	t.Setenv("WORKER_TEST_SLOTS", "2")
 	t.Setenv("WORKER_TEST_CONFIG", "follow_version: true\n")
-	w := startWorker(t, true, func(path string) { buildFollowing(t, path, "1.0.0", url) })
+	w := startWorker(t, true, func(path string) { buildFollowing(t, path, "1.0.0", url, followLimitOfTests) })
 	w.waitFor("session", func() bool { return w.started("job-1") })
 	return w
 }

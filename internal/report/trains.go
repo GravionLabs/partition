@@ -81,7 +81,10 @@ func buildTrains(repoEvents []store.Event, period span) (*TrainFigures, error) {
 				out.Repeats++
 			}
 		default:
-			out.Repeats++
+			// A tree that had failed twice already was not tested again.
+			if p.KnownFrom == 0 {
+				out.Repeats++
+			}
 			switch {
 			case len(p.Pulls) > 1:
 				out.Splits++

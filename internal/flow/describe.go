@@ -1,8 +1,8 @@
 package flow
 
 // This file describes the steps of the flows and the ways between them as
-// data. Nothing decides with a description: the contract tests hold it to what
-// the flows decide over their fixtures.
+// data. Only draft decides with what it describes (machine.go); the contract
+// tests hold every description to what its flow decides over its fixtures.
 
 // Describer is implemented by a flow that describes its steps and the
 // transitions between them; every flow of Builtin does. A version of a flow
@@ -164,24 +164,6 @@ func (Default) Describe() Description {
 			stepClosed,
 		},
 		Transitions: t,
-	}
-}
-
-// Describe implements Describer.
-func (Draft) Describe() Description {
-	return Description{
-		Steps: []Step{
-			{Name: StepNew, Kind: StepKindStart},
-			{Name: StepImplement, Kind: StepKindSession, Role: RoleImplement},
-			stepHandover,
-			stepClosed,
-		},
-		Transitions: []Transition{
-			mainWay(StepNew, StepImplement, "the item is accepted"),
-			mainWay(StepImplement, StepHandover, "the session opened a pull request; a person reviews and merges it"),
-			trouble(AnyStep, StepHandover, "the flow cannot go on"),
-			handoverClosed,
-		},
 	}
 }
 

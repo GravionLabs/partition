@@ -118,7 +118,7 @@ SIGINT, SIGTERM and SIGHUP work as [below](#stop) also while the worker waits: i
 
 ## Follow the version of the dispatcher
 
-The dispatcher can ask a worker for a [version](../GLOSSARY.md#wanted-version). It sends the number only ([protocol](protocol.md#the-version-of-a-worker)); what the worker installs is the release of partition with that number, in the place of its own binary. The command that starts such an update for all machines is not there yet ([#912](https://github.com/GravionLabs/partition/issues/912)): no dispatcher asks so far.
+The dispatcher can ask a worker for a [version](../GLOSSARY.md#wanted-version). It sends the number only ([protocol](protocol.md#the-version-of-a-worker)); what the worker installs is the release of partition with that number, in the place of its own binary. A person starts that [for every machine](updating.md#update-every-machine-with-one-command) with one command on `server`; the dispatcher asks one worker after the other.
 
 A worker follows only with this in its `worker.yaml`, which the dispatcher cannot change, and only when it was started with `--pid-file`. It is off by default. With its registration it says whether it follows.
 
@@ -134,7 +134,7 @@ When it is asked for a version, the worker, beside its running sessions:
 2. installs the release as [`partition update`](updating.md#the-signature-of-a-release) does, which checks the signature of the archive, and then checks the signature of the installed binary. When the binary is that version already, it only checks it; the version of the worker then has to be kept beside it as `partition.previous`.
 3. starts `partition worker exchange` from `partition.previous`, a process of its own that outlives the worker, and that one asks it for the [exchange](#exchange-for-the-installed-binary). Sessions go on as described there, and no lease passes from one process to the other. Each time before the installed binary runs, as the helper and in place of the worker, its signature is checked again.
 
-When a step fails, the version before is put back in its place and the worker goes on as before. It logs the reason (`the version the dispatcher asks for is not taken`) and sends it with its registration. A reason of steps 1 and 2 is looked at again after an hour, or at once after a restart, since a missing network comes back.
+When a step fails, the version before is put back in its place and the worker goes on as before. It logs the reason (`the version the dispatcher asks for is not taken`) and sends it with its registration. A reason of steps 1 and 2 is looked at again after an hour while the dispatcher still asks, or at once after a restart or when a person starts the update again, since a missing network comes back.
 
 A worker that is stopped while it waits for its sessions puts the version before back; the next start tries again.
 

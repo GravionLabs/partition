@@ -80,7 +80,7 @@ Without `version`, new items start on the latest version of their flow, so an up
 flows:
   standard:
     flow: default
-    version: 17       # what everything else stays on
+    version: 18       # what everything else stays on
   trial:
     flow: default     # the latest version
 
@@ -93,7 +93,7 @@ Check the file and restart the dispatcher. `config check` and the start of the d
 
 ```text
 New items of acme/shop: flow default v19 (flows.trial).
-New items of acme/api: flow default v17 (flows.standard, version set there; the latest is v19).
+New items of acme/api: flow default v18 (flows.standard, version set there; the latest is v19).
 ```
 
 To go back, remove the route of the trial, or give `trial` the older `version`, and restart. Only new items change: an item keeps the version it started on, so those of the trial finish on the newer one. A version that is [gone](flow.md#registry-and-versions) is refused at the start. An older version lacks the fixes of the newer ones: remove `version` once the trial is over. A step or role the named version does not know is refused. A binary from before `version` refuses the key.
@@ -137,7 +137,7 @@ A repository that is switched off accepts no new item and starts no new task, bu
 | `--breakdown-label` | that label, default `partition:breakdown`, compared without case; an empty one, the accept label, a skip label, the plan label with `--plan-issues`, the label of a proposal, `partition:refinement`, `pbi`, and one without `--breakdown-issues` are refused. A person creates the label on GitHub, and only a person with triage rights there can set it |
 | `--observe-patterns` | a [pattern of disturbances](#patterns-that-start-an-observation) starts one observation and leads to one proposal; default `false`. It needs the `github` section and a repository of the store, but not `--proposals`. In the store it is the key `observe_patterns` |
 | `--review-proposals-limit` | the most open proposals of [project reviews](flow.md#findings-of-a-project-review), 1 to 50, default 10. They count neither for the 10 open proposals of the other sources nor against the start of an observation |
-| `--open-items-limit` | how many items may be in work before [no new one is started](queue.md#limit-the-items-in-work), 0 to 100; `0` starts none; default no limit |
+| `--open-items-limit` | how many items may be in work before [no new one is started](queue.md#limit-the-items-in-work), 0 to 100; an item that only waits for its merge does not count unless the base is red, and all together are at most twice the limit; `0` starts none; default no limit |
 | `--refine-proposals` | the proposals of project reviews also get the refine label and `pbi`, so that the next [refine run](flow.md#refine-runs) takes them; default `false`. Refused without `--refine-issues`, and when `pbi` is the accept label, or the plan label with `--plan-issues` |
 | `--sandbox` | `on` marks the repository as a sandbox, whose closed issues may be delivered again as a [replay](replay.md), `off` ends it; default `off`. In the store it is the key `sandbox`. In the web app only an admin changes it |
 | `--plan-issues` | the [plan label](github-app.md#the-plan-label) on an open issue starts a [planning task](flow.md#planning-an-issue); default `false`. It needs the `github` section |
@@ -291,7 +291,7 @@ Every key of `partition.yaml`. A section, map or list has a row of its own. "req
 | `flows.<name>.roles.<role>.harness` | string | `claude` | the harness of the sessions of the role |
 | `flows.<name>.roles.<role>.model` | string | of the tier | the model the sessions of the role name, whatever their tier, also from `strong_from` on. Without the key a job names none and the [worker](worker.md) takes that of the tier. An empty value and one with a space or a control character are refused. The harness of the worker has to know the model: a session with one it does not know fails, and no other model is taken. Like the rest of the policy, an item keeps it from its acceptance |
 | `flows.<name>.merge_method` | string | `squash` | `merge`, `squash` or `rebase`; the [solution of a conflicting release pull request](flow.md#a-conflicting-release-pull-request) is always merged with `merge` |
-| `flows.<name>.merge` | string | none | without it or with `direct`, each approved pull request is merged by itself; `train` tests several together on top of the base and merges them only when that is green ([merge train](flow.md#merge-train)). `train` needs CI on a push to `partition/train/**`; `direct` is the way back |
+| `flows.<name>.merge` | string | none | without it or with `direct`, each approved pull request is merged by itself; `train` tests several together on top of the base and merges them only when that is green ([merge train](flow.md#merge-train)). `train` needs CI on a push to `partition/train/**`; `direct` is the way back. In partition's own repository `train` lets a pull request on with the [light check](gate.md#the-two-steps), and `direct` waits for `verify` from CI |
 | `flows.<name>.train_size` | integer | none | 3 without the key; with `merge: train`, the pull requests with which a train is full, at most 1000; refused without `train` |
 | `flows.<name>.train_wait_minutes` | integer | none | 10 without the key; with `merge: train`, how long the first pull request waits for a train that is not full, at most 10080; refused without `train` |
 | `tasks` | map | none | what changes for the sessions of a kind of [task](#tasks) |
@@ -566,7 +566,7 @@ repositories:
 ```
 
 - It pays off in a repository whose slowest checks are not required, such as builds for further platforms. **What only such a check shows is then found after the merge and turns the base red**, so these checks have to run on the base too. The [comparison of two periods](report.md#compare-two-periods) shows how often and how long the base was red before and after.
-- A required check that has not reported yet counts as running.
+- A required check that has not reported yet counts as running. In partition's own repository the check `light` stands for `verify` until the train is green ([the two steps](gate.md#the-two-steps)).
 - A check that is not required and has already failed still holds the merge, as before.
 - When the rulesets cannot be read, or require no check, every check counts. Only active rulesets are read, not the older branch protection ([github-app.md](github-app.md#the-required-checks)).
 - It holds for the pull requests of items, with every flow and also for those already in work. A [task](flow.md#tasks) and a [release](flow.md#releases) wait for every check.

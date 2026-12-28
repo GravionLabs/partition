@@ -281,7 +281,7 @@ func printStatus(w io.Writer, state protocol.ReadState) error {
 	queued := func(j protocol.ReadWaitingJob) string {
 		text := fmt.Sprintf("%s session waits for a worker since %s", clean(j.Role), since(j.Since))
 		if j.Reason != "" {
-			text += ": " + waitText(clean(j.Reason))
+			text += ": " + waitText(clean(j.Reason), j.OpenItemsBound)
 		}
 		if j.RepairsRedBase {
 			text += ", ahead: it repairs a red base"
@@ -408,17 +408,8 @@ func printStatus(w io.Writer, state protocol.ReadState) error {
 		out.WriteByte('\n')
 	}
 	fmt.Fprintf(&out, "Dispatcher: %s\n", versionText(state.DispatcherVersion))
-	// A dispatcher of an older release says nothing about backups.
-	if b := state.Backup; b != nil {
-		switch {
-		case b.At == nil:
-			out.WriteString("Last backup: none recorded\n")
-		case b.TooOld:
-			fmt.Fprintf(&out, "Last backup: %s  WARNING: older than warn_after of settings backup\n", since(*b.At))
-		default:
-			fmt.Fprintf(&out, "Last backup: %s\n", since(*b.At))
-		}
-	}
+	printBackup(&out, state.Backup, since)
+	printUpdate(&out, state.Update, since)
 	out.WriteByte('\n')
 	paused := pausedRows(state.Pauses, since)
 	if len(paused) > 0 {
@@ -470,6 +461,20 @@ func printStatus(w io.Writer, state protocol.ReadState) error {
 	printEnded(&out, merged, inactive, replayed)
 	_, err := w.Write(out.Bytes())
 	return err
+}
+
+// printBackup writes how old the last good backup is. A dispatcher of an older
+// release says nothing about backups.
+func printBackup(out *bytes.Buffer, b *protocol.ReadBackup, since func(time.Time) string) {
+	switch {
+	case b == nil:
+	case b.At == nil:
+		out.WriteString("Last backup: none recorded\n")
+	case b.TooOld:
+		fmt.Fprintf(out, "Last backup: %s  WARNING: older than warn_after of settings backup\n", since(*b.At))
+	default:
+		fmt.Fprintf(out, "Last backup: %s\n", since(*b.At))
+	}
 }
 
 // pausedRows are a row for each pause.
@@ -597,14 +602,18 @@ func blockerNames(repo string, blockers []string) string {
 }
 
 // waitText words the reasons of a waiting job that a code alone does not say;
-// another one is shown as it is.
-func waitText(reason string) string {
+// another one is shown as it is. bound is the protocol.OpenItems code of the
+// job, if any.
+func waitText(reason, bound string) string {
 	switch reason {
 	case protocol.WaitUserDisabled:
 		return "its user is switched off (" + reason + ")"
 	case protocol.WaitNotGranted:
 		return "the repository is not granted to its user (" + reason + ")"
 	case protocol.WaitOpenItemsLimit:
+		if bound == protocol.OpenItemsAll {
+			return "its repository has twice as many items in work as its limit, with those that wait for their merge (" + reason + ")"
+		}
 		return "its repository has as many items in work as its limit (" + reason + ")"
 	}
 	return reason

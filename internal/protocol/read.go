@@ -607,30 +607,6 @@ const (
 	MaxTotalsPeriod = MaxTotalsDays*24*time.Hour + time.Hour
 )
 
-// WorkerSilentAfter is how long after it was last seen a worker counts as
-// silent.
-const WorkerSilentAfter = 2 * time.Minute
-
-// Why no worker takes a waiting job: the reason of a ReadWaitingJob, the first
-// that applies.
-const (
-	WaitPaused       = "paused"
-	WaitCostLimit    = "daily_cost_limit"
-	WaitUserDisabled = "user_disabled"
-	WaitNotGranted   = "not_granted"
-	// WaitOpenItemsLimit: its repository has as many items in work as its limit,
-	// and no session of the item was started yet. It comes before what the
-	// workers say.
-	WaitOpenItemsLimit   = "open_items_limit"
-	WaitNoWorker         = "no_worker"
-	WaitNoWorkerSeen     = "no_worker_seen"
-	WaitNoWorkerWithTags = "no_worker_with_tags"
-	WaitNoFreeSlot       = "no_free_slot"
-	WaitAccountsAtLimit  = "accounts_at_limit"
-	WaitSlotLimit        = "slot_limit"
-	WaitQueued           = "queued"
-)
-
 // Why the reader cannot read a repository: the code of a ReadUnreadableRepo.
 const (
 	UnreadableBaseBranchMissing = "base_branch_missing"
@@ -644,12 +620,11 @@ type ReadState struct {
 	Version  int       `json:"version"`
 	Position int64     `json:"position"`
 	ReadAt   time.Time `json:"read_at"`
-	// DispatcherVersion is empty when the dispatcher names none.
-	DispatcherVersion string           `json:"dispatcher_version,omitempty"`
-	Workers           []ReadWorker     `json:"workers"`
-	Items             []ReadItem       `json:"items"`
-	WaitingJobs       []ReadWaitingJob `json:"waiting_jobs"`
-	Leases            []ReadLease      `json:"leases"`
+	ReadVersions
+	Workers     []ReadWorker     `json:"workers"`
+	Items       []ReadItem       `json:"items"`
+	WaitingJobs []ReadWaitingJob `json:"waiting_jobs"`
+	Leases      []ReadLease      `json:"leases"`
 	// BlockedIssues are no items. UnreadRepos were not read yet, so what
 	// waits in them is unknown. A dispatcher of an older release sends neither.
 	BlockedIssues []ReadBlockedIssue `json:"blocked_issues,omitzero"`

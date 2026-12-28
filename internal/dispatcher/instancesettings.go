@@ -25,9 +25,14 @@ type backupConfigured struct {
 	Command bool `json:"command"`
 }
 
+// settingsStore reads the settings.
+type settingsStore interface {
+	Settings(ctx context.Context) ([]store.Setting, error)
+}
+
 // instanceSetting returns the value of a setting of the instance, nil without
 // one.
-func instanceSetting(ctx context.Context, s *store.Store, name string) (json.RawMessage, error) {
+func instanceSetting(ctx context.Context, s settingsStore, name string) (json.RawMessage, error) {
 	all, err := s.Settings(ctx)
 	if err != nil {
 		return nil, err

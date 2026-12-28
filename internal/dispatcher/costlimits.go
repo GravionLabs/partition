@@ -7,7 +7,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"slices"
 	"strings"
 	"time"
 
@@ -35,7 +34,7 @@ func DefaultCostLimits(kind string) CostLimits {
 
 // costLimitsOf are the limits of a kind: those of its setting, and the defaults
 // for what the setting leaves out.
-func costLimitsOf(ctx context.Context, s *store.Store, kind string) (CostLimits, error) {
+func costLimitsOf(ctx context.Context, s settingsStore, kind string) (CostLimits, error) {
 	limits := DefaultCostLimits(kind)
 	value, err := instanceSetting(ctx, s, protocol.TaskSetting(kind))
 	if err != nil || value == nil {
@@ -63,17 +62,55 @@ func taskRuns(ctx context.Context, s *store.Store, tx store.Tx, repo, kind strin
 	if err != nil {
 		return nil, 0, err
 	}
-	var week float64
+	counted, week := countedRuns(runs)
+	return counted, week, nil
+}
+
+// countedRuns are the runs without those of dropped tasks, and what all of them
+// cost in the last 7 days.
+func countedRuns(runs []store.TaskRun) (counted []store.TaskRun, week float64) {
 	for _, run := range runs {
 		week += run.RecentUSD
+		if run.Step != flow.StepDropped {
+			counted = append(counted, run)
+		}
 	}
-	return slices.DeleteFunc(runs, func(r store.TaskRun) bool { return r.Step == flow.StepDropped }), week, nil
+	return counted, week
+}
+
+// limitReads read what the limits of a start count and the store tells only in
+// a transaction. limitReadsOf gives those of a store.
+type limitReads struct {
+	// openProposals counts the open proposals that hold an observation back.
+	openProposals func(ctx context.Context, repo string) (int, error)
+	// taskRuns returns the tasks of a kind in a repository, the newest first,
+	// with what each cost, also from since on.
+	taskRuns func(ctx context.Context, kind, repo string, since time.Time) ([]store.TaskRun, error)
+}
+
+func limitReadsOf(s *store.Store) limitReads {
+	return limitReads{
+		openProposals: func(ctx context.Context, repo string) (n int, err error) {
+			err = s.InTx(ctx, func(ctx context.Context, tx store.Tx) error {
+				n, err = countOpenProposals(ctx, s, tx, repo)
+				return err
+			})
+			return n, err
+		},
+		taskRuns: func(ctx context.Context, kind, repo string, since time.Time) (runs []store.TaskRun, err error) {
+			err = s.InTx(ctx, func(ctx context.Context, tx store.Tx) error {
+				runs, err = s.TaskRunsTx(ctx, tx, repo, kind, flow.EventTaskRequested, since)
+				return err
+			})
+			return runs, err
+		},
+	}
 }
 
 // costPassed refuses a start after the last run cost more than the limit of one
 // run, or while the runs of 7 days cost more than theirs. runs are those of
 // taskRuns.
-func costPassed(ctx context.Context, s *store.Store, kind string, runs []store.TaskRun, week float64) error {
+func costPassed(ctx context.Context, s settingsStore, kind string, runs []store.TaskRun, week float64) error {
 	passed, err := costsPassed(ctx, s, kind, runs, week)
 	if err == nil && passed != "" {
 		err = errors.New(passed + ": a person allows the next one with --allow-cost")
@@ -82,7 +119,7 @@ func costPassed(ctx context.Context, s *store.Store, kind string, runs []store.T
 }
 
 // costsPassed says which limits of a kind are passed, empty when none is.
-func costsPassed(ctx context.Context, s *store.Store, kind string, runs []store.TaskRun, week float64) (string, error) {
+func costsPassed(ctx context.Context, s settingsStore, kind string, runs []store.TaskRun, week float64) (string, error) {
 	// Read outside the transaction: a change that is made meanwhile holds for
 	// the next start.
 	limits, err := costLimitsOf(ctx, s, kind)

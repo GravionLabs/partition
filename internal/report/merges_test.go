@@ -27,18 +27,27 @@ func TestTheMergesOfTheReportAreSplitByTheirWay(t *testing.T) {
 		{Type: events.TrainFailed, Payload: []byte(`{"repo":"o/r","pulls":[12,13]}`)},
 		{Type: events.TrainPassed, Payload: []byte(`{"repo":"o/r","pulls":[12]}`)},
 		{Type: events.TrainPassed, Payload: []byte(`{"repo":"o/r","pulls":[13],"flaky":true}`)},
+		{Type: events.TrainFailed, Payload: []byte(`{"repo":"o/r","pulls":[13],"known_from":1}`)},
 	}
 	got, err := buildMerges(records, []Item{*direct, *first, *second})
 	if err != nil || len(got) != 2 {
 		t.Fatalf("%+v, %v", got, err)
 	}
 	// Direct: a head and the merge. Train: that, a share of the run that failed
-	// twice, one run by itself and two of the flaky one.
+	// twice, one run by itself and two of the flaky one; none for the known tree.
 	if m := got[0]; m.Mode != "direct" || m.Items != 1 || *m.MedianToMerge != minutes(4) || m.CIRunsPerItem != 2 {
 		t.Errorf("direct %+v", m)
 	}
 	if m := got[1]; m.Mode != "train" || m.Items != 2 || m.CIRunsPerItem != (2+1+1+2+1+2)/2.0 {
 		t.Errorf("train %+v", m)
+	}
+	// The first of them was the end of a train whose tree is that of the base: no push of it is tested again.
+	records.RepoEvents = append(records.RepoEvents, store.Event{Type: events.TrainMerged, Payload: []byte(`{"repo":"o/r","pulls":[12]}`)},
+		store.Event{Type: events.TrainMerged, Payload: []byte(`{"repo":"o/other","pulls":[13]}`)},
+		store.Event{Type: events.TrainMerged, Payload: []byte(`{"repo":"o/r"}`)})
+	spared, err := buildMerges(records, []Item{*direct, *first, *second})
+	if err != nil || len(spared) != 2 || spared[0].CIRunsPerItem != 2 || spared[1].CIRunsPerItem != (1+1+1+2+1+2)/2.0 {
+		t.Errorf("with a merged train %+v, %v", spared, err)
 	}
 	var b strings.Builder
 	Report{Merges: got}.mergesMarkdown(&b)

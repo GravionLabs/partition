@@ -28,6 +28,10 @@ func (c *Client) ReleaseCommits(ctx context.Context, repo, base, since string) (
 	if !ok {
 		return nil, errors.New("github: a repository is owner/name")
 	}
+	steps, err := c.untested(ctx, repo)
+	if err != nil {
+		return nil, err
+	}
 	var head string
 	commits := map[string]baseCommit{}
 	var after *string
@@ -83,7 +87,7 @@ func (c *Client) ReleaseCommits(ctx context.Context, repo, base, since string) (
 		if !ok {
 			break
 		}
-		out = append(out, flow.ReleaseCommit{Commit: n.OID, Checks: n.conclusion(), Item: n.merge(repo, base).Item})
+		out = append(out, flow.ReleaseCommit{Commit: n.OID, Checks: n.conclusion(steps), Item: n.merge(repo, base).Item})
 		next = ""
 		if len(n.Parents.Nodes) > 0 {
 			next = n.Parents.Nodes[0].OID

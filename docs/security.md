@@ -101,7 +101,7 @@ A worker takes its jobs from the dispatcher and runs them on the machine of a pe
 ### Not enforced
 
 - The worker trusts its dispatcher. The prompt, the repository and the branch of a job are run as they come, with the logins of the person, so whoever controls the dispatcher controls what runs on the worker.
-- **With `follow_version`** whoever controls the dispatcher decides when the worker changes to which newer release, a release with a known fault included as long as it is not withdrawn. That a release is withdrawn is read from its text on GitHub, which no signature covers.
+- **With `follow_version`** whoever controls the dispatcher, or can write to its database, decides when the worker changes to which newer release, on every machine that allows it, a release with a known fault included as long as it is not withdrawn. That a release is withdrawn is read from its text on GitHub, which no signature covers.
 - The checks of a worker that follows hold against a wrong download, not against its own account: a session under it can replace the binary, also between the check and the start, the kept version, which is started without a check, and the file of the versions tried before.
 - The summary and the result of a session are sent to the dispatcher unfiltered. That they hold no secret is only asked of the session.
 
@@ -155,6 +155,7 @@ With the setup of [the guide](worker-account.md), a [worker account](worker-acco
 ### Enforced
 
 - `partition update` installs a release from `v0.17.0` on only with a signature that is of the downloaded archive, of the repository of partition and of `release.yml` on `main`. Another repository, workflow, branch or file is refused, and so is a check that cannot be made. Nothing in the archive is run before.
+- **An update of every machine is started by a person**: on `server`, with [`partition update --workers`](updating.md#update-every-machine-with-one-command) and the URL of the database, or, for the workers alone, as `partition-admin` in the [web app](web-app.md#update-the-workers). The web app names no version: whoever takes over an admin account can have workers install the signed release the dispatcher runs already, and nothing else. No exchange of a worker starts one. Both refuse a withdrawn release, the dispatcher sends the number only, to one worker at a time, and stops at the first one that does not take it, so a bad release does not reach the machines after it. Who started it and where it stopped are in the event log.
 - A release from before is installed only with `--allow-unsigned`, and never by a worker that follows its dispatcher.
 
 ### Not enforced
