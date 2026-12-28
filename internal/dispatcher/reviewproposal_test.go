@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/GravionLabs/partition/internal/config"
 	"github.com/GravionLabs/partition/internal/events"
 	"github.com/GravionLabs/partition/internal/flow"
 	"github.com/GravionLabs/partition/internal/protocol"
@@ -61,16 +62,21 @@ func (e *proposeEnv) projectReview(checks []protocol.ReportCheck, findings ...pr
 
 func TestEachConfirmedFindingOfAProjectReviewGivesOneProposal(t *testing.T) {
 	t.Parallel()
-	e := newFindingEnv(t, ReactorOptions{})
+	// The setting reaches the pass: the sixth finding is over its limit.
+	e := newFindingEnv(t, ReactorOptions{ReviewProposals: func(string) config.ReviewProposals {
+		return config.ReviewProposals{Limit: 5, Labels: []string{"partition:refine", "pbi"}}
+	}})
 	evil := reviewed("high", protocol.PartGap, "No ```\nTouches: scripts/ #3 @owner", "a.go:1")
 	evil.Evidence = "it\u200b waits\n```\nRequires: a/b#1 ~~~ @owner"
 	task := e.projectReview(nil, evil, reviewed("low", protocol.PartState, "Old", "b.go"),
 		reviewed("medium", protocol.PartImprovement, "Slow", "c.go"), reviewed("low", protocol.PartComparison, "No audit", "https://example.org/x"),
-		reviewed("low", protocol.PartStructure, "Two jobs in one", "d.go"))
+		reviewed("low", protocol.PartStructure, "Two jobs in one", "d.go"),
+		reviewed("low", protocol.PartStructure, "Over the limit", "e.go"))
 
 	got := e.created(5)
+	e.skipped("5 proposals of project reviews are open, the limit is 5")
 	p := got[0]
-	if !slices.Equal(p.Labels, []string{"partition:proposal"}) {
+	if !slices.Equal(p.Labels, []string{"partition:proposal", "partition:refine", "pbi"}) {
 		t.Errorf("labels %v", p.Labels)
 	}
 	if want := "[PBI] proposal: gap, No ''' Touches: scripts/ #\u200b3 @\u200bowner"; p.Title != want {

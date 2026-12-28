@@ -92,12 +92,13 @@ func TestACompletedProposalShowsItsFigureBeforeAndAfterOnce(t *testing.T) {
 	e.merged(evidence.Add(30*time.Minute), 400, 5, true)
 	e.merged(installed.Add(24*time.Hour), 200, 12, false)
 
+	// By the reaction loop: this test also holds that it writes the figures.
 	e.clock.Advance(measureSpan - time.Minute)
-	e.measure()
+	e.react()
 	e.comments(number, 0)
 	e.clock.Advance(time.Minute)
 	writes := len(e.tracker.Writes())
-	e.measure()
+	e.react()
 	got := e.comments(number, 1)[0]
 	stamp := func(t time.Time) string { return t.UTC().Format("2006-01-02 15:04") }
 	for _, want := range []string{
@@ -114,7 +115,6 @@ func TestACompletedProposalShowsItsFigureBeforeAndAfterOnce(t *testing.T) {
 	}
 	// Written once: the tracker is not asked again.
 	e.clock.Advance(time.Hour)
-	e.measure()
 	e.react()
 	e.comments(number, 1)
 	if tracker.calls != 1 {
