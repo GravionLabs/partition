@@ -809,6 +809,3 @@ func (c *Client) Close(ctx context.Context, item store.ItemRef, pull int) error 
 	return c.write(ctx, http.MethodPatch, item.Repo, "/issues/{n}", "/issues/"+n,
 		map[string]any{"state": "closed", "state_reason": "completed"})
 }
-
-// Mirror does nothing: an issue on GitHub has no status to set.
-func (c *Client) Mirror(context.Context, store.ItemRef, string) error { return nil }

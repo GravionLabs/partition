@@ -96,7 +96,7 @@ type ReactorOptions struct {
 	// blockers, and the repositories that were not read yet, see
 	// followBlockers; nil knows of none, and then no label is changed.
 	BlockedOf func(repos []string) ([]store.BlockedIssue, []string)
-	// Tracker receives the handover and mirror writes; nil fails each write,
+	// Tracker receives the writes to the tracker; nil fails each write,
 	// and the failure is recorded as an event.
 	Tracker Tracker
 	// CodeHost merges; nil fails each merge, and the failure is recorded as
@@ -543,7 +543,7 @@ func (r *Reactor) processAll(ctx context.Context) error {
 	}
 	var closes []store.ItemRef
 	for _, kind := range []string{
-		writeClose, writeUnmark, writeMark, flow.ActionCloseRelease, flow.ActionPublishReport, flow.ActionFileFaults, writeDeleteBranch,
+		writeClose, writeUnmark, writeMark, flow.ActionCloseRelease, flow.ActionPublishReport, flow.ActionFileFaults, writeDeleteBranch, writeMirror,
 	} {
 		refs, err := r.store.OpenWrites(ctx, events.TrackerWrite, kind, keyWriteDone)
 		if err != nil {

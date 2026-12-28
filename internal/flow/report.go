@@ -81,7 +81,7 @@ type Restricted interface {
 
 // Allows implements Restricted: no action on a pull request is allowed.
 func (Report) Allows(action string) bool {
-	return action == ActionHandover || action == ActionMirror || action == ActionPublishReport
+	return action == ActionHandover || action == ActionPublishReport
 }
 
 // Name implements Flow.

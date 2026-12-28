@@ -83,7 +83,7 @@ func TestTheTrackerRecordsWritesAndFailsOnDemand(t *testing.T) {
 	ctx := context.Background()
 	tr := NewTracker(&memory{seen: map[string]bool{}})
 	item := store.ItemRef{Repo: repo, Number: 7}
-	if err := tr.Mirror(ctx, item, "review"); err != nil {
+	if err := tr.Close(ctx, item, 12); err != nil {
 		t.Fatal(err)
 	}
 	down := errors.New("down")
@@ -97,7 +97,7 @@ func TestTheTrackerRecordsWritesAndFailsOnDemand(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	want := []Write{{item, WriteMirror, "review"}, {item, WriteHandover, "r"}, {item, WriteHandover, "r"}}
+	want := []Write{{item, WriteClose, "#12"}, {item, WriteHandover, "r"}, {item, WriteHandover, "r"}}
 	if got := tr.Writes(); !slices.Equal(got, want) {
 		t.Errorf("writes %+v", got)
 	}

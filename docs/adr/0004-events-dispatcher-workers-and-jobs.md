@@ -99,6 +99,8 @@ The dispatcher reaches the outside through three interfaces:
 | Code host | pull request state, merge | GitHub |
 | State store | event log, item state, jobs, leases, users, workers | Postgres |
 
+**Note of 2026-12-28** (#1149): there is no status mirror any more, and the tracker mirrors no state. An issue on GitHub has no status, so the action `mirror` wrote nothing and only filled the log. `item.step_changed` shows the step.
+
 A fake tracker and a fake code host prove the seam in tests: the dispatcher and the flow run without GitHub.
 
 ## Consequences

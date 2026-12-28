@@ -38,10 +38,6 @@
               "method": "squash",
               "protected": {},
               "pull": 12
-            },
-            {
-              "kind": "mirror",
-              "step": "merge"
             }
           ],
           "events": [
@@ -222,10 +218,6 @@
               "method": "squash",
               "protected": {},
               "pull": 12
-            },
-            {
-              "kind": "mirror",
-              "step": "merge"
             }
           ],
           "events": [
@@ -415,10 +407,6 @@
               "code": "criteria_unproven",
               "kind": "handover",
               "reason": "two reviews approved #12 without showing that every criterion is met; first: criterion \"2 the docs name it\" is not met; then: it gave no evidence for the criteria"
-            },
-            {
-              "kind": "mirror",
-              "step": "handover"
             }
           ],
           "events": [
@@ -594,10 +582,6 @@
               "code": "criteria_unproven",
               "kind": "handover",
               "reason": "two reviews approved #12 without showing that every criterion is met; first: criterion \"2 the docs name it\" names neither a test nor a file; then: entry 1 of its evidence cannot be read, entry 2 of its evidence cannot be read, entry 3 of its evidence cannot be read, entry 4 of its evidence cannot be read"
-            },
-            {
-              "kind": "mirror",
-              "step": "handover"
             }
           ],
           "events": [
@@ -832,12 +816,6 @@
       },
       {
         "decision": {
-          "actions": [
-            {
-              "kind": "mirror",
-              "step": "fix"
-            }
-          ],
           "events": [
             {
               "key": "step_changed",
@@ -912,10 +890,6 @@
               "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
               "kind": "read_pull",
               "pull": 12
-            },
-            {
-              "kind": "mirror",
-              "step": "review"
             }
           ],
           "events": [
@@ -1255,10 +1229,6 @@
               "code": "criteria_unproven",
               "kind": "handover",
               "reason": "two reviews approved #12 without showing that every criterion is met; first: it gave no evidence for the criteria; then: it gave no evidence for the criteria"
-            },
-            {
-              "kind": "mirror",
-              "step": "handover"
             }
           ],
           "events": [
@@ -1453,10 +1423,6 @@
               "code": "criteria_unproven",
               "kind": "handover",
               "reason": "two reviews approved #12 without showing that every criterion is met; first: it gave no evidence for the criteria; then: it gave no evidence for the criteria"
-            },
-            {
-              "kind": "mirror",
-              "step": "handover"
             }
           ],
           "events": [
@@ -1646,10 +1612,6 @@
               "method": "squash",
               "protected": {},
               "pull": 12
-            },
-            {
-              "kind": "mirror",
-              "step": "merge"
             }
           ],
           "events": [
@@ -2045,10 +2007,6 @@
               "code": "criteria_unproven",
               "kind": "handover",
               "reason": "two reviews approved #12 without showing that every criterion is met; first: it gave no evidence for the criteria; then: it gave no evidence for the criteria"
-            },
-            {
-              "kind": "mirror",
-              "step": "handover"
             }
           ],
           "events": [
@@ -2152,12 +2110,6 @@
       },
       {
         "decision": {
-          "actions": [
-            {
-              "kind": "mirror",
-              "step": "fix"
-            }
-          ],
           "events": [
             {
               "key": "step_changed",
@@ -2237,10 +2189,6 @@
               "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
               "kind": "read_pull",
               "pull": 12
-            },
-            {
-              "kind": "mirror",
-              "step": "review"
             }
           ],
           "events": [
@@ -2338,10 +2286,6 @@
               "code": "criteria_unproven",
               "kind": "handover",
               "reason": "two reviews approved #12 without showing that every criterion is met; first: it gave no evidence for the criteria; then: it gave no evidence for the criteria"
-            },
-            {
-              "kind": "mirror",
-              "step": "handover"
             }
           ],
           "events": [
@@ -2545,12 +2489,6 @@
       },
       {
         "decision": {
-          "actions": [
-            {
-              "kind": "mirror",
-              "step": "repair"
-            }
-          ],
           "events": [
             {
               "key": "step_changed",
@@ -2648,10 +2586,6 @@
               "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
               "kind": "read_pull",
               "pull": 12
-            },
-            {
-              "kind": "mirror",
-              "step": "review"
             }
           ],
           "events": [
@@ -2758,10 +2692,6 @@
               "code": "criteria_unproven",
               "kind": "handover",
               "reason": "two reviews approved #12 without showing that every criterion is met; first: it gave no evidence for the criteria; then: it gave no evidence for the criteria"
-            },
-            {
-              "kind": "mirror",
-              "step": "handover"
             }
           ],
           "events": [
@@ -2864,10 +2794,6 @@
               "method": "squash",
               "protected": {},
               "pull": 12
-            },
-            {
-              "kind": "mirror",
-              "step": "merge"
             }
           ],
           "events": [
@@ -3068,10 +2994,6 @@
               "code": "criteria_unproven",
               "kind": "handover",
               "reason": "two reviews approved #12 without showing that every criterion is met; first: it gave no evidence for the criteria; then: it gave no evidence for the criteria"
-            },
-            {
-              "kind": "mirror",
-              "step": "handover"
             }
           ],
           "events": [
@@ -3117,10 +3039,6 @@
               "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
               "kind": "read_pull",
               "pull": 12
-            },
-            {
-              "kind": "mirror",
-              "step": "review"
             },
             {
               "kind": "resume"
@@ -3280,10 +3198,6 @@
               "code": "taken_over",
               "kind": "handover",
               "reason": "taken over by owner"
-            },
-            {
-              "kind": "mirror",
-              "step": "handover"
             }
           ],
           "events": [
@@ -3386,10 +3300,6 @@
               "code": "taken_over",
               "kind": "handover",
               "reason": "taken over by owner"
-            },
-            {
-              "kind": "mirror",
-              "step": "handover"
             }
           ],
           "events": [
@@ -3469,10 +3379,6 @@
               "pull": 12
             },
             {
-              "kind": "mirror",
-              "step": "review"
-            },
-            {
               "kind": "resume"
             }
           ],
@@ -3535,10 +3441,6 @@
               "code": "taken_over",
               "kind": "handover",
               "reason": "taken over by owner"
-            },
-            {
-              "kind": "mirror",
-              "step": "handover"
             }
           ],
           "events": [
@@ -3648,10 +3550,6 @@
               "at": "2030-01-02T10:00:00Z",
               "kind": "release",
               "name": "base"
-            },
-            {
-              "kind": "mirror",
-              "step": "handover"
             }
           ],
           "events": [
@@ -3824,12 +3722,6 @@
     "steps": [
       {
         "decision": {
-          "actions": [
-            {
-              "kind": "mirror",
-              "step": "fix"
-            }
-          ],
           "events": [
             {
               "key": "step_changed",
@@ -3943,12 +3835,6 @@
     "steps": [
       {
         "decision": {
-          "actions": [
-            {
-              "kind": "mirror",
-              "step": "implement"
-            }
-          ],
           "events": [
             {
               "key": "step_changed",
@@ -4007,10 +3893,6 @@
               "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
               "kind": "read_pull",
               "pull": 12
-            },
-            {
-              "kind": "mirror",
-              "step": "review"
             }
           ],
           "events": [
@@ -4099,12 +3981,6 @@
       },
       {
         "decision": {
-          "actions": [
-            {
-              "kind": "mirror",
-              "step": "fix"
-            }
-          ],
           "events": [
             {
               "key": "step_changed",
@@ -4193,10 +4069,6 @@
               "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
               "kind": "read_pull",
               "pull": 12
-            },
-            {
-              "kind": "mirror",
-              "step": "review"
             }
           ],
           "events": [
@@ -4306,12 +4178,6 @@
       },
       {
         "decision": {
-          "actions": [
-            {
-              "kind": "mirror",
-              "step": "fix"
-            }
-          ],
           "events": [
             {
               "key": "step_changed",
@@ -4400,10 +4266,6 @@
               "head": "cccccccccccccccccccccccccccccccccccccccc",
               "kind": "read_pull",
               "pull": 12
-            },
-            {
-              "kind": "mirror",
-              "step": "review"
             }
           ],
           "events": [
@@ -4524,10 +4386,6 @@
               "method": "squash",
               "protected": {},
               "pull": 12
-            },
-            {
-              "kind": "mirror",
-              "step": "merge"
             }
           ],
           "events": [
@@ -4605,12 +4463,6 @@
     "steps": [
       {
         "decision": {
-          "actions": [
-            {
-              "kind": "mirror",
-              "step": "implement"
-            }
-          ],
           "events": [
             {
               "key": "step_changed",
@@ -4669,10 +4521,6 @@
               "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
               "kind": "read_pull",
               "pull": 12
-            },
-            {
-              "kind": "mirror",
-              "step": "review"
             }
           ],
           "events": [
@@ -4761,12 +4609,6 @@
       },
       {
         "decision": {
-          "actions": [
-            {
-              "kind": "mirror",
-              "step": "fix"
-            }
-          ],
           "events": [
             {
               "key": "step_changed",
@@ -4855,10 +4697,6 @@
               "code": "taken_over",
               "kind": "handover",
               "reason": "taken over by owner"
-            },
-            {
-              "kind": "mirror",
-              "step": "handover"
             }
           ],
           "events": [
@@ -4910,10 +4748,6 @@
               "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
               "kind": "read_pull",
               "pull": 12
-            },
-            {
-              "kind": "mirror",
-              "step": "review"
             },
             {
               "kind": "resume"
@@ -5047,10 +4881,6 @@
                 ]
               },
               "pull": 12
-            },
-            {
-              "kind": "mirror",
-              "step": "merge"
             }
           ],
           "events": [
@@ -5115,10 +4945,6 @@
               "code": "protected_path",
               "kind": "handover",
               "reason": "the merge was refused: protected_path: pull request #12 changes protected paths a person has to merge: `scripts/verify.sh`; the `Touches:` line of the accepted text does not cover them, or the dispatcher never merges them"
-            },
-            {
-              "kind": "mirror",
-              "step": "handover"
             }
           ],
           "events": [
@@ -5176,10 +5002,6 @@
                 ]
               },
               "pull": 12
-            },
-            {
-              "kind": "mirror",
-              "step": "merge"
             },
             {
               "kind": "resume"
@@ -5252,12 +5074,6 @@
     "steps": [
       {
         "decision": {
-          "actions": [
-            {
-              "kind": "mirror",
-              "step": "fix"
-            }
-          ],
           "events": [
             {
               "key": "step_changed",
@@ -5332,10 +5148,6 @@
               "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
               "kind": "read_pull",
               "pull": 12
-            },
-            {
-              "kind": "mirror",
-              "step": "review"
             }
           ],
           "events": [
@@ -5424,12 +5236,6 @@
       },
       {
         "decision": {
-          "actions": [
-            {
-              "kind": "mirror",
-              "step": "fix"
-            }
-          ],
           "events": [
             {
               "key": "step_changed",
@@ -5505,10 +5311,6 @@
               "code": "nothing_fixed",
               "kind": "handover",
               "reason": "two fix sessions in a row changed nothing: #12 is still at aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa, which the review asked to change; read the last finding, decide it, and change the issue or the branch before you give the item back; of the last session it said: `the owner has to decide`"
-            },
-            {
-              "kind": "mirror",
-              "step": "handover"
             }
           ],
           "events": [
@@ -5575,12 +5377,6 @@
     "steps": [
       {
         "decision": {
-          "actions": [
-            {
-              "kind": "mirror",
-              "step": "fix"
-            }
-          ],
           "events": [
             {
               "key": "step_changed",
@@ -5655,10 +5451,6 @@
               "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
               "kind": "read_pull",
               "pull": 12
-            },
-            {
-              "kind": "mirror",
-              "step": "review"
             }
           ],
           "events": [
@@ -5758,10 +5550,6 @@
               "method": "squash",
               "protected": {},
               "pull": 12
-            },
-            {
-              "kind": "mirror",
-              "step": "merge"
             }
           ],
           "events": [
@@ -5894,12 +5682,6 @@
               "user": "owner",
               "counted": false,
               "priority": 1
-            }
-          ],
-          "actions": [
-            {
-              "kind": "mirror",
-              "step": "fix"
             }
           ],
           "events": [
@@ -6309,12 +6091,6 @@
               "priority": 1
             }
           ],
-          "actions": [
-            {
-              "kind": "mirror",
-              "step": "fix"
-            }
-          ],
           "events": [
             {
               "type": "item.step_changed",
@@ -6470,12 +6246,6 @@
               "user": "owner",
               "counted": true,
               "priority": 1
-            }
-          ],
-          "actions": [
-            {
-              "kind": "mirror",
-              "step": "fix"
             }
           ],
           "events": [
@@ -6747,12 +6517,6 @@
               "priority": 1
             }
           ],
-          "actions": [
-            {
-              "kind": "mirror",
-              "step": "fix"
-            }
-          ],
           "events": [
             {
               "type": "item.step_changed",
@@ -6843,12 +6607,6 @@
               "priority": 1
             }
           ],
-          "actions": [
-            {
-              "kind": "mirror",
-              "step": "fix"
-            }
-          ],
           "events": [
             {
               "type": "item.step_changed",
@@ -6891,10 +6649,6 @@
               "kind": "read_pull",
               "pull": 12,
               "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
-            },
-            {
-              "kind": "mirror",
-              "step": "review"
             }
           ],
           "events": [
@@ -7004,10 +6758,6 @@
               ],
               "method": "squash",
               "protected": {}
-            },
-            {
-              "kind": "mirror",
-              "step": "merge"
             }
           ],
           "events": [
@@ -7082,12 +6832,6 @@
               "priority": 1
             }
           ],
-          "actions": [
-            {
-              "kind": "mirror",
-              "step": "fix"
-            }
-          ],
           "events": [
             {
               "type": "item.step_changed",
@@ -7130,10 +6874,6 @@
               "kind": "read_pull",
               "pull": 12,
               "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
-            },
-            {
-              "kind": "mirror",
-              "step": "review"
             }
           ],
           "events": [
@@ -7243,10 +6983,6 @@
               ],
               "method": "squash",
               "protected": {}
-            },
-            {
-              "kind": "mirror",
-              "step": "merge"
             }
           ],
           "events": [
@@ -7300,10 +7036,6 @@
               "kind": "handover",
               "reason": "the budget of 5 worker sessions is used; the next fix session is not started",
               "code": "budget_used"
-            },
-            {
-              "kind": "mirror",
-              "step": "handover"
             }
           ],
           "events": [

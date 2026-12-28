@@ -90,6 +90,8 @@ A task pushes nothing and merges nothing.
 - The dispatcher enforces its own side: the decision of a task flow may hold no `merge`, `read_pull`, `handover`, `resume`, `mirror` or `close`, and no `Tracker` or `CodeHost` call is made with the reference of a task. A write about an issue names that issue in the action.
 - **The session is not fenced.** It runs with the login of the worker, so "pushes nothing" and the limits below are rules of its prompt. Fencing would need a token per session with fewer rights; that is not part of this decision.
 
+**Note of 2026-12-28** (#1149): the action `mirror` is gone ([ADR 0004](0004-events-dispatcher-workers-and-jobs.md#adapters)), so no decision holds one.
+
 Each kind of task names what it may write, in its flow and its prompt:
 
 | Kind | May write |

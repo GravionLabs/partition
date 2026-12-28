@@ -51,7 +51,7 @@ func TestAJobGitHubDidNotStartHandsOverAtOnce(t *testing.T) {
 		d = r.event(flow.EventMergeRefused, string(payload))
 		h := d.Handover()
 		if h == nil || h.Code != flow.CodeChecksNotStarted || d.Step != flow.StepHandover || len(d.Jobs) != 0 || mergeAction(d) != nil ||
-			slices.ContainsFunc(d.Actions, func(a flow.Action) bool { return a.Kind != flow.ActionHandover && a.Kind != flow.ActionMirror }) ||
+			slices.ContainsFunc(d.Actions, func(a flow.Action) bool { return a.Kind != flow.ActionHandover }) ||
 			slices.ContainsFunc(d.Events, func(e flow.NewEvent) bool { return e.Type == flow.EventRepairSession }) {
 			t.Fatalf("base %q: decision %+v, want the handover alone", base, d)
 		}

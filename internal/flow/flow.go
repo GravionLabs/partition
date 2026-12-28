@@ -29,7 +29,6 @@ const StepNew = "new"
 const (
 	ActionMerge    = "merge"
 	ActionHandover = "handover"
-	ActionMirror   = "mirror"
 	ActionTimer    = "timer"
 	// ActionReadPull asks whether a pull request conflicts with its base; the
 	// answer is the event EventPullRead.
@@ -265,7 +264,7 @@ const (
 const PriorityStart = 3
 
 // Action is a step outside the store: a merge, a handover to a person or its
-// end, a mirror of the step to the tracker, a timer, a read of a pull request,
+// end, a timer, a read of a pull request,
 // the end of a job that waits, or a claim and its end.
 type Action struct {
 	Kind string `json:"kind"`
@@ -273,8 +272,6 @@ type Action struct {
 	// of HandoverCodes. A handover recorded before there were codes has none.
 	Reason string `json:"reason,omitempty"`
 	Code   string `json:"code,omitempty"`
-	// Step is the step a mirror sets.
-	Step string `json:"step,omitempty"`
 	// Pull, Head and Gates name what a merge merges and what must hold first,
 	// Method how it merges. A read names Pull and the Head it is meant for.
 	Pull   int      `json:"pull,omitempty"`
@@ -433,9 +430,7 @@ func Check(item Item, policy Policy, d Decision) error {
 			return errors.New("flow: a handover needs a reason")
 		case a.Kind == ActionHandover && !slices.Contains(HandoverCodes, a.Code):
 			return fmt.Errorf("flow: a handover needs a known code, not %q", a.Code)
-		case a.Kind == ActionMirror && a.Step == "":
-			return errors.New("flow: a mirror needs a step")
-		case a.Kind != ActionMerge && a.Kind != ActionHandover && a.Kind != ActionMirror && a.Kind != ActionTimer && a.Kind != ActionReadPull && a.Kind != ActionResume && a.Kind != ActionDropJob && a.Kind != ActionClaim && a.Kind != ActionRelease && a.Kind != ActionReadBase && a.Kind != ActionStartRun && a.Kind != ActionReadRun && a.Kind != ActionReadReleaseRun && a.Kind != ActionStartTest && a.Kind != ActionStartCheck && a.Kind != ActionDropTest && a.Kind != ActionWriteFaults && a.Kind != ActionReadFaults && a.Kind != ActionFileFaults &&
+		case a.Kind != ActionMerge && a.Kind != ActionHandover && a.Kind != ActionTimer && a.Kind != ActionReadPull && a.Kind != ActionResume && a.Kind != ActionDropJob && a.Kind != ActionClaim && a.Kind != ActionRelease && a.Kind != ActionReadBase && a.Kind != ActionStartRun && a.Kind != ActionReadRun && a.Kind != ActionReadReleaseRun && a.Kind != ActionStartTest && a.Kind != ActionStartCheck && a.Kind != ActionDropTest && a.Kind != ActionWriteFaults && a.Kind != ActionReadFaults && a.Kind != ActionFileFaults &&
 			a.Kind != ActionOpenRelease && a.Kind != ActionReadRelease && a.Kind != ActionMergeRelease && a.Kind != ActionCloseRelease && a.Kind != ActionPublishReport:
 			return fmt.Errorf("flow: unknown action %q", a.Kind)
 		}

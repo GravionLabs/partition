@@ -49,8 +49,8 @@ type CodeHost interface {
 	DeleteMergedBranch(ctx context.Context, repo string, number int, base string) (branch, kept string, err error)
 }
 
-// Tracker is what the reaction loop writes to the tracker: a handover, its end
-// and the step as a status. A tracker without a status returns nil from Mirror.
+// Tracker is what the reaction loop writes to the tracker: a handover, its
+// end, the close of an issue and a report.
 type Tracker interface {
 	Handover(ctx context.Context, item store.ItemRef, reason string) error
 	// Mark adds the mark of a handover again, without a comment; one that is
@@ -58,7 +58,6 @@ type Tracker interface {
 	Mark(ctx context.Context, item store.ItemRef) error
 	// Resume takes back the mark of a handover; one that is gone is no error.
 	Resume(ctx context.Context, item store.ItemRef) error
-	Mirror(ctx context.Context, item store.ItemRef, step string) error
 	// Close closes the issue as completed with a comment that names the merged
 	// pull request. One that is closed already is left alone, and a repeated
 	// call repeats nothing.

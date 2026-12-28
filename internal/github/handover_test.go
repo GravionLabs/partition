@@ -114,16 +114,6 @@ func TestHandoverNeedsAnAppThatMayWriteIssues(t *testing.T) {
 	}
 }
 
-func TestMirrorWritesNothingOnGitHub(t *testing.T) {
-	f := newFake(t)
-	if err := newAppClient(t, f).Mirror(context.Background(), store.ItemRef{Repo: repo, Number: 7}, "review"); err != nil {
-		t.Fatal(err)
-	}
-	if len(f.calls) != 0 {
-		t.Errorf("calls %v", f.calls)
-	}
-}
-
 func TestResumeRemovesTheLabelAndToleratesThatItIsGone(t *testing.T) {
 	for status, wantErr := range map[int]bool{http.StatusOK: false, http.StatusNotFound: false, http.StatusBadGateway: true} {
 		f := newFake(t)

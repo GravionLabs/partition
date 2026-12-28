@@ -16,9 +16,6 @@ classes:
         name: Resume
         params: item
       - visibility: +
-        name: Mirror
-        params: item, step
-      - visibility: +
         name: Close
         params: item, pull
       - visibility: +
