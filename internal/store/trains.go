@@ -48,15 +48,21 @@ func readReleasesAndTrainsTx(ctx context.Context, tx pgx.Tx, reader Reader, user
 	return err
 }
 
-// SaveTrainTx stores the merge train of a base in the caller's transaction, so
-// that it changes together with the events that say so.
-func (s *Store) SaveTrainTx(ctx context.Context, tx Tx, t TrainRow) error {
-	ctx, cancel := s.bound(ctx)
-	defer cancel()
-	_, err := tx.Exec(ctx, `INSERT INTO trains (repo, base, data) VALUES ($1, $2, $3)
-		ON CONFLICT (repo, base) DO UPDATE SET data = EXCLUDED.data`, t.Repo, t.Base, []byte(t.Data))
-	if err != nil {
-		return fmt.Errorf("store: save train of %s %s: %w", t.Repo, t.Base, err)
-	}
-	return nil
+// SaveTrain stores the merge train of a base together with the events of the
+// step that led there, in one transaction: a train never says something the log
+// does not. An event that is there already by its key is stored once.
+func (s *Store) SaveTrain(ctx context.Context, t TrainRow, news []NewEvent) error {
+	return s.InTx(ctx, func(ctx context.Context, tx Tx) error {
+		for _, ev := range news {
+			if _, _, err := s.appendEvent(ctx, tx, ev); err != nil {
+				return err
+			}
+		}
+		_, err := tx.Exec(ctx, `INSERT INTO trains (repo, base, data) VALUES ($1, $2, $3)
+			ON CONFLICT (repo, base) DO UPDATE SET data = EXCLUDED.data`, t.Repo, t.Base, []byte(t.Data))
+		if err != nil {
+			return fmt.Errorf("store: save train of %s %s: %w", t.Repo, t.Base, err)
+		}
+		return nil
+	})
 }
