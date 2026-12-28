@@ -7,8 +7,9 @@ const (
 	TrainCreated = "train.created"
 	// TrainPassed records that the checks of a build passed.
 	TrainPassed = "train.passed"
-	// TrainFailed records that the checks of a build failed twice, or that the
-	// base does not have the tree that was tested.
+	// TrainFailed records that the checks of a build failed twice, that they
+	// were not run as its tree had failed twice already, or that the base does
+	// not have the tree that was tested.
 	TrainFailed = "train.failed"
 	// TrainMerged records that all pull requests of a build are merged.
 	TrainMerged = "train.merged"
@@ -26,9 +27,21 @@ type Train struct {
 	Flaky bool `json:"flaky,omitempty"`
 	// Mismatch says that the tree of the base is not the tree that was tested.
 	Mismatch bool `json:"mismatch,omitempty"`
+	// KnownFrom is, of a train.failed whose checks were not run, the train in
+	// which the same tree failed twice.
+	KnownFrom int `json:"known_from,omitempty"`
 	// Waited is, of a train.created that starts a departure, how many seconds
 	// each pull request in Pulls waited for it, in their order.
 	Waited []int64 `json:"waited,omitempty"`
+}
+
+// TrainBuild is what came of a build of a train.
+type TrainBuild struct {
+	// Commit is the result, Tree its tree; both are empty when all conflict.
+	Commit string
+	Tree   string
+	// Conflicts are the indexes of the heads that were left out.
+	Conflicts []int
 }
 
 // TrainChecks is how the checks of a build of a train stand.

@@ -89,12 +89,24 @@ type Train struct {
 	// Commit is what was built, Attempt the run of its checks, from 1.
 	Commit  string `json:"commit,omitempty"`
 	Attempt int    `json:"attempt,omitempty"`
+	// Tree is the tree of Commit; empty when the driver did not name it.
+	Tree string `json:"tree,omitempty"`
 	// Failed are the checks that failed in the first run of Commit.
 	Failed []string `json:"failed,omitempty"`
 	// Drop is why the train is dropped once the merge under way is answered.
 	Drop Code `json:"drop,omitempty"`
 	// Moved says that another hand moved the base during that merge.
 	Moved bool `json:"moved,omitempty"`
+	// Known are the trees that failed twice since the train left. They go with
+	// the train, once its last group is done.
+	Known []FailedTree `json:"known,omitempty"`
+}
+
+// FailedTree is a tree whose checks failed twice, in the build Train.
+type FailedTree struct {
+	Tree   string   `json:"tree"`
+	Train  int      `json:"train"`
+	Checks []string `json:"checks,omitempty"`
 }
 
 // Kinds of an Event.
@@ -103,8 +115,8 @@ const (
 	EventBoard = "board"
 	// EventTime: nothing happened but time passed, see DecisionWait.
 	EventTime = "time"
-	// EventBuilt: the build of Train is Commit; Conflicts are left out of it.
-	// Commit is empty when all conflict.
+	// EventBuilt: the build of Train is Commit with the tree Tree; Conflicts are
+	// left out of it. Commit is empty when all conflict.
 	EventBuilt = "built"
 	// EventChecked: the run Attempt of the checks of Commit, of Train, ended
 	// Green, or not with the checks Failed.
@@ -128,6 +140,7 @@ type Event struct {
 	Pull      int       `json:"pull,omitempty"`
 	Head      string    `json:"head,omitempty"`
 	Commit    string    `json:"commit,omitempty"`
+	Tree      string    `json:"tree,omitempty"`
 	Train     int       `json:"train,omitempty"`
 	Attempt   int       `json:"attempt,omitempty"`
 	Green     bool      `json:"green,omitempty"`
@@ -142,7 +155,8 @@ const (
 	// DecisionWait asks for an EventTime once At has passed.
 	DecisionWait = "wait"
 	// DecisionBuild asks to merge the heads of Cars one after the other onto
-	// BaseCommit, on the branch Branch; EventBuilt answers.
+	// BaseCommit, on the branch Branch; EventBuilt answers. A result whose tree
+	// is one of Known gets no branch, as its checks are not run.
 	DecisionBuild = "build"
 	// DecisionCheck asks for the run Attempt of the checks of Commit;
 	// EventChecked answers.
@@ -159,6 +173,9 @@ const (
 	DecisionWithdrawn = "withdrawn"
 	// DecisionFlaky names the Checks that failed and passed on the same commit.
 	DecisionFlaky = "flaky"
+	// DecisionKnown says that the build Commit of Train, of Cars, is not tested:
+	// its tree failed the Checks twice in the build From.
+	DecisionKnown = "known"
 	// DecisionClose says that Train is over; its branch is not used again.
 	DecisionClose = "close"
 )
@@ -185,13 +202,14 @@ const (
 	CodeWithdrawn   Code = "withdrawn"
 	CodeBaseMoved   Code = "base_moved"
 	CodeRefused     Code = "refused"
+	CodeKnown       Code = "known"
 )
 
 // Codes returns every code a decision may carry.
 func Codes() []Code {
 	return []Code{CodeWaiting, CodeFull, CodeWaited, CodeSplit, CodeNextHalf, CodeRebuilt, CodeBuilt,
 		CodeRepeat, CodeGreen, CodeMerged, CodeFlaky, CodeConflict, CodeRed, CodeHeadChanged,
-		CodeWithdrawn, CodeBaseMoved, CodeRefused}
+		CodeWithdrawn, CodeBaseMoved, CodeRefused, CodeKnown}
 }
 
 // Head is a pull request at a commit.
@@ -216,6 +234,8 @@ type Decision struct {
 	Pull       int       `json:"pull,omitempty"`
 	Head       string    `json:"head,omitempty"`
 	Checks     []string  `json:"checks,omitempty"`
+	Known      []string  `json:"known,omitempty"`
+	From       int       `json:"from,omitempty"`
 }
 
 // Branch returns the name of the branch of the train number of the base.

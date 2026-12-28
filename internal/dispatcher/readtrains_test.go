@@ -97,9 +97,9 @@ func TestAnItemThatLeftATrainSaysWhy(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Both together, split, the first half green and the second red twice.
+	// Both together, split, the first half green and the second with the tree that was red.
 	f := got.Trains
-	if f == nil || f.Trains != 3 || f.Repeats != 2 || f.Splits != 1 || f.PullsAtFault != 1 || f.MedianWait == nil {
+	if f == nil || f.Trains != 3 || f.Repeats != 1 || f.Splits != 1 || f.PullsAtFault != 1 || f.MedianWait == nil {
 		t.Errorf("figures of the trains %+v", f)
 	}
 }
