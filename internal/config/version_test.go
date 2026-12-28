@@ -13,7 +13,7 @@ const versionFile = `repos:
   - {repo: a/c, base: main, user: owner}
 flows:
   standard: {flow: default}
-  trial: {flow: default, version: 17}
+  trial: {flow: default, version: 18}
   sketch: {flow: draft}
 routes:
   - {repo: a/c, label: draft, policy: sketch}
@@ -28,7 +28,7 @@ func TestAPolicyNamesTheVersionOfItsFlow(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for repo, want := range map[string]int{"a/b": 0, "a/c": 17} {
+	for repo, want := range map[string]int{"a/b": 0, "a/c": 18} {
 		if name, v, _, err := f.Route(repo, nil); err != nil || name != "default" || v != want {
 			t.Errorf("%s: %s v%d, %v; want v%d", repo, name, v, err, want)
 		}
@@ -39,7 +39,7 @@ func TestAPolicyNamesTheVersionOfItsFlow(t *testing.T) {
 		{Repo: "a/b", Label: "draft", Policy: "sketch", Flow: "draft", Version: 2, Latest: 2},
 		{Repo: "a/b", Policy: "standard", Flow: "default", Version: l, Latest: l},
 		{Repo: "a/c", Label: "draft", Policy: "sketch", Flow: "draft", Version: 2, Latest: 2},
-		{Repo: "a/c", Policy: "trial", Flow: "default", Version: 17, Latest: l, Pinned: true},
+		{Repo: "a/c", Policy: "trial", Flow: "default", Version: 18, Latest: l, Pinned: true},
 	}
 	if got := f.Starts(); !slices.Equal(got, want) {
 		t.Errorf("starts %+v\nwant %+v", got, want)
@@ -48,14 +48,14 @@ func TestAPolicyNamesTheVersionOfItsFlow(t *testing.T) {
 
 func TestLoadRefusesAVersion(t *testing.T) {
 	for name, tt := range map[string]struct{ spec, want string }{
-		"not registered": {"{flow: default, version: 99}", "flows.trial.version: flow default has no version 99; its versions are [17 18 19]"},
-		"gone":           {"{flow: default, version: 16}", "flows.trial.version: flow default has no version 16; its versions are [17 18 19]"},
+		"not registered": {"{flow: default, version: 99}", "flows.trial.version: flow default has no version 99; its versions are [18 19]"},
+		"gone":           {"{flow: default, version: 16}", "flows.trial.version: flow default has no version 16; its versions are [18 19]"},
 		"zero":           {"{flow: default, version: 0}", "flows.trial.version: flow default has no version 0"},
 		"of draft":       {"{flow: draft, version: 3}", "its versions are [1 2]"},
 		"a later role":   {"{flow: draft, version: 1, roles: {repair: {tier: strong}}}", `flow draft v1 has no role "repair"`},
 	} {
 		t.Run(name, func(t *testing.T) {
-			content := strings.Replace(versionFile, "{flow: default, version: 17}", tt.spec, 1)
+			content := strings.Replace(versionFile, "{flow: default, version: 18}", tt.spec, 1)
 			if _, err := LoadMoved(writeFile(t, content), flow.Builtin()); err == nil || !strings.Contains(err.Error(), tt.want) {
 				t.Errorf("err = %v, want %q", err, tt.want)
 			}
@@ -65,7 +65,7 @@ func TestLoadRefusesAVersion(t *testing.T) {
 
 func TestAPolicyNarrowsTheReviewAfterAFix(t *testing.T) {
 	load := func(spec string) (*File, error) {
-		return LoadMoved(writeFile(t, strings.Replace(versionFile, "{flow: default, version: 17}", spec, 1)), flow.Builtin())
+		return LoadMoved(writeFile(t, strings.Replace(versionFile, "{flow: default, version: 18}", spec, 1)), flow.Builtin())
 	}
 	f, err := load("{flow: default, repeat_review: changes}")
 	if err != nil {
