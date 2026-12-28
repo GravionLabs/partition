@@ -9,6 +9,7 @@ import (
 )
 
 func TestParseDispatchFlags(t *testing.T) {
+	t.Parallel()
 	required := []string{"--listen", "192.168.1.10:8443", "--config", "p.yaml", "--cert", "c", "--key", "k"}
 	var errOut bytes.Buffer
 	f, ok := parseDispatchFlags(required, &errOut)
@@ -29,6 +30,7 @@ func TestParseDispatchFlags(t *testing.T) {
 }
 
 func TestTheSecretsOfTheDispatcherAreKeptOutOfTheLog(t *testing.T) {
+	t.Parallel()
 	const url = "postgres://partition:hunter2hunter2@server/partition"
 	if got, want := (&dispatchFiles{}).secrets(url), []string{url, "hunter2hunter2"}; !slices.Equal(got, want) {
 		t.Errorf("without GitHub and notify: %q, want %q", got, want)
@@ -40,6 +42,7 @@ func TestTheSecretsOfTheDispatcherAreKeptOutOfTheLog(t *testing.T) {
 }
 
 func TestWithoutAGitHubAppNothingReadsGitHub(t *testing.T) {
+	t.Parallel()
 	source, err := newSource(nil, nil, nil, nil)
 	if err != nil || source != nil {
 		t.Fatalf("newSource = %v, %v, want none", source, err)
@@ -54,6 +57,7 @@ func TestWithoutAGitHubAppNothingReadsGitHub(t *testing.T) {
 }
 
 func TestStoppingABackgroundPartWaitsForItsEnd(t *testing.T) {
+	t.Parallel()
 	ended := false
 	stop := background(context.Background(), func(ctx context.Context) {
 		<-ctx.Done()

@@ -12,7 +12,7 @@ func init() {
 			{"settings-labels", "/settings/labels", `document.querySelector('app-settings-page app-fixed-labels tbody tr') !== null`},
 			{"settings-flows", "/settings/flows", settingsLimitsData},
 			{"settings-tasks", "/settings/tasks", settingsLimitsData},
-			{"settings-prompts", "/settings/prompts", `document.querySelectorAll('app-prompt-table tbody tr').length > 0`},
+			{"settings-prompts", "/settings/prompts/implement", `document.querySelector('app-prompt-text .prompt-placeholder') !== null`},
 			{"settings-workers", "/settings/all-workers", settingsWorkersData},
 			{"settings-worker", "/settings/workers/demo/atlas/slots", `document.querySelector('app-worker-page .heartbeat app-ago') !== null && document.querySelector('app-worker-slots') !== null`},
 		},

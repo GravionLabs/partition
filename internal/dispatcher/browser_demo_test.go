@@ -70,6 +70,15 @@ const repositoryReady = `document.querySelector('app-repository-settings [role="
 const dashboardReady = `document.querySelector('app-dashboard-page canvas') !== null && document.querySelector('app-dashboard-page table') !== null
 	&& document.querySelectorAll('app-dashboard-page app-figure-section hx-stat-card').length > 12`
 
+// demoPrompt is a prompt newDemoBrowser stores two versions of.
+const demoPrompt = flow.RoleImplement
+
+const promptReady = `document.querySelector('app-prompt-text .cm-content .prompt-placeholder') !== null`
+
+const promptVersionsReady = promptReady + ` && (document.querySelector('app-prompt-versions details[open] .cm-deletedChunk, app-prompt-versions details[open] .cm-mergeView') !== null ||
+	(document.querySelector('app-prompts [role="tab"][aria-selected="false"]:last-of-type')?.click(),
+	document.querySelector('app-prompt-versions details:not([open]) summary')?.click(), false))`
+
 // demoPages are every route of the app, and the views of one that a person
 // opens by its address.
 var demoPages = []demoPage{
@@ -119,6 +128,9 @@ var demoPages = []demoPage{
 	{"settingsPages", demoWorker + "schedule", `document.querySelector('app-schedule-form') !== null`, false},
 	{"settingsPages", demoWorker + "token", `document.querySelector('app-worker-page .worker-actions') !== null`, false},
 	{"settingsPages", "/settings/cost-limit", `document.querySelector('app-settings-page app-cost-limit-form, app-settings-page hx-settings-view') !== null`, false},
+	{"settingsPages", "/settings/prompts/" + demoPrompt, promptReady, false},
+	// Its versions are behind a tab, and what one changed behind a line; both are opened as soon as they are there.
+	{"settingsPages", "/settings/prompts/" + demoPrompt, promptVersionsReady, false},
 	{"settingsPages", "/settings/flows", `document.querySelector('app-limits-page form hx-input-number') !== null`, false},
 	{"settingsPages", "/settings/tasks", `document.querySelector('app-limits-page form hx-input-number') !== null`, false},
 	{"items/:owner/:name/:number", "/items/acme/mobile/44", itemReady + ` && document.querySelector('app-item .needs') !== null`, false},
@@ -162,8 +174,8 @@ func TestEveryRouteOfTheAppIsChecked(t *testing.T) {
 	}
 }
 
-// demoBrowser is a browser signed in, as an operator and administrator, to a
-// dispatcher that holds the demo.
+// demoBrowser is a browser signed in, as an operator, administrator and editor
+// of the prompts, to a dispatcher that holds the demo.
 type demoBrowser struct {
 	*browsertest.Browser
 	t     *testing.T
@@ -212,6 +224,16 @@ func newDemoBrowser(t *testing.T) *demoBrowser {
 		t.Fatal(err)
 	}
 
+	builtIn := flow.BuiltInPrompt(demoPrompt)
+	for _, text := range []string{
+		builtIn + "\nWrite the tests first.\n",
+		strings.Replace(builtIn, "\n\n", "\n\nKeep the change small, and leave {this} and `{repo}` as they are.\n\n", 1),
+	} {
+		if err := s.SetPrompt(ctx, demoPrompt, &text, "", demo.User, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+
 	// The policies of the pages of the limits come from the file.
 	repositories, err := dispatcher.NewStoredRepositories(ctx, s, settings, nil)
 	if err != nil {
@@ -219,10 +241,10 @@ func newDemoBrowser(t *testing.T) *demoBrowser {
 	}
 
 	signer := webauthtest.New(t)
-	idp := dispatcher.NewBrowserIssuer(t, signer, account, func() string { return "boss hand" }, time.Now)
+	idp := dispatcher.NewBrowserIssuer(t, signer, account, func() string { return "boss hand pen" }, time.Now)
 	verifier, err := webauth.New(webauth.Options{
 		Issuer: idp.URL, Audience: webauthtest.Audience, KeysURL: signer.KeysURL, Roots: signer.Roots(),
-		RolesClaim: "roles", AdminRole: "boss", OperatorRole: "hand",
+		RolesClaim: "roles", AdminRole: "boss", OperatorRole: "hand", PromptEditorRole: "pen",
 	})
 	if err != nil {
 		t.Fatal(err)

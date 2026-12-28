@@ -8,6 +8,7 @@ import (
 )
 
 func TestReportReplayIsRefusedWithTheFlagsOfAPeriod(t *testing.T) {
+	t.Parallel()
 	two := []string{"report", "--replay", "one", "--compare-replay", "two"}
 	for flag, value := range map[string]string{
 		"--since": "2026-12-22", "--until": "2026-12-22", "--compare": "2026-12-01", "--repo": "o/r",
@@ -26,6 +27,7 @@ func TestReportReplayIsRefusedWithTheFlagsOfAPeriod(t *testing.T) {
 	}
 }
 
+// Not parallel: it sets environment variables.
 func TestReportComparesTwoReplays(t *testing.T) {
 	s := database(t)
 	ran(t, 0, []string{"settings", "repo", "add", "o/r", "--base", "main", "--user", "alice", "--by", "alice"})

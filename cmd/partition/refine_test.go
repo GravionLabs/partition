@@ -7,6 +7,7 @@ import (
 	"testing"
 )
 
+// Not parallel: it sets environment variables and the address of GitHub.
 func TestRefineStartShowAndDiscard(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		issue := func(number int, labels ...string) map[string]any {
@@ -81,6 +82,7 @@ func TestRefineStartShowAndDiscard(t *testing.T) {
 }
 
 func TestRefineUsage(t *testing.T) {
+	t.Parallel()
 	for _, args := range [][]string{{"refine"}, {"refine", "stop", "o/r"}, {"refine", "start"}, {"refine", "show", "x"},
 		{"refine", "show", "o/r", "--issue", "1"}, {"refine", "start", "o/r", "--issue", "0"}} {
 		ran(t, 2, args)

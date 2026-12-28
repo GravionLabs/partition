@@ -37,4 +37,11 @@ hx-card,
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
+
+  /* CodeMirror measures its lines as soon as they are drawn: a transition of the line height, however
+     short, would leave the numbers beside other lines. */
+  .cm-editor,
+  .cm-editor * {
+    transition-property: none !important;
+  }
 }

@@ -13,6 +13,7 @@ import (
 	"github.com/GravionLabs/partition/internal/store/storetest"
 )
 
+// Not parallel: it sets environment variables and the address of GitHub.
 func TestTaskStartBreakdownReadsAnOpenFeature(t *testing.T) {
 	database := storetest.NewMigratedDatabase(t, store.Migrate)
 	t.Setenv(envDatabaseURL, database)

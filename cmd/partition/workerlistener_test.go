@@ -9,6 +9,7 @@ import (
 )
 
 func TestAWorkerIsToldTheNameOfTheCertificateAndThePortOfTheListener(t *testing.T) {
+	t.Parallel()
 	for host, want := range map[string]string{
 		"server.lan":   "https://server.lan:8443",
 		"192.168.1.10": "https://192.168.1.10:8443",
