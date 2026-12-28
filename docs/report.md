@@ -62,7 +62,7 @@ A flow, task kind or version without such an item is listed as **use not visible
 
 In JSON it is `complexity`, with `before` and `period`, each with `since`, `until` and the fields above, and `use_not_visible`, the parts that record no event.
 
-The size of partition is not in the report. A test, `scripts/complexity`, holds the lines of code without tests (`lines-go`, `lines-web`), the words of `docs/` without the research log (`words-docs`), the keys of `partition.yaml` and `worker.yaml` (`settings`) and the words of each prompt (`prompt-words/<name>`) to `numbers.txt`. A pull request that goes above a number says why in a file of `scripts/complexity/raises/`; lowering a number needs no reason.
+The size of partition is not in the report. A test, `scripts/complexity`, holds the keys of `partition.yaml` and `worker.yaml` (`settings`) and the words of each prompt (`prompt-words/<name>`) to `numbers.txt`: a setting is one more thing to know, and each word of a prompt is paid in every session. Lines of code and words of the documents are not counted. A pull request that goes above a number says why in a file of `scripts/complexity/raises/`; lowering a number needs no reason.
 
 ### Rates
 
