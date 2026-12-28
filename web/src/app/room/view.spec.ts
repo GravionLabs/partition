@@ -3,7 +3,8 @@ import { needsYou } from './needs';
 import { relative } from './time';
 import { blockerLinks } from './waits-for';
 import { board } from './board-view';
-import { idleRows, poimenLink, repositories, room, silent, waitReason } from './view';
+import { idleRows, poimenLink, repositories, room, silent } from './view';
+import { waitReason } from './wait-reason';
 
 const lease = (number: number, since: string) => ({
   job: `job-${number}`,
@@ -38,6 +39,12 @@ describe('room', () => {
     }
     expect(waitReason({ reason: 'queued', needs: [], repairs_red_base: true })).toBe(
       'Ahead, as it repairs a red base. It is queued: just added, or behind another job of its item.',
+    );
+    expect(waitReason({ reason: 'open_items_limit', open_items_bound: 'places' })).toBe(
+      'Its repository has as many items in work as its limit.',
+    );
+    expect(waitReason({ reason: 'open_items_limit', open_items_bound: 'all' })).toBe(
+      'Its repository has twice as many items in work as its limit, with those that wait for their merge.',
     );
     expect(waitReason({ reason: 'no_worker_with_tags', needs: ['macos', 'gpu'] })).toContain(
       'macos, gpu',

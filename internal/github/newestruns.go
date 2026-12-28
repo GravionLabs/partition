@@ -45,7 +45,8 @@ type runOrder struct {
 
 // orderRuns finds the newest run of each workflow and event. Two events are kept
 // apart, such as push and pull_request: they can test different code. A run
-// without a workflow replaces none and is not replaced.
+// without a workflow replaces none and is not replaced, and neither does one that
+// was skipped as a whole: it started for something else, such as another label.
 func orderRuns(runs []suiteRun) runOrder {
 	type kind struct {
 		workflow int64
@@ -55,7 +56,7 @@ func orderRuns(runs []suiteRun) runOrder {
 	order := runOrder{replaced: map[int64]bool{}}
 	replacing := map[kind]bool{}
 	for _, r := range runs {
-		if r.workflow == 0 || r.suite == 0 {
+		if r.workflow == 0 || r.suite == 0 || r.state() == "SKIPPED" {
 			continue
 		}
 		k := kind{r.workflow, r.event}

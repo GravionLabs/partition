@@ -7,7 +7,8 @@ import { flowVersion } from '../data/flow-version';
 import { number } from './format';
 import { handover } from './reason';
 import { trainWords } from './train-words';
-import { byPriority, isOpen, itemRow, itemWaits, needsPerson, type Row, waitReason } from './view';
+import { byPriority, isOpen, itemRow, itemWaits, needsPerson, type Row } from './view';
+import { waitReason } from './wait-reason';
 
 export type WorkState = 'running' | 'needs_you' | 'paused' | 'waiting';
 

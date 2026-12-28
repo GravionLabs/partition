@@ -2,6 +2,7 @@
 import type { HxSettingsPage } from '@gravionlabs/helix-app';
 import { isAdmin, isOperator, operates } from '../data/me';
 import type { ReadMe, ReadSetting, ReadWorker } from '../data/read';
+import type { Repository } from './repository';
 
 export interface Card {
   id: string;
@@ -65,4 +66,16 @@ export function page(
     items: [{ id: item, label, kind: 'readonly' as const, value: () => '' }],
   }));
   return { ...entry, sections: () => sections };
+}
+
+/** The listed repositories as their settings, and with what the person may do with each. */
+export function repositoriesOf(settings: ReadSetting[], mayChange: (value: Repository) => boolean) {
+  return {
+    repositorySettings: settings,
+    repositories: settings.map((setting) => ({
+      repo: setting.repo!,
+      setting,
+      mayChange: mayChange(setting.value as Repository),
+    })),
+  };
 }

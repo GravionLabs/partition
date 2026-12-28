@@ -14,6 +14,7 @@ import (
 // atMost are the rules of the items in work with a limit for the repository.
 func atMost(n int) InWork {
 	rules := work
+	rules.Merging = "merge"
 	rules.Limits = map[string]int{strings.ToLower(repo): n}
 	return rules
 }
@@ -32,6 +33,88 @@ func (e *env) reasons(rules InWork) map[int]string {
 		}
 	}
 	return out
+}
+
+func TestWhichBoundKeepsANewItemFromItsStart(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct {
+		limit int
+		steps []string
+		red   bool
+		want  string
+	}{
+		"nothing in work":              {limit: 1},
+		"below the limit":              {limit: 2, steps: []string{"review"}},
+		"at the limit":                 {limit: 2, steps: []string{"review", "fix"}, want: "places"},
+		"merge takes no place":         {limit: 2, steps: []string{"merge", "merge", "fix"}},
+		"back from merge at fix":       {limit: 2, steps: []string{"merge", "fix", "fix"}, want: "places"},
+		"one below twice the limit":    {limit: 2, steps: []string{"merge", "merge", "merge"}},
+		"twice the limit":              {limit: 2, steps: []string{"merge", "merge", "merge", "fix"}, want: "all"},
+		"twice the limit, all merging": {limit: 1, steps: []string{"merge", "merge"}, want: "all"},
+		"both bounds":                  {limit: 1, steps: []string{"merge", "fix"}, want: "places"},
+		"red base":                     {limit: 2, steps: []string{"merge", "fix"}, red: true, want: "places"},
+		"red base below the limit":     {limit: 2, steps: []string{"merge"}, red: true},
+		"limit of 0":                   {limit: 0, want: "places"},
+	} {
+		if got := openItemsBound(c.limit, c.steps, "merge", c.red); got != c.want {
+			t.Errorf("%s: %q, want %q", name, got, c.want)
+		}
+	}
+}
+
+// bounds returns the bound that holds each waiting job back.
+func (e *env) bounds(rules InWork) map[int]string {
+	e.t.Helper()
+	state, err := e.store.ReadState(e.ctx, Reader{All: true}, nil, rules)
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	out := map[int]string{}
+	for _, j := range state.WaitingJobs {
+		out[j.Item.Number] = j.OpenItemsBound
+	}
+	return out
+}
+
+func TestItemsAtMergeTakeAPlaceOnlyWhileTheBaseIsRed(t *testing.T) {
+	e := newEnv(t)
+	w := e.worker("owner", "mac", []string{repo}, claude(9))
+	busy(e, w, 1, "merge")
+	readyToStart(e, 2, 0, 0)
+
+	e.baseEvent(eventBaseRed, "a1")
+	if got := e.bounds(atMost(1)); got[2] != protocol.OpenItemsPlaces {
+		t.Errorf("on a red base the bounds are %v", got)
+	}
+	if got := taken(e, w, atMost(1)); len(got) != 0 {
+		t.Errorf("taken on a red base: %v", got)
+	}
+	e.baseEvent(eventBaseGreen, "a2")
+	if got := e.reasons(atMost(1)); got[2] != protocol.WaitQueued {
+		t.Errorf("on a green base #2 waits for %q", got[2])
+	}
+	if got := taken(e, w, atMost(1)); !slices.Equal(got, []int{2}) {
+		t.Errorf("taken on a green base: %v, want 2", got)
+	}
+}
+
+func TestAtTwiceTheLimitNoNewItemStartsAndTheOthersGoOn(t *testing.T) {
+	e := newEnv(t)
+	w := e.worker("owner", "mac", []string{repo}, claude(9))
+	busy(e, w, 1, "merge")
+	busy(e, w, 2, "merge")
+	touching(e, 1, 0, 0)
+	readyToStart(e, 3, 0, 0)
+
+	if got := e.reasons(atMost(1)); got[3] != protocol.WaitOpenItemsLimit {
+		t.Errorf("reasons %v", got)
+	}
+	if got := e.bounds(atMost(1)); got[3] != protocol.OpenItemsAll || got[1] != "" {
+		t.Errorf("bounds %v", got)
+	}
+	if got := taken(e, w, atMost(1)); !slices.Equal(got, []int{1}) {
+		t.Errorf("taken %v, want 1 alone", got)
+	}
 }
 
 func TestAtTheLimitNoNewItemStartsAndTheOthersGoOn(t *testing.T) {
@@ -192,8 +275,24 @@ func TestAPauseOfEverythingReplacesOneOfNewItems(t *testing.T) {
 	}
 }
 
-func TestClaimsAtTheSameMomentDoNotPassTheLimit(t *testing.T) {
+func TestClaimsAtTheSameMomentPassNeitherBound(t *testing.T) {
+	for name, c := range map[string]struct{ merging, want int }{
+		"the limit":       {merging: 0, want: 2},
+		"twice the limit": {merging: 3, want: 1},
+	} {
+		t.Run(name, func(t *testing.T) { claimTogether(t, c.merging, c.want) })
+	}
+}
+
+// claimTogether lets four workers claim new items at the same moment under a
+// limit of 2, with so many items at merge, and checks how many start.
+func claimTogether(t *testing.T, merging, want int) {
+	t.Helper()
 	e := newEnv(t)
+	busyWorker := e.worker("owner", "before", []string{repo}, claude(9))
+	for n := range merging {
+		busy(e, busyWorker, 101+n, "merge")
+	}
 	var workers []Identity
 	for _, name := range []string{"a", "b", "c", "d"} {
 		workers = append(workers, e.worker("owner", name, []string{repo}, claude(1)))
@@ -220,7 +319,7 @@ func TestClaimsAtTheSameMomentDoNotPassTheLimit(t *testing.T) {
 			given++
 		}
 	}
-	if given != 2 {
-		t.Errorf("%d items were started, the limit is 2", given)
+	if given != want {
+		t.Errorf("%d items were started, want %d", given, want)
 	}
 }
