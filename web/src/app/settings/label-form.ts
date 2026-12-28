@@ -17,7 +17,6 @@ import {
   HxInput,
 } from '@gravionlabs/helix-ui';
 import type { ReadSetting } from '../data/read';
-import { Ago } from '../room/ago';
 import {
   acceptNotes,
   defaultAcceptLabel,
@@ -26,18 +25,20 @@ import {
   type LabelName,
   labelValue,
 } from './labels';
+import { LastChange } from './last-change';
+import { notInField } from './not-in-field';
 import type { Repository } from './repository';
 import { injectForm, rowStyles } from './setting-form';
 import { SettingSave } from './setting-save';
 import { describe } from './values';
 
-/** One label setting of the instance: what holds, and the form that changes it. */
+/** One label setting of the instance: a group with the value in its field, which changes it. */
 @Component({
   selector: 'app-label-form',
   imports: [
     FormsModule,
     FieldError,
-    Ago,
+    LastChange,
     HxButton,
     HxCheckbox,
     HxChipsInput,
@@ -54,11 +55,6 @@ import { describe } from './values';
         margin: var(--h-space-4) 0 var(--h-space-1);
         font-size: var(--h-font-size-sm);
       }
-      ul {
-        margin: 0;
-        padding: 0;
-        list-style: none;
-      }
       label {
         display: flex;
         align-items: center;
@@ -68,22 +64,9 @@ import { describe } from './values';
   ],
   template: `
     <h3>{{ title() }}</h3>
-    <hx-field label="In force" hint="What holds now" group>
-      <ul class="value">
-        @for (line of lines(); track $index) {
-          <li>{{ line }}</li>
-        }
-      </ul>
-    </hx-field>
-    <hx-field label="Last change" hint="Who set it, and when" group>
-      <span class="changed">
-        @if (setting().at; as at) {
-          Changed by {{ setting().by }}, <app-ago [at]="at" [now]="now()" />
-        } @else {
-          Never changed.
-        }
-      </span>
-    </hx-field>
+    @for (line of kept(); track line) {
+      <p>{{ line }}</p>
+    }
     <form
       hxForm
       [attr.aria-label]="title() + ' of the instance'"
@@ -92,7 +75,7 @@ import { describe } from './values';
     >
       @if (form.stale()) {
         <p role="status">
-          The setting changed while you were typing. The current value is shown above.
+          The setting changed while you were typing. It is now: {{ current() }}
         </p>
       }
       @if (name() === 'accept_label') {
@@ -147,6 +130,7 @@ import { describe } from './values';
         </button>
       </div>
     </form>
+    <app-last-change [setting]="setting()" [now]="now()" />
     <app-setting-save
       [subject]="'the ' + title().toLowerCase()"
       [setting]="setting()"
@@ -170,7 +154,10 @@ export class LabelForm {
   protected readonly name = computed(() => this.setting().name as LabelName);
   private readonly accept = computed(() => this.name() === 'accept_label');
   protected readonly title = computed(() => (this.accept() ? 'Accept label' : 'Skip labels'));
-  protected readonly lines = computed(() => describe(this.name(), this.setting().value));
+  protected readonly kept = computed(() => notInField(this.setting()));
+  protected readonly current = computed(() =>
+    describe(this.name(), this.setting().value).join(', '),
+  );
   protected readonly alone = alone;
   protected readonly inherited = computed(() => ({
     value: this.accept() ? defaultAcceptLabel : defaultSkipLabels.join(', '),
