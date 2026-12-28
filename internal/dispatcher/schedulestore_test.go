@@ -17,8 +17,8 @@ import (
 	"github.com/GravionLabs/partition/internal/store"
 )
 
-// scheduleStores is what refine runs, rhythms, patterns and the proposals need
-// of a store together.
+// scheduleStores is what refine runs, rhythms, patterns, the proposals, the
+// merges and the merge trains need of a store together.
 type scheduleStores interface {
 	refineScheduleStore
 	rhythmStore
@@ -28,6 +28,11 @@ type scheduleStores interface {
 	findingStore
 	checkStore
 	measureStore
+	flakyStore
+	baseMoveStore
+	mergeOrderStore
+	mergerStore
+	trainStore
 }
 
 // memoryStore is the fake of the store for them. As in the store, most of
@@ -46,6 +51,8 @@ type memoryStore struct {
 	// the lease that the end of one names.
 	items  map[store.ItemRef]store.Item
 	leases map[int64]string
+	// trains are the stored merge trains, see mergestore_test.go.
+	trains []store.TrainRow
 	// requests are those of the started tasks, refuse is why none starts.
 	requests []TaskRequest
 	refuse   error
