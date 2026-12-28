@@ -55,7 +55,7 @@ A new vulnerability fails the gate without any change of the repository. Raise t
 | :--- | :--- |
 | a person who wants to know before the push | `scripts/verify.sh --changed --local` |
 | a session of a coding agent: `implement`, `fix`, `repair`, `sync`, or one a person leads | the tests that fit the change; a fix for a failed check also that test or step. Not the gate, unless the change is about the gate itself, or the person asks for it; then once, and never two at the same time ([flow.md](flow.md#the-default-flow)) |
-| the checks of a pull request and of a push to `release/next` (CI) | the gate: what the change reaches, or everything, see below; a push may [wait and be dropped](#the-pushes-to-releasenext) for a newer one |
+| the checks of a pull request and of a push to `release/next` (CI) | the gate: what the change reaches, or everything, see below; a push may [wait and be dropped](#the-pushes-to-releasenext) for a newer one, and one from a [green train](#the-merges-of-a-green-train) runs nothing |
 
 The checks of the pull request are the one run of the gate for a change that a session delivers, beside its review, and nothing is merged before they are green.
 
@@ -99,9 +99,23 @@ In CI a pull request into `release/next` and a push to it run what they reach, w
 
 The pushes to `release/next` share one concurrency group of `ci.yml`, so at most one run of the gate goes on and one waits, that of the newest commit. The running one is not canceled, so a base with many merges still gets results. GitHub drops the run that waited when a newer push takes its place; the commits between get no run of their own. A push to `main` or `partition/train/**`, a pull request, a [release](releases.md#releases) and a [candidate](releases.md#a-release-candidate) are in other groups.
 
-Nothing goes untested, as a push is compared with the newest ancestor of its commit whose run of `ci.yml` for a push to `release/next` ended green, not with the commit before it. [`scripts/last-green.sh`](../scripts/last-green.sh) finds it in the runs GitHub lists, for which the job `select` may read Actions. Without one, or when the runs cannot be read, everything runs. A red base may so come from several merges at once.
+Nothing goes untested, as a push is compared with the newest ancestor of its commit whose run of `ci.yml` for a push to `release/next` ended with a green `verify`, not with the commit before it. [`scripts/last-green.sh`](../scripts/last-green.sh) finds it in the runs GitHub lists, for which the job `select` may read Actions. Without one, or when the runs cannot be read, everything runs. A red base may so come from several merges at once.
 
 A run that waits, was dropped or was canceled says nothing about the base: `verify` does not run in it, so it is not red, and partition reads the workflow runs beside the check runs, so it is [not green either](github-app.md#the-base). partition judges the head of the base, whose run waits more often, so a judgment may take longer than with a run for each merge.
+
+### The merges of a green train
+
+A push to `release/next` that comes from a green [merge train](flow.md#merge-train) starts no part of the gate, as the train ran all of it. The job `select` asks [`scripts/train-tested.sh`](../scripts/train-tested.sh), and the proof is the tree of the pushed commit, never a branch name of the push, a commit message or a word of the dispatcher:
+
+| The tree of the commit is | The gate | `verify` |
+| :--- | :--- | :--- |
+| the one a successful run of `ci.yml` for a push to `partition/train/**` tested | does not run | green, and its output names that run |
+| that of a commit of such a train between its base and the tested one | does not run | skipped, and the check `train-step` is there: the commit counts neither as red nor as tested |
+| any other, or GitHub's answer cannot be read | runs, compared with the last green commit | as its parts end |
+
+The tree is read from the run and from the commits it names, so the proof holds after the branch of the train is deleted. The jobs `lint-workflows` and `secrets` are no part of the gate and run for every push.
+
+A commit inside a train is not the last green one: `last-green.sh` takes a run only when its check `verify` is green. partition knows these commits [from its record of the train and from the check `train-step`](github-app.md#the-base). The check is needed because CI goes by the tree alone: when a person merges a pull request by hand after its green train was dropped, CI spares that push too, and no record of a train names it. When a train is dropped after some of its merges, the newest of them stays untested until the next push, which is compared with the last green commit before the train.
 
 ### The parts
 
@@ -117,7 +131,7 @@ CI runs the gate in parts, one job each, beside each other on runners of their o
 
 The job `select` runs before them. It makes the selection once, with the selection and rules of the base commit; `verify.sh` of the change says which parts have something of it to run. These parts start, and each runs what the selection names for it. `rest` always starts, as format, vet and the linter always run: a pull request that changes only an ADR starts `rest` and no other part. In doubt every part starts and runs everything: when the base has no selection, when it fails or answers something unknown, and whenever [everything runs](#who-runs-it) without a selection.
 
-A part with tests builds the web app first when they need it, so no test is skipped for a missing app. The check `verify` sums them up: it is green only when the job `select` and every part it started ended green, so a `select` that fails or is canceled makes it red. It also runs in a canceled run, as a required check that is skipped counts as passed; only in a canceled run of a [push to `release/next`](#the-pushes-to-releasenext) it does not. A checked commit of a candidate that is older than the parts runs as a whole in `rest`.
+A part with tests builds the web app first when they need it, so no test is skipped for a missing app. The check `verify` sums them up: it is green only when the job `select` and every part it started ended green, or when [a train tested the tree](#the-merges-of-a-green-train), so a `select` that fails or is canceled makes it red. It also runs in a canceled run, as a required check that is skipped counts as passed; only for a [push to `release/next`](#the-pushes-to-releasenext) it does not, in a canceled run and for a commit [inside a merge train](#the-merges-of-a-green-train). A checked commit of a candidate that is older than the parts runs as a whole in `rest`.
 
 The tests of `internal/dispatcher` run beside each other, each with a database of its own: every test begins with `t.Parallel()`, or has a line `Not parallel: <reason>` in its comment, and a test holds this. In every package whose `TestMain` calls `storetest.Run`, 8 tests run at once unless `-parallel` says otherwise. All packages of a run share the 100 connections of one Postgres.
 

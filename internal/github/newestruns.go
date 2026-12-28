@@ -284,9 +284,9 @@ type rollupContexts struct {
 	Nodes    []contextNode `json:"nodes"`
 }
 
-// contextsQuery reads the checks of a commit whose names do not matter: their
-// counts, and the suite of each to leave out those of a replaced run.
-const contextsQuery = `contexts(first:100){checkRunCountsByState{state count} statusContextCountsByState{state count} nodes{__typename ... on CheckRun{status conclusion checkSuite{databaseId}}}}`
+// contextsQuery reads the checks of a commit: their counts, the suite of each to
+// leave out those of a replaced run, and the name to find stepCheck.
+const contextsQuery = `contexts(first:100){checkRunCountsByState{state count} statusContextCountsByState{state count} nodes{__typename ... on CheckRun{name status conclusion checkSuite{databaseId}}}}`
 
 // newestChecks returns the checks among the nodes that count, with a check in the
 // name of the workflow for each run that is unchecked.
@@ -306,8 +306,9 @@ func newestChecks(nodes []contextNode, order runOrder) []Check {
 }
 
 // states counts the checks of a commit that count by their state, with the
-// unfinished runs. A check of a replaced run beyond the first 100 checks is not
-// found and so still counts.
+// unfinished runs and stepState for a stepCheck. Beyond the first 100 checks a
+// check of a replaced run is not found and so still counts, and no stepCheck is
+// found.
 func (c rollupContexts) states(suites actionsSuites) map[string]int {
 	states := map[string]int{}
 	for _, list := range [][]stateCount{c.Runs, c.Statuses} {
@@ -320,6 +321,9 @@ func (c rollupContexts) states(suites actionsSuites) map[string]int {
 	for _, n := range c.Nodes {
 		checked[n.Suite.ID] = true
 		if !order.replaced[n.Suite.ID] {
+			if saysStep(n.Name, n.Conclusion) {
+				states[stepState]++
+			}
 			continue
 		}
 		state := n.Conclusion

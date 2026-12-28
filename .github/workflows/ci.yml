@@ -42,6 +42,8 @@ jobs:
     outputs:
       parts: ${{ steps.select.outputs.parts }}
       plan: ${{ steps.select.outputs.plan }}
+      train: ${{ steps.train.outputs.state }}
+      train_run: ${{ steps.train.outputs.run }}
     env:
       # A pull request into release/next and a push to it run what they reach; everything else runs
       # everything (inputs.full is empty without workflow_call).
@@ -55,10 +57,30 @@ jobs:
           ref: ${{ inputs.ref }}
           fetch-depth: 0 # the base of a selection
           persist-credentials: false
+      # A push whose tree a green merge train tested, or made on the way to it, starts no gate (docs/gate.md). In
+      # doubt the state is empty and the gate runs.
+      - name: Train
+        id: train
+        if: env.PUSHED == 'true'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          said=$(scripts/train-tested.sh) || said=''
+          state='' run=''
+          case "$said" in
+            'tested '*) state=tested run=${said#* } && echo "gate: the merge train of $run tested this tree" ;;
+            'step '*) state=step run=${said#* } && echo "gate: a commit inside the merge train of $run, not tested by itself" ;;
+          esac
+          {
+            echo "state=$state"
+            echo "run=$run"
+          } >>"$GITHUB_OUTPUT"
       # A push compares with the last commit that was tested green, not with the one before it: the commits
       # between may have had no run. Without an answer the base is empty and everything runs.
       - name: Base
         id: base
+        if: steps.train.outputs.state == ''
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -76,6 +98,7 @@ jobs:
       # The selection and its rules are those of the base commit, so that a change does not choose its own checks.
       - name: Select
         id: select
+        if: steps.train.outputs.state == ''
         shell: bash
         env:
           BASE: ${{ steps.base.outputs.sha }}
@@ -119,6 +142,7 @@ jobs:
   gate:
     name: gate (${{ matrix.part }})
     needs: select
+    if: needs.select.outputs.train == ''
     runs-on: ubuntu-latest
     timeout-minutes: 45
     strategy:
@@ -162,10 +186,11 @@ jobs:
 
   # The check partition and the ruleset wait for. It is green only when the selection and every part it started
   # ended green. It runs even when cancelled, as a required check that is skipped counts as passed. A push to
-  # release/next is the exception: there a failed verify makes the base red, and a cancelled run says nothing.
+  # release/next is the exception: there a failed verify makes the base red, and a cancelled run says nothing. Nor
+  # does the run of a commit inside a merge train. The last commit of a green train is green without a part.
   verify:
     needs: [select, gate]
-    if: ${{ !cancelled() || github.event_name != 'push' || github.ref != 'refs/heads/release/next' }}
+    if: ${{ (!cancelled() && needs.select.outputs.train != 'step') || github.event_name != 'push' || github.ref != 'refs/heads/release/next' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -174,9 +199,30 @@ jobs:
         env:
           SELECT: ${{ needs.select.result }}
           GATE: ${{ needs.gate.result }}
+          TRAIN: ${{ needs.select.outputs.train }}
+          RUN: ${{ needs.select.outputs.train_run }}
         run: |
           echo "the selection: $SELECT, the parts of the gate: $GATE"
+          if [[ "$SELECT" == success && "$GATE" == skipped && "$TRAIN" == tested && -n "$RUN" ]]; then
+            echo "::notice::The merge train tested this tree: $RUN"
+            exit 0
+          fi
           [[ "$SELECT" == success && "$GATE" == success ]]
+
+  # Says on a commit that it was spared as one inside a merge train. partition reads this check by its name and does
+  # not take the commit for green, also when a person merged it (docs/gate.md, "The merges of a green train").
+  train-step:
+    needs: select
+    if: needs.select.outputs.train == 'step'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Not tested
+        shell: bash
+        env:
+          RUN: ${{ needs.select.outputs.train_run }}
+        run: |
+          echo "::notice::Not tested by itself: this tree was made inside the merge train of $RUN"
 
   # The two jobs below publish nothing and need no token. Each tool is a release binary at a fixed version,
   # checked against its hash: raise version and hash together. docs/agents-md-refs/workflows.md says how to run them locally.

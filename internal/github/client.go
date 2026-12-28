@@ -82,6 +82,8 @@ type Client struct {
 	person string
 	// sessions is the client of the session app, see UseSessionApp.
 	sessions *Client
+	// trainSteps is nil until UseTrainSteps.
+	trainSteps func(ctx context.Context, repo string) (map[string]bool, error)
 
 	mu sync.Mutex
 	// bot is the login of the bot of the app, empty until it was read.

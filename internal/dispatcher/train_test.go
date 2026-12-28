@@ -121,8 +121,8 @@ func TestTheReportCountsTheMergesOfATrain(t *testing.T) {
 	e.boarded(8, 13, headB)
 	e.settle()
 	e.wantMerged(12, 13)
-	// Of each item a head, the push of its merge and half of the run they share.
-	e.wantMerges("train", 2, 2.5)
+	// Of each item a head and half of the run they share: the pushes of the merges start no gate.
+	e.wantMerges("train", 2, 1.5)
 }
 
 // wantMerges wants the report to have the merges of one way only.
