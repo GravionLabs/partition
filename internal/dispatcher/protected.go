@@ -40,7 +40,7 @@ var protectedPaths = []string{
 	"deploy", "internal/update", "internal/store/migrations",
 	// The dependencies; dependencyFile protects those of a new folder too.
 	"go.mod", "go.sum", "tools/go.mod", "tools/go.sum", "web/package.json", "web/package-lock.json",
-	"site/package.json", "site/package-lock.json", "skills-lock.json",
+	"site/package.json", "site/package-lock.json",
 	// The decisions of the owner.
 	"docs/adr", "AGENTS.md", ".agents", ".claude",
 }
