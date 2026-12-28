@@ -142,6 +142,11 @@ type RegisterRequest struct {
 	// Preconditions are the checks of the machine for fenced sessions; absent
 	// until the worker made them.
 	Preconditions []Precondition `json:"preconditions,omitempty"`
+	// FollowsVersion says whether the worker goes on as the version the
+	// dispatcher asks for; nil of one that does not know such a version.
+	FollowsVersion *bool `json:"follows_version,omitempty"`
+	// RefusedVersion is the version it was asked for last and is not.
+	RefusedVersion *RefusedVersion `json:"refused_version,omitempty"`
 }
 
 // MaxKeptReported is how many kept worktrees a registration names at most.
@@ -163,6 +168,9 @@ type RegisterResponse struct {
 	// Settings are those of an accepted worker; absent when they could not be
 	// read.
 	Settings *SentSettings `json:"settings,omitempty"`
+	// WantedVersion is the version the worker is to go on as, a number only
+	// (wanted.go); empty for none.
+	WantedVersion string `json:"wanted_version,omitempty"`
 }
 
 // Account is the limit state of one harness account.
@@ -189,6 +197,9 @@ type PullResponse struct {
 	Job *Job `json:"job"`
 	// Settings are absent when they could not be read.
 	Settings *SentSettings `json:"settings,omitempty"`
+	// WantedVersion is the version the worker is to go on as, a number only
+	// (wanted.go); empty for none.
+	WantedVersion string `json:"wanted_version,omitempty"`
 }
 
 // Job is a leased session.
@@ -271,6 +282,9 @@ type HeartbeatResponse struct {
 	LeaseExpiresAt *time.Time  `json:"lease_expires_at,omitempty"`
 	// Settings are absent when they could not be read.
 	Settings *SentSettings `json:"settings,omitempty"`
+	// WantedVersion is the version the worker is to go on as, a number only
+	// (wanted.go); empty for none.
+	WantedVersion string `json:"wanted_version,omitempty"`
 }
 
 // EventEntry is one agent-events event with an id unique within the lease.

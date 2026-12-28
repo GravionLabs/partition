@@ -8,6 +8,7 @@ import (
 	"bytes"
 	"crypto/sha256"
 	_ "embed"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -26,6 +27,17 @@ import (
 //
 //go:embed trustedroot.json
 var trustedRootJSON []byte
+
+// linkedRoot replaces trustedRootJSON, in base64. No release sets it; the tests
+// of the command do when they link a binary.
+var linkedRoot string
+
+func trustRoot() ([]byte, error) {
+	if linkedRoot == "" {
+		return trustedRootJSON, nil
+	}
+	return base64.StdEncoding.DecodeString(linkedRoot)
+}
 
 // signer is the workflow a file has to be of.
 type signer struct{ repository, workflow, ref string }
@@ -67,7 +79,11 @@ func (s Signature) CheckFile(path string, attestation []byte) error {
 func (s Signature) check(digest, attestation []byte, who signer) error {
 	trusted := s.Trusted
 	if trusted == nil {
-		parsed, err := root.NewTrustedRootFromJSON(trustedRootJSON)
+		data, err := trustRoot()
+		if err != nil {
+			return fmt.Errorf("the trust root of this binary: %w", err)
+		}
+		parsed, err := root.NewTrustedRootFromJSON(data)
 		if err != nil {
 			return fmt.Errorf("the trust root of this binary: %w", err)
 		}

@@ -1,0 +1,137 @@
+package worker
+
+// The version the dispatcher asks for (docs/worker.md, "Follow the version of
+// the dispatcher"). Every answer may name one. The worker takes one attempt at
+// a time beside its other work and says with its registration why it is not the
+// version it was asked for. How a version is installed and exchanged for is
+// not known here.
+
+import (
+	"context"
+	"sync"
+	"time"
+
+	"github.com/GravionLabs/partition/internal/protocol"
+)
+
+// Follow is how a worker goes on as a version the dispatcher asks for.
+type Follow struct {
+	// Allowed says whether the worker follows; it reports that.
+	Allowed bool
+	// Last, when set, returns the version tried last and why this worker is not
+	// that version, or nothing. It waits for an attempt that is still open.
+	Last func(ctx context.Context) (version, reason string)
+	// Try installs a version and has the worker exchange itself. It returns
+	// only when the worker goes on as it is, with the reason, or nil when there
+	// was nothing to do. When ctx ends it undoes what it began.
+	Try func(ctx context.Context, version string) error
+}
+
+// wanted holds the version the dispatcher asked for last and what came of it.
+type wanted struct {
+	mu sync.Mutex
+	// version is empty when the dispatcher asks for none; answer is the number
+	// of the exchange that said so, see Worker.asking.
+	version string
+	answer  uint64
+	refused *protocol.RefusedVersion
+	signal  chan struct{}
+}
+
+func newWanted() *wanted { return &wanted{signal: make(chan struct{}, 1)} }
+
+// ask takes the version of an answer, unless a later exchange was answered.
+func (w *wanted) ask(answer uint64, version string) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if answer < w.answer {
+		return
+	}
+	w.answer, w.version = answer, version
+	if version != "" {
+		signalOn(w.signal)
+	}
+}
+
+func (w *wanted) current() string {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.version
+}
+
+func (w *wanted) refusal() *protocol.RefusedVersion {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.refused
+}
+
+// refuse stores what the registration says and reports whether that is new.
+func (w *wanted) refuse(next *protocol.RefusedVersion) bool {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	same := w.refused == next || w.refused != nil && next != nil && *w.refused == *next
+	w.refused = next
+	return !same
+}
+
+// begun runs what waits for the registration and then follows the version the
+// dispatcher asks for, until the returned function is called. A helper leaves
+// that to its worker.
+func (w *Worker) begun(ctx context.Context) (stop func(), err error) {
+	if w.registered != nil {
+		if err := w.registered(); err != nil {
+			return nil, err
+		}
+	}
+	if w.helps != nil || w.versions.Try == nil {
+		return func() {}, nil
+	}
+	ctx, cancel := context.WithCancel(ctx)
+	var following sync.WaitGroup
+	following.Go(func() { w.followVersions(ctx) })
+	return func() {
+		cancel()
+		following.Wait()
+	}, nil
+}
+
+func (w *Worker) followVersions(ctx context.Context) {
+	if w.versions.Last != nil {
+		if version, reason := w.versions.Last(ctx); version != "" {
+			w.tellRefused(protocol.NewRefusedVersion(version, reason))
+		}
+	}
+	// A version that was refused is looked at again only after a while: most
+	// reasons stay, and one such as a missing network goes.
+	var refused string
+	var again time.Time
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-w.wanted.signal:
+		}
+		version := w.wanted.current()
+		if version == "" || version == refused && time.Now().Before(again) {
+			continue
+		}
+		err := w.versions.Try(ctx, version)
+		if ctx.Err() != nil {
+			return
+		}
+		if err == nil {
+			refused = ""
+			w.tellRefused(nil)
+			continue
+		}
+		refused, again = version, time.Now().Add(w.timing.follow)
+		w.log.Warn("the version the dispatcher asks for is not taken", "version", w.version, "wanted", version, "error", err)
+		w.tellRefused(protocol.NewRefusedVersion(version, err.Error()))
+	}
+}
+
+func (w *Worker) tellRefused(refused *protocol.RefusedVersion) {
+	if w.wanted.refuse(refused) {
+		signalOn(w.settings.changed)
+	}
+}

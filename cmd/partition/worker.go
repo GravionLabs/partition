@@ -83,10 +83,9 @@ func workerCommand(args []string, stdout, stderr io.Writer) int {
 			fmt.Fprintf(stderr, "partition: %v\n", err)
 			return 1
 		}
-		// Resolved now: after an update the running file has no name.
-		path, err := os.Executable()
+		x, err := newWorkerExchange(*pidFile, *configPath, args, requests, logger, shipper)
 		if err != nil {
-			fmt.Fprintf(stderr, "partition: cannot find this binary: %v\n", err)
+			fmt.Fprintf(stderr, "partition: %v\n", err)
 			return 1
 		}
 		signal.Notify(requests, restart.Signal)
@@ -96,48 +95,16 @@ func workerCommand(args []string, stdout, stderr io.Writer) int {
 				fmt.Fprintf(stderr, "partition: %v\n", err)
 			}
 		}()
-		report := func(s restart.State) {
-			s.Path = path
-			if err := restart.Report(*pidFile, s); err != nil {
-				logger.Warn("partition update cannot see the state", "error", err)
-			}
+		options.Registered, options.Exchange = x.registered, x.exchange()
+		if options.Follow, err = x.follow(config.FollowVersion); err != nil {
+			fmt.Fprintf(stderr, "partition: %v\n", err)
+			return 1
 		}
-		options.Registered = func() error {
-			// Before the pid file: who reads the new version there finds this.
-			report(restart.State{Phase: restart.PhaseRunning})
-			return restart.WritePIDFile(*pidFile, version)
-		}
-		options.Exchange = worker.Exchange{
-			Requests: requests,
-			Waiting: func(sessions int, newWork string) {
-				report(restart.State{Phase: restart.PhaseWaiting, Sessions: sessions, NewWork: newWork})
-			},
-			Failed: func(err error) {
-				report(restart.State{Phase: restart.PhaseRefused, Why: err.Error()})
-			},
-			Check: func(ctx context.Context) (string, error) {
-				return restart.Try(ctx, path, append([]string{"worker", "--check"}, args...))
-			},
-			Start: func() (*worker.Peer, error) {
-				return worker.StartHelper(path, os.Args[1:])
-			},
-			Exec: func(ctx context.Context, env []string) error {
-				// What is buffered for the viewer would go with the process.
-				if shipper != nil {
-					shipper.Close()
-				}
-				if ctx.Err() != nil {
-					return ctx.Err()
-				}
-				// Ignored stays so across the exec, until the new process
-				// waits for it.
-				signal.Ignore(restart.Signal)
-				report(restart.State{Phase: restart.PhaseExchanging})
-				err := syscall.Exec(path, os.Args, append(os.Environ(), env...))
-				signal.Notify(requests, restart.Signal)
-				return fmt.Errorf("exec %s: %w", path, err)
-			},
-		}
+	}
+	// Also of a helper, which registers for its worker but leaves the rest to it.
+	options.Follow.Allowed = config.FollowVersion && *pidFile != ""
+	if config.FollowVersion && *pidFile == "" {
+		fmt.Fprintln(stderr, "partition: follow_version of the configuration does nothing without --pid-file")
 	}
 	w, err := worker.New(options)
 	if err != nil {

@@ -133,6 +133,12 @@ Processes exchanged before the one that failed keep the new version until you as
 
 The [files of `deploy/`](running.md#the-files-of-deploy) stay as they are: the command replaces the binary only. When a release changes them, or for an exception under [update](#update), take the steps there.
 
+### A worker that follows the dispatcher
+
+A worker with `follow_version: true` in its `worker.yaml` installs the version its dispatcher asks for, exchanges itself without ending a session and goes back by itself when that version does not come up ([how](worker.md#follow-the-version-of-the-dispatcher)). It takes newer, signed releases only, never a withdrawn one. To go back to an older one, use `partition update --back` and `partition restart` on its machine. A version it went back from is not installed again by itself.
+
+The dispatcher does not ask for a version yet: until [#912](https://github.com/GravionLabs/partition/issues/912) update each machine as above. An older worker refuses the key, so add it once a version that knows it is installed, and remove it before you go back to one that does not.
+
 ## The signature of a release
 
 From `v0.17.0` on, each release carries `partition-<version>.sigstore.jsonl`: a [GitHub artifact attestation](https://docs.github.com/actions/security-guides/using-artifact-attestations-to-establish-provenance-for-builds) of every archive and of the binary in it. `partition update` installs an archive only when the attestation is of that file and was signed for [`release.yml`](https://github.com/GravionLabs/partition/blob/main/.github/workflows/release.yml) of the repository of partition on `main`. It needs no login and no further server. When the signature is missing or wrong, or cannot be downloaded, nothing is changed and the message says why. It proves which workflow built the file, from which branch, not that the code is good: a change of `release.yml` on `main` is signed too ([security](security.md#releases-and-updates)).

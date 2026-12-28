@@ -116,6 +116,39 @@ level=ERROR msg="not exchanged, the worker goes on as before" version=0.2.0 erro
 
 SIGINT, SIGTERM and SIGHUP work as [below](#stop) also while the worker waits: it stops with its helper, and is not exchanged.
 
+## Follow the version of the dispatcher
+
+The dispatcher can ask a worker for a [version](../GLOSSARY.md#wanted-version). It sends the number only ([protocol](protocol.md#the-version-of-a-worker)); what the worker installs is the release of partition with that number, in the place of its own binary. The command that starts such an update for all machines is not there yet ([#912](https://github.com/GravionLabs/partition/issues/912)): no dispatcher asks so far.
+
+A worker follows only with this in its `worker.yaml`, which the dispatcher cannot change, and only when it was started with `--pid-file`. It is off by default. With its registration it says whether it follows.
+
+```yaml
+follow_version: true
+```
+
+**Give such a worker a binary of its own**, in a directory its account can write, as [the worker account](worker-account.md#7-files-binary-and-token-of-the-worker) has it. What it installs and puts back changes every process that starts from the same file, the dispatcher too.
+
+When it is asked for a version, the worker, beside its running sessions:
+
+1. decides whether it follows. It goes on as before when the version is not newer than its own, was [tried before](#when-a-version-does-not-come-up), is from before the first signed release or is [withdrawn](releases.md#withdraw-a-release), when it is a build of its own, or when a person installed yet another version in its place.
+2. installs the release as [`partition update`](updating.md#the-signature-of-a-release) does, which checks the signature of the archive, and then checks the signature of the installed binary. When the binary is that version already, it only checks it; the version of the worker then has to be kept beside it as `partition.previous`.
+3. starts `partition worker exchange` from `partition.previous`, a process of its own that outlives the worker, and that one asks it for the [exchange](#exchange-for-the-installed-binary). Sessions go on as described there, and no lease passes from one process to the other. Each time before the installed binary runs, as the helper and in place of the worker, its signature is checked again.
+
+When a step fails, the version before is put back in its place and the worker goes on as before. It logs the reason (`the version the dispatcher asks for is not taken`) and sends it with its registration. A reason of steps 1 and 2 is looked at again after an hour, or at once after a restart, since a missing network comes back.
+
+A worker that is stopped while it waits for its sessions puts the version before back; the next start tries again.
+
+### When a version does not come up
+
+The process of step 3 waits as [`partition update --restart`](updating.md#update-with-one-command) does, 3 minutes from when the worker left the old version. When the new version ends or is not registered by then, also because the dispatcher cannot be reached, that process puts the version before back and starts the worker on it:
+
+- **A service** is stopped and started through its manager. Under systemd the process runs in a scope of its own (`systemd-run --user --scope`), since systemd stops a service with every process in it. Without `systemd-run` nothing is exchanged.
+- **A worker started by hand** goes on in the background of its terminal, under a new process id: Ctrl-C does not reach it. Its log says how to stop it.
+
+The worker then reports the reason, and does not try that version again by itself, whatever the end was. The versions it tried are in `<worker.yaml>.tried` beside the file. To try one again, install it by hand with `partition update --version <v> --restart <pid file>`, or stop the worker, delete that file and start it.
+
+When the machine goes down between the install and the end of the exchange, nobody watches the start of the new version; `partition update --back` puts the one before back.
+
 ## Configuration
 
 A YAML file; an unknown field is refused. Example: [`deploy/worker.example.yaml`](../deploy/worker.example.yaml).
@@ -128,6 +161,7 @@ A YAML file; an unknown field is refused. Example: [`deploy/worker.example.yaml`
 | `repositories` | string | required | where clones live, with `{owner}` and `{repo}`; `~/` is the home directory |
 | `worktree_dir` | string | `.worktrees` | worktree directory inside a clone |
 | `dispatcher_fingerprint` | string | required | `sha256:<64 hex>` of the dispatcher's certificate; no other certificate is trusted |
+| `follow_version` | boolean | none | `true` lets the worker [install the version the dispatcher asks for](#follow-the-version-of-the-dispatcher); needs `--pid-file` |
 | `harnesses` | list | required | the coding agents of the machine |
 | `harnesses[].harness` | string | required | a [registered kind](#what-a-harness-has-to-provide): `claude`; another is refused with the list of the known ones |
 | `harnesses[].accounts` | list of strings | required | exactly one: a job names none |

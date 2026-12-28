@@ -45,6 +45,9 @@ type Rollout struct {
 	Out   io.Writer
 	// Manager is SystemManager when nil.
 	Manager Manager
+	// Unattended says that no person started this and that it has no terminal
+	// of its own: what it says is read in the log of the worker.
+	Unattended bool
 
 	processes []*process
 	// migrated is the state of a process whose exchange changed the database.
@@ -301,7 +304,11 @@ func (r *Rollout) wait(ctx context.Context, p *process, asked int64) outcome {
 		}
 		if now != "" && now != said {
 			said = now
-			r.say("%s: %s (Ctrl-C stops waiting, not the process).", p.pidFile, now)
+			hint := " (Ctrl-C stops waiting, not the process)"
+			if r.Unattended {
+				hint = ""
+			}
+			r.say("%s: %s%s.", p.pidFile, now, hint)
 		}
 		select {
 		case <-ctx.Done():
@@ -340,7 +347,11 @@ func (r *Rollout) fail(ctx context.Context, p *process) (*Start, error) {
 	if err != nil {
 		return nil, err
 	}
-	r.say("Starting %s again on partition %s, in this terminal; stop it with Ctrl-C: %s", p.pidFile, p.before, strings.Join(p.state.Args, " "))
+	where := "in this terminal; stop it with Ctrl-C"
+	if r.Unattended {
+		where = "in the background of the terminal it had; stop it with kill " + strconv.Itoa(os.Getpid())
+	}
+	r.say("Starting %s again on partition %s, %s: %s", p.pidFile, p.before, where, strings.Join(p.state.Args, " "))
 	return &Start{path: path, dir: p.state.Dir, args: p.state.Args, env: p.env}, nil
 }
 
@@ -525,8 +536,12 @@ func environment(pid int) []string {
 			env = append(env, string(v))
 		}
 	}
-	// Of an exchange of the dispatcher before, and no part of a start.
-	return slices.DeleteFunc(env, func(v string) bool { return strings.HasPrefix(v, "PARTITION_EXCHANGE_") })
+	// Of an exchange before, of the dispatcher or a worker, and no part of a
+	// start: a worker would take over a helper that is gone.
+	return slices.DeleteFunc(env, func(v string) bool {
+		return strings.HasPrefix(v, "PARTITION_EXCHANGE_") || strings.HasPrefix(v, "PARTITION_WORKER_EXCHANGE=") ||
+			strings.HasPrefix(v, "PARTITION_WORKER_HELPER=")
+	})
 }
 
 func count(n int, what string) string {

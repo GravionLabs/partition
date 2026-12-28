@@ -93,6 +93,7 @@ A worker takes its jobs from the dispatcher and runs them on the machine of a pe
 
 - The worker trusts only the **pinned certificate** of the dispatcher, the one with the fingerprint of its configuration ([configuration of the worker](worker.md#configuration)).
 - The token file must have mode 0600, else the worker does not start ([start](worker.md#start)).
+- **The dispatcher cannot choose what a worker installs.** It can ask for a version by its number, never by an address or a command. A worker follows only when its own `worker.yaml` says so, which is off by default, and then installs only a newer release of partition that is signed and not withdrawn. It checks the signature before the install and each time before the installed binary runs, and goes on as before when a check fails ([follow the version](worker.md#follow-the-version-of-the-dispatcher)).
 - A worker that loses its lease stops the session and sends nothing more under it ([lease](worker.md#lease)).
 - The git commands of the worker execute no program that a session left in the shared clone; what has to be read from the config first has a rest ([what the worker runs in the clone](worker.md#what-the-worker-runs-in-the-clone)).
 - With a log viewer, the course of a session is filtered for known forms of secrets before it is sent ([what is filtered](worker.md#what-is-filtered)). The filter does not know every secret.
@@ -100,6 +101,8 @@ A worker takes its jobs from the dispatcher and runs them on the machine of a pe
 ### Not enforced
 
 - The worker trusts its dispatcher. The prompt, the repository and the branch of a job are run as they come, with the logins of the person, so whoever controls the dispatcher controls what runs on the worker.
+- **With `follow_version`** whoever controls the dispatcher decides when the worker changes to which newer release, a release with a known fault included as long as it is not withdrawn. That a release is withdrawn is read from its text on GitHub, which no signature covers.
+- The checks of a worker that follows hold against a wrong download, not against its own account: a session under it can replace the binary, also between the check and the start, the kept version, which is started without a check, and the file of the versions tried before.
 - The summary and the result of a session are sent to the dispatcher unfiltered. That they hold no secret is only asked of the session.
 
 ## Session
@@ -152,7 +155,7 @@ With the setup of [the guide](worker-account.md), a [worker account](worker-acco
 ### Enforced
 
 - `partition update` installs a release from `v0.17.0` on only with a signature that is of the downloaded archive, of the repository of partition and of `release.yml` on `main`. Another repository, workflow, branch or file is refused, and so is a check that cannot be made. Nothing in the archive is run before.
-- A release from before is installed only with `--allow-unsigned`.
+- A release from before is installed only with `--allow-unsigned`, and never by a worker that follows its dispatcher.
 
 ### Not enforced
 
