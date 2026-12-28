@@ -256,6 +256,14 @@ A drawing with properties, such as the page of a flow, has the drawing on the le
 - The panel shows lists (`hx-list`) or the properties of one row. What is open is in the address. The focus goes to the heading of the properties, and back to the row, which is marked.
 - Below 640 px the panel stands below the drawing, and the page scrolls.
 
+## Several subjects on a page
+
+A page of the settings with one form per subject, such as per policy or kind of task, has a tab of `hx-tabs` for each, as the page of a repository has for its groups. The address names the tab, so that a link, the back button and a reload show it, and a name that is not there shows the first. The tabs wrap; scroll buttons would cover one. With one subject alone its title stands there without tabs. While something is typed, another tab asks first.
+
+## Forms in two columns
+
+The fields of a group of a wide form stand in two columns, and in one below 640 px, by `columnStyles` of `web/src/app/settings/form-columns.ts`: `columns` on the container and one cell per field, with its label, hint, value in force, who set it and its error. Tab follows the order of reading. No page writes its own columns. The button that saves a form longer than the window stays at the lower edge (`position: sticky`), and a focused field scrolls clear of it.
+
 ## A page at 400 px
 
 - Nothing scrolls sideways, the page or a table in it. Below 640 px the board is one list per step instead of its columns.

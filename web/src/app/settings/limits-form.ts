@@ -35,6 +35,7 @@ import {
   without,
 } from './limits';
 import { alone, FieldError } from './field-error';
+import { columnStyles } from './form-columns';
 import { inherited } from './repository-texts';
 import { injectForm, rowStyles } from './setting-form';
 import { SettingSave } from './setting-save';
@@ -64,6 +65,7 @@ import { TimePickerRole } from './time-picker-role';
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [
     rowStyles,
+    columnStyles,
     `
       h3 {
         margin: var(--h-space-2) 0 0;
@@ -89,6 +91,18 @@ import { TimePickerRole } from './time-picker-role';
       .source {
         margin: 0;
       }
+      /* Stays in sight while the form is longer than the window; a focused field stops above it. */
+      .actions {
+        position: sticky;
+        bottom: 0;
+        z-index: 1;
+        padding-block: var(--h-space-2);
+        background: var(--h-surface-panel);
+        border-top: 1px solid var(--h-border-panel);
+      }
+      .row ::ng-deep * {
+        scroll-margin-bottom: 5rem;
+      }
     `,
   ],
   template: `
@@ -105,121 +119,123 @@ import { TimePickerRole } from './time-picker-role';
         @if (group.title) {
           <h3>{{ group.title }}</h3>
         }
-        @for (key of group.keys; track key.key) {
-          <div class="row" [attr.data-key]="key.key">
-            @if (!mayChange() || key.unused) {
-              <hx-field [label]="label(key.key)" [hint]="hint(key)" group>
-                <span class="value">{{ shown(key) }}</span>
-              </hx-field>
-              <!-- A refusal can name a key without a control, which has no error of its own. -->
-              @if (form.errors()[key.key]; as message) {
-                <p class="error" role="alert">{{ message }}</p>
-              }
-            } @else {
-              <hx-field
-                [label]="label(key.key)"
-                [hint]="hint(key)"
-                [inherited]="standard(key)"
-                [error]="form.errors()[key.key]"
-              >
-                @switch (key.kind) {
-                  @case ('number') {
-                    <hx-input-number
-                      [attr.name]="key.key"
-                      [maxFractionDigits]="0"
-                      [useGrouping]="false"
-                      [ngModel]="number(text(key))"
-                      [ngModelOptions]="alone"
-                      [appFieldError]="form.errors()[key.key]"
-                      (ngModelChange)="edit(key.key, numberText($event))"
-                    />
-                  }
-                  @case ('amount') {
-                    <!-- In one locale: the amount is written with a point, as the hint says. -->
-                    <hx-input-number
-                      #amount
-                      [attr.name]="key.key"
-                      locale="en-US"
-                      [minFractionDigits]="2"
-                      [maxFractionDigits]="6"
-                      [useGrouping]="false"
-                      [ngModel]="number(text(key))"
-                      [ngModelOptions]="alone"
-                      [appFieldError]="form.errors()[key.key]"
-                      (input)="typed(key.key, $any($event.target).value, amount)"
-                      (ngModelChange)="picked(key.key, $event)"
-                    />
-                  }
-                  @case ('time') {
-                    <hx-time-picker
-                      appTimePickerRole
-                      [attr.name]="key.key"
-                      [ariaLabel]="label(key.key)"
-                      [ngModel]="time(text(key))"
-                      [ngModelOptions]="alone"
-                      [appFieldError]="form.errors()[key.key]"
-                      (ngModelChange)="edit(key.key, clock($event))"
-                    />
-                  }
-                  @case ('zone') {
-                    <hx-select
-                      filter
-                      [inputId]="'zone-' + subject().name"
-                      optionLabel="label"
-                      optionValue="value"
-                      [options]="zones()"
-                      [ngModel]="text(key) || null"
-                      [ngModelOptions]="alone"
-                      [appFieldError]="form.errors()[key.key]"
-                      (ngModelChange)="edit(key.key, $any($event) ?? '')"
-                    />
-                  }
-                  @case ('choice') {
-                    <hx-select
-                      [inputId]="key.key + '-' + subject().name"
-                      optionLabel="label"
-                      optionValue="value"
-                      [options]="choices(key)"
-                      [ngModel]="text(key) || null"
-                      [ngModelOptions]="alone"
-                      [appFieldError]="form.errors()[key.key]"
-                      (ngModelChange)="edit(key.key, $any($event) ?? '')"
-                    />
-                  }
-                  @default {
-                    <input
-                      hx-input
-                      [name]="key.key"
-                      autocomplete="off"
-                      [ngModel]="text(key)"
-                      [ngModelOptions]="alone"
-                      [appFieldError]="form.errors()[key.key]"
-                      (ngModelChange)="edit(key.key, $event)"
-                    />
-                  }
+        <div class="columns">
+          @for (key of group.keys; track key.key) {
+            <div class="row" [attr.data-key]="key.key">
+              @if (!mayChange() || key.unused) {
+                <hx-field [label]="label(key.key)" [hint]="hint(key)" group>
+                  <span class="value">{{ shown(key) }}</span>
+                </hx-field>
+                <!-- A refusal can name a key without a control, which has no error of its own. -->
+                @if (form.errors()[key.key]; as message) {
+                  <p class="error" role="alert">{{ message }}</p>
                 }
-              </hx-field>
-            }
-            @if (key.by && key.at) {
-              <p class="source">Set by {{ key.by }}, <app-ago [at]="key.at" [now]="now()" /></p>
-            } @else if (!mayChange() || key.unused) {
-              <p class="source">Default</p>
-            }
-            @if (mayChange() && key.unused) {
-              <button
-                hx-button
-                variant="text"
-                severity="secondary"
-                size="small"
-                type="button"
-                [attr.aria-label]="removeText() + ': ' + label(key.key)"
-                (click)="removeUnused()"
-              >
-                {{ removeText() }}
-              </button>
-            }
-          </div>
-        }
+              } @else {
+                <hx-field
+                  [label]="label(key.key)"
+                  [hint]="hint(key)"
+                  [inherited]="standard(key)"
+                  [error]="form.errors()[key.key]"
+                >
+                  @switch (key.kind) {
+                    @case ('number') {
+                      <hx-input-number
+                        [attr.name]="key.key"
+                        [maxFractionDigits]="0"
+                        [useGrouping]="false"
+                        [ngModel]="number(text(key))"
+                        [ngModelOptions]="alone"
+                        [appFieldError]="form.errors()[key.key]"
+                        (ngModelChange)="edit(key.key, numberText($event))"
+                      />
+                    }
+                    @case ('amount') {
+                      <!-- In one locale: the amount is written with a point, as the hint says. -->
+                      <hx-input-number
+                        #amount
+                        [attr.name]="key.key"
+                        locale="en-US"
+                        [minFractionDigits]="2"
+                        [maxFractionDigits]="6"
+                        [useGrouping]="false"
+                        [ngModel]="number(text(key))"
+                        [ngModelOptions]="alone"
+                        [appFieldError]="form.errors()[key.key]"
+                        (input)="typed(key.key, $any($event.target).value, amount)"
+                        (ngModelChange)="picked(key.key, $event)"
+                      />
+                    }
+                    @case ('time') {
+                      <hx-time-picker
+                        appTimePickerRole
+                        [attr.name]="key.key"
+                        [ariaLabel]="label(key.key)"
+                        [ngModel]="time(text(key))"
+                        [ngModelOptions]="alone"
+                        [appFieldError]="form.errors()[key.key]"
+                        (ngModelChange)="edit(key.key, clock($event))"
+                      />
+                    }
+                    @case ('zone') {
+                      <hx-select
+                        filter
+                        [inputId]="'zone-' + subject().name"
+                        optionLabel="label"
+                        optionValue="value"
+                        [options]="zones()"
+                        [ngModel]="text(key) || null"
+                        [ngModelOptions]="alone"
+                        [appFieldError]="form.errors()[key.key]"
+                        (ngModelChange)="edit(key.key, $any($event) ?? '')"
+                      />
+                    }
+                    @case ('choice') {
+                      <hx-select
+                        [inputId]="key.key + '-' + subject().name"
+                        optionLabel="label"
+                        optionValue="value"
+                        [options]="choices(key)"
+                        [ngModel]="text(key) || null"
+                        [ngModelOptions]="alone"
+                        [appFieldError]="form.errors()[key.key]"
+                        (ngModelChange)="edit(key.key, $any($event) ?? '')"
+                      />
+                    }
+                    @default {
+                      <input
+                        hx-input
+                        [name]="key.key"
+                        autocomplete="off"
+                        [ngModel]="text(key)"
+                        [ngModelOptions]="alone"
+                        [appFieldError]="form.errors()[key.key]"
+                        (ngModelChange)="edit(key.key, $event)"
+                      />
+                    }
+                  }
+                </hx-field>
+              }
+              @if (key.by && key.at) {
+                <p class="source">Set by {{ key.by }}, <app-ago [at]="key.at" [now]="now()" /></p>
+              } @else if (!mayChange() || key.unused) {
+                <p class="source">Default</p>
+              }
+              @if (mayChange() && key.unused) {
+                <button
+                  hx-button
+                  variant="text"
+                  severity="secondary"
+                  size="small"
+                  type="button"
+                  [attr.aria-label]="removeText() + ': ' + label(key.key)"
+                  (click)="removeUnused()"
+                >
+                  {{ removeText() }}
+                </button>
+              }
+            </div>
+          }
+        </div>
       }
       @if (form.errors()['']; as message) {
         <p class="error" role="alert">{{ message }}</p>
