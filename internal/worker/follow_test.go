@@ -124,8 +124,6 @@ func TestARefusedVersionIsLookedAtAgainAfterAWhileAndAnotherOneAtOnce(t *testing
 func TestAVersionThatIsAskedForAnewIsTriedAtOnce(t *testing.T) {
 	f := newFixture(t)
 	f.dispatcher.wanted = "1.2.0"
-	var seen tries
-	runFollowing(t, f, Follow{Allowed: true, Try: func(_ context.Context, v string) error { seen.add(v); return errors.New("refused") }})
 	refusals := func() (n int) {
 		f.dispatcher.snapshot(func() {
 			for _, r := range f.dispatcher.registrations {
@@ -136,13 +134,26 @@ func TestAVersionThatIsAskedForAnewIsTriedAtOnce(t *testing.T) {
 		})
 		return n
 	}
+	var seen tries
+	second := make(chan int, 1) // the refusals told before the second attempt
+	runFollowing(t, f, Follow{Allowed: true, Try: func(_ context.Context, v string) error {
+		seen.add(v)
+		if len(seen.all()) == 2 {
+			second <- refusals()
+		}
+		return errors.New("refused")
+	}})
 	pulls := func() (n int) { f.dispatcher.snapshot(func() { n = len(f.dispatcher.pulls) }); return n }
-	waitFor(t, "first refusal", func() bool { return refusals() == 1 })
+	waitFor(t, "first refusal", func() bool { return refusals() >= 1 })
+	signalOn(f.worker.settings.changed) // as when the kept worktrees are counted
+	waitFor(t, "the same refusal again", func() bool { return refusals() >= 2 })
 	f.dispatcher.snapshot(func() { f.dispatcher.wanted = "" })
 	before := pulls()
 	waitFor(t, "answers that ask for nothing", func() bool { return pulls() > before+2 })
 	f.dispatcher.snapshot(func() { f.dispatcher.wanted = "1.2.0" })
-	waitFor(t, "second refusal", func() bool { return refusals() == 2 })
+	waitFor(t, "second attempt", func() bool { return len(seen.all()) == 2 })
+	told := <-second
+	waitFor(t, "second refusal", func() bool { return refusals() > told })
 	if got := seen.all(); len(got) != 2 {
 		t.Errorf("tried %v", got)
 	}
