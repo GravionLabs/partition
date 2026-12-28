@@ -21,8 +21,7 @@ func TestAClosedItemHasAnOutcomeAndAMergeByHandCountsInBothOrders(t *testing.T) 
 	w.step(3, closeFirst, flow.StepClosed)
 	w.at(4, closeFirst, events.SourceGitHub, events.PullMerged, `{"pull":3}`)
 
-	r, err := Read(w.ctx, w.store, minute(0), minute(10), "")
-	w.must(err)
+	r := w.report(0, 10, "")
 	got := map[int]string{}
 	for _, i := range r.Items {
 		got[i.Number] = i.Outcome

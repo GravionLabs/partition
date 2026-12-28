@@ -12,7 +12,7 @@ import (
 // The three answers from one read are those of separate reads, also when they
 // are built at the same time, and building them leaves the read as it is.
 func TestTheFiguresOfOneReadAreThoseOfSeparateReads(t *testing.T) {
-	w := newWorld(t)
+	w := newStoreWorld(t)
 	delivered(w)
 	w.keep(ref(1), ref(2))
 	users := map[string]string{repo: "owner"}
@@ -77,7 +77,7 @@ func TestAReadEndsAtItsTime(t *testing.T) {
 	for now, want := range map[int]time.Time{
 		90: minute(60), 30: minute(30).Add(time.Microsecond), -10: minute(0),
 	} {
-		p, err := ReadPeriod(w.ctx, w.store, store.Reader{All: true}, nil, minute(0), minute(60), minute(now), "")
+		p, err := w.ledger.(*memory).period(store.Reader{All: true}, minute(0), minute(60), minute(now), "")
 		w.must(err)
 		r, err := p.Report()
 		w.must(err)

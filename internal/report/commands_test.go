@@ -105,8 +105,8 @@ func TestTheReportHasTheCommandTimeOfTheStoredSessions(t *testing.T) {
 	job := w.start(1, item, flow.RoleImplement)
 	duration, command := int64(100_000), int64(40_000)
 	w.now = minute(2)
-	w.must(w.store.Complete(w.ctx, w.worker, job.LeaseRef, store.Completion{Outcome: protocol.OutcomeSucceeded, Summary: "s",
-		Usage: &protocol.Usage{DurationMS: &duration, CommandMS: &command}}))
+	w.done(job, store.Completion{Outcome: protocol.OutcomeSucceeded, Summary: "s",
+		Usage: &protocol.Usage{DurationMS: &duration, CommandMS: &command}})
 	w.end(12, w.start(11, item, flow.RoleImplement), protocol.OutcomeSucceeded, 1)
 
 	want := `[{"role":"implement","sessions":1,"sessions_without_command_time":1,"mean_duration_seconds":100,"mean_command_seconds":40,"command_share":0.4}]`

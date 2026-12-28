@@ -78,32 +78,50 @@ type CodePerItem struct {
 // ReadComplexity adds the figures of complexity to the report, with those of
 // the period of the same length before it.
 func (r *Report) ReadComplexity(ctx context.Context, s *store.Store) error {
-	before, err := Read(ctx, s, r.Since.Add(-r.Until.Sub(r.Since)), r.Since, r.Repo)
-	if err != nil {
-		return err
-	}
-	r.Complexity, err = readComplexity(ctx, s, before, *r)
-	return err
+	read := func(since, until time.Time) (Report, error) { return Read(ctx, s, since, until, r.Repo) }
+	return r.addComplexity(read, activeItems(ctx, s))
 }
 
 // ReadComplexity adds the figures of complexity of both periods.
 func (c *Comparison) ReadComplexity(ctx context.Context, s *store.Store) error {
-	var err error
-	c.Complexity, err = readComplexity(ctx, s, c.Before.report, c.After.report)
+	return c.addComplexity(activeItems(ctx, s))
+}
+
+// activeSince lists the items that were active in a period.
+type activeSince func(since, until time.Time) ([]store.ActiveItem, error)
+
+func activeItems(ctx context.Context, s *store.Store) activeSince {
+	return func(since, until time.Time) ([]store.ActiveItem, error) { return s.ActiveItems(ctx, since, until) }
+}
+
+// addComplexity is ReadComplexity with the report of the period before from
+// read.
+func (r *Report) addComplexity(read func(since, until time.Time) (Report, error), active activeSince) error {
+	before, err := read(r.Since.Add(-r.Until.Sub(r.Since)), r.Since)
+	if err != nil {
+		return err
+	}
+	r.Complexity, err = complexityBeside(active, before, *r)
 	return err
 }
 
-func readComplexity(ctx context.Context, s *store.Store, before, period Report) (*Complexity, error) {
+func (c *Comparison) addComplexity(active activeSince) error {
+	var err error
+	c.Complexity, err = complexityBeside(active, c.Before.report, c.After.report)
+	return err
+}
+
+func complexityBeside(active activeSince, before, period Report) (*Complexity, error) {
 	out := &Complexity{NotRecorded: notRecorded()}
 	for _, side := range []struct {
 		of   Report
 		into *ComplexityFigures
 	}{{before, &out.Before}, {period, &out.Period}} {
-		recent, err := s.ActiveItems(ctx, side.of.Until.Add(-usedWithin), side.of.Until)
+		recent, err := active(side.of.Until.Add(-usedWithin), side.of.Until)
 		if err != nil {
 			return nil, err
 		}
-		within, err := s.ActiveItems(ctx, side.of.Since, side.of.Until)
+		within, err := active(side.of.Since, side.of.Until)
 		if err != nil {
 			return nil, err
 		}

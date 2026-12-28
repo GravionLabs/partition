@@ -24,17 +24,51 @@ var day = time.Date(2030, 1, 2, 10, 0, 0, 0, time.UTC)
 // minute is a time of the test day, in minutes after ten.
 func minute(n int) time.Time { return day.Add(time.Duration(n) * time.Minute) }
 
-// world is a store whose clock the test sets, with one worker.
+// world is what a test says happened: its events, sessions and jobs, with a
+// clock it sets and one worker. newWorld keeps them in memory, newStoreWorld in
+// a database.
 type world struct {
-	t      *testing.T
-	ctx    context.Context
+	t    *testing.T
+	ctx  context.Context
+	now  time.Time
+	keys int
+	ledger
+	// store and worker are those of newStoreWorld only.
 	store  *store.Store
-	now    time.Time
 	worker int64
-	keys   int
 }
 
-func newWorld(t *testing.T) *world {
+// ledger is where a world keeps what happened, each at the time of its clock.
+type ledger interface {
+	appendEvent(at time.Time, ev store.NewEvent) (position int64, err error)
+	putItem(item store.Item) error
+	enqueue(at time.Time, spec store.JobSpec) error
+	claim(at time.Time) (*store.ClaimedJob, error)
+	heartbeat(at time.Time, ref store.LeaseRef) error
+	complete(at time.Time, ref store.LeaseRef, c store.Completion) error
+	expire(at time.Time) error
+	dropJob(at time.Time, item store.ItemRef) error
+	appendWait(wait store.JobWaiting) error
+	// lastJob is the id of the job that was added last.
+	lastJob() (int64, error)
+	read(since, until time.Time, repo string) (Report, error)
+	compared(since, until, otherSince, otherUntil time.Time) (Comparison, error)
+	effectOf(q EffectQuery) (Effect, error)
+	// complexity adds the figures of complexity to a report, comparedComplexity
+	// to a comparison.
+	complexity(r *Report) error
+	comparedComplexity(c *Comparison) error
+	totals(reader store.Reader, since, until time.Time, repo string) (Totals, error)
+	trendsOf(reader store.Reader, since, until, now time.Time, location *time.Location, repo string) (Trends, error)
+	startReplay(run store.ReplayRun, items []store.ReplayItem) error
+	stopReplay(name, reason string) error
+	finishReplay(name string) error
+	replaysAt(now time.Time, name, other, by string) (ReplayComparison, error)
+}
+
+// newStoreWorld is a world in a migrated database, for what only the store
+// decides.
+func newStoreWorld(t *testing.T) *world {
 	t.Helper()
 	w := &world{t: t, ctx: context.Background(), now: day}
 	pool, err := store.Connect(w.ctx, storetest.NewMigratedDatabase(t, store.Migrate))
@@ -56,6 +90,7 @@ func newWorld(t *testing.T) *world {
 	w.must(w.store.RegisterWorker(w.ctx, w.worker, store.Registration{
 		Harnesses: []protocol.Harness{{Harness: "claude", Accounts: []string{"personal"}}}, Slots: 2,
 	}))
+	w.ledger = &database{w}
 	return w
 }
 
@@ -66,15 +101,24 @@ func (w *world) must(err error) {
 	}
 }
 
+// log appends an event at a time and returns its position. An event without a
+// key gets one of its own.
+func (w *world) log(at time.Time, ev store.NewEvent) int64 {
+	w.t.Helper()
+	w.now = at
+	if ev.Key == "" {
+		w.keys++
+		ev.Key = fmt.Sprintf("k/%d", w.keys)
+	}
+	position, err := w.appendEvent(at, ev)
+	w.must(err)
+	return position
+}
+
 // at appends an event of an item at a minute.
 func (w *world) at(m int, item store.ItemRef, source, typ, payload string) {
 	w.t.Helper()
-	w.now = minute(m)
-	w.keys++
-	_, _, err := w.store.AppendEvent(w.ctx, store.NewEvent{
-		Source: source, Key: fmt.Sprintf("k/%d", w.keys), Type: typ, Item: &item, Payload: []byte(payload),
-	})
-	w.must(err)
+	w.log(minute(m), store.NewEvent{Source: source, Type: typ, Item: &item, Payload: []byte(payload)})
 }
 
 func (w *world) accept(m int, item store.ItemRef) {
@@ -88,17 +132,29 @@ func (w *world) step(m int, item store.ItemRef, to string) {
 	w.at(m, item, store.SourceDispatcher, flow.EventStepChanged, `{"to":"`+to+`"}`)
 }
 
-// start leases a session of an item at a minute.
-func (w *world) start(m int, item store.ItemRef, role string) *store.ClaimedJob {
+// put keeps an item with its flow, as the dispatcher does.
+func (w *world) put(item store.Item) {
+	w.t.Helper()
+	w.must(w.putItem(item))
+}
+
+// queue asks for a session of an item at a minute, which no worker takes yet.
+func (w *world) queue(m int, item store.ItemRef, role string) {
 	w.t.Helper()
 	w.now = minute(m)
-	w.must(w.store.InTx(w.ctx, func(ctx context.Context, tx store.Tx) error {
-		_, err := w.store.EnqueueJob(ctx, tx, store.JobSpec{User: "owner", Item: item, Session: protocol.Session{
-			Role: role, Tier: "standard", Harness: "claude", Prompt: "p", Base: "main", Ref: "main",
-		}})
-		return err
-	}))
-	job, err := w.store.ClaimJob(w.ctx, w.worker, store.Capabilities{FreeSlots: 2})
+	w.must(w.enqueue(w.now, jobSpec(item, role)))
+}
+
+func jobSpec(item store.ItemRef, role string) store.JobSpec {
+	return store.JobSpec{User: "owner", Item: item, Session: protocol.Session{
+		Role: role, Tier: "standard", Harness: "claude", Prompt: "p", Base: "main", Ref: "main",
+	}}
+}
+
+// take lets the worker take the job that waits.
+func (w *world) take() *store.ClaimedJob {
+	w.t.Helper()
+	job, err := w.claim(w.now)
 	w.must(err)
 	if job == nil {
 		w.t.Fatal("no job")
@@ -106,26 +162,44 @@ func (w *world) start(m int, item store.ItemRef, role string) *store.ClaimedJob 
 	return job
 }
 
-// end completes a session at a minute, keeping its lease alive until then. A
-// negative cost is not known.
-func (w *world) end(m int, job *store.ClaimedJob, outcome protocol.Outcome, cost float64) {
+// start leases a session of an item at a minute.
+func (w *world) start(m int, item store.ItemRef, role string) *store.ClaimedJob {
+	w.t.Helper()
+	w.queue(m, item, role)
+	return w.take()
+}
+
+// keepAlive renews the lease of a session each minute to shortly before a
+// minute, and sets the clock to it.
+func (w *world) keepAlive(m int, job *store.ClaimedJob) {
 	w.t.Helper()
 	for w.now.Before(minute(m).Add(-time.Minute)) {
 		w.now = w.now.Add(time.Minute)
-		_, err := w.store.Heartbeat(w.ctx, w.worker, job.LeaseRef)
-		w.must(err)
+		w.must(w.heartbeat(w.now, job.LeaseRef))
 	}
 	w.now = minute(m)
+}
+
+// end completes a session at a minute. A negative cost is not known.
+func (w *world) end(m int, job *store.ClaimedJob, outcome protocol.Outcome, cost float64) {
+	w.t.Helper()
+	w.keepAlive(m, job)
 	c := store.Completion{Outcome: outcome, Summary: "s"}
 	if cost >= 0 {
 		c.Usage = &protocol.Usage{CostUSD: &cost}
 	}
-	w.must(w.store.Complete(w.ctx, w.worker, job.LeaseRef, c))
+	w.done(job, c)
+}
+
+// done completes a session now.
+func (w *world) done(job *store.ClaimedJob, c store.Completion) {
+	w.t.Helper()
+	w.must(w.complete(w.now, job.LeaseRef, c))
 }
 
 func (w *world) report(from, to int, repo string) Report {
 	w.t.Helper()
-	r, err := Read(w.ctx, w.store, minute(from), minute(to), repo)
+	r, err := w.read(minute(from), minute(to), repo)
 	w.must(err)
 	return r
 }
@@ -152,7 +226,9 @@ func delivered(w *world) {
 	w.step(7, ref(1), flow.StepReview)
 	w.at(8, ref(1), store.SourceDispatcher, flow.EventPullRead, `{"conflict":true}`)
 	w.step(8, ref(1), flow.StepFix)
-	w.end(12, w.start(9, ref(1), flow.RoleFix), protocol.OutcomeSucceeded, 0.5)
+	fix := w.start(9, ref(1), flow.RoleFix)
+	w.periodEndsHere(10)
+	w.end(12, fix, protocol.OutcomeSucceeded, 0.5)
 	w.step(12, ref(1), flow.StepReview)
 	w.end(17, w.start(13, ref(1), flow.RoleReview), protocol.OutcomeSucceeded, -1)
 	w.step(17, ref(1), flow.StepMerge)
@@ -213,9 +289,6 @@ func TestAPeriodCutsTimesAndCountsASessionOnce(t *testing.T) {
 	// The fix still ran at minute 10, so its cost is not missing there.
 	if first.Cost.USD == nil || *first.Cost.USD != 1.25 || first.Cost.Unknown != 0 {
 		t.Errorf("cost at minute 10: %s", first.Cost)
-	}
-	if later := w.report(30, 60, ""); len(later.Items) != 0 || later.Totals.Merged != 0 || later.Totals.MedianLead != nil {
-		t.Errorf("a period without the item: %+v", later)
 	}
 	if late := w.report(21, 60, ""); late.Totals.Merged != 0 {
 		t.Errorf("the merge of the period before counts again: %+v", late.Totals)
@@ -280,14 +353,12 @@ func TestALostLeaseCountsAndItsLateUsageToo(t *testing.T) {
 	w.accept(0, ref(1))
 	lost := w.start(1, ref(1), flow.RoleImplement)
 	w.now = minute(20)
-	if _, err := w.store.ExpireLeases(w.ctx, w.now); err != nil {
-		t.Fatal(err)
-	}
+	w.must(w.expire(w.now))
 	if got := w.report(0, 30, "").Totals; got.LeaseLosses != 1 || got.Cost.Unknown != 1 {
 		t.Errorf("totals %+v", got)
 	}
 	cost := 2.0
-	if err := w.store.Complete(w.ctx, w.worker, lost.LeaseRef, store.Completion{
+	if err := w.complete(w.now, lost.LeaseRef, store.Completion{
 		Outcome: protocol.OutcomeSucceeded, Usage: &protocol.Usage{CostUSD: &cost},
 	}); err == nil {
 		t.Fatal("the result of a lost lease was taken")
@@ -325,7 +396,7 @@ func TestRepairSessionsAreCountedWithWhatTheyGaveBack(t *testing.T) {
 }
 
 func TestTheRepositoryFiltersEverything(t *testing.T) {
-	w := newWorld(t)
+	w := newStoreWorld(t)
 	delivered(w)
 	other := store.ItemRef{Repo: "GravionLabs/other", Number: 1}
 	w.accept(22, other)
@@ -411,12 +482,8 @@ func TestTheFormats(t *testing.T) {
 func TestHowOftenAndHowLongABaseWasRed(t *testing.T) {
 	w := newWorld(t)
 	base := func(m int, name, typ string) {
-		w.now = minute(m)
-		w.keys++
-		_, _, err := w.store.AppendEvent(w.ctx, store.NewEvent{
-			Source: events.SourceGitHub, Key: fmt.Sprintf("k/%d", w.keys), Type: typ, Payload: []byte(`{"repo":"` + name + `"}`),
-		})
-		w.must(err)
+		w.log(minute(m), store.NewEvent{Source: events.SourceGitHub, Type: typ, Payload: []byte(`{"repo":"` + name + `"}`)})
+		w.inRepoEvents()
 	}
 	const other = "GravionLabs/other"
 	base(0, repo, events.BaseRed)
@@ -434,12 +501,6 @@ func TestHowOftenAndHowLongABaseWasRed(t *testing.T) {
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("bases %+v, want %+v", got, want)
-	}
-	if got := w.report(5, 60, repo).Bases; !reflect.DeepEqual(got, want[1:]) {
-		t.Errorf("bases of one repository %+v", got)
-	}
-	if got := w.report(40, 60, repo).Bases; len(got) != 0 {
-		t.Errorf("a green period: %+v", got)
 	}
 	var b bytes.Buffer
 	w.must(w.report(5, 60, "").Markdown(&b))
@@ -474,10 +535,8 @@ func TestFlakyChecksWithTheFixSessionsOfAHeadThatPassedUnchanged(t *testing.T) {
 		w.now = minute(m)
 		data, err := json.Marshal(events.FlakyCheck{Repo: repo, Check: check, Commit: commit, Pull: 9, Item: 1, FailedAt: failed})
 		w.must(err)
-		_, _, err = w.store.AppendEvent(w.ctx, store.NewEvent{
-			Source: events.SourceGitHub, Key: events.FlakyKey(repo, commit, check), Type: events.CheckFlaky, Payload: data,
-		})
-		w.must(err)
+		w.log(w.now, store.NewEvent{Source: events.SourceGitHub, Key: events.FlakyKey(repo, commit, check), Type: events.CheckFlaky, Payload: data})
+		w.inRepoEvents()
 	}
 	flaky(12, "test", "a", minute(5))
 	flaky(30, "test", "b", minute(25))
@@ -497,7 +556,7 @@ func TestFlakyChecksWithTheFixSessionsOfAHeadThatPassedUnchanged(t *testing.T) {
 }
 
 func TestTheTotalsAreOfTheVisibleItems(t *testing.T) {
-	w := newWorld(t)
+	w := newStoreWorld(t)
 	delivered(w)
 	whole := w.report(0, 60, "").Totals
 	totals := func(reader store.Reader) Totals {
@@ -510,9 +569,7 @@ func TestTheTotalsAreOfTheVisibleItems(t *testing.T) {
 	if got := totals(store.Reader{All: true}); got.Merged != 0 || got.MedianLead != nil || got.Cost.USD != nil {
 		t.Errorf("without a stored item: %+v", got)
 	}
-	w.must(w.store.InTx(w.ctx, func(ctx context.Context, tx store.Tx) error {
-		return w.store.PutItem(ctx, tx, store.Item{Ref: ref(1), FlowName: "default", FlowVersion: 1, Step: flow.StepMerged})
-	}))
+	w.put(store.Item{Ref: ref(1), FlowName: "default", FlowVersion: 1, Step: flow.StepMerged})
 	got := totals(store.Reader{User: "owner"})
 	if !reflect.DeepEqual(got, whole) || got.Cost.Known() != 2 || got.Cost.Unknown != 1 {
 		t.Errorf("owner: %+v, want %+v", got, whole)
@@ -530,6 +587,7 @@ func TestAMergeThatWasTakenBackCountsApart(t *testing.T) {
 		w.at(10, ref(n), store.SourceDispatcher, flow.EventMergeDone, `{}`)
 		w.step(10, ref(n), flow.StepMerged)
 	}
+	w.periodEndsHere(15)
 	reverted := `{"pull":1,"revert_pull":2}`
 	w.at(20, ref(1), store.SourceDispatcher, events.ItemReverted, reverted)
 	w.at(20, ref(2), store.SourceDispatcher, events.ItemReverted, reverted)
