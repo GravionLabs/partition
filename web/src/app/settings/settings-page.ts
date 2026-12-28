@@ -29,7 +29,6 @@ import { changes, isAdmin, isOperator, Me } from '../data/me';
 import { StateStore } from '../data/state.store';
 import { PageTitle } from '../page-title';
 import type { ReadMe, ReadSetting } from '../data/read';
-import { Ago } from '../room/ago';
 import { injectNow } from '../room/page';
 import { CostLimitForm } from './cost-limit-form';
 import { LabelForm } from './label-form';
@@ -45,18 +44,18 @@ import { RepositoryList } from './repository-list';
 import { RepositorySettings } from './repository-settings';
 import { LimitsPage } from './limits-page';
 import { viewPage } from './limits-tabs';
+import { WorkerDefaults } from './worker-defaults';
+import { WorkerFileKeys } from './worker-file-keys';
+import { WorkerPage } from './worker-page';
+import { tabFor, tabsFor, tabWords, workerBase, workerPageId, workerViewPage } from './worker-tabs';
+import type { WorkerValues } from './worker-values';
 import { type Card, limitWhy, page, repositoriesOf, type WorkerCard } from './settings-view';
 import { type Repository, reviewKind } from './repository';
-import { ScheduleForm } from './schedule-form';
 import { rowStyles } from './setting-form';
 import { Sends } from './setting-save';
 import { nowAndNext } from './slots';
 import { describe, type Schedule } from './values';
-import { WorkerFileKeys } from './worker-file-keys';
-import { WorkerSettings } from './worker-settings';
-import { WorkerSlots } from './worker-slots';
 import { WorkerTable } from './worker-table';
-import type { WorkerValues } from './worker-values';
 import { Workers, type WorkerName } from './workers';
 
 /** Below this width the view shows one column: first the list, then the page. */
@@ -84,19 +83,6 @@ const promptsPage = 'prompts';
 const flowsPage = 'flows';
 const tasksPage = 'tasks';
 
-/** The item of the slots on the page of the worker whose schedule item is `item`. */
-const slotsItem = (item: string) => `slots ${item}`;
-
-/** The item of the settings on the page of the worker whose schedule item is `item`. */
-const settingsItem = (item: string) => `settings ${item}`;
-
-/** The item of the actions on the page of the worker whose schedule item is `item`. */
-const actionsItem = (item: string) => `actions ${item}`;
-
-/** The id of the page of a worker, which is also its path below `/settings`. A worker name may
- * have a dot, and the dispatcher takes a last segment with a dot for a file, so one more follows. */
-const workerPage = (user: string, worker: string) => `workers/${user}/${worker}/schedule`;
-
 const keyOf = (s: { name: string; repo?: string; user?: string; worker?: string }) =>
   `${s.name} ${s.repo?.toLowerCase() ?? ''} ${s.user ?? ''} ${s.worker ?? ''}`;
 
@@ -108,7 +94,6 @@ const keyOf = (s: { name: string; repo?: string; user?: string; worker?: string 
 @Component({
   selector: 'app-settings-page',
   imports: [
-    Ago,
     CostLimitForm,
     FixedLabels,
     LastChange,
@@ -123,10 +108,9 @@ const keyOf = (s: { name: string; repo?: string; user?: string; worker?: string 
     RepositoryAddForm,
     RepositoryList,
     RepositorySettings,
-    ScheduleForm,
+    WorkerDefaults,
     WorkerFileKeys,
-    WorkerSettings,
-    WorkerSlots,
+    WorkerPage,
     WorkerTable,
     Workers,
   ],
@@ -149,11 +133,6 @@ const keyOf = (s: { name: string; repo?: string; user?: string; worker?: string 
       .back {
         align-self: flex-start;
       }
-      .worker-actions {
-        display: flex;
-        flex-wrap: wrap;
-        gap: var(--h-space-2);
-      }
       ul {
         margin: 0;
         padding: 0;
@@ -167,7 +146,14 @@ const keyOf = (s: { name: string; repo?: string; user?: string; worker?: string 
     }
     @if (cards(); as cards) {
       @if (narrow() && shown()) {
-        <button hx-button variant="text" severity="secondary" class="back" type="button" (click)="leaveFor('')">
+        <button
+          hx-button
+          variant="text"
+          severity="secondary"
+          class="back"
+          type="button"
+          (click)="leaveFor('')"
+        >
           <i class="pi pi-arrow-left" aria-hidden="true"></i> All settings
         </button>
       }
@@ -260,10 +246,10 @@ const keyOf = (s: { name: string; repo?: string; user?: string; worker?: string 
           } @else if (item.id === 'worker-defaults') {
             @if (cards.defaults; as defaults) {
               <p>A default holds for each worker without a value of its own.</p>
-              <app-worker-settings
+              <app-worker-defaults
                 [setting]="defaults"
                 [workers]="cards.ownValues"
-                [mayChange]="true"
+                [now]="now()"
                 (answered)="take($event)"
               />
             } @else {
@@ -285,81 +271,19 @@ const keyOf = (s: { name: string; repo?: string; user?: string; worker?: string 
             </p>
           } @else {
             @for (card of cards.schedules; track card.id) {
-              @if (actionsItem(card.id) === item.id && cards.admin) {
-                <p>
-                  The worker is started on its machine: partition starts and stops no process there.
-                </p>
-                <p class="add worker-actions">
-                  @if (card.worker) {
-                    <button hx-button severity="secondary" type="button" (click)="workers().askNewToken(nameOf(card))">
-                      New token
-                    </button>
-                  }
-                  <button
-                    hx-button
-                    variant="outlined" severity="danger"
-                    type="button"
-                    (click)="workers().askRemove(nameOf(card))"
-                  >
-                    Remove worker
-                  </button>
-                </p>
-              }
-              @if (settingsItem(card.id) === item.id) {
-                <app-worker-settings
-                  [setting]="card.values"
-                  [name]="card.title"
-                  [defaults]="cards.defaults ? $any(cards.defaults.value) : undefined"
-                  [worker]="card.worker"
-                  [mayChange]="card.mayChange"
-                  [why]="card.why"
-                  (answered)="take($event)"
-                />
-                <app-worker-file-keys />
-              }
-              @if (slotsItem(card.id) === item.id) {
-                <app-worker-slots
-                  [user]="card.user"
-                  [worker]="card.worker"
-                  [why]="card.limitWhy"
-                  [now]="now()"
-                />
-              }
               @if (card.id === item.id) {
-                @if (card.next.length) {
-                  <hx-field label="Now and next" hint="As the dispatcher says it" group>
-                    <ul class="value next">
-                      @for (line of card.next; track $index) {
-                        <li>{{ line }}</li>
-                      }
-                    </ul>
-                  </hx-field>
-                }
-                <hx-field label="In force" [hint]="card.why || 'The schedule that is set'" group>
-                  <ul class="value">
-                    @for (line of card.lines; track $index) {
-                      <li>{{ line }}</li>
-                    }
-                  </ul>
-                </hx-field>
-                <hx-field label="Last change" hint="Who set it, and when" group>
-                  <span class="changed">
-                    @if (card.setting.at; as at) {
-                      Changed by {{ card.setting.by }},
-                      <app-ago [at]="at" [now]="now()" />
-                    } @else {
-                      Never changed.
-                    }
-                  </span>
-                </hx-field>
-                @if (card.mayChange) {
-                  <app-schedule-form
-                    [setting]="card.setting"
-                    [worker]="card.title"
-                    [timeZone]="timeZone"
-                    (answered)="take($event)"
-                  />
-                }
+                <app-worker-page
+                  [card]="card"
+                  [admin]="cards.admin"
+                  [defaults]="cards.defaults ? $any(cards.defaults.value) : undefined"
+                  [now]="now()"
+                  [timeZone]="timeZone"
+                  [address]="address()"
+                  (picked)="open($event)"
+                  (answered)="take($event)"
+                  (newToken)="workers().askNewToken(nameOf(card))"
+                  (removal)="workers().askRemove(nameOf(card))"
+                />
               }
             }
           }
@@ -387,7 +311,9 @@ const keyOf = (s: { name: string; repo?: string; user?: string; worker?: string 
       >
         <p>What you typed is not saved.</p>
         <div hxDialogFooter>
-          <button hx-button variant="text" severity="secondary" type="button" (click)="keep()">Keep editing</button>
+          <button hx-button variant="text" severity="secondary" type="button" (click)="keep()">
+            Keep editing
+          </button>
           <button hx-button severity="danger" type="button" (click)="discard()">Discard</button>
         </div>
       </hx-dialog>
@@ -397,9 +323,6 @@ const keyOf = (s: { name: string; repo?: string; user?: string; worker?: string 
   `,
 })
 export class SettingsPage {
-  protected readonly slotsItem = slotsItem;
-  protected readonly settingsItem = settingsItem;
-  protected readonly actionsItem = actionsItem;
   protected readonly workers = viewChild.required(Workers);
   private readonly api = inject(Api);
   protected readonly store = inject(StateStore);
@@ -431,20 +354,24 @@ export class SettingsPage {
     { initialValue: '' },
   );
   /** The repository and group the address names, null for none. */
-  private readonly named = computed(() => repositoryPlace(this.address()), { equal: samePlace });
+  private readonly named = computed(() => repositoryPlace(this.address()), {
+    equal: samePlace,
+  });
   /** The repository page that is shown. It follows the address, unless something is typed. */
   protected readonly opened = signal<Place | null>(null);
   private readonly limitsPage = viewChild(LimitsPage);
+  private readonly workerPage = viewChild(WorkerPage);
+  private readonly workerDefaults = viewChild(WorkerDefaults);
   /** The page of the view that the address asks for; that of a repository is within the one of the
    * repositories. */
   private readonly target = computed(() =>
-    this.opened() || this.named() ? repositoriesPage : viewPage(this.address()),
+    this.opened() || this.named() ? repositoriesPage : workerViewPage(viewPage(this.address())),
   );
-  /** The page that is shown: that of the address, unless something is typed in a page of limits. */
+  /** The page that is shown: that of the address, unless something is typed in it. */
   protected readonly shown = linkedSignal<string, string>({
     source: this.target,
     computation: (target, previous) =>
-      previous && untracked(() => this.limitsPage()?.dirty()) ? previous.value : target,
+      previous && untracked(() => this.typedPage()?.dirty()) ? previous.value : target,
   });
   private readonly view = viewChild(HxSettingsView);
   protected readonly adding = signal(false);
@@ -512,7 +439,7 @@ export class SettingsPage {
       const mayChange = changes(me, user);
       return {
         id,
-        page: workerPage(user ?? '', worker ?? ''),
+        page: workerPageId(user ?? '', worker ?? ''),
         title: `${user} / ${worker}`,
         setting,
         mayChange,
@@ -626,7 +553,7 @@ export class SettingsPage {
       untracked(() => {
         if (samePlace(named, this.opened())) {
           this.asking.set(false);
-        } else if (this.repositoryForm()?.dirty() || this.limitsPage()?.dirty()) {
+        } else if (this.repositoryForm()?.dirty() || this.typedPage()?.dirty()) {
           this.asking.set(true);
         } else {
           this.show(named);
@@ -634,11 +561,11 @@ export class SettingsPage {
       });
     });
 
-    // The address left a page of limits with something typed: ask what becomes of it.
+    // The address left a page with something typed: ask what becomes of it.
     effect(() => {
       const target = this.target();
       untracked(() => {
-        if (this.limitsPage()?.dirty() && target !== this.shown()) {
+        if (this.typedPage()?.dirty() && target !== this.shown()) {
           this.asking.set(true);
         }
       });
@@ -692,14 +619,26 @@ export class SettingsPage {
           }),
           this.registry.registerPage(
             page(
-              { id: costPage, group: general, title: titles[costPage], order: 1, wide: true },
+              {
+                id: costPage,
+                group: general,
+                title: titles[costPage],
+                order: 1,
+                wide: true,
+              },
               ['Cost limit of the day', 'cost', 'Limit in USD a day'],
             ),
           ),
           this.registry.registerPage(this.repositoriesView(general)),
           this.registry.registerPage(
             page(
-              { id: labelsPage, group: general, title: titles[labelsPage], order: 3, wide: true },
+              {
+                id: labelsPage,
+                group: general,
+                title: titles[labelsPage],
+                order: 3,
+                wide: true,
+              },
               ['Labels of the instance', 'labels', 'Accept label and skip labels'],
             ),
           ),
@@ -716,18 +655,28 @@ export class SettingsPage {
             ),
           ),
           this.registry.registerPage(
-            page({ id: flowsPage, group: general, title: titles[flowsPage], order: 5, wide: true }, [
-              'Limits of the policies',
-              'flows',
-              'Limits of the flows',
-            ]),
+            page(
+              {
+                id: flowsPage,
+                group: general,
+                title: titles[flowsPage],
+                order: 5,
+                wide: true,
+              },
+              ['Limits of the policies', 'flows', 'Limits of the flows'],
+            ),
           ),
           this.registry.registerPage(
-            page({ id: tasksPage, group: general, title: titles[tasksPage], order: 6, wide: true }, [
-              'Kinds of task and backup',
-              'tasks',
-              'Limits of the tasks and time of the backup',
-            ]),
+            page(
+              {
+                id: tasksPage,
+                group: general,
+                title: titles[tasksPage],
+                order: 6,
+                wide: true,
+              },
+              ['Kinds of task and backup', 'tasks', 'Limits of the tasks and time of the backup'],
+            ),
           ),
           ...(pages.all
             ? [
@@ -767,18 +716,8 @@ export class SettingsPage {
               page(
                 // Wide: an entry of the table takes one line.
                 { id: w.id, group: workersGroup, title: w.title, wide: true },
-                ['Slots', slotsItem(w.item), 'Slots and limit by hand'],
-                ['Settings', settingsItem(w.item), 'Paths, slots and limits'],
-                ['Schedule', w.item, 'Schedule'],
-                ...(pages.admin
-                  ? [
-                      ['Token and removal', actionsItem(w.item), 'New token and removal'] as [
-                        string,
-                        string,
-                        string,
-                      ],
-                    ]
-                  : []),
+                // One part: the page has tabs of its own, whose words the search reads here.
+                ['', w.item, tabWords(tabsFor(pages.admin))],
               ),
             ),
           ),
@@ -791,7 +730,13 @@ export class SettingsPage {
   /** The page of the repositories; its one section is named after the repository that is shown. */
   private repositoriesView(group: string): HxSettingsPage {
     const entry = page(
-      { id: repositoriesPage, group, title: titles[repositoriesPage], order: 2, wide: true },
+      {
+        id: repositoriesPage,
+        group,
+        title: titles[repositoriesPage],
+        order: 2,
+        wide: true,
+      },
       ['Listed repositories', 'repositories', 'Repositories'],
     );
     const listed = entry.sections();
@@ -810,7 +755,7 @@ export class SettingsPage {
 
   /** The page of a removed worker is gone with it. */
   protected workerRemoved({ user, worker }: WorkerName): void {
-    if (this.address() === workerPage(user, worker)) {
+    if (this.address().startsWith(`${workerBase(user, worker)}/`)) {
       this.open(addWorkerPage);
     }
   }
@@ -833,10 +778,18 @@ export class SettingsPage {
       return;
     }
     const dirty = this.dirty();
-    this.open(id);
+    this.open(this.searched(id));
     if (dirty) {
       this.stay(this.view()!);
     }
+  }
+
+  /** For a worker picked from a search that names one of its tabs, the address of that tab. */
+  private searched(id: string): string {
+    const worker = this.pages()?.workers.find((w) => w.id === id);
+    const view = this.view() as unknown as { query?: () => string } | undefined;
+    const tab = worker && tabFor(view?.query?.() ?? '', worker.title, tabsFor(this.pages()!.admin));
+    return tab ? id.replace(/[^/]+$/, tab) : id;
   }
 
   /**
@@ -914,7 +867,7 @@ export class SettingsPage {
       if (opened && !samePlace(this.named(), opened)) {
         this.open(repositoryPath(opened));
       } else if (this.shown() !== this.target()) {
-        this.open(this.limitsPage()?.here() ?? this.shown());
+        this.open((this.limitsPage() ?? this.workerPage())?.here() ?? this.shown());
       }
     }
   }
@@ -925,7 +878,7 @@ export class SettingsPage {
     this.leaving = null;
     this.adding.set(false);
     this.repositoryForm()?.discard();
-    this.limitsPage()?.discard();
+    this.typedPage()?.discard();
     if (leaving) {
       leaving(true);
     } else {
@@ -936,8 +889,15 @@ export class SettingsPage {
 
   private dirty(): boolean {
     return !!(
-      this.repositoryForm()?.dirty() || this.addForm()?.dirty() || this.limitsPage()?.dirty()
+      this.repositoryForm()?.dirty() ||
+      this.addForm()?.dirty() ||
+      this.typedPage()?.dirty()
     );
+  }
+
+  /** The shown page that keeps what is typed, beside that of a repository. */
+  private typedPage() {
+    return this.limitsPage() ?? this.workerPage() ?? this.workerDefaults();
   }
 
   private show(place: Place | null): void {

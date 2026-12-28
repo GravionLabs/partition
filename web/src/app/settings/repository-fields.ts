@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, input } from '@angular/co
 import { HxCheckbox } from '@gravionlabs/helix-ui';
 import type { RepositoryDraft } from './repository';
 import { type Switch, switches } from './repository-switches';
+import { columnStyles } from './form-columns';
 import { formStyles, type injectForm } from './setting-form';
 
 /** The form of one group of the page of a repository. */
@@ -9,13 +10,19 @@ export type RepositoryForm = ReturnType<typeof injectForm<RepositoryDraft>>;
 
 export const groupStyles = [
   formStyles,
+  columnStyles,
   `
+    /* The group is the grid: each field or switch, with what it says, is one cell. */
     :host {
+      display: block;
+      width: 100%;
+    }
+    :host(.cell),
+    .cell {
       display: flex;
       flex-direction: column;
       align-items: flex-start;
       gap: var(--h-space-4);
-      width: 100%;
     }
     .why {
       margin: 0;
@@ -59,6 +66,7 @@ const others = {
   imports: [HxCheckbox],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: groupStyles,
+  host: { class: 'cell' },
   template: `
     <label>
       <input

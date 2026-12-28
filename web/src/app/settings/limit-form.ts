@@ -17,6 +17,7 @@ import { Follower } from '../data/follower';
 import type { ReadWorker } from '../data/read';
 import { exact } from '../room/time';
 import { numberOf, textOf } from './controls';
+import { columnStyles } from './form-columns';
 import { injectInvalidFocus, recheck, rowStyles } from './setting-form';
 import { Sends, saveWithin } from './setting-save';
 import { slotCount } from './slots';
@@ -47,6 +48,7 @@ const describeLimit = (slots: number, until?: string) =>
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [
     rowStyles,
+    columnStyles,
     `
       p:empty {
         margin: 0;
@@ -71,35 +73,39 @@ const describeLimit = (slots: number, until?: string) =>
       novalidate
       (submit)="$event.preventDefault(); submit()"
     >
-      <hx-field
-        label="Limit in slots"
-        [hint]="'A whole number from 0 to ' + worker().slots"
-        [error]="errors()['slots']"
-      >
-        <hx-input-number
-          name="slots"
-          [min]="0"
-          [max]="worker().slots"
-          [maxFractionDigits]="0"
-          [useGrouping]="false"
-          [value]="number(slots())"
-          (valueChange)="slots.set(text($event)); errors.set({})"
-        />
-      </hx-field>
-      <hx-field
-        label="Until"
-        [hint]="untilInForce() + '. In the time of your browser; empty for a limit without an end'"
-        [error]="errors()['until']"
-      >
-        <input
-          #untilInput
-          hx-input
-          type="datetime-local"
-          name="until"
-          [value]="until()"
-          (input)="until.set($any($event.target).value); errors.set({})"
-        />
-      </hx-field>
+      <div class="columns">
+        <hx-field
+          label="Limit in slots"
+          [hint]="'A whole number from 0 to ' + worker().slots"
+          [error]="errors()['slots']"
+        >
+          <hx-input-number
+            name="slots"
+            [min]="0"
+            [max]="worker().slots"
+            [maxFractionDigits]="0"
+            [useGrouping]="false"
+            [value]="number(slots())"
+            (valueChange)="slots.set(text($event)); errors.set({})"
+          />
+        </hx-field>
+        <hx-field
+          label="Until"
+          [hint]="
+            untilInForce() + '. In the time of your browser; empty for a limit without an end'
+          "
+          [error]="errors()['until']"
+        >
+          <input
+            #untilInput
+            hx-input
+            type="datetime-local"
+            name="until"
+            [value]="until()"
+            (input)="until.set($any($event.target).value); errors.set({})"
+          />
+        </hx-field>
+      </div>
       @if (errors()['']; as message) {
         <p class="error" role="alert">{{ message }}</p>
       }
@@ -188,6 +194,18 @@ export class LimitForm {
         untracked(() => this.sends.forget(this.subject()));
       }
     });
+  }
+
+  /** Whether something is typed that is not on its way. */
+  dirty(): boolean {
+    return !this.sending() && !!(this.slots() || this.until());
+  }
+
+  discard(): void {
+    this.slots.set('');
+    this.until.set('');
+    this.errors.set({});
+    this.hxForm().reset();
   }
 
   protected next(question: Question): string {

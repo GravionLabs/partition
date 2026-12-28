@@ -464,8 +464,19 @@ func TestTheControlRoomInABrowser(t *testing.T) {
 	b.Call("Input.dispatchKeyEvent", map[string]any{"type": "keyDown", "key": "Enter", "windowsVirtualKeyCode": 13, "text": "\r"})
 	b.Call("Input.dispatchKeyEvent", map[string]any{"type": "keyUp", "key": "Enter", "windowsVirtualKeyCode": 13})
 	form := `document.querySelector('form[aria-label="Schedule of owner / mac"]')`
-	b.Until("the page of the worker", form+` !== null`, 5*time.Second)
-	b.Expect("the address names the page", `location.pathname === '/settings/workers/owner/mac/schedule'`)
+	// The worker opens at its first tab; showTab goes to another one.
+	tabOf := func(name string) string {
+		return `[...document.querySelectorAll('app-worker-page [role="tab"]')].find((t) => t.textContent.trim() === '` + name + `')`
+	}
+	showTab := func(name, shown string) {
+		b.Eval(tabOf(name) + `.click()`)
+		b.Until("the tab "+name, shown+` !== null`, 5*time.Second)
+	}
+	slots := `document.querySelector('app-worker-slots')`
+	b.Until("the page of the worker", slots+` !== null`, 5*time.Second)
+	b.Expect("the address names the tab", `location.pathname === '/settings/workers/owner/mac/slots'`)
+	showTab("Schedule", form)
+	b.Expect("the address names the schedule", `location.pathname === '/settings/workers/owner/mac/schedule'`)
 	b.Expect("no empty entry", form+`.querySelector('input, table') === null`)
 	still()
 	b.Screenshot("settings-empty-narrow.png")
@@ -512,14 +523,15 @@ func TestTheControlRoomInABrowser(t *testing.T) {
 	b.Screenshot("settings-refused.png")
 	typeIn("to", "06:00")
 	submit()
-	b.Until("saved", `document.querySelector('app-settings-page').textContent.includes('mon 22:00–06:00: 1 slot')
+	b.Until("saved", `document.querySelector('app-settings-page').textContent.includes('Saved.')
 		&& document.querySelector('app-settings-page').textContent.includes('Changed by owner')`, 10*time.Second)
 	b.Expect("no sideways scrolling of the settings at 400 px", fits)
 	still()
 	b.Screenshot("settings-narrow.png")
 
-	// The same page limits the slots by hand.
+	// The tab of the slots limits them by hand.
 	limit := `document.querySelector('form[aria-label="Limit of owner / mac"]')`
+	showTab("Slots", limit)
 	for _, field := range []string{`[name="slots"] input`, `input[name="until"]`} {
 		b.Expect("the field "+field, limit+`.querySelector('`+field+`') !== null`)
 	}
@@ -541,7 +553,8 @@ func TestTheControlRoomInABrowser(t *testing.T) {
 	b.Eval(`document.querySelector('hx-dark-mode-action button').click()`)
 	top()
 	b.Screenshot("worker-slots-narrow-other-theme.png")
-	b.Eval(`document.querySelector('app-settings-page form[aria-label="Schedule of owner / mac"]').scrollIntoView()`)
+	showTab("Schedule", form)
+	b.Eval(form + `.scrollIntoView()`)
 	still()
 	b.Screenshot("settings-narrow-dark.png")
 	b.Eval(`[...document.querySelectorAll('app-settings-page button')].find((b) => b.textContent.trim() === 'All settings').click()`)
@@ -549,7 +562,8 @@ func TestTheControlRoomInABrowser(t *testing.T) {
 	still()
 	b.Screenshot("settings-list-narrow-dark.png")
 	b.Eval(row("owner / mac") + `.click()`)
-	b.Until("the page of the worker again", form+` !== null`, 5*time.Second)
+	b.Until("the page of the worker again", slots+` !== null`, 5*time.Second)
+	showTab("Schedule", form)
 	policy("at 400 px")
 
 	// Wide: the tree beside the page, an entry on one line.
@@ -565,7 +579,8 @@ func TestTheControlRoomInABrowser(t *testing.T) {
 	b.Eval(`document.querySelector('hx-dark-mode-action button').click()`)
 	still()
 	b.Screenshot("settings.png")
-	b.Eval(`document.querySelector('app-worker-slots').scrollIntoView()`)
+	showTab("Slots", slots)
+	b.Eval(slots + `.scrollIntoView()`)
 	still()
 	b.Screenshot("worker-slots.png")
 	b.Eval(`document.querySelector('hx-dark-mode-action button').click()`)
@@ -591,7 +606,7 @@ func TestTheControlRoomInABrowser(t *testing.T) {
 	b.Call("Page.navigate", map[string]any{"url": app.URL + "/settings/repositories"})
 	b.Until("the page after a load", shows("General › Repositories"), 30*time.Second)
 	b.Eval(`[...document.querySelectorAll('.hx-settings-tree .hx-tree-node-label')].find((n) => n.textContent.trim() === 'owner / mac').click()`)
-	b.Until("the page of the tree", form+` !== null`, 5*time.Second)
+	b.Until("the page of the tree", slots+` !== null`, 5*time.Second)
 	b.Eval(`history.back()`)
 	b.Until("back", shows("General › Repositories"), 5*time.Second)
 	b.Call("Page.reload", map[string]any{})
@@ -882,7 +897,7 @@ func TestTheControlRoomInABrowser(t *testing.T) {
 	b.Until("the token is gone", dialogs(0)+` && !document.body.textContent.includes('ptn_')`, 5*time.Second)
 	// The next navigation starts a new document, without what these dialogs reported.
 	policy("in the dialogs of a new worker")
-	b.Call("Page.navigate", map[string]any{"url": app.URL + "/settings/workers/owner/laptop/schedule"})
+	b.Call("Page.navigate", map[string]any{"url": app.URL + "/settings/workers/owner/laptop/token"})
 	b.Until("the page of the new worker", pageButton("Remove worker")+` !== undefined`, 30*time.Second)
 	b.Eval(pageButton("New token") + `.click()`)
 	b.Until("the question for a new token", dialogs(1), 5*time.Second)
@@ -900,7 +915,7 @@ func TestTheControlRoomInABrowser(t *testing.T) {
 	// The admin changes the time limit of a worker, then sees all workers
 	// and their defaults.
 	size(1440, 900)
-	b.Call("Page.navigate", map[string]any{"url": app.URL + "/settings/workers/owner/mac/schedule"})
+	b.Call("Page.navigate", map[string]any{"url": app.URL + "/settings/workers/owner/mac/settings"})
 	form = `document.querySelector('form[aria-label="Settings of owner / mac"]')`
 	b.Until("the settings of the worker", form+` !== null`, 30*time.Second)
 	typeIn("time_limit", "2h")
@@ -913,7 +928,7 @@ func TestTheControlRoomInABrowser(t *testing.T) {
 	// What is shown of this page and of all workers, without a violation of the
 	// policy and without sideways scrolling.
 	for _, page := range []struct{ name, path, shown string }{
-		{"worker-settings", "/settings/workers/owner/mac/schedule", `app-worker-settings form`},
+		{"worker-settings", "/settings/workers/owner/mac/settings", `app-worker-settings form`},
 		{"all-workers", "/settings/all-workers", `app-worker-table tbody tr`},
 	} {
 		size(1440, 900)

@@ -1,9 +1,7 @@
-import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
-import { HxField, HxTag } from '@gravionlabs/helix-ui';
+import { ChangeDetectionStrategy, Component, computed, input, viewChild } from '@angular/core';
+import { HxField } from '@gravionlabs/helix-ui';
 import type { ReadWorker } from '../data/read';
-import { Ago } from '../room/ago';
 import { exact } from '../room/time';
-import { health } from '../room/view';
 import { LimitForm } from './limit-form';
 import { rowStyles } from './setting-form';
 import { allowedNow, decides, slotCount } from './slots';
@@ -11,7 +9,7 @@ import { allowedNow, decides, slotCount } from './slots';
 /** How many sessions may run on one worker, why, and its limit by hand. */
 @Component({
   selector: 'app-worker-slots',
-  imports: [Ago, HxField, HxTag, LimitForm],
+  imports: [HxField, LimitForm],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [
     rowStyles,
@@ -21,9 +19,6 @@ import { allowedNow, decides, slotCount } from './slots';
         padding: 0;
         list-style: none;
       }
-      hx-tag {
-        margin-right: var(--h-space-2);
-      }
     `,
   ],
   template: `
@@ -32,21 +27,8 @@ import { allowedNow, decides, slotCount } from './slots';
         <ul class="slots">
           <li>Maximum: {{ count(w.slots) }}</li>
           <li>May use now: {{ count(allowed(w)) }}</li>
-          <li>In use: {{ count(w.used) }}</li>
           <li>Decided by: {{ decides(w) }}{{ end() }}</li>
         </ul>
-      </hx-field>
-      <hx-field label="Heartbeat" hint="When the worker was last seen" group>
-        <span class="heartbeat">
-          @if (state(); as state) {
-            <hx-tag [severity]="state.severity" [icon]="state.icon" [value]="state.value" />
-          }
-          @if (w.last_seen) {
-            Last heartbeat <app-ago [at]="w.last_seen" [now]="now()" />
-          } @else {
-            Never seen
-          }
-        </span>
       </hx-field>
       <hx-field
         label="Limit by hand"
@@ -72,15 +54,20 @@ export class WorkerSlots {
   readonly worker = input.required<ReadWorker | undefined>();
   /** Why the person may not set a limit; empty when they may. */
   readonly why = input.required<string>();
-  readonly now = input.required<number>();
+  private readonly form = viewChild(LimitForm);
+
+  /** Whether something is typed in the limit by hand. */
+  dirty(): boolean {
+    return !!this.form()?.dirty();
+  }
+
+  discard(): void {
+    this.form()?.discard();
+  }
 
   protected readonly count = slotCount;
   protected readonly allowed = allowedNow;
   protected readonly decides = decides;
-  protected readonly state = computed(() => {
-    const worker = this.worker();
-    return worker && health(worker, this.now());
-  });
   protected readonly end = computed(() => {
     const worker = this.worker();
     return worker?.slots_by === 'by_hand'

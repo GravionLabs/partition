@@ -16,6 +16,7 @@ import {
   HxTable,
   HxTimePicker,
 } from '@gravionlabs/helix-ui';
+import { columnStyles } from './form-columns';
 import { TimePickerRole } from './time-picker-role';
 import { clockOf, endOf, numberOf, textOf, timeOf, zonesFor } from './controls';
 import type { ReadSetting } from '../data/read';
@@ -48,6 +49,7 @@ import {
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [
     rowStyles,
+    columnStyles,
     `
       :host {
         container-type: inline-size;
@@ -115,17 +117,19 @@ import {
         </p>
       }
       @if (filled()) {
-        <hx-field label="Time zone" [error]="form.errors()['timeZone']">
-          <hx-select
-            filter
-            [inputId]="'schedule-zone-' + worker()"
-            optionLabel="label"
-            optionValue="value"
-            [options]="zones()"
-            [value]="form.draft().timeZone"
-            (valueChange)="form.edit({ timeZone: $any($event) })"
-          />
-        </hx-field>
+        <div class="columns">
+          <hx-field label="Time zone" [error]="form.errors()['timeZone']">
+            <hx-select
+              filter
+              [inputId]="'schedule-zone-' + worker()"
+              optionLabel="label"
+              optionValue="value"
+              [options]="zones()"
+              [value]="form.draft().timeZone"
+              (valueChange)="form.edit({ timeZone: $any($event) })"
+            />
+          </hx-field>
+        </div>
       }
       @if (form.draft().entries.length) {
         <table hx-table size="small" aria-label="Entries">
@@ -272,6 +276,16 @@ export class ScheduleForm {
   protected readonly end = endOf;
   protected readonly number = numberOf;
   protected readonly slotsText = textOf;
+
+  /** Whether something is typed that is neither saved nor on its way. */
+  dirty(): boolean {
+    const from = scheduleDraft(this.form.from() as Schedule | null, this.timeZone());
+    return !this.save().sending() && JSON.stringify(from) !== JSON.stringify(this.form.draft());
+  }
+
+  discard(): void {
+    this.saved();
+  }
 
   protected typedEnd(index: number, raw: string): void {
     if (raw.trim() === '24:00') {
