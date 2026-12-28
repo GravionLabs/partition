@@ -8,11 +8,11 @@
 package dispatcher
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -40,10 +40,46 @@ type scheduleSettings interface {
 	Accepting(repo string) bool
 }
 
+// refineFacts are what the settings and the log say of the runs of one
+// repository that start by themselves. readRefineFacts reads them, due decides
+// from them.
+type refineFacts struct {
+	repo    string
+	trigger config.RefineTrigger
+	// on says that one of the two of trigger is set. Without it the rest is
+	// not read.
+	on bool
+	// label is the refine label, empty while refine runs are off.
+	label string
+	// history are the values the setting of the repository had, the oldest
+	// first.
+	history []repoAsOf
+	// runs are the runs and skips of the log, labels the refine labels that
+	// were set, both also those of other repositories.
+	runs   []refineLogged
+	labels []events.RefineLabel
+}
+
+// repoAsOf is the setting of a repository from a time on, nil after a removal.
+type repoAsOf struct {
+	at   time.Time
+	repo *config.Repo
+}
+
+// refineLogged is a run that was requested or, with skipped, what was due and
+// started none.
+type refineLogged struct {
+	at      time.Time
+	skipped bool
+	refineRecord
+}
+
 // refineDue is what is due of the runs of one repository that start by
 // themselves.
 type refineDue struct {
 	trigger config.RefineTrigger
+	// on says that a run can start by itself at all.
+	on bool
 	// today is the time of refine_at of the day of now, day its date; todayOpen
 	// says that it still stands: refine_at was set before it and no run or skip
 	// covers the day.
@@ -56,148 +92,307 @@ type refineDue struct {
 	event int64
 }
 
-// refineSince returns since when the key has held, without a break, a value
+// refineSince returns since when the setting has held, without a break, a value
 // that same accepts. Zero is that the log does not say.
-func refineSince(history []store.SettingValue, same func(config.Repo) bool) (time.Time, error) {
+func refineSince(history []repoAsOf, same func(config.Repo) bool) time.Time {
 	var since time.Time
 	held := false
 	for _, v := range history {
-		var r *config.Repo
-		if err := json.Unmarshal(v.Value, &r); err != nil {
-			return time.Time{}, fmt.Errorf("setting %s: %w", SettingRepository, err)
-		}
 		switch {
-		case r == nil || !same(*r):
+		case v.repo == nil || !same(*v.repo):
 			held = false
 		case !held:
-			held, since = true, v.At
+			held, since = true, v.at
 		}
 	}
-	return since, nil
+	return since
 }
 
-// dueRefine reads what is due of a repository at now.
-func dueRefine(ctx context.Context, s *store.Store, set scheduleSettings, repo string, now time.Time) (refineDue, error) {
-	var due refineDue
-	var on bool
-	if due.trigger, on = set.RefineTrigger(repo); !on {
-		return due, nil
-	}
-	history, err := s.RepoSettingHistory(ctx, repo, SettingRepository)
-	if err != nil {
-		return due, err
-	}
-	requested, err := s.RepoEventsSince(ctx, store.SourceDispatcher, EventRefineRequested, time.Time{})
-	if err != nil {
-		return due, err
-	}
-	skips, err := s.RepoEventsSince(ctx, store.SourceDispatcher, EventRefineSkipped, time.Time{})
-	if err != nil {
-		return due, err
-	}
-	days := map[string]bool{}
-	// through is the time up to which every label is covered.
-	var through time.Time
-	// covered is, per issue, the start of the latest run that named it.
-	covered := map[int]time.Time{}
-	for _, ev := range slices.Concat(requested, skips) {
-		var p refineRecord
-		if err := json.Unmarshal(ev.Payload, &p); err != nil {
-			return due, fmt.Errorf("event %d: %w", ev.Position, err)
+// labelSince is since when runs start after labels.
+func (f refineFacts) labelSince() time.Time {
+	return refineSince(f.history, func(r config.Repo) bool { return r.RefineOnLabel })
+}
+
+// timeSince is since when refine_at has had its present value.
+func (f refineFacts) timeSince() time.Time {
+	at := f.trigger.At
+	return refineSince(f.history, func(r config.Repo) bool {
+		if r.RefineAt == nil {
+			return false
 		}
-		if !strings.EqualFold(p.Repo, repo) {
+		other, err := config.ParseDayTime(*r.RefineAt)
+		return err == nil && other.Hour == at.Hour && other.Minute == at.Minute && other.Location.String() == at.Location.String()
+	})
+}
+
+// refineCovered is what the runs and skips of a repository have done already.
+type refineCovered struct {
+	days map[string]bool
+	// through is the time up to which every label is covered.
+	through time.Time
+	// issues is, per issue, the start of the latest run that named it.
+	issues map[int]time.Time
+}
+
+func (f refineFacts) covered() refineCovered {
+	c := refineCovered{days: map[string]bool{}, issues: map[int]time.Time{}}
+	for _, run := range f.runs {
+		if !strings.EqualFold(run.Repo, f.repo) {
 			continue
 		}
-		if p.By == refineByTime {
-			days[p.Day] = true
+		if run.By == refineByTime {
+			c.days[run.Day] = true
 		}
-		if p.Through != nil && p.Through.After(through) {
-			through = *p.Through
+		if run.Through != nil && run.Through.After(c.through) {
+			c.through = *run.Through
 		}
 		// A run that named no issue has looked at every labeled one.
-		if ev.Type == EventRefineRequested && !p.Named && ev.Time.After(through) {
-			through = ev.Time
+		if !run.skipped && !run.Named && run.at.After(c.through) {
+			c.through = run.at
 		}
-		for _, i := range p.Issues {
-			if ev.Time.After(covered[i.Number]) {
-				covered[i.Number] = ev.Time
+		for _, i := range run.Issues {
+			if run.at.After(c.issues[i.Number]) {
+				c.issues[i.Number] = run.at
 			}
 		}
 	}
-	if at := due.trigger.At; at != nil {
-		since, err := refineSince(history, func(r config.Repo) bool {
-			if r.RefineAt == nil {
-				return false
-			}
-			other, err := config.ParseDayTime(*r.RefineAt)
-			return err == nil && other.Hour == at.Hour && other.Minute == at.Minute && other.Location.String() == at.Location.String()
-		})
-		if err != nil {
-			return due, err
-		}
-		due.today = at.On(now, 0)
-		due.day = due.today.Format(time.DateOnly)
-		due.todayOpen = !days[due.day] && !since.After(due.today)
-	}
-	if !due.trigger.OnLabel {
-		return due, nil
-	}
-	since, err := refineSince(history, func(r config.Repo) bool { return r.RefineOnLabel })
-	if err != nil {
-		return due, err
-	}
-	settings, ok := set.Refinement(repo)
-	labels, err := s.RepoEventsSince(ctx, events.SourceGitHub, events.RefineLabeled, since)
-	if err != nil {
-		return due, err
-	}
-	for _, ev := range labels {
-		var p events.RefineLabel
-		if err := json.Unmarshal(ev.Payload, &p); err != nil {
-			return due, fmt.Errorf("event %d: %w", ev.Position, err)
-		}
-		// While refine runs are off no label is named, so any counts.
-		if !strings.EqualFold(p.Repo, repo) || (ok && !strings.EqualFold(p.Label, settings.Label)) {
-			continue
-		}
-		if !p.At.After(since) || !p.At.After(through) || !p.At.After(covered[p.Issue]) || !p.At.After(due.label) {
-			continue
-		}
-		due.label, due.event = p.At, p.LabelEvent
-	}
-	return due, nil
+	return c
 }
 
-// refineBlocked says why no run of a repository starts now, empty when one may.
-func refineBlocked(ctx context.Context, s *store.Store, set scheduleSettings, repo string) (string, error) {
-	if !set.Accepting(repo) {
-		return "the repository is switched off", nil
+// due decides what is due at now.
+func (f refineFacts) due(now time.Time) refineDue {
+	due := refineDue{trigger: f.trigger, on: f.on}
+	if !f.on {
+		return due
 	}
-	if _, ok := set.Refinement(repo); !ok {
-		return "refine_issues is off", nil
+	covered := f.covered()
+	if at := f.trigger.At; at != nil {
+		due.today = at.On(now, 0)
+		due.day = due.today.Format(time.DateOnly)
+		due.todayOpen = !covered.days[due.day] && !f.timeSince().After(due.today)
 	}
-	pauses, err := s.Pauses(ctx)
-	if err != nil {
-		return "", err
+	if !f.trigger.OnLabel {
+		return due
 	}
-	if p, paused := pauses.Covering(repo); paused {
-		if p.Repo == "" {
-			return "the instance is paused", nil
+	since := f.labelSince()
+	for _, l := range f.labels {
+		// While refine runs are off no label is named, so any counts.
+		if !strings.EqualFold(l.Repo, f.repo) || (f.label != "" && !strings.EqualFold(l.Label, f.label)) {
+			continue
 		}
-		return "the repository is paused", nil
+		if !l.At.After(since) || !l.At.After(covered.through) || !l.At.After(covered.issues[l.Issue]) || !l.At.After(due.label) {
+			continue
+		}
+		due.label, due.event = l.At, l.LabelEvent
 	}
-	cost, err := s.CostDay(ctx)
+	return due
+}
+
+// starts says which runs start at now, if nothing holds them back.
+func (d refineDue) starts(now time.Time) (byTime, byLabel bool) {
+	return d.todayOpen && !now.Before(d.today), !d.label.IsZero() && !now.Before(d.label.Add(refineLabelWait))
+}
+
+// refineSkip is a skip to be written to the log; key is its own part of the key
+// of the event.
+type refineSkip struct {
+	key    string
+	record refineRecord
+}
+
+// skips are what is written of the runs that are due at now when none starts:
+// blocked says what holds them back, empty when no issue would be taken.
+func (d refineDue) skips(repo string, now time.Time, blocked string) []refineSkip {
+	byTime, byLabel := d.starts(now)
+	reason := cmp.Or(blocked, "no issue would be taken")
+	var out []refineSkip
+	if byTime {
+		out = append(out, refineSkip{refineByTime + "/" + d.day,
+			refineRecord{Repo: repo, By: refineByTime, Day: d.day, Reason: reason}})
+	}
+	// One by label waits until what holds it back is over.
+	if byLabel && blocked == "" {
+		out = append(out, refineSkip{refineByMark + "/" + strconv.FormatInt(d.event, 10),
+			refineRecord{Repo: repo, By: refineByMark, Through: &d.label, Reason: reason}})
+	}
+	return out
+}
+
+// nextTime is the next time of refine_at that no run or skip covers, zero
+// without refine_at.
+func (d refineDue) nextTime(now time.Time) time.Time {
+	if d.trigger.At == nil {
+		return time.Time{}
+	}
+	if d.todayOpen {
+		return d.today
+	}
+	at := d.trigger.At.On(now, 0)
+	if !at.After(now) || at.Format(time.DateOnly) == d.day {
+		at = d.trigger.At.On(now, 1)
+	}
+	return at
+}
+
+// next says in lines when the next run starts by itself, or why none does.
+// blocked is what holds every run back, empty when nothing does.
+func (d refineDue) next(blocked string, now time.Time) string {
+	if !d.on {
+		return "Next run: none by itself; refine_at is not set and refine_on_label is off.\n"
+	}
+	const form = "2006-01-02 15:04 MST"
+	at := d.nextTime(now)
+	var label time.Time
+	if !d.label.IsZero() {
+		label = d.label.Add(refineLabelWait).UTC()
+	}
+	var b strings.Builder
+	switch {
+	case blocked != "":
+		fmt.Fprintf(&b, "Next run: none while %s.\n", blocked)
+		if !label.IsZero() {
+			b.WriteString("A run by label is waiting and starts once that is over.\n")
+		}
+		if !at.IsZero() && at.After(now) {
+			fmt.Fprintf(&b, "The next time of refine_at is %s; it is skipped if that still holds.\n", at.Format(form))
+		}
+	case !label.IsZero() && (at.IsZero() || label.Before(at)):
+		if label.Before(now) {
+			label = now.UTC()
+		}
+		fmt.Fprintf(&b, "Next run: %s, after the refine label.\n", label.Format(form))
+	case !at.IsZero():
+		if at.Before(now) {
+			at = now.In(at.Location())
+		}
+		fmt.Fprintf(&b, "Next run: %s, by refine_at, if an issue would be taken then.\n", at.Format(form))
+		if d.trigger.OnLabel && label.IsZero() {
+			b.WriteString("A refine label set before then starts one 10 minutes after it.\n")
+		}
+	default:
+		b.WriteString("Next run: 10 minutes after the next refine label is set.\n")
+	}
+	return b.String()
+}
+
+// refineHolds are what can hold back every run of a repository.
+type refineHolds struct {
+	repo string
+	// accepting says that the repository is switched on, refining that
+	// refine_issues is.
+	accepting, refining bool
+	pauses              store.Pauses
+	cost                *store.CostDay
+	// openRun is the number of the open run, 0 without one.
+	openRun int
+}
+
+// blocked says why no run starts, empty when one may.
+func (h refineHolds) blocked() string {
+	if !h.accepting {
+		return "the repository is switched off"
+	}
+	if !h.refining {
+		return "refine_issues is off"
+	}
+	if paused := pausedReason(h.pauses, h.repo); paused != "" {
+		return paused
+	}
+	if h.cost != nil && h.cost.Reached() {
+		return "the cost limit of the day is reached"
+	}
+	if h.openRun != 0 {
+		return "run " + strconv.Itoa(h.openRun) + " is open"
+	}
+	return ""
+}
+
+// pausedReason says which pause stops everything in a repository, empty without
+// one.
+func pausedReason(pauses store.Pauses, repo string) string {
+	p, paused := pauses.Covering(repo)
+	switch {
+	case !paused:
+		return ""
+	case p.Repo == "":
+		return "the instance is paused"
+	}
+	return "the repository is paused"
+}
+
+// readRefineFacts reads what due decides from.
+func readRefineFacts(ctx context.Context, s *store.Store, set scheduleSettings, repo string) (refineFacts, error) {
+	f := refineFacts{repo: repo}
+	if f.trigger, f.on = set.RefineTrigger(repo); !f.on {
+		return f, nil
+	}
+	settings, _ := set.Refinement(repo)
+	f.label = settings.Label
+	history, err := s.RepoSettingHistory(ctx, repo, SettingRepository)
 	if err != nil {
-		return "", err
+		return f, err
 	}
-	if cost != nil && cost.Reached() {
-		return "the cost limit of the day is reached", nil
+	for _, v := range history {
+		as := repoAsOf{at: v.At}
+		if err := json.Unmarshal(v.Value, &as.repo); err != nil {
+			return f, fmt.Errorf("setting %s: %w", SettingRepository, err)
+		}
+		f.history = append(f.history, as)
 	}
-	run, _, err := openRefineRun(ctx, s, repo)
-	if err != nil || run == nil {
-		return "", err
+	for _, typ := range []string{EventRefineRequested, EventRefineSkipped} {
+		all, err := s.RepoEventsSince(ctx, store.SourceDispatcher, typ, time.Time{})
+		if err != nil {
+			return f, err
+		}
+		for _, ev := range all {
+			run := refineLogged{at: ev.Time, skipped: typ == EventRefineSkipped}
+			if err := json.Unmarshal(ev.Payload, &run.refineRecord); err != nil {
+				return f, fmt.Errorf("event %d: %w", ev.Position, err)
+			}
+			f.runs = append(f.runs, run)
+		}
 	}
-	return "run " + strconv.Itoa(run.number) + " is open", nil
+	if !f.trigger.OnLabel {
+		return f, nil
+	}
+	labels, err := s.RepoEventsSince(ctx, events.SourceGitHub, events.RefineLabeled, f.labelSince())
+	if err != nil {
+		return f, err
+	}
+	for _, ev := range labels {
+		var l events.RefineLabel
+		if err := json.Unmarshal(ev.Payload, &l); err != nil {
+			return f, fmt.Errorf("event %d: %w", ev.Position, err)
+		}
+		f.labels = append(f.labels, l)
+	}
+	return f, nil
+}
+
+// readRefineHolds reads what can hold the runs of a repository back, in the
+// order of blocked, and no further once something does.
+func readRefineHolds(ctx context.Context, s *store.Store, set scheduleSettings, repo string) (refineHolds, error) {
+	h := refineHolds{repo: repo, accepting: set.Accepting(repo)}
+	_, h.refining = set.Refinement(repo)
+	for _, read := range []func() error{
+		func() (err error) { h.pauses, err = s.Pauses(ctx); return err },
+		func() (err error) { h.cost, err = s.CostDay(ctx); return err },
+		func() error {
+			run, _, err := openRefineRun(ctx, s, repo)
+			if run != nil {
+				h.openRun = run.number
+			}
+			return err
+		},
+	} {
+		if h.blocked() != "" {
+			return h, nil
+		}
+		if err := read(); err != nil {
+			return h, err
+		}
+	}
+	return h, nil
 }
 
 // scheduleRefines starts the runs that are due.
@@ -224,26 +419,21 @@ func (r *Reactor) scheduleRefines(ctx context.Context) error {
 
 func (r *Reactor) scheduleRefine(ctx context.Context, set scheduleSettings, repo string) error {
 	now := r.now()
-	due, err := dueRefine(ctx, r.store, set, repo, now)
+	facts, err := readRefineFacts(ctx, r.store, set, repo)
 	if err != nil {
 		return err
 	}
-	byTime := due.todayOpen && !now.Before(due.today)
-	byLabel := !due.label.IsZero() && !now.Before(due.label.Add(refineLabelWait))
+	due := facts.due(now)
+	byTime, byLabel := due.starts(now)
 	if !byTime && !byLabel {
 		return nil
 	}
-	blocked, err := refineBlocked(ctx, r.store, set, repo)
+	holds, err := readRefineHolds(ctx, r.store, set, repo)
 	if err != nil {
 		return err
 	}
-	if blocked != "" {
-		// One by label waits until that is over.
-		if !byTime {
-			return nil
-		}
-		return r.skipRefine(ctx, repo, refineByTime+"/"+due.day,
-			refineRecord{Repo: repo, By: refineByTime, Day: due.day, Reason: blocked})
+	if blocked := holds.blocked(); blocked != "" {
+		return r.skipRefines(ctx, due.skips(repo, now, blocked))
 	}
 	why := refineRecord{By: refineByMark}
 	if byTime {
@@ -261,23 +451,18 @@ func (r *Reactor) scheduleRefine(ctx context.Context, set scheduleSettings, repo
 		r.log.Info("refine run started", "repo", repo, "run", done.Run, "by", why.By, "issues", len(done.Taken))
 		return nil
 	}
-	const nothing = "no issue would be taken"
-	if byTime {
-		if err := r.skipRefine(ctx, repo, refineByTime+"/"+due.day,
-			refineRecord{Repo: repo, By: refineByTime, Day: due.day, Reason: nothing}); err != nil {
+	return r.skipRefines(ctx, due.skips(repo, now, ""))
+}
+
+func (r *Reactor) skipRefines(ctx context.Context, skips []refineSkip) error {
+	for _, skip := range skips {
+		repo := skip.record.Repo
+		r.log.Info("no refine run", "repo", repo, "by", skip.record.By, "reason", skip.record.Reason)
+		if err := appendRefine(ctx, r.store, EventRefineSkipped, "refine-skipped/"+repo+"/"+skip.key, skip.record); err != nil {
 			return err
 		}
 	}
-	if !byLabel {
-		return nil
-	}
-	return r.skipRefine(ctx, repo, refineByMark+"/"+strconv.FormatInt(due.event, 10),
-		refineRecord{Repo: repo, By: refineByMark, Through: &due.label, Reason: nothing})
-}
-
-func (r *Reactor) skipRefine(ctx context.Context, repo, key string, record refineRecord) error {
-	r.log.Info("no refine run", "repo", repo, "by", record.By, "reason", record.Reason)
-	return appendRefine(ctx, r.store, EventRefineSkipped, "refine-skipped/"+repo+"/"+key, record)
+	return nil
 }
 
 // describeNextRefine says in lines when the next run of a repository starts by
@@ -287,59 +472,17 @@ func describeNextRefine(ctx context.Context, s *store.Store, set scheduleSetting
 	if !ok {
 		return "Next run: none; the store does not hold the repository.\n", nil
 	}
-	due, err := dueRefine(ctx, s, set, name, now)
+	facts, err := readRefineFacts(ctx, s, set, name)
 	if err != nil {
 		return "", err
 	}
-	if _, on := set.RefineTrigger(name); !on {
-		return "Next run: none by itself; refine_at is not set and refine_on_label is off.\n", nil
+	due := facts.due(now)
+	if !due.on {
+		return due.next("", now), nil
 	}
-	const form = "2006-01-02 15:04 MST"
-	var at time.Time
-	if due.trigger.At != nil {
-		switch {
-		case due.todayOpen:
-			at = due.today
-		default:
-			at = due.trigger.At.On(now, 0)
-			if !at.After(now) || at.Format(time.DateOnly) == due.day {
-				at = due.trigger.At.On(now, 1)
-			}
-		}
-	}
-	var label time.Time
-	if !due.label.IsZero() {
-		label = due.label.Add(refineLabelWait).UTC()
-	}
-	blocked, err := refineBlocked(ctx, s, set, name)
+	holds, err := readRefineHolds(ctx, s, set, name)
 	if err != nil {
 		return "", err
 	}
-	var b strings.Builder
-	switch {
-	case blocked != "":
-		fmt.Fprintf(&b, "Next run: none while %s.\n", blocked)
-		if !label.IsZero() {
-			b.WriteString("A run by label is waiting and starts once that is over.\n")
-		}
-		if !at.IsZero() && at.After(now) {
-			fmt.Fprintf(&b, "The next time of refine_at is %s; it is skipped if that still holds.\n", at.Format(form))
-		}
-	case !label.IsZero() && (at.IsZero() || label.Before(at)):
-		if label.Before(now) {
-			label = now.UTC()
-		}
-		fmt.Fprintf(&b, "Next run: %s, after the refine label.\n", label.Format(form))
-	case !at.IsZero():
-		if at.Before(now) {
-			at = now.In(at.Location())
-		}
-		fmt.Fprintf(&b, "Next run: %s, by refine_at, if an issue would be taken then.\n", at.Format(form))
-		if due.trigger.OnLabel && label.IsZero() {
-			b.WriteString("A refine label set before then starts one 10 minutes after it.\n")
-		}
-	default:
-		b.WriteString("Next run: 10 minutes after the next refine label is set.\n")
-	}
-	return b.String(), nil
+	return due.next(holds.blocked(), now), nil
 }

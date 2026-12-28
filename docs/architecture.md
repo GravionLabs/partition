@@ -77,6 +77,8 @@ The messages in their order:
 
 Every event is stored once with its source and a key, so a webhook that arrives twice is one event. A flow reads the events of its item in order and decides; it never calls GitHub itself. A verdict counts only as the result of a review session the flow started, never as a review on GitHub.
 
+**Where decisions live.** What a flow does for an item, a reaction of the dispatcher that starts something by itself does too: reading and deciding are apart. One function reads the facts from the store into a value, and functions without I/O decide from this value and the time. [Refine runs](refinement.md) and the rhythms of [tasks](tasks.md) work this way; other reactions of the dispatcher still mix the two. The rules have table tests without Postgres. A few tests with Postgres per reaction show that the parts work together: what is due starts once and is in the log, a restart does not start it again, and a failed read is tried again.
+
 ## A job and its lease
 
 A job is one agent session. It is flow-agnostic: the protocol carries a role, a prompt, a code reference, a tier, a harness and the expected result shape, and knows nothing about implement, review, fix or repair. A job belongs to a user; a worker only gets jobs its user may take.
