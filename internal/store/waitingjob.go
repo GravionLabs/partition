@@ -12,6 +12,9 @@ type WaitingJob struct {
 	Needs []string
 	// Reason is one of the protocol.Wait codes.
 	Reason string
+	// OpenItemsBound is the protocol.OpenItems code of the bound that holds back
+	// a job with the reason protocol.WaitOpenItemsLimit; empty for another one.
+	OpenItemsBound string
 	// Place is the turn of the job among those of its user a worker can take
 	// once a slot is free, from 1; zero for a job that waits for another reason.
 	Place int

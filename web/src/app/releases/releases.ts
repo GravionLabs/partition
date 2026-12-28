@@ -1,6 +1,6 @@
 /** What the page of the releases shows, from the state and the settings. */
 import type { ReadRelease, ReadSetting, ReadTask } from '../data/read';
-import { waitReason } from '../room/view';
+import { waitReason } from '../room/wait-reason';
 
 /** A repository with its releases. */
 export interface RepoReleases {

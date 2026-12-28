@@ -112,7 +112,7 @@ import { inherited, missing } from './repository-texts';
         }
         <hx-field
           label="Items in work"
-          hint="0 to 100; with this many in work no new one is started, 0 starts none"
+          hint="0 to 100; with this many in work no new one is started, 0 starts none. One that only waits for its merge does not count, unless the base is red; with those, at most twice as many are in work"
           [inherited]="noLimit"
           [error]="form().errors()['open_items_limit']"
         >

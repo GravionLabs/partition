@@ -17,6 +17,14 @@
 // "after_merge", which build images and start containers, to the run after the
 // merge, unless the change is about what these are made of.
 //
+// With --light, for the light check of a pull request that goes by the merge
+// train, it leaves these packages out whatever changed, and does not build the
+// app only for tests. The plan then has the line "light=1", by which verify.sh
+// starts no database.
+//
+// With --step <branch> it selects nothing and says which of the two steps a pull
+// request of the branch gets: "light", or "gate" in any doubt.
+//
 // It uses the standard library only and is one file: on a pull request CI runs
 // the one of the base commit, outside the module.
 package main
@@ -59,6 +67,21 @@ type rules struct {
 	// merge, unless a file of their own, one a rule names for them or one of
 	// Needs changed: what they only import or start does not run them.
 	AfterMerge []afterMerge `json:"after_merge"`
+	// Light says which pull requests get the light check.
+	Light lightRule `json:"light"`
+}
+
+// lightRule is the rule of the light check: a pull request of one of the
+// branches gets it, unless it changes one of the paths of Gate.
+type lightRule struct {
+	Branches []string `json:"branches"`
+	Gate     []struct {
+		Paths []string `json:"paths"`
+		// Tests says that the paths hold for test files too, which are else
+		// free as long as they are not taken away.
+		Tests bool   `json:"tests"`
+		Why   string `json:"why"`
+	} `json:"gate"`
 }
 
 type afterMerge struct {
@@ -76,9 +99,10 @@ type mode int
 const (
 	// full is what the change reaches: the runs of CI but those of pull requests.
 	full mode = iota
-	// session is --local, pull is --pull.
+	// session is --local, pull is --pull, light is --light.
 	session
 	pull
+	light
 )
 
 type appTests struct {
@@ -137,6 +161,8 @@ type plan struct {
 	// the checks of the pull request, only with --local.
 	only map[string]*selected
 	left map[string]string
+	// light says that the plan is one of the light check.
+	light bool
 }
 
 type selected struct {
@@ -397,6 +423,77 @@ func ofPull(r rules, packages map[string]pkg, files []string) plan {
 	return p
 }
 
+// ofLight is ofPull for the light check, which starts no container whatever
+// changed and builds the app only when a file of web/ changed.
+func ofLight(r rules, packages map[string]pkg, files []string) plan {
+	p := ofPull(r, packages, files)
+	if p.all != "" {
+		return p
+	}
+	p.light = true
+	for _, a := range r.AfterMerge {
+		if why, ok := p.tests[a.Package]; ok {
+			p.left[a.Package] = why
+			delete(p.tests, a.Package)
+		}
+	}
+	if p.web == "build" {
+		p.web, p.webWhy = "none", "no file of web/ changed; tests that need the app embedded are skipped"
+	}
+	return p
+}
+
+// needsGate says why a pull request of the branch does not get the light check,
+// empty when it does. gone are the files it takes away.
+func (l lightRule) needsGate(branch string, files, gone []string) string {
+	if !slices.ContainsFunc(l.Branches, func(prefix string) bool { return prefix != "" && strings.HasPrefix(branch, prefix) }) {
+		return fmt.Sprintf("the branch %q does not go by the merge train", branch)
+	}
+	if len(files) == 0 {
+		return "no changed file is known"
+	}
+	for _, file := range files {
+		test := strings.HasSuffix(file, "_test.go") || strings.HasSuffix(file, ".spec.ts")
+		if test && slices.Contains(gone, file) {
+			return file + " is a test that is taken away"
+		}
+		for _, g := range l.Gate {
+			if (g.Tests || !test) && matches(g.Paths, file) {
+				return file + " changed: " + g.Why
+			}
+		}
+	}
+	return ""
+}
+
+// step writes which step of CI a pull request of the branch gets.
+func step(repo, rulesFile, base, branch string, stdout, stderr io.Writer) {
+	why := func() string {
+		r, err := readRules(rulesFile)
+		if err != nil {
+			return err.Error()
+		}
+		files, err := changes(repo, base)
+		if err != nil {
+			return err.Error()
+		}
+		var gone []string
+		for _, file := range files {
+			if _, err := os.Lstat(filepath.Join(repo, file)); err != nil {
+				gone = append(gone, file)
+			}
+		}
+		return r.Light.needsGate(branch, files, gone)
+	}()
+	if why != "" {
+		fmt.Fprintf(stderr, "select: the whole gate: %s\n", why)
+		fmt.Fprintln(stdout, "gate")
+		return
+	}
+	fmt.Fprintln(stderr, "select: the light check: the merge train runs the whole gate")
+	fmt.Fprintln(stdout, "light")
+}
+
 // asked says why a pull request runs the tests of the package, empty when it does
 // not. names are the ones that are enough, none for all of them.
 func (a afterMerge) asked(r rules, k pkg, files []string) (why string, names map[string]bool) {
@@ -438,6 +535,9 @@ func (p plan) lines() string {
 	}
 	var b strings.Builder
 	fmt.Fprintf(&b, "all=0\nweb=%s\nsite=%d\n", p.web, site)
+	if p.light {
+		b.WriteString("light=1\n")
+	}
 	for _, folder := range sorted(p.tests) {
 		fmt.Fprintf(&b, "package=./%s\n", folder)
 	}
@@ -583,9 +683,12 @@ func run(repo, rulesFile, base string, m mode, stdout, stderr io.Writer) {
 	}
 	var p plan
 	to := "the checks of the pull request"
-	if m == pull {
+	switch m {
+	case pull:
 		p, to = ofPull(r, packages, files), "the run after the merge"
-	} else {
+	case light:
+		p, to = ofLight(r, packages, files), "the merge train"
+	default:
 		p = selection(r, packages, files, m == session)
 	}
 	if p.all != "" {
@@ -640,6 +743,12 @@ func main() {
 	m := full
 	flag.BoolFunc("local", "select for the gate of a session, and leave the rest to the checks", func(string) error { m = session; return nil })
 	flag.BoolFunc("pull", "select for a pull request, and leave the containers to the run after the merge", func(string) error { m = pull; return nil })
+	flag.BoolFunc("light", "select for the light check, and leave containers and the database to the merge train", func(string) error { m = light; return nil })
+	branch := flag.String("step", "", "say which step of CI a pull request of this branch gets: light or gate")
 	flag.Parse()
+	if *branch != "" {
+		step(*repo, *rulesFile, *base, *branch, os.Stdout, os.Stderr)
+		return
+	}
 	run(*repo, *rulesFile, *base, m, os.Stdout, os.Stderr)
 }

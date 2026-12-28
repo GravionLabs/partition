@@ -10,7 +10,7 @@ import { decimal, dollars, number, percent } from '../room/format';
 import { foundKinds, kindsOf, ratio, unkindedOf } from './finding-kinds';
 import { handoverSentences, ruleCodes } from '../room/reason';
 import { span } from '../room/time';
-import { waitReason } from '../room/view';
+import { waitReason } from '../room/wait-reason';
 import { type Better, judge, little, littleChange, tooFew, type Tone, type Way } from './figures';
 import type { ItemsLink } from './trend-chart';
 

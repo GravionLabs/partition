@@ -320,6 +320,7 @@ func (l *repositoryList) installation() {
 			l.line(true, name, CheckNo, "needed by "+strings.Join(n.features, ", "), doGrant, docPerms)
 		}
 	}
+	l.statusRight()
 }
 
 // base returns the head of the base branch, or why there is none.

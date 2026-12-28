@@ -1,0 +1,44 @@
+# Runs the whole gate on a pull request that had only the light check, when the label partition:full-gate is set
+# (docs/gate.md, "The two steps"). A person sets it, or the dispatcher when it hands the item over. The check verify
+# then comes from here. While the label is there, ci.yml runs the whole gate for each later push too.
+# It is no part of ci.yml, as containers.yml is not: there every label would start a run and cancel the one that runs.
+name: Full gate
+
+on:
+  pull_request:
+    types: [labeled]
+
+permissions:
+  contents: read
+
+concurrency:
+  # With the label: another one is in a group of its own.
+  group: full-gate-${{ github.ref }}-${{ github.event.pull_request.head.sha }}-${{ github.event.label.name }}
+  cancel-in-progress: false
+
+jobs:
+  gate:
+    if: github.event.label.name == 'partition:full-gate'
+    permissions:
+      contents: read
+      actions: read # ci.yml asks for it
+    uses: ./.github/workflows/ci.yml
+    with:
+      full: false # what the change reaches, as for any pull request
+
+  # The check the ruleset waits for. A skipped check verify would count as passed, so with another label, which skips
+  # this job, it has another name; with this one it always runs, also when the run is canceled.
+  result:
+    name: ${{ github.event.label.name == 'partition:full-gate' && 'verify' || 'another label' }}
+    needs: gate
+    if: always() && github.event.label.name == 'partition:full-gate'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Result of the gate
+        shell: bash
+        env:
+          GATE: ${{ needs.gate.result }}
+        run: |
+          echo "the gate: $GATE"
+          [[ "$GATE" == success ]]

@@ -84,8 +84,9 @@ type Repo struct {
 	// ReviewProposalsLimit is the most open proposals of project reviews,
 	// which Proposals writes too; nil is DefaultReviewProposalsLimit.
 	ReviewProposalsLimit *int `yaml:"review_proposals_limit" json:"review_proposals_limit,omitempty"`
-	// OpenItemsLimit is how many items may be in work before no new one is
-	// started; 0 starts none and nil is no limit.
+	// OpenItemsLimit is how many items may be in work, without those that only
+	// wait for their merge, before no new one is started; 0 starts none and nil
+	// is no limit.
 	OpenItemsLimit *int `yaml:"open_items_limit" json:"open_items_limit,omitempty"`
 	// RefineProposals gives the proposals of project reviews the refine label
 	// and pbi, so that the next refine run takes them.

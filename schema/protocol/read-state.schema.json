@@ -516,7 +516,8 @@
           "overlaps": {
             "type": "string"
           },
-          "repairs_red_base": { "type": "boolean" }
+          "repairs_red_base": { "type": "boolean" },
+          "open_items_bound": { "enum": ["places", "all"] }
         },
         "additionalProperties": false
       }
@@ -818,7 +819,8 @@
               "overlaps": {
                 "type": "string"
               },
-              "repairs_red_base": { "type": "boolean" }
+              "repairs_red_base": { "type": "boolean" },
+              "open_items_bound": { "enum": ["places", "all"] }
             },
             "additionalProperties": false
           },
