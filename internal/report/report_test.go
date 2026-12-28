@@ -226,7 +226,9 @@ func delivered(w *world) {
 	w.step(7, ref(1), flow.StepReview)
 	w.at(8, ref(1), store.SourceDispatcher, flow.EventPullRead, `{"conflict":true}`)
 	w.step(8, ref(1), flow.StepFix)
-	w.end(12, w.start(9, ref(1), flow.RoleFix), protocol.OutcomeSucceeded, 0.5)
+	fix := w.start(9, ref(1), flow.RoleFix)
+	w.periodEndsHere(10)
+	w.end(12, fix, protocol.OutcomeSucceeded, 0.5)
 	w.step(12, ref(1), flow.StepReview)
 	w.end(17, w.start(13, ref(1), flow.RoleReview), protocol.OutcomeSucceeded, -1)
 	w.step(17, ref(1), flow.StepMerge)
@@ -481,6 +483,7 @@ func TestHowOftenAndHowLongABaseWasRed(t *testing.T) {
 	w := newWorld(t)
 	base := func(m int, name, typ string) {
 		w.log(minute(m), store.NewEvent{Source: events.SourceGitHub, Type: typ, Payload: []byte(`{"repo":"` + name + `"}`)})
+		w.inRepoEvents()
 	}
 	const other = "GravionLabs/other"
 	base(0, repo, events.BaseRed)
@@ -533,6 +536,7 @@ func TestFlakyChecksWithTheFixSessionsOfAHeadThatPassedUnchanged(t *testing.T) {
 		data, err := json.Marshal(events.FlakyCheck{Repo: repo, Check: check, Commit: commit, Pull: 9, Item: 1, FailedAt: failed})
 		w.must(err)
 		w.log(w.now, store.NewEvent{Source: events.SourceGitHub, Key: events.FlakyKey(repo, commit, check), Type: events.CheckFlaky, Payload: data})
+		w.inRepoEvents()
 	}
 	flaky(12, "test", "a", minute(5))
 	flaky(30, "test", "b", minute(25))
@@ -583,6 +587,7 @@ func TestAMergeThatWasTakenBackCountsApart(t *testing.T) {
 		w.at(10, ref(n), store.SourceDispatcher, flow.EventMergeDone, `{}`)
 		w.step(10, ref(n), flow.StepMerged)
 	}
+	w.periodEndsHere(15)
 	reverted := `{"pull":1,"revert_pull":2}`
 	w.at(20, ref(1), store.SourceDispatcher, events.ItemReverted, reverted)
 	w.at(20, ref(2), store.SourceDispatcher, events.ItemReverted, reverted)

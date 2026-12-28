@@ -12,13 +12,15 @@ import (
 	"github.com/GravionLabs/partition/internal/store"
 )
 
-// solve runs a session of an item whose result names the files.
+// solve runs a session of an item whose result names the files that
+// conflicted.
 func (w *world) solve(m int, item store.ItemRef, result string) {
 	w.t.Helper()
 	job := w.start(m, item, flow.RoleFix)
 	w.done(job, store.Completion{
 		Outcome: protocol.OutcomeSucceeded, Summary: "s", Result: json.RawMessage(result),
 	})
+	w.inConflicts()
 }
 
 func TestTheFilesWithTheMostConflicts(t *testing.T) {
@@ -32,7 +34,8 @@ func TestTheFilesWithTheMostConflicts(t *testing.T) {
 	w.solve(1, one, `{"conflict_files":["b.md","a|b.md","a|b.md"]}`)
 	w.solve(2, one, `{"conflict_files":["b.md"]}`)
 	w.solve(3, two, `{"conflict_files":["b.md","c.md"]}`)
-	w.solve(4, two, `{"branch":"older worker"}`)
+	// The result of an older worker names no file: it is no conflict.
+	w.end(4, w.start(4, two, flow.RoleFix), protocol.OutcomeSucceeded, -1)
 
 	// So far the records are those of one repository.
 	got := w.report(0, 40, repo)
@@ -46,6 +49,7 @@ func TestTheFilesWithTheMostConflicts(t *testing.T) {
 	}
 	w.accept(0, other)
 	w.solve(5, other, `{"conflict_files":["c.md"]}`)
+	w.periodEndsHere(40)
 	w.solve(50, one, `{"conflict_files":["late.md"]}`)
 	if all := w.report(0, 40, "").ConflictFiles; len(all) != 4 {
 		t.Errorf("files of every repository %+v", all)
@@ -57,9 +61,7 @@ func TestTheFilesWithTheMostConflicts(t *testing.T) {
 			t.Errorf("the report lacks %q:\n%s", line, markdown.String())
 		}
 	}
-	records, err := w.ledger.(*memory).records(minute(40))
-	w.must(err)
-	records, err = ofReader(records, map[store.ItemRef]bool{}, func(string) bool { return false })
+	records, err := ofReader(w.ledger.(*memory).records(minute(40)), map[store.ItemRef]bool{}, func(string) bool { return false })
 	w.must(err)
 	seen, err := build(records, minute(0), minute(40), "")
 	w.must(err)

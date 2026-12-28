@@ -199,10 +199,7 @@ func withOthers(w *world) {
 	delivered(w)
 	w.endsOn(ref(1), flow.StepMerged)
 	twoRuns(w)
-	w.now = minute(210)
-	data, err := json.Marshal(events.Defect{Repo: repo, Issue: 40, Item: 101, CreatedAt: w.now})
-	w.must(err)
-	w.log(w.now, store.NewEvent{Source: events.SourceGitHub, Key: "defect", Type: events.DefectReported, Payload: data})
+	w.bug(210, events.DefectReported, 40, 101, 210)
 }
 
 func TestTheReportOfAPeriodLeavesReplaysOut(t *testing.T) {

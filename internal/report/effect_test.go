@@ -76,6 +76,7 @@ func TestTheEffectOnAFigureNeedsEnoughMergedItems(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			w := newWorld(t)
 			w.merges(10, 100, 10, c.before)
+			w.periodEndsHere(100)
 			w.merges(210, 200, 10, c.after)
 			got := w.effect(EffectQuery{Figure: "handovers_per_merged_item", Direction: c.direction})
 			if got.Result != c.want || got.Before.Merged != 10 || got.After.Merged != 10 ||
@@ -88,6 +89,7 @@ func TestTheEffectOnAFigureNeedsEnoughMergedItems(t *testing.T) {
 		t.Run("too few "+name, func(t *testing.T) {
 			w := newWorld(t)
 			w.merges(10, 100, n[0], 1)
+			w.periodEndsHere(100)
 			w.merges(210, 200, n[1], 0)
 			got := w.effect(EffectQuery{Figure: "handovers_per_merged_item", Direction: DirectionDown})
 			if got.Result != EffectTooFew || got.Before.Merged != n[0] || got.After.Merged != n[1] {
@@ -109,8 +111,10 @@ func TestTheEffectOnTheConflictsWithAFile(t *testing.T) {
 	w.solve(6, one, `{"conflict_files":["b.go","a.go"]}`)
 	w.solve(7, one, `{"conflict_files":["other.go"]}`)
 	w.merges(10, 100, 10, 0)
+	w.periodEndsHere(100)
 	w.solve(205, one, `{"conflict_files":["a.go"]}`)
 	w.merges(210, 200, 10, 0)
+	w.periodEndsHere(300)
 	w.solve(305, one, `{"conflict_files":["a.go"]}`)
 
 	got := w.effect(EffectQuery{Figure: FigureFileConflicts, Files: []string{"a.go"}, Direction: DirectionDown})

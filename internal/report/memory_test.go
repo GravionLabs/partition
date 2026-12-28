@@ -11,9 +11,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/GravionLabs/partition/internal/events"
-	"github.com/GravionLabs/partition/internal/flow"
-	"github.com/GravionLabs/partition/internal/protocol"
 	"github.com/GravionLabs/partition/internal/store"
 )
 
@@ -21,11 +18,12 @@ import (
 const theWorker = "owner/mac"
 
 // memory is the ledger of a world without a database. It builds store.Records
-// of what the test says happened. A report gets what happened before the end of
-// its period, as a log read then holds no more; bug issues and the events of
-// their causes count over all time. Nothing is picked by the start
-// of the period, a repository or a reader: that is for the store to decide, and
-// tested with newStoreWorld.
+// of what the test says and copies no condition of the queries of the store:
+//   - An event of an item is in Events, TaskEvents or Releases by the kind of
+//     the item. Reviews, Conflicts, RepoEvents and the causes of bug issues are
+//     what the test says, and a bug issue is in Defects when it says so.
+//   - A period has all of these, unless the test says where it ends
+//     (periodEndsHere). Defects and CauseEvents are over all time.
 type memory struct {
 	events []store.Event
 	items  map[store.ItemRef]store.Item
@@ -37,7 +35,19 @@ type memory struct {
 	// active are the items the test says were active in a window of time, for
 	// the figures of complexity.
 	active map[window][]store.ActiveItem
+
+	// The records the test said are of these lists.
+	reviews    []store.ReviewEvent
+	conflicts  []store.Event
+	repoEvents []store.Event
+	defects    []store.Event
+	causes     map[store.ItemRef]bool
+	// ends are the periods the test said the end of, by that end.
+	ends map[time.Time]said
 }
+
+// said is how much of each list a period has.
+type said struct{ events, sessions, jobs, reviews, conflicts, repoEvents int }
 
 type memoryJob struct {
 	item   store.ItemRef
@@ -49,7 +59,7 @@ func newWorld(t *testing.T) *world {
 	t.Helper()
 	return &world{t: t, ctx: context.Background(), now: day, ledger: &memory{
 		items: map[store.ItemRef]store.Item{}, runs: map[string]*store.ReplayDetail{},
-		active: map[window][]store.ActiveItem{},
+		active: map[window][]store.ActiveItem{}, causes: map[store.ItemRef]bool{}, ends: map[time.Time]said{},
 	}}
 }
 
@@ -175,18 +185,77 @@ func (m *memory) read(since, until time.Time, repo string) (Report, error) {
 	if err := checkPeriod(since, until); err != nil {
 		return Report{}, err
 	}
-	records, err := m.records(until)
-	if err != nil {
-		return Report{}, err
-	}
-	return build(records, since, until, repo)
+	return build(m.records(until), since, until, repo)
 }
 
-// records puts what the test said happened before until into the fields of
+// periodEndsHere says that a period to minute n has what was said before this
+// call, and nothing said after it. The store picks by itself.
+func (w *world) periodEndsHere(n int) {
+	if m, ok := w.ledger.(*memory); ok {
+		m.ends[minute(n)] = m.all()
+	}
+}
+
+// inReviews says that the last event is in Records.Reviews, with the role of the
+// session of a result and none for another event.
+func (w *world) inReviews(role string) {
+	if m, ok := w.ledger.(*memory); ok {
+		m.reviews = append(m.reviews, store.ReviewEvent{Event: m.last(), Role: role})
+	}
+}
+
+// inConflicts says that the last event is in Records.Conflicts.
+func (w *world) inConflicts() {
+	if m, ok := w.ledger.(*memory); ok {
+		m.conflicts = append(m.conflicts, m.last())
+	}
+}
+
+// inRepoEvents says that the last event is in Records.RepoEvents.
+func (w *world) inRepoEvents() {
+	if m, ok := w.ledger.(*memory); ok {
+		m.repoEvents = append(m.repoEvents, m.last())
+	}
+}
+
+// inDefects says that the last event is in Records.Defects.
+func (w *world) inDefects() {
+	if m, ok := w.ledger.(*memory); ok {
+		m.defects = append(m.defects, m.last())
+	}
+}
+
+// causesOfDefects says that the events of these items are in
+// Records.CauseEvents.
+func (w *world) causesOfDefects(items ...store.ItemRef) {
+	if m, ok := w.ledger.(*memory); ok {
+		for _, item := range items {
+			m.causes[item] = true
+		}
+	}
+}
+
+func (m *memory) last() store.Event { return m.events[len(m.events)-1] }
+
+func (m *memory) all() said {
+	return said{
+		events: len(m.events), sessions: len(m.sessions), jobs: len(m.jobs),
+		reviews: len(m.reviews), conflicts: len(m.conflicts), repoEvents: len(m.repoEvents),
+	}
+}
+
+// records puts what the test said of a period to until into the fields of
 // store.Records.
-func (m *memory) records(until time.Time) (store.Records, error) {
+func (m *memory) records(until time.Time) store.Records {
+	has, ok := m.ends[until]
+	if !ok {
+		has = m.all()
+	}
 	out := store.Records{
 		Jobs: map[store.ItemRef][]store.JobRecord{}, Flows: map[store.ItemRef]store.ItemFlow{},
+		Sessions: slices.Clone(m.sessions[:has.sessions]),
+		Reviews:  slices.Clone(m.reviews[:has.reviews]), Conflicts: slices.Clone(m.conflicts[:has.conflicts]),
+		RepoEvents: slices.Clone(m.repoEvents[:has.repoEvents]), Defects: slices.Clone(m.defects),
 		JobWaits: slices.Clone(m.waits),
 		Workers:  []store.WorkerRecord{{Worker: theWorker, Slots: 2, User: "owner"}},
 	}
@@ -195,57 +264,27 @@ func (m *memory) records(until time.Time) (store.Records, error) {
 			out.Flows[ref] = store.ItemFlow{Name: item.FlowName, Version: item.FlowVersion}
 		}
 	}
-	for _, s := range m.sessions {
-		if s.LeasedAt.Before(until) {
-			out.Sessions = append(out.Sessions, s)
-		}
-	}
-	for _, j := range m.jobs {
-		asked := j.record.CreatedAt
-		if j.record.LeasedAt != nil {
-			asked = *j.record.LeasedAt
-		}
-		if j.item.Kind == store.KindIssue && asked.Before(until) {
+	for _, j := range m.jobs[:has.jobs] {
+		if j.item.Kind == store.KindIssue {
 			out.Jobs[j.item] = append(out.Jobs[j.item], j.record)
 		}
 	}
-	causes := map[store.ItemRef]bool{}
 	releases := map[store.ItemRef][]store.Event{}
-	for _, ev := range m.events {
-		// A bug issue counts for the period its cause was merged in, also when
-		// it is reported later.
-		defect := ev.Type == store.EventDefectReported || ev.Type == store.EventDefectWithdrawn
-		if !ev.Time.Before(until) && !defect {
-			continue
-		}
+	for _, ev := range m.events[:has.events] {
 		if ev.Item == nil {
-			if err := m.other(&out, causes, ev); err != nil {
-				return out, err
-			}
 			continue
 		}
-		task := slices.Contains(taskTypes, ev.Type) && ev.Source == store.SourceDispatcher
 		switch ev.Item.Kind {
 		case store.KindIssue:
-			if slices.Contains(eventTypes, ev.Type) {
-				out.Events = append(out.Events, ev)
-			}
-			if err := m.result(&out, ev); err != nil {
-				return out, err
-			}
+			out.Events = append(out.Events, ev)
 		case store.KindTask:
-			if task {
-				out.TaskEvents = append(out.TaskEvents, ev)
-			}
+			out.TaskEvents = append(out.TaskEvents, ev)
 		case store.KindRelease:
-			if task {
-				releases[*ev.Item] = append(releases[*ev.Item], ev)
-			}
+			releases[*ev.Item] = append(releases[*ev.Item], ev)
 		}
 	}
-	// The events of a cause are those of all time.
 	for _, ev := range m.events {
-		if ev.Item != nil && ev.Item.Kind == store.KindIssue && slices.Contains(eventTypes, ev.Type) && causes[*ev.Item] {
+		if ev.Item != nil && ev.Item.Kind == store.KindIssue && m.causes[*ev.Item] {
 			out.CauseEvents = append(out.CauseEvents, ev)
 		}
 	}
@@ -255,57 +294,7 @@ func (m *memory) records(until time.Time) (store.Records, error) {
 	slices.SortFunc(out.Releases, func(a, b store.ReleaseRecord) int {
 		return cmp.Or(strings.Compare(a.Ref.Repo, b.Ref.Repo), cmp.Compare(a.Ref.Number, b.Ref.Number))
 	})
-	return out, nil
-}
-
-// other sorts an event of no item, and notes the item a bug issue names.
-func (m *memory) other(out *store.Records, causes map[store.ItemRef]bool, ev store.Event) error {
-	switch ev.Type {
-	case events.BaseRed, events.BaseGreen, events.CheckFlaky, events.RedRepairReleased, events.RedRepairWithdrawn,
-		events.TrainCreated, events.TrainPassed, events.TrainFailed:
-		out.RepoEvents = append(out.RepoEvents, ev)
-	case store.EventIdleStarted, store.EventIdleEnded:
-		out.Idle = append(out.Idle, ev)
-	case store.EventGitHubCalls:
-		out.Calls = append(out.Calls, ev)
-	case store.EventDefectReported, store.EventDefectWithdrawn:
-		out.Defects = append(out.Defects, ev)
-		var p events.Defect
-		if err := json.Unmarshal(ev.Payload, &p); err != nil {
-			return err
-		}
-		if p.Item != 0 {
-			causes[store.ItemRef{Repo: p.Repo, Number: p.Item}] = true
-		}
-	}
-	return nil
-}
-
-// result adds an event of an issue to the reviews and the conflicts when it is
-// one of them.
-func (m *memory) result(out *store.Records, ev store.Event) error {
-	if slices.Contains(reviewQuery.PullTypes, ev.Type) {
-		out.Reviews = append(out.Reviews, store.ReviewEvent{Event: ev})
-	}
-	if ev.Type != store.EventJobResult {
-		return nil
-	}
-	var p struct {
-		Job     int64            `json:"job"`
-		Outcome protocol.Outcome `json:"outcome"`
-		Result  map[string]any   `json:"result"`
-	}
-	if err := json.Unmarshal(ev.Payload, &p); err != nil {
-		return err
-	}
-	if _, ok := p.Result["conflict_files"]; ok {
-		out.Conflicts = append(out.Conflicts, ev)
-	}
-	role := m.jobs[p.Job-1].record.Role
-	if p.Outcome == protocol.OutcomeSucceeded && (role == flow.RoleReview || role == flow.RoleImplement) {
-		out.Reviews = append(out.Reviews, store.ReviewEvent{Event: ev, Role: role})
-	}
-	return nil
+	return out
 }
 
 func (m *memory) compared(since, until, otherSince, otherUntil time.Time) (Comparison, error) {
@@ -314,10 +303,7 @@ func (m *memory) compared(since, until, otherSince, otherUntil time.Time) (Compa
 }
 
 func (m *memory) effectOf(q EffectQuery) (Effect, error) {
-	records, err := m.records(q.After.Add(q.Span))
-	if err != nil {
-		return Effect{}, err
-	}
+	records := m.records(q.After.Add(q.Span))
 	results := func(time.Time) ([]store.ConflictResult, error) {
 		var out []store.ConflictResult
 		for _, ev := range records.Conflicts {
@@ -379,10 +365,7 @@ func (m *memory) period(reader store.Reader, since, until, now time.Time, repo s
 	if !reader.All {
 		return nil, errors.New("what a reader sees is for the store to decide")
 	}
-	records, err := m.records(periodEnd(since, until, now))
-	if err != nil {
-		return nil, err
-	}
+	records := m.records(periodEnd(since, until, now))
 	visible := map[store.ItemRef]bool{}
 	for ref := range m.items {
 		visible[ref] = true
@@ -443,11 +426,7 @@ func (m *memory) replaysAt(now time.Time, name, other, by string) (ReplayCompari
 		return out, nil
 	}
 	report := func(run store.ReplayDetail) (Report, error) {
-		records, err := m.records(now.Add(time.Microsecond))
-		if err != nil {
-			return Report{}, err
-		}
-		return reportOfRun(records, run, now.Add(time.Microsecond))
+		return reportOfRun(m.records(now.Add(time.Microsecond)), run, now.Add(time.Microsecond))
 	}
 	return compareReplays(find, report, name, other, by)
 }

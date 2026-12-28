@@ -31,6 +31,7 @@ func TestTwoPeriodsBesideEachOther(t *testing.T) {
 	// The first hour delivers item 1, the second hands item 2 over and merges
 	// item 3 with one session of a known cost.
 	delivered(w)
+	w.periodEndsHere(60)
 	w.accept(60, ref(2))
 	w.end(65, w.start(61, ref(2), flow.RoleImplement), protocol.OutcomeCancelled, -1)
 	w.step(65, ref(2), flow.StepHandover)
@@ -72,7 +73,9 @@ func TestTwoPeriodsBesideEachOther(t *testing.T) {
 
 func TestAFigureNotKnownInAPeriodIsUnknownAndNotZero(t *testing.T) {
 	w := newWorld(t)
+	w.periodEndsHere(0)
 	delivered(w)
+	w.periodEndsHere(60)
 	// Nothing at all is recorded for the period before; the one after has
 	// events but merges nothing.
 	w.at(100, ref(9), events.SourceGitHub, events.ItemAccepted, `{"number":9}`)
@@ -134,6 +137,7 @@ func TestTheRedBasesOfTwoPeriods(t *testing.T) {
 	delivered(w)
 	base := func(m int, name, typ string) {
 		w.log(minute(m), store.NewEvent{Source: events.SourceGitHub, Type: typ, Payload: []byte(`{"repo":"` + name + `"}`)})
+		w.inRepoEvents()
 	}
 	const other, green = "GravionLabs/other", "GravionLabs/green"
 	base(10, other, events.BaseRed)

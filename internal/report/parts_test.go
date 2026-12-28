@@ -204,6 +204,7 @@ func TestThePartsOfTwoPeriodsBesideEachOther(t *testing.T) {
 	w.queue(6, ref(1), flow.RoleReview)
 	w.run(6, 8)
 	w.mergeByPartition(10, ref(1))
+	w.periodEndsHere(60)
 	w.accept(60, ref(2))
 	w.session(61, 71, ref(2))
 	w.mergeByPartition(80, ref(2))

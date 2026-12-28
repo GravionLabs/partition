@@ -22,6 +22,7 @@ func (w *world) result(m int, item store.ItemRef, role, result string) {
 	w.done(job, store.Completion{
 		Outcome: protocol.OutcomeSucceeded, Summary: "s", Result: []byte(result),
 	})
+	w.inReviews(role)
 }
 
 // review ends a review with the findings, each as its JSON.
@@ -64,6 +65,7 @@ func TestFindingsByKind(t *testing.T) {
 	// pull request is one GitHub showed.
 	w.accept(10, ref(2))
 	w.at(11, ref(2), events.SourceGitHub, events.PullOpened, `{"pull":22,"head":"bbb"}`)
+	w.inReviews("")
 	w.review(12, ref(2), "bbb", finding("test-missing", "c.go", "no test"))
 	w.accept(20, ref(3))
 	w.merge(25, ref(3))
@@ -149,9 +151,11 @@ func TestAFindingOfTheNextRoundAtTheSamePlaceIsRepeated(t *testing.T) {
 
 func TestFindingsOfTwoPeriods(t *testing.T) {
 	w := newWorld(t)
+	w.periodEndsHere(0)
 	w.accept(0, ref(1))
 	w.review(1, ref(1), "aaa", finding("design", "a.go", "one"), finding("design", "b.go", "two"))
 	w.merge(8, ref(1))
+	w.periodEndsHere(60)
 	w.accept(60, ref(2))
 	w.review(61, ref(2), "bbb", finding("design", "a.go", "one"))
 	w.merge(68, ref(2))

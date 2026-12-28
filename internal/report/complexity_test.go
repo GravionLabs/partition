@@ -20,8 +20,8 @@ func (w *world) stored(item store.ItemRef, name string, version int) {
 
 // complexityWorld has, before minute 0, a draft item of another repository that
 // was handed over, and in the hour from there a merged item of partition and a
-// task of it.
-func complexityWorld(t *testing.T) *world {
+// task of it. earlier adds what else happened before minute 0.
+func complexityWorld(t *testing.T, earlier ...func(*world)) *world {
 	w := newWorld(t)
 	const forty = 40 * 24 * 60
 	old := store.ItemRef{Repo: repo, Number: 1}
@@ -32,6 +32,11 @@ func complexityWorld(t *testing.T) *world {
 	w.stored(draft, "draft", 1)
 	w.accept(-50, draft)
 	w.step(-40, draft, flow.StepHandover)
+
+	for _, add := range earlier {
+		add(w)
+	}
+	w.periodEndsHere(0)
 
 	mine := store.ItemRef{Repo: OwnRepo, Number: 3}
 	w.stored(mine, "default", 18)
@@ -135,8 +140,7 @@ func TestComplexityOfAPeriodAndTheOneBefore(t *testing.T) {
 
 func TestComplexityHasTheReleaseLeadAndConflictFiguresOfBothPeriods(t *testing.T) {
 	t.Parallel()
-	w := complexityWorld(t)
-	w.ended(repo, 5, -30, -20, flow.StepReleased)
+	w := complexityWorld(t, func(w *world) { w.ended(repo, 5, -30, -20, flow.StepReleased) })
 	w.ended(repo, 6, 5, 40, flow.StepReleased)
 	w.ended(repo, 7, 5, 50, flow.StepFailed)
 	r := w.report(0, 60, "")
