@@ -14,7 +14,7 @@ import (
 // release for good: after the time a run may take a person is asked.
 func TestAReleaseRunThatCannotBeFollowedAsksAPerson(t *testing.T) {
 	policy := flow.DefaultPolicy("owner", "release/next")
-	policy.Release = &flow.ReleaseSettings{ReleaseWorkflow: "release.yml", Faults: "propose"}
+	policy.Release = &flow.ReleaseSettings{ReleaseWorkflow: "release.yml"}
 	// decideRelease decides at 9:00.
 	now := time.Date(2030, 1, 2, 9, 0, 0, 0, time.UTC)
 	for name, tc := range map[string]struct {

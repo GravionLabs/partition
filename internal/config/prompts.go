@@ -1,6 +1,7 @@
 package config
 
 import (
+	"fmt"
 	"maps"
 	"slices"
 
@@ -55,4 +56,29 @@ func (f *File) PromptFiles(r *flow.Registry) map[string]RolePrompts {
 		}
 	}
 	return out
+}
+
+// PromptKeys says of each key prompt of flows and tasks that it still works and
+// where the text is changed instead. It is a warning: the keys go with a later
+// release.
+func (f *File) PromptKeys() []string {
+	var warnings []string
+	warn := func(key, role string) {
+		warnings = append(warnings, fmt.Sprintf("%s.prompt still works, and a later release no longer reads it: "+
+			"store the text as the prompt %s in the web app, Settings, General, Prompts, and take the key out", key, role))
+	}
+	for _, name := range slices.Sorted(maps.Keys(f.Flows)) {
+		roles := f.Flows[name].Roles
+		for _, role := range slices.Sorted(maps.Keys(roles)) {
+			if roles[role].Prompt != "" {
+				warn("flows."+name+".roles."+role, role)
+			}
+		}
+	}
+	for _, kind := range slices.Sorted(maps.Keys(f.Tasks)) {
+		if f.Tasks[kind].Prompt != "" {
+			warn("tasks."+kind, kind)
+		}
+	}
+	return warnings
 }

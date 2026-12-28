@@ -29,10 +29,6 @@ type MergeOutcome struct {
 	BaseRef string `json:"base_ref,omitempty"`
 	// Error says why a call failed or why a gate does not hold.
 	Error string `json:"error,omitempty"`
-	// Allowed are the protected paths a merge changed that only the permission
-	// of an admin covered, see PathsAllowed, and AllowedBy is who gave it.
-	Allowed   []string `json:"allowed_paths,omitempty"`
-	AllowedBy string   `json:"allowed_by,omitempty"`
 }
 
 // NotStartedCheck is a check of GitHub Actions whose job GitHub did not start,

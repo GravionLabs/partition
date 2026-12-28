@@ -32,8 +32,8 @@ export const switches = [
   },
   {
     key: 'dependency_issues',
-    label: 'Issues for red dependency updates and alerts',
-    says: 'partition writes an issue for a dependency update with a red check and for an alert.',
+    label: 'Issues for dependency alerts',
+    says: 'partition writes an issue for dependency alerts that stayed open.',
   },
   {
     key: 'proposals',

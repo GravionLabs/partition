@@ -20,7 +20,7 @@ import (
 // entries only shrink: none is added and no number is raised.
 const (
 	// entryDir holds a folder for each list of entries, from the root of the
-	// repository. It is an open path: see internal/dispatcher/protected.go.
+	// repository.
 	entryDir = "scripts/filesize/longer"
 	// funcList is the folder of the functions; a kind of files names its own.
 	funcList = "funcs"

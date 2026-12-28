@@ -84,6 +84,9 @@
         "role": {
           "$ref": "#/$defs/value"
         },
+        "tier": {
+          "$ref": "#/$defs/value"
+        },
         "required_tags": {
           "$ref": "#/$defs/value"
         },

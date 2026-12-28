@@ -25,6 +25,24 @@ func parseTime(text string) (time.Time, error) {
 	return time.Time{}, fmt.Errorf("%q is not a time, want 2026-12-22, 2026-12-22T08:00 (both UTC) or 2026-12-22T08:00:00+01:00", text)
 }
 
+// reportOfPeriods is the report of one period or a comparison of two.
+type reportOfPeriods interface {
+	Markdown(io.Writer) error
+	ListFindings()
+	GroupBy(string)
+	ReadComplexity(context.Context, *store.Store) error
+}
+
+// writeReport writes the report as markdown or json.
+func writeReport(w io.Writer, r reportOfPeriods, format string) error {
+	if format != "json" {
+		return r.Markdown(w)
+	}
+	enc := json.NewEncoder(w)
+	enc.SetIndent("", "  ")
+	return enc.Encode(r)
+}
+
 // reportCommand prints the figures of a period from the store, or those of two
 // periods beside each other.
 func reportCommand(args []string, stdout, stderr io.Writer) int {
@@ -83,11 +101,7 @@ func reportCommand(args []string, stdout, stderr io.Writer) int {
 	if err != nil {
 		return fail(err)
 	}
-	var r interface {
-		Markdown(io.Writer) error
-		ListFindings()
-		GroupBy(string)
-	}
+	var r reportOfPeriods
 	targets, err := s.Targets(ctx)
 	if err != nil {
 		return fail(err)
@@ -103,6 +117,9 @@ func reportCommand(args []string, stdout, stderr io.Writer) int {
 		one.Targets = report.Judge(one, targets)
 		r = &one
 	}
+	if err == nil {
+		err = r.ReadComplexity(ctx, s)
+	}
 	if err == nil && *findings {
 		r.ListFindings()
 	}
@@ -112,14 +129,7 @@ func reportCommand(args []string, stdout, stderr io.Writer) int {
 	if *by != "" {
 		r.GroupBy(*by)
 	}
-	if *format == "json" {
-		enc := json.NewEncoder(stdout)
-		enc.SetIndent("", "  ")
-		err = enc.Encode(r)
-	} else {
-		err = r.Markdown(stdout)
-	}
-	if err != nil {
+	if err = writeReport(stdout, r, *format); err != nil {
 		return fail(err)
 	}
 	return 0

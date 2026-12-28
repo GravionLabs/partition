@@ -38,7 +38,8 @@ var (
 func missingFromIssue(body string) string {
 	text := visibleText(body)
 	sizes := sizeLine.FindAllStringSubmatch(text, -1)
-	small := len(sizes) > 0
+	// The line is voluntary; one that is there says that the issue is small.
+	small := true
 	for _, s := range sizes {
 		small = small && smallSize.MatchString(strings.ReplaceAll(s[1], "`", ""))
 	}
@@ -52,7 +53,7 @@ func missingFromIssue(body string) string {
 	case !levelLine.MatchString(text):
 		return "a `Level:` line"
 	case !small:
-		return "a `Size:` line with S or M"
+		return "a size that fits: its `Size:` line says other than S or M"
 	}
 	return ""
 }

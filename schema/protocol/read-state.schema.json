@@ -29,6 +29,22 @@
         "additionalProperties": false
       }
     },
+    "untold_releases": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["repo", "pull", "text", "code", "reason", "since"],
+        "properties": {
+          "repo": { "type": "string", "minLength": 3 },
+          "pull": { "type": "integer", "minimum": 1 },
+          "text": { "type": "string", "minLength": 1 },
+          "code": { "enum": ["forbidden", "not_found"] },
+          "reason": { "type": "string", "minLength": 1 },
+          "since": { "$ref": "common.schema.json#/$defs/timestamp" }
+        },
+        "additionalProperties": false
+      }
+    },
     "red_bases": {
       "type": "array",
       "items": {
@@ -53,18 +69,6 @@
           "repo": { "type": "string", "minLength": 3 },
           "number": { "type": "integer", "minimum": 1 },
           "reason": { "type": "string", "minLength": 1 }
-        },
-        "additionalProperties": false
-      }
-    },
-    "secret_alerts": {
-      "type": "array",
-      "items": {
-        "type": "object",
-        "required": ["repo", "open"],
-        "properties": {
-          "repo": { "type": "string", "minLength": 3 },
-          "open": { "type": "integer", "minimum": 1 }
         },
         "additionalProperties": false
       }
@@ -194,17 +198,13 @@
           "settings_current": {
             "type": "boolean"
           },
-          "max_slots": {
-            "$ref": "common.schema.json#/$defs/count"
-          },
           "harnesses": {
             "type": "array",
             "items": {
               "type": "object",
-              "required": ["harness", "models"],
+              "required": ["harness"],
               "properties": {
                 "harness": { "$ref": "common.schema.json#/$defs/name" },
-                "models": { "type": "array", "items": { "$ref": "common.schema.json#/$defs/name" } },
                 "tiers": { "type": "array", "items": { "$ref": "common.schema.json#/$defs/name" } },
                 "efforts": { "type": "array", "items": { "$ref": "common.schema.json#/$defs/name" } }
               },

@@ -32,6 +32,10 @@ const disturbing = new Set(['Red base', 'Unreadable repository', 'Silent worker'
 const counts: Record<string, [string, string]> = {
   Handover: ['1 handover', 'handovers'],
   Release: ['1 release waits for a person', 'releases wait for a person'],
+  'Release pull request': [
+    '1 release pull request waits for a person',
+    'release pull requests wait for a person',
+  ],
   'Red base': ['1 red base', 'red bases'],
   'Unreadable repository': ['1 unreadable repository', 'unreadable repositories'],
   'Failed task': ['1 failed task', 'failed tasks'],

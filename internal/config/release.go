@@ -29,15 +29,10 @@ type ReleaseSpec struct {
 	Test *bool `yaml:"test" json:"test"`
 	// TestNeeds are the tags a worker that tries a candidate must have.
 	TestNeeds []string `yaml:"test_needs" json:"test_needs"`
-	// Faults says who releases the issues of faults; only propose so far.
-	Faults string `yaml:"faults" json:"-"`
 	// Check is the file of the repository with the instructions of the check
 	// after a release; empty checks nothing.
 	Check string `yaml:"release_check" json:"release_check,omitempty"`
 }
-
-// FaultsPropose leaves the release of the issue of a fault to a person.
-const FaultsPropose = "propose"
 
 func (r *ReleaseSpec) check(key string) error {
 	for _, w := range []struct{ name, file string }{
@@ -54,14 +49,7 @@ func (r *ReleaseSpec) check(key string) error {
 	if r.Check != "" && !validCheckFile(r.Check) {
 		return fmt.Errorf("%s.release_check: %q is not the path of a file in the repository, such as docs/release-check.md", key, r.Check)
 	}
-	switch r.Faults {
-	case "", FaultsPropose:
-		return nil
-	case "release":
-		return fmt.Errorf("%s.faults: release is not built yet: partition does not release the issues of faults by itself; set %s",
-			key, FaultsPropose)
-	}
-	return fmt.Errorf("%s.faults: %q is not %s", key, r.Faults, FaultsPropose)
+	return nil
 }
 
 // checkFileForm keeps out of a path what would not stand in a prompt as it is.
@@ -86,7 +74,7 @@ func (f *File) ReleasePolicy(repo string) (flow.Policy, error) {
 	p.Prompts = map[string]string{}
 	p.Release = &flow.ReleaseSettings{
 		CandidateWorkflow: r.Release.CandidateWorkflow, ReleaseWorkflow: r.Release.ReleaseWorkflow,
-		Test: r.Release.Test == nil || *r.Release.Test, TestNeeds: r.Release.TestNeeds, Faults: FaultsPropose, Check: r.Release.Check,
+		Test: r.Release.Test == nil || *r.Release.Test, TestNeeds: r.Release.TestNeeds, Check: r.Release.Check,
 	}
 	return p, nil
 }

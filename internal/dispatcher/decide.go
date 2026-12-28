@@ -116,7 +116,7 @@ func refuseWrites(kind store.Kind, f flow.Flow, d flow.Decision) error {
 			continue
 		}
 		switch a.Kind {
-		case flow.ActionMerge, flow.ActionReadPull, flow.ActionHandover, flow.ActionResume, flow.ActionMirror, writeClose, writeDeleteBranch, flow.ActionPublishReport:
+		case flow.ActionMerge, flow.ActionReadPull, flow.ActionHandover, flow.ActionResume, flow.ActionMirror, writeClose, writeDeleteBranch, flow.ActionPublishReport, flow.ActionFileFaults:
 			return fmt.Errorf("a %s may not %s", kind, a.Kind)
 		}
 	}
@@ -258,8 +258,8 @@ func (r *Reactor) decide(ctx context.Context, tx store.Tx, f flow.Flow, policy f
 			User: job.User, Item: item.Ref, Needs: job.RequiredTags, Priority: job.Priority, Waiting: accepted.Waiting,
 			Paths:         accepted.Paths,
 			Cause:         ev.Position,
-			PromptVersion: job.PromptVersion,
-			Session:       sessionOf(job),
+			PromptVersion: job.PromptVersion, PartVersions: job.PartVersions,
+			Session: sessionOf(job),
 		})
 		if err != nil {
 			return err

@@ -42,12 +42,12 @@ func TestAChangeReachesWhatItCanAffect(t *testing.T) {
 		exactlyTests bool
 	}{
 		{name: "nothing", web: "none", exactlyTests: true},
-		{name: "a file for agents", files: []string{".agents/skills/web-page/SKILL.md"}, web: "none", exactlyTests: true},
+		{name: "a file for agents", files: []string{".agents/skills/web-page/SKILL.md"}, web: "none", tests: []string{"docs"}, exactlyTests: true},
 		{name: "the configuration of the secret scan", files: []string{".gitleaks.toml"}, web: "none", tests: []string{"scripts/select"}, exactlyTests: true},
 		{name: "the rules for agents", files: []string{"AGENTS.md"}, web: "none", tests: []string{"docs"}, exactlyTests: true},
 		{name: "an entry of a long function", files: []string{"scripts/filesize/longer/funcs/a.go+f.lines"}, web: "none", tests: []string{"docs", "scripts/filesize"}, exactlyTests: true},
 		{name: "the glossary", files: []string{"GLOSSARY.md"}, web: "none", tests: []string{"docs"}, exactlyTests: true},
-		{name: "a document", files: []string{"docs/handover.md"}, web: "none", tests: []string{"docs"}, exactlyTests: true},
+		{name: "a document", files: []string{"docs/handover.md"}, web: "none", tests: []string{"docs", "scripts/complexity"}, exactlyTests: true},
 		{name: "the guide", files: []string{"docs/running.md"}, web: "build", tests: []string{"cmd/partition", "docs"}},
 		{name: "a compared document", files: []string{"docs/protocol.md"}, web: "none",
 			tests: []string{"docs", "internal/protocol"}, not: []string{"deploy", "scripts"}},
@@ -63,7 +63,7 @@ func TestAChangeReachesWhatItCanAffect(t *testing.T) {
 		{name: "a code of the protocol", files: []string{"internal/protocol/read.go"}, web: "all",
 			tests: []string{"internal/protocol", "internal/dispatcher"}},
 		{name: "an embedded prompt", files: []string{"internal/flow/prompts/fix.md"}, web: "build",
-			tests: []string{"internal/flow", "cmd/partition", "deploy"}},
+			tests: []string{"internal/flow", "cmd/partition", "deploy", "scripts/complexity"}},
 		{name: "the web app", files: []string{"web/src/app/app.ts"}, web: "all",
 			tests: []string{"internal/web", "internal/browsertest", "internal/dispatcher", "cmd/partition", "deploy", "scripts", "scripts/filesize"},
 			not:   []string{"internal/store", "internal/flow"}},
@@ -82,11 +82,11 @@ func TestAChangeReachesWhatItCanAffect(t *testing.T) {
 		// scripts/ is compared with the reference of environment variables.
 		{name: "the baseline of the linter", files: []string{"scripts/lint-baseline.txt"}, web: "none", tests: []string{"docs"}, exactlyTests: true},
 		{name: "a file of a template", files: []string{"templates/cli/go.mod.tmpl"}, web: "none",
-			tests: []string{"internal/template", "templates"}, exactlyTests: true},
+			tests: []string{"docs", "internal/template", "templates"}, exactlyTests: true},
 		{name: "a removed file of a template", files: []string{"templates/cli/gone.tmpl"}, web: "none",
-			tests: []string{"internal/template"}, exactlyTests: true},
-		{name: "the ADR with the files of a template", files: []string{"docs/adr/0019-a-new-product-starts-from-a-template.md"}, web: "none",
 			tests: []string{"docs", "internal/template"}, exactlyTests: true},
+		{name: "the ADR with the files of a template", files: []string{"docs/adr/0019-a-new-product-starts-from-a-template.md"}, web: "none",
+			tests: []string{"docs", "internal/template", "scripts/complexity"}, exactlyTests: true},
 		{name: "fixtures", files: []string{"testdata/flow/one.json"}, web: "none",
 			tests: []string{"internal/flow"}, exactlyTests: true},
 	} {

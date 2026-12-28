@@ -55,7 +55,6 @@ func TestTheBreakdownLabel(t *testing.T) {
 		"of a collecting issue":      func(r *Repo) { r.BreakdownLabel = new(RefinementLabel) },
 		"a label of the proposals":   func(r *Repo) { r.BreakdownLabel = new("pbi") },
 		"is the breakdown label":     func(r *Repo) { r.RefineIssues, r.RefineLabel = true, new(DefaultBreakdownLabel) },
-		"would break the issue down": func(r *Repo) { r.CodeScanning = &CodeScanning{Label: new(DefaultBreakdownLabel)} },
 	} {
 		if _, err := load(change); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%v, want %q", err, want)

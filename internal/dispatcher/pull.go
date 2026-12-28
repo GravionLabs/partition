@@ -57,6 +57,10 @@ func (s *Server) pull(w http.ResponseWriter, r *http.Request, id store.Identity)
 		answer(nil)
 		return
 	}
+	if claimed.FellBack {
+		s.log.Warn("the worker has no tier fast, the session runs on standard", "item", claimed.Item.String(),
+			"job", jobPrefix+strconv.FormatInt(claimed.JobID, 10), "role", claimed.Session.Role, "worker", id.Worker)
+	}
 	job := &protocol.Job{
 		JobID:          jobPrefix + strconv.FormatInt(claimed.JobID, 10),
 		LeaseID:        leasePrefix + strconv.FormatInt(claimed.LeaseRef.LeaseID, 10),

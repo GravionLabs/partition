@@ -5,6 +5,7 @@ package github
 
 import (
 	"context"
+	"net/http"
 	"net/url"
 	"strconv"
 )
@@ -35,13 +36,21 @@ func (c *Client) PullOpen(ctx context.Context, repo string, pull int) (bool, err
 // CommentRelease writes a comment that starts with mark on the pull request,
 // unless one does already.
 func (c *Client) CommentRelease(ctx context.Context, repo string, pull int, mark, body string) error {
-	comments, err := c.comments(ctx, repo, pull)
+	return c.commentOnce(ctx, scopePulls, repo, pull, mark, body)
+}
+
+// commentOnce writes a comment that starts with mark on an issue, with
+// scopeIssues, or on a pull request, with scopePulls, unless the app has
+// written one with the mark already.
+func (c *Client) commentOnce(ctx context.Context, s scope, repo string, number int, mark, body string) error {
+	comments, err := c.comments(ctx, repo, number)
 	if err != nil {
 		return err
 	}
 	if said, err := c.ownComment(ctx, comments, mark); err != nil || said {
 		return err
 	}
-	path := "/issues/" + strconv.Itoa(pull) + "/comments"
-	return c.post(ctx, repo, "/issues/{n}/comments", path, map[string]any{"body": mark + "\n" + body})
+	_, err = c.writeRepo(ctx, s, http.MethodPost, repo, "/issues/{n}/comments",
+		"/issues/"+strconv.Itoa(number)+"/comments", map[string]any{"body": mark + "\n" + body})
+	return err
 }

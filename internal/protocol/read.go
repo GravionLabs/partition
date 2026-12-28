@@ -240,9 +240,6 @@ const (
 	RefusedWithdrawn = "withdrawn"
 	// RefusedSessionRuns: a session of the item still runs.
 	RefusedSessionRuns = "session_running"
-	// RefusedNoPermission: the item takes no permission for protected paths: it
-	// is merged or closed, or its repository has no list of them.
-	RefusedNoPermission = "no_permission_possible"
 	// RefusedGivenBack: it was given back and that is not taken yet.
 	RefusedGivenBack = "given_back_already"
 )
@@ -463,51 +460,6 @@ func ValidateDismissTaskResponse(data []byte) error {
 	return err
 }
 
-// PathAllowedPaths takes the query parameters repo and number, and a POST an
-// AllowPathsRequest.
-const PathAllowedPaths = "/v1/allowed-paths"
-
-// AllowPathsRequest allows an issue every protected path, or takes that back.
-type AllowPathsRequest struct {
-	Repo   string `json:"repo"`
-	Number int    `json:"number"`
-	Allow  bool   `json:"allow"`
-	// BodySHA256 is that of the accepted text the person saw; it is not needed
-	// to take the permission back.
-	BodySHA256 string `json:"body_sha256,omitempty"`
-}
-
-// AllowedPaths is the permission of an issue to change protected paths.
-type AllowedPaths struct {
-	Version int    `json:"version"`
-	Repo    string `json:"repo"`
-	Number  int    `json:"number"`
-	// MayChange says that the reader may give the permission, or take it back.
-	MayChange bool `json:"may_change"`
-	// BodySHA256 is that of the accepted text, empty without one.
-	BodySHA256 string `json:"body_sha256"`
-	Allowed    bool   `json:"allowed"`
-	// By and Since are who gave the permission that holds, and when.
-	By    string     `json:"by,omitempty"`
-	Since *time.Time `json:"since,omitempty"`
-	// Never are the paths a person merges also with the permission.
-	Never []string `json:"never"`
-	// Merged are the paths the merge changed by the permission of MergedBy.
-	Merged   []string `json:"merged"`
-	MergedBy string   `json:"merged_by,omitempty"`
-}
-
-// DecodeAllowPaths reads the body of a permission.
-func DecodeAllowPaths(data []byte) (AllowPathsRequest, error) {
-	return decodeWrite[AllowPathsRequest]("allow-paths.schema.json", data)
-}
-
-// ValidateAllowedPaths checks an answer with a permission.
-func ValidateAllowedPaths(data []byte) error {
-	_, err := check("allowed-paths.schema.json", data)
-	return err
-}
-
 // GiveBackRequest asks to give a handed-over item back.
 type GiveBackRequest struct {
 	Repo   string `json:"repo"`
@@ -687,33 +639,6 @@ const (
 	UnreadableReadFailed        = "read_failed"
 )
 
-// The reasons an item holds up released issues of an idle instance.
-const (
-	HolderHandedOver  = "handed_over"
-	HolderNotReleased = "not_released"
-	HolderMergedOpen  = "merged_open"
-)
-
-// ReadIdle is the idle time of the instance that has not ended.
-type ReadIdle struct {
-	Since time.Time `json:"since"`
-	// Holders are the items that hold up released issues, those that hold up
-	// the most first.
-	Holders []ReadIdleHolder `json:"holders"`
-}
-
-// ReadIdleHolder is an item that waits for a person, or a blocker.
-type ReadIdleHolder struct {
-	Repo   string `json:"repo"`
-	Number int    `json:"number"`
-	// Title is empty when the dispatcher does not know it.
-	Title  string `json:"title,omitempty"`
-	Reason string `json:"reason"`
-	// Holds is the number of released issues it holds up, over any number of
-	// steps; 0 for a handed-over item nothing else waits for.
-	Holds int `json:"holds"`
-}
-
 // ReadState is the answer of GET /v1/state.
 type ReadState struct {
 	Version  int       `json:"version"`
@@ -751,9 +676,10 @@ type ReadState struct {
 	// RedBases are the reader's repositories whose base branch is red. A
 	// dispatcher of an older release sends none.
 	RedBases []ReadRedBase `json:"red_bases,omitzero"`
-	// SecretAlerts count the open secret scanning alerts of the reader's
-	// repositories; absent without one.
-	SecretAlerts []ReadSecretAlerts `json:"secret_alerts,omitzero"`
+	// UntoldReleases are the release pull requests of the reader's repositories
+	// that need a person whom partition could not tell; left out without one,
+	// also by a dispatcher of an older release.
+	UntoldReleases []ReadUntoldRelease `json:"untold_releases,omitempty"`
 	// Backup says how old the last good backup is. A dispatcher of an older
 	// release sends none.
 	Backup *ReadBackup `json:"backup,omitempty"`
@@ -1046,28 +972,6 @@ type ReadLease struct {
 	Role      string    `json:"role"`
 	Since     time.Time `json:"since"`
 	ExpiresAt time.Time `json:"expires_at"`
-}
-
-// ReadFindings is the answer of GET /v1/findings: the reviews of one item,
-// the oldest first.
-type ReadFindings struct {
-	Version int          `json:"version"`
-	Repo    string       `json:"repo"`
-	Number  int          `json:"number"`
-	Reviews []ReadReview `json:"reviews"`
-}
-
-// ReadReview is the verdict of one review session.
-type ReadReview struct {
-	Job     string    `json:"job"`
-	Time    time.Time `json:"time"`
-	Verdict string    `json:"verdict"`
-	// Commit is the reviewed commit; the lines of the findings are those of it.
-	Commit   string    `json:"commit"`
-	Findings []Finding `json:"findings"`
-	// Evidence is what the review shows for the acceptance criteria; it is left
-	// out when the review has none that can be read.
-	Evidence []Evidence `json:"evidence,omitempty"`
 }
 
 // ReadItemEvents is the answer of GET /v1/item-events: a part of the events
@@ -1413,14 +1317,6 @@ type ReadWorkerRef struct {
 func ValidateReadState(data []byte) error {
 	if _, err := check("read-state.schema.json", data); err != nil {
 		return fmt.Errorf("read state: %w", err)
-	}
-	return nil
-}
-
-// ValidateReadFindings checks the findings of an item against their schema.
-func ValidateReadFindings(data []byte) error {
-	if _, err := check("read-findings.schema.json", data); err != nil {
-		return fmt.Errorf("read findings: %w", err)
 	}
 	return nil
 }

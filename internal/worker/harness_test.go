@@ -37,6 +37,8 @@ func (a scriptedAgent) check(Harness) error { return nil }
 
 func (scriptedAgent) efforts() []string { return []string{"some"} }
 
+func (scriptedAgent) tiers() map[string]Tier { return nil }
+
 func (scriptedAgent) fixes(Harness, string) (bool, bool) { return false, false }
 
 func (a scriptedAgent) start(s sessionStart) agentSession {

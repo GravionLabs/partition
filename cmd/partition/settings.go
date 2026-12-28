@@ -28,7 +28,7 @@ const (
 	settingsLimitUsage  = "partition settings cost-limit (<usd> [--time-zone <zone>] | --clear) --by <user>"
 	settingsTargetUsage = "partition settings targets [lead-p85|handover-rate|conflicts-per-item|release-success-rate (<value> | --clear) --by <user>]"
 	settingsSchedUsage  = "partition settings schedule <user> <worker> [(<file> | --clear) --by <user>]"
-	settingsWorkerUsage = "partition settings worker <user> <worker> [(<file> | --clear) --by <user>]"
+	settingsWorkerUsage = "partition settings worker <user> <worker> [(<file> | --from <worker.yaml> | --clear) --by <user>]"
 	settingsDfltUsage   = "partition settings worker-defaults [(<file> | --clear) --by <user>]"
 	configImportUsage   = "partition config import <file> --by <user>"
 	noCostLimitToEndMsg = "Nothing changed: there is no limit."
@@ -375,18 +375,6 @@ func configImport(args []string, stdout, stderr io.Writer) int {
 			fmt.Fprintf(stdout, "Delete these keys from it: %s\n", keys)
 		}
 		return 0
-	}
-	for _, r := range file.Repos {
-		if r.CodeScanning != nil {
-			if err := scanningRefusalOf(context.Background(), file, r.Repo, dispatcher.CodeScanningRefusal); err != nil {
-				return fail(err)
-			}
-		}
-		if r.SecretScanning {
-			if err := scanningRefusalOf(context.Background(), file, r.Repo, dispatcher.SecretScanningRefusal); err != nil {
-				return fail(err)
-			}
-		}
 	}
 	return withStore(stderr, func(ctx context.Context, s *store.Store) error {
 		// The check of the workers that the start of the dispatcher made.

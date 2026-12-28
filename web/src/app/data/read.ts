@@ -3,18 +3,21 @@
  * types to the schemas in schema/protocol/: a property of a schema without a field here fails it.
  */
 import type { ReadEventData, ReadValue } from './read-event-data';
+import type { ReadEvidence, ReadFinding, ReadFindings, ReadNote } from './read-findings';
 import type { ReadFlows, ReadFlowVersion, ReadRoute } from './read-flows';
+import type { ReadIdle, ReadIdleHolder } from './read-idle';
 import type { ReadKept } from './read-kept';
 import type { ReadMe } from './read-me';
-import type { ReadRedBase, ReadRefusedBreakdown, ReadSecretAlerts } from './read-repos';
+import type { ReadRedBase, ReadRefusedBreakdown, ReadUntoldRelease } from './read-repos';
 import type { ReadItemTrain, ReadTrain } from './read-train';
 import type { SettingName } from './setting-name';
 
+export type { ReadEvidence, ReadFinding, ReadFindings, ReadNote };
 export type { ReadFlows, ReadFlowVersion, ReadRoute };
 
 export type { ReadEventData, ReadKept, ReadValue };
-export type { ReadMe };
-export type { ReadRedBase, ReadRefusedBreakdown, ReadSecretAlerts };
+export type { ReadIdle, ReadIdleHolder, ReadMe };
+export type { ReadRedBase, ReadRefusedBreakdown, ReadUntoldRelease };
 export type { ReadItemTrain, ReadTrain };
 
 export interface ReadWorker {
@@ -52,9 +55,8 @@ export interface ReadWorker {
   follows_settings?: boolean;
   settings_revision?: number;
   settings_current?: boolean;
-  max_slots?: number;
-  /** Those whose model and effort the store may choose; absent when the worker named none. */
-  harnesses?: { harness: string; models: string[]; tiers?: string[]; efforts?: string[] }[];
+  /** Those whose model and effort the settings choose; absent when the worker named none. */
+  harnesses?: { harness: string; tiers?: string[]; efforts?: string[] }[];
   refused_settings?: { key: string; reason: string }[];
   last_seen?: string;
   accounts_at_limit: { harness: string; account: string; resets_at?: string }[];
@@ -160,8 +162,8 @@ export interface ReadState {
   idle?: ReadIdle;
   /** The bases that are red; a dispatcher of an older release sends none. */
   red_bases?: ReadRedBase[];
-  /** The open secret scanning alerts per repository; absent without one. */
-  secret_alerts?: ReadSecretAlerts[];
+  /** The release pull requests that need a person whom no comment tells; absent without one. */
+  untold_releases?: ReadUntoldRelease[];
   /** The issues whose breakdown label starts nothing. */
   refused_breakdowns?: ReadRefusedBreakdown[];
   /** How old the last good backup is. A dispatcher of an older release sends none. */
@@ -177,22 +179,6 @@ export interface ReadBackup {
 }
 
 /** The cost of the current day against its limit. */
-export interface ReadIdle {
-  since: string;
-  /** The items that hold up released issues, those that hold up the most first. */
-  holders: ReadIdleHolder[];
-}
-
-export interface ReadIdleHolder {
-  repo: string;
-  number: number;
-  /** Absent when the dispatcher does not know it. */
-  title?: string;
-  reason: 'handed_over' | 'not_released' | 'merged_open';
-  /** How many released issues it holds up, over any number of steps. */
-  holds: number;
-}
-
 export interface ReadCostLimit {
   /** `YYYY-MM-DD` in `time_zone`. */
   day: string;
@@ -593,41 +579,6 @@ export interface ReadItemEvents {
   more: boolean;
 }
 
-export interface ReadFinding {
-  text: string;
-  path?: string;
-  line?: number;
-  /** What it is about, absent when the review named no kind. */
-  kind?: string;
-}
-
-/** What a review shows for one acceptance criterion. */
-export interface ReadEvidence {
-  criterion: string;
-  met: boolean;
-  test?: string;
-  path?: string;
-  symbol?: string;
-  note?: string;
-  pictures?: string[];
-}
-
-/** The reviews of one item. */
-export interface ReadFindings {
-  version: number;
-  repo: string;
-  number: number;
-  reviews: {
-    job: string;
-    time: string;
-    verdict: string;
-    commit: string;
-    findings: ReadFinding[];
-    /** Absent when the review gave none that can be read. */
-    evidence?: ReadEvidence[];
-  }[];
-}
-
 /** One setting of GET /v1/settings. `revision` names its state; 0 is never set. */
 export interface ReadSetting {
   name: SettingName;
@@ -638,45 +589,6 @@ export interface ReadSetting {
   value: unknown;
   by?: string;
   at?: string;
-}
-
-/** One text of a prompt in force. */
-export interface ReadPromptText {
-  source: 'default' | 'file' | 'stored';
-  /** The entries of the configuration that name a file with it. */
-  where?: string[];
-  text: string;
-}
-
-/** A change of a stored prompt; `text` is null for its removal. */
-export interface ReadPromptVersion {
-  version: number;
-  text: string | null;
-  by: string;
-  at: string;
-}
-
-/** The prompt of a role in GET /v1/prompts. */
-export interface ReadPrompt {
-  role: string;
-  placeholders: string[];
-  source: 'default' | 'file' | 'stored';
-  texts: ReadPromptText[];
-  /** What a removal of the stored text brings back. */
-  otherwise?: ReadPromptText[];
-  revision: number;
-  by?: string;
-  at?: string;
-  /** Only when one role is asked for. */
-  versions?: ReadPromptVersion[];
-}
-
-/** The answer of GET /v1/prompts. */
-export interface ReadPrompts {
-  version: number;
-  may_change: boolean;
-  required_role: string;
-  prompts: ReadPrompt[];
 }
 
 /** The answer of GET /v1/github/repositories: what the GitHub App of the instance can reach. */
@@ -718,23 +630,4 @@ export interface ReadRepositoryCheck {
     doc?: string;
   }[];
   read_at: string;
-}
-
-/** The permission of an issue to change protected paths, `GET /v1/allowed-paths`. */
-export interface AllowedPaths {
-  version: number;
-  repo: string;
-  number: number;
-  /** Whether the person may give the permission or take it back now. */
-  may_change: boolean;
-  /** The SHA-256 of the accepted text, empty without one. */
-  body_sha256: string;
-  allowed: boolean;
-  by?: string;
-  since?: string;
-  /** What a person merges also with the permission. */
-  never: string[];
-  /** The paths the merge changed by the permission of `merged_by`. */
-  merged: string[];
-  merged_by?: string;
 }

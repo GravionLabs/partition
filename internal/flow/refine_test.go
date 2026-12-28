@@ -53,3 +53,23 @@ func TestAResultThatIsNoRefinementFailsTheTask(t *testing.T) {
 		t.Errorf("decision %+v %s", d, d.Events[0].Payload)
 	}
 }
+
+func TestARefineTaskOfAClosedIssueEndsAsDoneWithAResultThatSaysSo(t *testing.T) {
+	policy := flow.DefaultTaskPolicy("owner", "main", flow.KindRefine)
+	holds(t, "the prompt of refine", flow.Policy{PromptsAtJob: true}.Prompt(flow.KindRefine),
+		`When the issue is not open, do not check it: write a result of the verdict "closed" that says so.`)
+	task := flow.Task{Kind: flow.KindRefine}
+	item := flow.Item{Repo: "acme/widgets", Number: 7, Step: flow.StepNew}
+	send := func(typ, payload string) flow.Decision {
+		d := task.Decide(item, flow.Event{Type: typ, Source: flow.SourceDispatcher, Payload: json.RawMessage(payload)}, policy)
+		item = flow.Apply(item, d)
+		return d
+	}
+	send(flow.EventTaskRequested, `{"input":"#12"}`)
+	// The text of a closed issue may lack every part.
+	d := send(flow.EventJobResult, `{"outcome":"succeeded","result":{"verdict":"closed","text_sha256":"`+
+		protocol.TextSHA256("t", "b")+`","title":"t","body":"b","blockers":[],"size":"S","same_files":[],"questions":[]}}`)
+	if d.Step != flow.StepDone {
+		t.Errorf("decision %+v %s", d, d.Events[0].Payload)
+	}
+}

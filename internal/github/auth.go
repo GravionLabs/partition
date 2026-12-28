@@ -22,7 +22,7 @@ const renewBefore = 10 * time.Minute
 
 // reads are the read permissions a token asks for, of those the installation
 // grants.
-var reads = []string{"contents", "issues", "pull_requests", "metadata", "checks", "statuses", "actions", "vulnerability_alerts", "security_events", "secret_scanning_alerts"}
+var reads = []string{"contents", "issues", "pull_requests", "metadata", "checks", "statuses", "actions", "vulnerability_alerts"}
 
 type installationToken struct {
 	value   string
@@ -74,6 +74,10 @@ const (
 	// scopeMerge writes contents and pull requests and nothing else: the
 	// merge of a pull request.
 	scopeMerge
+	// scopePulls writes pull requests and nothing else: a comment on one. GitHub
+	// refuses that to a token that may write issues only, although the comment
+	// goes to the path of an issue.
+	scopePulls
 	// scopeActions writes Actions and nothing else: the start of a candidate
 	// workflow.
 	scopeActions
@@ -87,6 +91,7 @@ const (
 var writes = map[scope][]string{
 	scopeIssues:   {"issues"},
 	scopeMerge:    {"contents", "pull_requests"},
+	scopePulls:    {"pull_requests"},
 	scopeActions:  {"actions"},
 	scopeSettings: {"contents"},
 }
@@ -106,6 +111,16 @@ func tokenKey(repo string, s scope) string {
 // errNoSettingsRight says that the installation gives no token of
 // scopeSettings.
 var errNoSettingsRight = errors.New("the app has no permission Contents: write")
+
+// notGrantedError says that the installation does not grant a write permission.
+// It is an ErrForbidden that needed no request.
+type notGrantedError struct{ permission, repo string }
+
+func (e notGrantedError) Error() string {
+	return fmt.Sprintf("github: the app may not write the %s of %s", strings.ReplaceAll(e.permission, "_", " "), e.repo)
+}
+
+func (e notGrantedError) Is(target error) bool { return target == ErrForbidden }
 
 // token returns an installation token limited to the repository and to read
 // permissions, or to the write permissions of the scope, and mints a new one
@@ -144,7 +159,7 @@ func (c *Client) token(ctx context.Context, repo string, s scope) (string, error
 				if p == "actions" {
 					return "", fmt.Errorf("github: %w on %s", errNoActionsWrite, repo)
 				}
-				return "", fmt.Errorf("github: the app may not write the %s of %s", strings.ReplaceAll(p, "_", " "), repo)
+				return "", notGrantedError{permission: p, repo: repo}
 			}
 			permissions[p] = "write"
 		}

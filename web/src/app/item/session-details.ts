@@ -36,6 +36,10 @@ const tags = {
   approve: { severity: "success", icon: "pi pi-thumbs-up", value: "Approved" },
 } satisfies Record<string, Tag>;
 
+/** The tier of a session, with the one the issue asked for when that is known. */
+const tier = ({ tier, issueTier }: Session): string =>
+  `tier ${tier}${issueTier ? ` (issue: ${issueTier})` : ""}`;
+
 /** What the timeline says of one session: its outcome, figures, summary and review. */
 @Component({
   selector: "app-session-details",
@@ -62,7 +66,8 @@ const tags = {
         font-size: var(--h-font-size-md);
       }
       .findings li,
-      .criteria li {
+      .criteria li,
+      .notes li {
         margin-bottom: var(--h-space-2);
       }
     `,
@@ -166,6 +171,26 @@ const tags = {
       } @else {
         <p class="more">This review gave no evidence for the criteria.</p>
       }
+      @if (review.notes.length) {
+        <h4>Notes</h4>
+        <p class="more">These do not block the merge.</p>
+        <ul class="notes">
+          @for (note of review.notes; track $index) {
+            <li>
+              {{ note.text }}
+              @if (note.path) {
+                @if (file(session(), note); as href) {
+                  <a [href]="href" target="_blank" rel="noopener noreferrer"
+                    ><code>{{ note.path }}</code></a
+                  >
+                } @else {
+                  <code>{{ note.path }}</code>
+                }
+              }
+            </li>
+          }
+        </ul>
+      }
     }
     @for (other of session().others; track $index) {
       <p class="more">{{ other }}</p>
@@ -182,7 +207,7 @@ export class SessionDetails {
     return commitUrl(this.repo(), commit);
   }
 
-  protected file(session: Session, { path, line }: ReviewFinding): string | undefined {
+  protected file(session: Session, { path, line }: Pick<ReviewFinding, 'path' | 'line'>): string | undefined {
     const commit = session.review?.commit;
     return commit && path ? fileUrl(this.repo(), commit, path, line) : undefined;
   }
@@ -217,6 +242,7 @@ export class SessionDetails {
     const running = session.outcome === "running";
     const start = Date.parse(session.time);
     return [
+      session.tier && tier(session),
       running && `running for ${span(start, Math.max(start, this.now()))}`,
       session.durationMs !== undefined && span(0, session.durationMs),
       session.costUsd !== undefined && dollars(session.costUsd),

@@ -1,23 +1,12 @@
 package flow
 
 import (
-	_ "embed" // for the prompts of the reproduction
 	"encoding/json"
 	"fmt"
 	"strings"
 
 	"github.com/GravionLabs/partition/internal/protocol"
 )
-
-// reproductionPrompt is added to the prompt of every implement session of an
-// item whose policy asks for a reproduction, reproductionReview to that of its
-// reviews. Like checkPrompt they are no part of the policy.
-//
-//go:embed prompts/reproduction.md
-var reproductionPrompt string
-
-//go:embed prompts/reproduction-review.md
-var reproductionReview string
 
 // ReproductionRequired is the value of Policy.Reproduction that asks for it.
 const ReproductionRequired = "required"
@@ -85,26 +74,23 @@ func readReproduction(raw json.RawMessage) (*protocol.Reproduction, string) {
 
 // implementReproduction asks an implement session for the reproduction, and
 // tells the second one what the first one left out.
-func (d *decider) implementReproduction() string {
-	text := "\n" + strings.TrimSpace(reproductionPrompt) + "\n"
+func (d *decider) implementReproduction(job *Job) string {
+	text := "\n" + d.part(job, partReproduction) + "\n"
 	if d.st.Unreproduced != "" {
-		text += fmt.Sprintf("\nA session of this item ended without it: %s. Its pull request #%d is open on the branch: go on with it and open no other. "+
-			"Take the fix back to see the test fail, restore it, and name the reproduction. Name the pull request and its head in your result.\n",
-			d.st.Unreproduced, d.st.Pull)
+		text += "\n" + d.part(job, partReproductionAgain, "{reason}", d.st.Unreproduced) + "\n"
 	}
 	return text
 }
 
 // reviewReproduction tells a review what the implement session named. The values
 // are quoted as JSON, so none of them ends the block or starts a line of its own.
-func (d *decider) reviewReproduction() string {
-	text := "\n" + strings.TrimSpace(reproductionReview) + "\n"
+func (d *decider) reviewReproduction(job *Job) string {
+	text := "\n" + d.part(job, partReproductionReview) + "\n"
 	if d.st.Settled != "" {
-		text += "- A review approved this pull request before: take back nothing, it is enough that the test is still there.\n"
+		text += d.part(job, partReproductionAfterConflict) + "\n"
 	}
 	if d.st.Reproduction == nil {
-		return text + "\nNo session named a reproduction for this pull request. Find the test that fails without the fix yourself; " +
-			"when there is none, that is a finding of the kind `test-missing`.\n"
+		return text + "\n" + d.part(job, partReproductionMissing) + "\n"
 	}
 	data, err := json.MarshalIndent(d.st.Reproduction, "", "  ")
 	if err != nil {

@@ -73,6 +73,10 @@ const (
 	// ActionWriteFaults writes the faults of the report of a release as issues
 	// or comments; its outcome is EventFaultsWritten.
 	ActionWriteFaults = "write_faults"
+	// ActionFileFaults writes the Faults a repair session reported as issues or
+	// comments; Name is ClaimBase when the first is that of a red base. It has
+	// no answer and is tried until it is done.
+	ActionFileFaults = "file_faults"
 	// ActionReadFaults reads the fault issues of a release; its outcome is
 	// EventFaultsRead.
 	ActionReadFaults = "read_faults"
@@ -159,8 +163,8 @@ type Policy struct {
 	// Base is the branch the work is meant for.
 	Base    string `json:"base"`
 	Harness string `json:"harness"`
-	// Tier is the tier of a session before StrongFrom, StrongTier the one
-	// from then on and of every review.
+	// Tier is the tier of a session before StrongFrom unless the issue names
+	// one, StrongTier the one from then on and of every review.
 	Tier       string `json:"tier"`
 	StrongTier string `json:"strong_tier"`
 	// Budget is the number of worker sessions an item may use.
@@ -171,14 +175,15 @@ type Policy struct {
 	ConflictBudget int `json:"conflict_budget,omitempty"`
 	// StrongFrom is the first session, counted from 1, on the strong tier.
 	StrongFrom int `json:"strong_from"`
-	// Prompts holds the prompt text per role. With PromptsAtJob only those the
+	// Prompts holds the prompt text per role, and for a decision also the
+	// stored PromptParts by name. With PromptsAtJob only those the
 	// configuration names; without it, as items accepted before have it, a
 	// copy of every prompt of the policy.
 	Prompts map[string]string `json:"prompts"`
 	// PromptsAtJob has a role without a prompt in Prompts take the default of
 	// the running version when its job is made.
 	PromptsAtJob bool `json:"prompts_at_job,omitempty"`
-	// PromptVersions is the version of each role whose prompt in Prompts a
+	// PromptVersions is the version of each role or part whose prompt in Prompts a
 	// person stored. The dispatcher sets it for a decision; it is in no stored
 	// policy.
 	PromptVersions map[string]int64 `json:"prompt_versions,omitempty"`
@@ -266,6 +271,9 @@ type Job struct {
 	// PromptVersion is the version of the stored prompt Prompt was made from;
 	// zero for a default or a file.
 	PromptVersion int64 `json:"prompt_version,omitempty"`
+	// PartVersions are the versions of the stored PromptParts that were added
+	// to Prompt, by name.
+	PartVersions map[string]int64 `json:"part_versions,omitempty"`
 	// NoTools asks for a session without tools, see protocol.Session.NoTools.
 	NoTools *protocol.NoTools `json:"no_tools,omitempty"`
 }
@@ -324,6 +332,8 @@ type Action struct {
 	Task int `json:"task,omitempty"`
 	// Report is what a publish writes.
 	Report *protocol.Report `json:"report,omitempty"`
+	// Faults are what ActionFileFaults writes.
+	Faults []protocol.RepairFault `json:"faults,omitempty"`
 }
 
 // TrainRules say how the merge train of a policy leaves.
@@ -454,13 +464,15 @@ func Check(item Item, policy Policy, d Decision) error {
 			return errors.New("flow: a close of a release needs a branch and a reason")
 		case a.Kind == ActionPublishReport && a.Report == nil:
 			return errors.New("flow: a publish needs a report")
+		case a.Kind == ActionFileFaults && len(a.Faults) == 0:
+			return errors.New("flow: a write of faults needs a fault")
 		case a.Kind == ActionHandover && a.Reason == "":
 			return errors.New("flow: a handover needs a reason")
 		case a.Kind == ActionHandover && !slices.Contains(HandoverCodes, a.Code):
 			return fmt.Errorf("flow: a handover needs a known code, not %q", a.Code)
 		case a.Kind == ActionMirror && a.Step == "":
 			return errors.New("flow: a mirror needs a step")
-		case a.Kind != ActionMerge && a.Kind != ActionHandover && a.Kind != ActionMirror && a.Kind != ActionTimer && a.Kind != ActionReadPull && a.Kind != ActionResume && a.Kind != ActionDropJob && a.Kind != ActionClaim && a.Kind != ActionRelease && a.Kind != ActionReadBase && a.Kind != ActionStartRun && a.Kind != ActionReadRun && a.Kind != ActionReadReleaseRun && a.Kind != ActionStartTest && a.Kind != ActionStartCheck && a.Kind != ActionDropTest && a.Kind != ActionWriteFaults && a.Kind != ActionReadFaults &&
+		case a.Kind != ActionMerge && a.Kind != ActionHandover && a.Kind != ActionMirror && a.Kind != ActionTimer && a.Kind != ActionReadPull && a.Kind != ActionResume && a.Kind != ActionDropJob && a.Kind != ActionClaim && a.Kind != ActionRelease && a.Kind != ActionReadBase && a.Kind != ActionStartRun && a.Kind != ActionReadRun && a.Kind != ActionReadReleaseRun && a.Kind != ActionStartTest && a.Kind != ActionStartCheck && a.Kind != ActionDropTest && a.Kind != ActionWriteFaults && a.Kind != ActionReadFaults && a.Kind != ActionFileFaults &&
 			a.Kind != ActionOpenRelease && a.Kind != ActionReadRelease && a.Kind != ActionMergeRelease && a.Kind != ActionCloseRelease && a.Kind != ActionPublishReport:
 			return fmt.Errorf("flow: unknown action %q", a.Kind)
 		}
@@ -519,7 +531,7 @@ func NewRegistry(flows ...Flow) (*Registry, error) {
 
 // Builtin returns the registry of the flows of this repository.
 func Builtin() *Registry {
-	r, err := NewRegistry(Default{}, DefaultV2{}, DefaultV3{}, DefaultV4{}, DefaultV5{}, DefaultV6{}, DefaultV7{}, DefaultV8{}, DefaultV9{}, DefaultV10{}, DefaultV11{}, DefaultV12{}, DefaultV13{}, DefaultV14{}, DefaultV15{}, DefaultV16{}, DefaultV17{}, DefaultV18{}, Draft{}, DraftV2{}, Report{}, ReportV2{}, Task{Kind: KindAnswer},
+	r, err := NewRegistry(Default{}, DefaultV2{}, DefaultV3{}, DefaultV4{}, DefaultV5{}, DefaultV6{}, DefaultV7{}, DefaultV8{}, DefaultV9{}, DefaultV10{}, DefaultV11{}, DefaultV12{}, DefaultV13{}, DefaultV14{}, DefaultV15{}, DefaultV16{}, DefaultV17{}, DefaultV18{}, Draft{}, DraftV2{}, Report{}, ReportV2{},
 		Task{Kind: KindRedBase}, Task{Kind: KindPlan}, Task{Kind: KindAcceptance},
 		Task{Kind: KindObserve}, Task{Kind: KindCandidate}, Task{Kind: KindLearn}, Task{Kind: KindRefine}, Task{Kind: KindRefineAnswers}, Task{Kind: KindSync}, Sync{},
 		ProjectReview{}, Breakdown{}, Release{}, ReleaseV2{},

@@ -235,6 +235,21 @@ func TestTextOfAnAdvisoryIsData(t *testing.T) {
 	}
 }
 
+func TestTheTouchesLineNamesOnlyWhatItCanHold(t *testing.T) {
+	files := []string{"a.go", "b c.go", "d.go,e.go", "f`.go", "g\nCloses #3", "h\u200b.go", "<!--.go", strings.Repeat("x", 201)}
+	for i := range 60 {
+		files = append(files, "f"+strconv.Itoa(i))
+	}
+	line := touches(files, "Manifests")
+	got := parseTouches(line)
+	if len(got) != dependencyFilesMax || got[0] != "a.go" || got[1] != "f0" || strings.Count(line, "Touches: `") != 1 {
+		t.Errorf("touches %d %q", len(got), got[:2])
+	}
+	if !strings.Contains(line, "Manifests that this line does not name: "+strconv.Itoa(len(files)-dependencyFilesMax)+".") {
+		t.Errorf("the rest is not counted:\n%s", line)
+	}
+}
+
 func TestAlertsThatDoNotFitWaitForTheNextIssue(t *testing.T) {
 	_, c, written := alertsFake(t)
 	var numbers []int

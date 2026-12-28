@@ -100,7 +100,7 @@ _Avoid_: gate lock, queue
 
 To give back is to let partition go on with an item that was handed over.
 
-Names: command line `item resume`; protocol `/v1/give-back`, the event `item.resumed` and the MCP tool `give_back`; labels none, `agent:handover` is removed; web app the button "Give back to partition", and "Given back to partition" in the timeline.
+Names: command line `item resume`; protocol `/v1/give-back` and the event `item.resumed`; labels none, `agent:handover` is removed; web app the button "Give back to partition", and "Given back to partition" in the timeline.
 
 _Avoid_: resume (only as the name of the command), retry, unpause
 
@@ -344,6 +344,14 @@ Names: command line `--pictures` of `partition settings flow`; protocol `picture
 
 _Avoid_: screenshot (those of `scripts/screenshots.sh` are of the web app for the site), attachment
 
+### Note of a review
+
+A note of a review is a point the review saw that does not block; it is no finding, never changes the verdict and is no input of a fix session.
+
+Names: command line none; protocol `notes` in the result shape `verdict` and in the answer of the findings; labels none; web app "Notes".
+
+_Avoid_: remark, minor finding
+
 ### Place
 
 A place is the turn of a waiting job among the jobs of its user that a free slot is all they wait for, in the order the claim would take them.
@@ -386,7 +394,7 @@ _Avoid_: anomaly, incident
 
 ### Protected path
 
-A protected path is a file or directory that the dispatcher merges a change of only when the accepted text of the issue names it or an admin allowed the issue all of them, and some of them never, as listed in the binary for the repository of partition and in `partition.yaml` for any repository.
+A protected path is a file or directory that the dispatcher merges a change of only when the accepted text of the issue names it, and some of them never, as listed in the binary for the repository of partition and in `partition.yaml` for any repository.
 
 Names: configuration `repositories.<owner/repo>.protected_paths`; command line none; protocol the reason `protected_path` and `protected` of the action `merge`; labels none; web app "The pull request changes a protected path, so a person has to merge it."
 
@@ -478,7 +486,7 @@ A target is what a person wants one of four figures of the [report](docs/report.
 
 Names: command line `settings targets`; protocol `targets`; labels none; web app "Targets".
 
-_Avoid_: goal, threshold, objective (which is an issue level)
+_Avoid_: goal, threshold, objective (which is an issue type)
 
 ### Route
 
@@ -516,7 +524,7 @@ _Avoid_: bare session, sandboxed session
 
 A share is the number of slots of a worker that are kept for one repository.
 
-Names: command line `shares` in `worker.yaml` and in the settings of a worker; protocol `shares` of the settings and `repos` of a pull; labels none; web app none.
+Names: command line `shares` in the settings of a worker; protocol `shares` of the settings and `repos` of a pull; labels none; web app none.
 
 _Avoid_: quota, limit
 
@@ -720,6 +728,14 @@ Names: command line `report`, "Cost per merged item"; protocol `cost_usd_per_mer
 
 _Avoid_: price per item
 
+### Use not visible
+
+The use of a part of partition is not visible when no event shows it, so that nothing says whether it is used ([how to read it](docs/figures.md#complexity)).
+
+Names: command line `partition report`, "Use not visible"; protocol `use_not_visible`; labels none; web app none.
+
+_Avoid_: unused, dead
+
 ### Merged
 
 The merged items of a period are those partition merged in it ([how to read it](docs/figures.md#merged)).
@@ -874,9 +890,9 @@ _Avoid_: release duration
 
 ### Tier
 
-A tier is the model strength a session runs with, `standard` or `strong`.
+A tier is the model strength a session runs with, `fast`, `standard` or `strong`; an issue names one with its line `Tier:`.
 
-Names: command line `--tier` of `partition settings flow`; protocol `tier`; labels none; web app none.
+Names: command line `--tier` of `partition settings flow`; protocol `tier`; labels none; web app "tier".
 
 _Avoid_: level, model (a harness names a model per tier)
 
@@ -884,7 +900,7 @@ _Avoid_: level, model (a harness names a model per tier)
 
 Effort is how much a session is to think, as the harness names it, such as `medium` or `high`; a worker may set it per tier.
 
-Names: command line `harnesses[].tiers.<tier>.effort` in `worker.yaml`; protocol `usage.effort`; labels none; web app none.
+Names: command line `tiers.<harness>.<tier>.effort` in the settings of a worker; protocol `usage.effort`; labels none; web app none.
 
 _Avoid_: thinking budget, reasoning level
 

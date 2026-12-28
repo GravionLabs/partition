@@ -22,8 +22,6 @@ services:
       STANDIN_PORT: ${STANDIN_PORT:-18480}
       STANDIN_CLIENT_SECRET: ${STANDIN_CLIENT_SECRET:?set STANDIN_CLIENT_SECRET}
       PARTITION_PROVIDER_STANDIN: "1"
-      # A test that needs HTTPS, as `partition login` does, puts a proxy before it.
-      KC_PROXY_HEADERS: xforwarded
     ports:
       - "127.0.0.1:${STANDIN_PORT:-18480}:${STANDIN_PORT:-18480}"
     volumes:

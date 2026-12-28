@@ -126,8 +126,6 @@ type ReleaseSettings struct {
 	// TestNeeds are the tags the worker that tries a candidate must have, and
 	// the one that does the check after the release.
 	TestNeeds []string `json:"test_needs,omitempty"`
-	// Faults says who releases the issues of faults: propose.
-	Faults string `json:"faults"`
 	// Check is the file of the repository with the instructions of the check
 	// after a release; empty checks nothing. Only v2 of the flow reads it.
 	Check string `json:"release_check,omitempty"`

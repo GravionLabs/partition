@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
@@ -22,6 +23,8 @@ const (
 	maxResultBytes = 1 << 20
 	// eventAttempts bounds how long events hold back a result.
 	eventAttempts = 5
+	// maxSentences is how many sentences of a summary the protocol takes.
+	maxSentences = 3
 )
 
 var (
@@ -171,7 +174,7 @@ func (w *Worker) session(ctx context.Context, job protocol.Job, in inForce, lost
 		return failed("The worker does not know the result schema of the job."), nil
 	}
 	var err error
-	tree, err = w.repos.prepare(ctx, job, in.places)
+	tree, err = w.repos.prepare(ctx, job, w.config.places())
 	// It may have cleaned up what an earlier session left.
 	w.recountKept()
 	if err != nil {
@@ -193,7 +196,7 @@ func (w *Worker) session(ctx context.Context, job protocol.Job, in inForce, lost
 	}
 	defer os.RemoveAll(temp)
 	run := harnessRun{
-		agent: w.agents[harness.Harness], harness: in.tune(harness), inherit: w.config.Inherit, session: s, dir: tree.Path, temp: temp,
+		agent: w.agents[harness.Harness], harness: w.tune(harness, in), inherit: w.config.Inherit, session: s, dir: tree.Path, temp: temp,
 		resultFile: filepath.Join(temp, "result.json"), eventsDir: filepath.Join(temp, "events"),
 		killAfter: w.timing.killAfter, lost: lost, token: credentialOf(ctx), user: job.User,
 	}
@@ -353,6 +356,19 @@ func parseResult(data []byte, schema string) (json.RawMessage, string, error) {
 	return result, summary, err
 }
 
+// sentenceEnd ends a sentence as the pattern of the summary in
+// result.schema.json does.
+var sentenceEnd = regexp.MustCompile(`[.!?]+(?:\s+|$)`)
+
+// firstSentences keeps of a summary the three sentences the protocol takes.
+func firstSentences(summary string) string {
+	ends := sentenceEnd.FindAllStringIndex(summary, maxSentences)
+	if len(ends) < maxSentences {
+		return summary
+	}
+	return strings.TrimSpace(summary[:ends[len(ends)-1][1]])
+}
+
 // report sends the result until the dispatcher takes or refuses it or the
 // lease is lost. When the worker stops, it gives up after a few attempts.
 func (w *Worker) report(ctx context.Context, l *lease, job protocol.Job, end ending) {
@@ -363,7 +379,8 @@ func (w *Worker) report(ctx context.Context, l *lease, job protocol.Job, end end
 		log.Warn("usage dropped", "job", job.JobID, "error", err)
 		req.Usage = nil
 	}
-	// A summary the protocol refuses, such as a long one, is replaced.
+	req.Summary = firstSentences(end.summary)
+	// A summary the protocol still refuses, such as an empty one, is replaced.
 	if _, err := protocol.Encode(req); err != nil {
 		req.Summary = "The session wrote its result."
 		if end.outcome != protocol.OutcomeSucceeded {

@@ -205,10 +205,10 @@ func TestASessionWithoutToolsAtTheAccountLimitIsCancelled(t *testing.T) {
 func TestOnlyAHarnessThatCanSaysItRunsASessionWithoutTools(t *testing.T) {
 	f := newFixture(t)
 	f.worker.agents = map[string]codingAgent{harnessClaude: claudeCode{}, scriptedKind: scriptedAgent{}}
-	if !f.worker.announced(Harness{Harness: harnessClaude}).NoTools {
+	if !f.worker.announced(Harness{Harness: harnessClaude}, inForce{}).NoTools {
 		t.Error("Claude Code does not say it")
 	}
-	if f.worker.announced(Harness{Harness: scriptedKind}).NoTools {
+	if f.worker.announced(Harness{Harness: scriptedKind}, inForce{}).NoTools {
 		t.Error("a harness without the ability says it")
 	}
 	f.worker.config.Harnesses = []Harness{{Harness: scriptedKind}}

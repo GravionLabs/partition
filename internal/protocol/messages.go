@@ -100,11 +100,9 @@ func (h Header) version() int { return h.ProtocolVersion }
 type Harness struct {
 	Harness  string   `json:"harness"`
 	Accounts []string `json:"accounts"`
-	// Models are those the store may choose for this harness (models of
-	// worker.yaml). Without any, the store changes nothing for it, and Tiers
-	// and Efforts are not sent either.
-	Models []string `json:"models,omitempty"`
-	// Tiers are the tiers worker.yaml names, Efforts those the harness knows.
+	// Tiers are the tiers the worker has. A worker of a version before may name
+	// none. Efforts are those the harness knows; a worker of the version before
+	// names them only for a harness whose model it lets the store choose.
 	Tiers   []string `json:"tiers,omitempty"`
 	Efforts []string `json:"efforts,omitempty"`
 	// NoTools says that the worker runs a session without tools (Session.NoTools)
@@ -131,9 +129,6 @@ type RegisterRequest struct {
 	Slots     int       `json:"slots"`
 	// Version is that of the worker's binary; empty when it names none.
 	Version string `json:"version,omitempty"`
-	// MaxSlots is the bound the machine sets for the slots of the store; 0 is
-	// none.
-	MaxSlots int `json:"max_slots,omitempty"`
 	// Revision is that of the settings the worker applies, 0 before it got
 	// any. A worker that names none does not follow settings.
 	Revision *int64 `json:"revision,omitempty"`
@@ -435,6 +430,17 @@ func (k FindingKind) Counted() FindingKind {
 	return k
 }
 
+// RepairFault is a fault a repair session saw that is not of its change.
+type RepairFault struct {
+	Title string `json:"title"`
+	// Check is the name of the failing test or check, Run the run that shows it.
+	Check string `json:"check,omitempty"`
+	Run   string `json:"run,omitempty"`
+	Error string `json:"error,omitempty"`
+	// Issue is the open issue the session found for it, zero for none.
+	Issue int `json:"issue,omitempty"`
+}
+
 // VerdictResult is the result shape verdict.
 type VerdictResult struct {
 	Verdict  string    `json:"verdict"`
@@ -443,6 +449,22 @@ type VerdictResult struct {
 	// Evidence is what a review shows for the acceptance criteria. No result is
 	// refused for it, so an entry may have another shape on the wire.
 	Evidence []Evidence `json:"evidence,omitempty"`
+	// Faults are what a repair session reports. No result is refused for them
+	// either.
+	Faults []RepairFault `json:"faults,omitempty"`
+	// Notes are what a review saw that does not block.
+	Notes Notes `json:"notes,omitempty"`
+	// Items and MainPath are what an acceptance tried, in the shape of a
+	// candidate report. No result is refused for them, so they may have
+	// another shape on the wire.
+	Items    json.RawMessage `json:"items,omitempty"`
+	MainPath json.RawMessage `json:"main_path,omitempty"`
+}
+
+// TriedPath is what an acceptance found on the main path of the product.
+type TriedPath struct {
+	Result string `json:"result"`
+	Done   string `json:"done"`
 }
 
 // Evidence says whether a criterion is met, and by which test or place.

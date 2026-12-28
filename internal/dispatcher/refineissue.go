@@ -334,7 +334,7 @@ func (r *Reactor) showRefine(ctx context.Context, run *refineRun, read time.Time
 		}
 		v := refineShowRecord{Repo: run.repo, Run: run.number, Issue: e.number, Version: 1,
 			SHA256: versionSHA256(*e.result)}
-		if e.result.Verdict != protocol.RefinementFine {
+		if e.result.Verdict != protocol.RefinementFine && e.result.Verdict != protocol.RefinementClosed {
 			v.Comments = versionComments(run.number, v.Version, e)
 		}
 		if err := r.recordShown(ctx, EventRefineVersion,

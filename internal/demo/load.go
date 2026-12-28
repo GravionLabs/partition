@@ -164,9 +164,9 @@ func (d *loader) register(ctx context.Context, w *worker) error {
 
 func (w *worker) registration() store.Registration {
 	harness := protocol.Harness{Harness: "claude", Accounts: []string{"team"}}
-	// One machine lets the settings choose its models, so that a page shows it.
+	// One machine names its tiers and efforts, so that a page shows them.
 	if w.name == "atlas" {
-		harness.Models, harness.Tiers = []string{"sonnet", "opus"}, []string{"standard", "strong"}
+		harness.Tiers = []string{"fast", "standard", "strong"}
 		harness.Efforts = []string{"low", "medium", "high", "xhigh", "max"}
 	}
 	return store.Registration{
@@ -293,6 +293,7 @@ func (d *loader) review(ctx context.Context, w worker, item store.ItemRef, pull,
 		result = map[string]any{"verdict": "changes", "commit": head(pull, push), "findings": findings}
 		summary = "Changes requested."
 	}
+	result["notes"] = protocol.Notes{{Text: "The helper could have a shorter name.", Path: "README.md"}}
 	if err := d.finish(ctx, w, item, reviewTook, protocol.OutcomeSucceeded, result, summary, 0.64); err != nil {
 		return err
 	}

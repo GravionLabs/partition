@@ -18,6 +18,9 @@ type codingAgent interface {
 	check(h Harness) error
 	// efforts are the efforts it knows.
 	efforts() []string
+	// tiers are the built-in model and effort of the tiers, which hold where
+	// nothing else is set.
+	tiers() map[string]Tier
 	// fixes says whether the arguments of h for a tier already name the model
 	// or the effort, so that a value of the store would not hold.
 	fixes(h Harness, tier string) (model, effort bool)

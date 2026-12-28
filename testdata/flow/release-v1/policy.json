@@ -10,7 +10,6 @@
   "release": {
     "candidate_workflow": "candidate.yml",
     "release_workflow": "release.yml",
-    "test": true,
-    "faults": "propose"
+    "test": true
   }
 }
