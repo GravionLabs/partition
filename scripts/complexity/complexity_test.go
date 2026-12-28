@@ -1,8 +1,11 @@
-// Package complexity_test holds the size of partition to the numbers of
+// Package complexity_test holds what a person or a session has to take in of
+// partition, its settings and the words of its prompts, to the numbers of
 // numbers.txt and the raises beside it. It asks for a reason, not for a limit:
 // a pull request that goes above a number adds a file raises/<issue>.txt with a
 // line "<name> +<n> <why>". A file of its own keeps two pull requests apart. A
-// number in numbers.txt is lowered in place, without a reason.
+// number in numbers.txt is lowered in place, without a reason. Lines of code and
+// words of the documents are not counted: a sum over the repository turns two
+// pull requests red together that have nothing to do with each other.
 package complexity_test
 
 import (
@@ -25,25 +28,18 @@ const root = "../.."
 // yamlKey is the tag of a field that is a key of a configuration file.
 var yamlKey = regexp.MustCompile("`[^`\n]*yaml:\"[^-\"][^`\n]*`")
 
+// retired are names that were counted once. A raise for one is ignored, so that
+// an open pull request that still brings one does not turn the base red.
+var retired = []string{"lines-go", "lines-web", "words-docs"}
+
 // measure adds what one file of the repository counts to the numbers.
 func measure(numbers map[string]int, name string, data []byte) {
-	lines := bytes.Count(data, []byte("\n"))
-	words := len(bytes.Fields(data))
 	dir, ext := path.Dir(name), path.Ext(name)
 	switch {
-	case ext == ".go" && !strings.HasSuffix(name, "_test.go") && !strings.Contains(name, "testdata/"):
-		numbers["lines-go"] += lines
-		if dir == "internal/config" || dir == "internal/worker" {
-			numbers["settings"] += len(yamlKey.FindAll(data, -1))
-		}
-	case strings.HasPrefix(name, "web/src/") && slices.Contains([]string{".ts", ".html", ".css", ".scss"}, ext) &&
-		!strings.HasSuffix(name, ".spec.ts") && !strings.HasPrefix(name, "web/src/testing/"):
-		numbers["lines-web"] += lines
-	// The research log grows with each finding and says nothing of the size.
-	case strings.HasPrefix(name, "docs/") && ext == ".md" && !strings.HasPrefix(name, "docs/research-log/"):
-		numbers["words-docs"] += words
+	case (dir == "internal/config" || dir == "internal/worker") && ext == ".go" && !strings.HasSuffix(name, "_test.go"):
+		numbers["settings"] += len(yamlKey.FindAll(data, -1))
 	case dir == "internal/flow/prompts" && ext == ".md":
-		numbers["prompt-words/"+strings.TrimSuffix(path.Base(name), ext)] += words
+		numbers["prompt-words/"+strings.TrimSuffix(path.Base(name), ext)] += len(bytes.Fields(data))
 	}
 }
 
@@ -95,7 +91,7 @@ func parseNumbers(text string) (map[string]int, error) {
 func addRaises(limits map[string]int, text string) error {
 	for line := range strings.Lines(text) {
 		fields := strings.Fields(line)
-		if len(fields) == 0 || strings.HasPrefix(fields[0], "#") {
+		if len(fields) == 0 || strings.HasPrefix(fields[0], "#") || slices.Contains(retired, fields[0]) {
 			continue
 		}
 		if len(fields) < 3 || !strings.HasPrefix(fields[1], "+") {
@@ -128,7 +124,7 @@ func faults(numbers, limits map[string]int) []string {
 	return out
 }
 
-func TestTheSizeIsThatOfTheNumbersOrSaysWhy(t *testing.T) {
+func TestTheNumbersAreKeptOrSayWhy(t *testing.T) {
 	t.Parallel()
 	read := func(name string) string {
 		data, err := os.ReadFile(name)
@@ -159,12 +155,14 @@ func TestWhatIsCounted(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
 	two := "one two\nthree\n"
+	key := "A int `yaml:\"a\"`\n"
 	for name, content := range map[string]string{
-		"cmd/a.go": two, "cmd/a_test.go": two, "internal/a/testdata/b.go": two,
-		"internal/config/c.go": "A int `yaml:\"a\"`\nB int `yaml:\"-\"`\nC int `json:\"c\" yaml:\"c,omitempty\"`\n",
-		"web/src/app/a.ts":     two, "web/src/app/a.html": two, "web/src/app/a.spec.ts": two, "web/src/testing/b.ts": two,
-		"docs/a.md": two, "docs/adr/1.md": two, "docs/research-log/x.md": two, "docs/a.svg": two, "README.md": two,
+		"internal/config/c.go":      key + "B int `yaml:\"-\"`\nC int `json:\"c\" yaml:\"c,omitempty\"`\n",
+		"internal/worker/w.go":      key,
+		"internal/config/c_test.go": key, "internal/config/testdata/d.go": key, "internal/a/a.go": key,
 		"internal/flow/prompts/review.md": two,
+		// Lines of code and words of the documents are not counted.
+		"web/src/app/a.ts": two, "docs/a.md": two,
 	} {
 		file := filepath.Join(dir, name)
 		if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
@@ -177,7 +175,7 @@ func TestWhatIsCounted(t *testing.T) {
 	if out, err := exec.Command("git", "init", "-q", dir).CombinedOutput(); err != nil {
 		t.Fatalf("git init: %v: %s", err, out)
 	}
-	want := map[string]int{"lines-go": 5, "settings": 2, "lines-web": 4, "words-docs": 6, "prompt-words/review": 3}
+	want := map[string]int{"settings": 3, "prompt-words/review": 3}
 	if got := count(t, dir); !maps.Equal(got, want) {
 		t.Errorf("numbers %v, want %v", got, want)
 	}
@@ -198,6 +196,9 @@ func TestFaults(t *testing.T) {
 		{"two raises add up", map[string]int{"a": 15}, "a 10", "a +2 one\na +3 two\n", ""},
 		{"a new number", map[string]int{"a": 1}, "", "", "a is 1, 1 above 0"},
 		{"a number of nothing", map[string]int{}, "a 1", "", "a is counted nowhere"},
+		{"a raise of nothing", map[string]int{}, "", "a +1 why", "a is counted nowhere"},
+		{"raises of what is no longer counted", map[string]int{}, "",
+			"lines-go +5 why\nlines-web +1 why\nwords-docs +3 why\nlines-go +2", ""},
 	} {
 		limits, err := parseNumbers(tt.limit)
 		if err == nil {

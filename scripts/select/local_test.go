@@ -252,15 +252,13 @@ func TestTheNarrowerSelectionOfASession(t *testing.T) {
 		"internal/demo": "left", "deploy": "left", "scripts": "left",
 		// The limit of lines reads every file of web/.
 		"scripts/filesize": "all",
-		// As the size reads web/src/.
-		"scripts/complexity": "all",
 	}
 	// What the checks test for a spec, and a session does not.
 	spec := map[string]string{}
 	for folder := range embedded {
 		spec[folder] = "left"
 	}
-	spec["scripts/filesize"], spec["scripts/complexity"] = "all", "all"
+	spec["scripts/filesize"] = "all"
 	// The same for the report and the searches, but for the package that runs one.
 	besides := func(folder, run string) map[string]string {
 		got := maps.Clone(spec)
