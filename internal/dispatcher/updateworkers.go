@@ -51,22 +51,16 @@ func (s *Server) wantedVersion(r *http.Request, id store.Identity) string {
 	return version
 }
 
-// addUpdate adds the update of the instance with the reader's workers that lack
-// its version.
+// addUpdate adds what the state says of versions beside those of addVersions:
+// the newest release, the last update of the instance, and what one to the
+// version of the dispatcher would do.
 func (s *Server) addUpdate(ctx context.Context, out *protocol.ReadState, reader store.Reader) error {
 	u, err := s.store.InstanceUpdate(ctx)
-	if err != nil || u.Version == "" {
+	if err != nil {
 		return err
 	}
-	read := &protocol.ReadUpdate{Version: u.Version, By: u.By, Since: u.Since, Stopped: u.Stopped != "", Lacking: []protocol.ReadLacking{}}
-	for _, w := range u.Workers {
-		if !reader.All && w.User != reader.User {
-			continue
-		}
-		if why := lacksUpdate(u, w, s.version, s.now()); why != "" {
-			read.Lacking = append(read.Lacking, protocol.ReadLacking{User: w.User, Name: w.Name, Reason: why})
-		}
-	}
-	out.Update = read
+	out.NewestRelease = s.releases.read(s.version)
+	out.Update = readUpdate(u, reader, s.version, s.now())
+	out.WorkersUpdate = readWorkersUpdate(u, reader, s.version, s.now())
 	return nil
 }

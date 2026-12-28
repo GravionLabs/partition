@@ -111,7 +111,7 @@ func dispatch(flags *dispatchFlags, stdout, stderr io.Writer) error {
 		exchange.backup = files.settings.Backup.Command
 	}
 	service := &dispatchService{
-		flags: flags, files: files, store: s, repos: repos, source: source, intake: intake, reactor: reactor,
+		flags: flags, files: files, store: s, repos: repos, source: source, intake: intake, reactor: reactor, releases: newReleases(files, s),
 		exchange: exchange, requests: requests, stoppedAt: stoppedAt, logger: logger, shipper: shipper, stdout: stdout,
 	}
 	if err := service.run(ctx); err != nil {
