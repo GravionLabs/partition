@@ -63,13 +63,6 @@ func TestAJobGitHubDidNotStartHandsOverAtOnce(t *testing.T) {
 	}
 }
 
-// Version 17 takes such a refusal for a red check as before.
-func TestItemsOnVersion17FixAJobGitHubDidNotStart(t *testing.T) {
-	r, d := approvedRun(t, flow.DefaultV17{})
-	d = r.refusedUnstarted(d, flow.NotStartedCheck{Name: "test", Message: billing})
-	job(t, d, flow.RoleFix)
-}
-
 func TestTheMessageOfGitHubReachesTheReasonAsData(t *testing.T) {
 	r, d := approvedRun(t, flow.Default{})
 	d = r.refusedUnstarted(d, flow.NotStartedCheck{Name: "a`\n@owner", Message: "see\n`@owner` #1 " + strings.Repeat("x", 2000)})

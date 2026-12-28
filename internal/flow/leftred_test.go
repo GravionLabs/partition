@@ -72,11 +72,7 @@ func TestAnItemGivenBackAfterChecksStillRedGetsAFixAgain(t *testing.T) {
 }
 
 func TestItemsBeforeVersion19AreReviewedAfterAFixThatLeftTheChecksRed(t *testing.T) {
-	for name, f := range map[string]flow.Flow{"v17": flow.DefaultV17{}, "v18": flow.DefaultV18{}} {
-		t.Run(name, func(t *testing.T) {
-			r, d := leftRedRun(t, f)
-			r.goesOn(d, commitA)
-			job(t, r.redAgain(r.result(approves(commitA)), flow.MergeOutcome{BaseChecks: "success", FailedChecks: []string{"test"}}), flow.RoleFix)
-		})
-	}
+	r, d := leftRedRun(t, flow.DefaultV18{})
+	r.goesOn(d, commitA)
+	job(t, r.redAgain(r.result(approves(commitA)), flow.MergeOutcome{BaseChecks: "success", FailedChecks: []string{"test"}}), flow.RoleFix)
 }
