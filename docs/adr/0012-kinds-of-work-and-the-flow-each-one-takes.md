@@ -1,6 +1,6 @@
 # ADR 0012: Kinds of work and the flow each one takes
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-24
 - Issues: #381, #380
 - Builds on: [ADR 0003](0003-scope-and-exit-criteria-of-the-second-study.md), [ADR 0004](0004-events-dispatcher-workers-and-jobs.md), [ADR 0006](0006-sessions-that-deliver-no-issue.md), [ADR 0010](0010-which-settings-live-in-the-file-and-which-in-the-store.md)
@@ -98,6 +98,13 @@ The mark rests on the judgment of two sessions. A flaw neither of them marks is 
 ### Work that follows
 
 The issues of the Feature #380 build this once the owner accepts the ADR: the gate `paths` (#382), the reproduction (#383), the approval (#384), the flow `report` (#385) and the proposals (#386). The refusal of labels and the limit of cost of an issue are decided here; the criteria of those issues do not name them yet, so they are added to #385 or get an issue of their own.
+
+## Note on the status
+
+**Note of 2026-12-28, accepted** (#502): the owner accepted this ADR on 2026-12-27. The same day the owner dropped the kinds `docs` and `risky`, and with them the gate `paths` and `approval: person` (#380, #1147). The parts, checked against the code of 2026-12-28:
+
+- **Built:** the kinds `bug`, `research` and `review` with their routes; the flow `report` and the proposals from its findings; the reproduction of a bug; the refusal of label combinations and the line `Cost limit:` of a research or review issue (`internal/config/kinds.go`, `internal/github/kinds.go`).
+- **Not built:** the labels `flow:docs` and `flow:risky`, the gate `paths` and `approval: person`. No code reads them, and the decision above drops them.
 
 ## Alternatives
 
