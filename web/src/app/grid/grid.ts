@@ -107,6 +107,11 @@ export class Grid<T extends object = object> extends GridView {
   readonly rows = input.required<T[]>();
   readonly rowKey = input.required<(row: T) => string>();
   readonly sort = input<GridSort | null>(null);
+  /**
+   * What the person chose to see. With another one the rows are read from the first one on; other
+   * rows alone, as of a new state, keep the place.
+   */
+  readonly choice = input<unknown>();
   /** The grid takes the height its page gives it, and the rows scroll within it. */
   readonly fill = input(false);
   /** A row is reached by Tab and picked by Enter or Space, not by a click alone. */
@@ -194,10 +199,11 @@ export class Grid<T extends object = object> extends GridView {
         api.setColumnsVisible([blockColumn], narrow);
       });
     });
-    // The sorting of the page, and other rows are read from the first one on.
+    // The sorting of the page; after it, or another choice, the rows are read from the first one.
     effect(() => {
       const api = this.api();
       const sort = this.sort();
+      this.choice();
       if (!api || api.isDestroyed()) {
         return;
       }

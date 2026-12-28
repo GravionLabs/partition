@@ -91,6 +91,7 @@ const widths: Record<SortField, { flex: number; minWidth: number }> = {
           [rows]="rows()"
           [rowKey]="rowKey"
           [sort]="sort()"
+          [choice]="choice()"
           [start]="start"
           (sortChange)="toggleSort($event)"
           (picked)="open($event)"
@@ -173,7 +174,6 @@ export class ItemsPage extends ItemsView {
     ...widths[field],
   }));
   protected readonly rowKey = (row: ItemEntry) => row.key;
-  /** A new one with every choice, so that the rows are read from the first one on. */
   protected readonly sort = computed<GridSort | null>(() => {
     const { sort, order } = this.choice();
     return sort ? { field: sort, dir: order === 1 ? 'asc' : 'desc' } : null;
