@@ -10,6 +10,7 @@ import { Session } from '../auth/session';
 import { FETCH } from '../data/api';
 import { Me } from '../data/me';
 import { Follower } from '../data/follower';
+import { StateStore } from '../data/state.store';
 import type { ReadEvent } from '../data/read';
 import { refusals, takeOverWithin } from './hand-over';
 import logSearches from '../../testing/log-search.json';
@@ -479,6 +480,16 @@ describe('ItemPage', () => {
     await settle(1);
 
     expect(openSessions()).toEqual(['job-3']);
+  });
+
+  it('opens nothing again when the history is read anew', async () => {
+    await render('/items/acme/shop/42#job-3');
+    entry('job-3').querySelector<HTMLDetailsElement>('details.session')!.open = false;
+
+    TestBed.inject(StateStore).rewind();
+    await settle(1);
+
+    expect(openSessions()).toEqual([]);
   });
 
   it('closes nothing and opens nothing for what arrives live', async () => {

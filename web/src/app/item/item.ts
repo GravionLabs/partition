@@ -167,6 +167,8 @@ export class ItemPage {
   protected readonly fragment = toSignal(this.route.fragment);
   /** The item and address already shown, so what arrives live moves nothing. */
   private shown = "";
+  /** Whether the findings were there when it was shown. */
+  private reviewed = false;
 
   protected readonly ref = computed(
     () => ({
@@ -323,16 +325,22 @@ export class ItemPage {
       const fragment = this.fragment() ?? "";
       const { repo, number } = this.ref();
       this.entries();
-      // The findings may arrive after the history; a review has its details only with them.
-      const reviewed = !!this.history.findings();
+      const findings = !!this.history.findings();
       // An address that was left counts anew when it comes back.
-      const wanted = fragment && `${repo}#${number}#${fragment}#${reviewed}`;
+      const wanted = fragment && `${repo}#${number}#${fragment}`;
       if (!wanted) {
         this.shown = "";
       }
-      if (this.history.status() === "ready" && wanted !== this.shown) {
+      // The findings may arrive after the history, and a review has its details only with them:
+      // it is shown once more then. A history that is read again moves nothing.
+      const late = findings && !this.reviewed;
+      if (
+        this.history.status() === "ready" &&
+        (wanted !== this.shown || late)
+      ) {
         if (untracked(() => this.show(fragment))) {
           this.shown = wanted;
+          this.reviewed = findings;
         }
       }
     });
