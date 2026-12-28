@@ -26,23 +26,46 @@ import (
 // binary.
 func releases(t *testing.T, v string, build func(path string)) string {
 	t.Helper()
-	name := "partition-" + v + "-" + runtime.GOOS + "-" + runtime.GOARCH + ".tar.gz"
-	files := map[string][]byte{}
-	next := filepath.Join(t.TempDir(), "partition")
-	build(next)
-	binary, err := os.ReadFile(next)
+	return releaseSite(t, "/releases/latest", v, release(t, v, build, nil))
+}
+
+// release returns the folder with the files of a release of version v. A binary
+// is packed once for all tests, which only read the folder. attest makes the
+// attestation of the archive and the binary; with nil there is none.
+func release(t *testing.T, v string, build func(path string), attest func(archive, binary []byte) []byte) string {
+	t.Helper()
+	program := filepath.Join(t.TempDir(), "partition")
+	build(program)
+	file, err := os.Open(program)
 	if err != nil {
 		t.Fatal(err)
 	}
-	files[name] = targz(t, entry{"partition", string(binary)})
-	files[name+".sha256"] = fmt.Appendf(nil, "%x  %s\n", sha256.Sum256(files[name]), name)
-	mux := http.NewServeMux()
-	mux.HandleFunc("/releases/latest", func(w http.ResponseWriter, _ *http.Request) {
-		fmt.Fprintf(w, `{"tag_name": "v%s", "assets": [{"name": %q, "browser_download_url": %q}, {"name": %q, "browser_download_url": %q}]}`,
-			v, name, siteOfTests+"/files/"+name, name+".sha256", siteOfTests+"/files/"+name+".sha256")
+	defer file.Close()
+	sum := sha256.New()
+	if _, err := io.Copy(sum, file); err != nil {
+		t.Fatal(err)
+	}
+	return once(t, fmt.Sprintf("release\x00%s\x00%x\x00%t", v, sum.Sum(nil), attest != nil), func(dir string) {
+		t.Helper()
+		binary, err := os.ReadFile(program)
+		if err != nil {
+			t.Fatal(err)
+		}
+		archive := targz(t, entry{"partition", string(binary)})
+		name := "partition-" + v + "-" + runtime.GOOS + "-" + runtime.GOARCH + ".tar.gz"
+		files := map[string][]byte{name: archive, name + ".sha256": fmt.Appendf(nil, "%x  %s\n", sha256.Sum256(archive), name)}
+		if attest != nil {
+			files["partition-"+v+".sigstore.jsonl"] = attest(archive, binary)
+		}
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		for file, content := range files {
+			if err := os.WriteFile(filepath.Join(dir, file), content, 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
 	})
-	mux.HandleFunc("/files/{name}", func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write(files[r.PathValue("name")]) })
-	return releaseSite(t, mux)
 }
 
 // siteOfTests is where the built binaries look for releases. No such host
@@ -53,10 +76,24 @@ const (
 	releasesOfTests = siteOfTests + "/releases"
 )
 
-// releaseSite serves mux as siteOfTests until the test ends, to the processes
-// that have the entry it returns in their environment.
-func releaseSite(t *testing.T, mux *http.ServeMux) string {
+// releaseSite serves the release of version v in the folder dir at path until
+// the test ends, as siteOfTests to the processes that have the entry it returns
+// in their environment.
+func releaseSite(t *testing.T, path, v, dir string) string {
 	t.Helper()
+	files, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var assets []string
+	for _, file := range files {
+		assets = append(assets, fmt.Sprintf(`{"name": %q, "browser_download_url": %q}`, file.Name(), siteOfTests+"/files/"+file.Name()))
+	}
+	mux := http.NewServeMux()
+	mux.HandleFunc(path, func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = fmt.Fprintf(w, `{"tag_name": "v%s", "assets": [%s]}`, v, strings.Join(assets, ","))
+	})
+	mux.Handle("/files/", http.StripPrefix("/files/", http.FileServer(http.Dir(dir))))
 	server := httptest.NewServer(mux)
 	t.Cleanup(server.Close)
 	return "HTTP_PROXY=" + server.URL

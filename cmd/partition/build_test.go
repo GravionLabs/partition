@@ -2,7 +2,9 @@ package main
 
 import (
 	"crypto/sha256"
+	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -18,14 +20,7 @@ import (
 var builds struct {
 	sync.Mutex
 	dir  string
-	done map[string]*made
-}
-
-// made is one of builds. Its lock is held while it is made, so another one is
-// made meanwhile.
-type made struct {
-	sync.Mutex
-	done bool
+	done map[string]bool
 }
 
 func TestMain(m *testing.M) {
@@ -44,21 +39,9 @@ func TestMain(m *testing.M) {
 }
 
 // once returns the path of what key names and makes it at the first call. A
-// call that failed the test is made again.
+// call that failed the test is made again. One is made at a time: each build
+// takes all processors, and the next one uses the packages it compiled.
 func once(t *testing.T, key string, build func(path string)) string {
-	t.Helper()
-	path, one := builtAt(t, key)
-	one.Lock()
-	defer one.Unlock()
-	if !one.done {
-		build(path)
-		one.done = true
-	}
-	return path
-}
-
-// builtAt returns where the build of key is, and its state.
-func builtAt(t *testing.T, key string) (string, *made) {
 	t.Helper()
 	builds.Lock()
 	defer builds.Unlock()
@@ -67,13 +50,14 @@ func builtAt(t *testing.T, key string) (string, *made) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		builds.dir, builds.done = dir, map[string]*made{}
+		builds.dir, builds.done = dir, map[string]bool{}
 	}
 	path := filepath.Join(builds.dir, fmt.Sprintf("%x", sha256.Sum256([]byte(key))))
-	if builds.done[path] == nil {
-		builds.done[path] = &made{}
+	if !builds.done[path] {
+		build(path)
+		builds.done[path] = true
 	}
-	return path, builds.done[path]
+	return path
 }
 
 // writeProgram writes a file that a test runs. No process starts meanwhile: it
@@ -90,17 +74,37 @@ func writeProgram(path string, content []byte, mode os.FileMode) error {
 // of a file at path as a new file, so a running one goes on.
 func cached(t *testing.T, path, key string, build func(out string)) {
 	t.Helper()
-	data, err := os.ReadFile(once(t, key, build))
-	if err != nil {
-		t.Fatal(err)
-	}
+	replaceProgram(t, path, once(t, key, build))
+}
+
+// replaceProgram puts a copy of the program from in the place of path. Copies
+// go from file to file: a binary has some 50 MB, and many tests run at once.
+func replaceProgram(t *testing.T, path, from string) {
+	t.Helper()
 	next := path + ".copy"
-	if err := writeProgram(next, data, 0o755); err != nil {
+	if err := copyProgram(next, from); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.Rename(next, path); err != nil {
 		t.Fatal(err)
 	}
+}
+
+// copyProgram is writeProgram with the content of the file from.
+func copyProgram(path, from string) error {
+	in, err := os.Open(from)
+	if err != nil {
+		return err
+	}
+	defer in.Close()
+	syscall.ForkLock.RLock()
+	defer syscall.ForkLock.RUnlock()
+	out, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o755)
+	if err != nil {
+		return err
+	}
+	_, err = io.Copy(out, in)
+	return errors.Join(err, out.Close())
 }
 
 // goBuild is go build of this source with args, to path, once for these args.

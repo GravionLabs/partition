@@ -206,16 +206,7 @@ func (d *startedDispatcher) wantPIDFile(v string) {
 // ask installs next in the place of the binary and asks for the exchange.
 func (d *startedDispatcher) ask(next string) {
 	d.t.Helper()
-	data, err := os.ReadFile(next)
-	if err != nil {
-		d.t.Fatal(err)
-	}
-	if err := writeProgram(d.binary+".new", data, 0o755); err != nil {
-		d.t.Fatal(err)
-	}
-	if err := os.Rename(d.binary+".new", d.binary); err != nil {
-		d.t.Fatal(err)
-	}
+	replaceProgram(d.t, d.binary, next)
 	var stdout, stderr bytes.Buffer
 	if code := run([]string{"restart", "--pid-file", d.pidFile}, &stdout, &stderr); code != 0 {
 		d.t.Fatalf("restart: %d %s", code, stderr.String())

@@ -2,13 +2,9 @@ package main
 
 import (
 	"context"
-	"crypto/sha256"
-	"fmt"
 	"log/slog"
-	"net/http"
 	"os"
 	"path/filepath"
-	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -178,28 +174,10 @@ func buildFollowing(t *testing.T, path, v, limit string) {
 // and returns the entry of the environment with which a process finds it.
 func signedRelease(t *testing.T, v string) string {
 	t.Helper()
-	next := filepath.Join(t.TempDir(), "partition")
-	buildFollowing(t, next, v, followLimitOfTests)
-	binary, err := os.ReadFile(next)
-	if err != nil {
-		t.Fatal(err)
-	}
-	archive := targz(t, entry{"partition", string(binary)})
-	name := "partition-" + v + "-" + runtime.GOOS + "-" + runtime.GOARCH + ".tar.gz"
-	files := map[string][]byte{
-		name: archive, name + ".sha256": fmt.Appendf(nil, "%x  %s\n", sha256.Sum256(archive), name),
-		"partition-" + v + ".sigstore.jsonl": sigstoreOfTheRun.store.Attest(t, updatetest.Release(), archive, binary),
-	}
-	var assets []string
-	for file := range files {
-		assets = append(assets, fmt.Sprintf(`{"name": %q, "browser_download_url": %q}`, file, siteOfTests+"/files/"+file))
-	}
-	mux := http.NewServeMux()
-	mux.HandleFunc("/releases/tags/v"+v, func(w http.ResponseWriter, _ *http.Request) {
-		_, _ = fmt.Fprintf(w, `{"tag_name": "v%s", "assets": [%s]}`, v, strings.Join(assets, ","))
+	dir := release(t, v, func(path string) { buildFollowing(t, path, v, followLimitOfTests) }, func(archive, binary []byte) []byte {
+		return sigstoreOfTheRun.store.Attest(t, updatetest.Release(), archive, binary)
 	})
-	mux.HandleFunc("/files/{name}", func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write(files[r.PathValue("name")]) })
-	return releaseSite(t, mux)
+	return releaseSite(t, "/releases/tags/v"+v, v, dir)
 }
 
 // startFollowing starts a built worker of version 1.0.0 with one session, that
