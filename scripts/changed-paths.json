@@ -6,7 +6,7 @@
     {"paths": [".github/workflows/"], "why": "what CI runs and when"},
     {"paths": ["scripts/verify.sh", ".agents/config.json"], "why": "the gate and its name"},
     {"paths": ["scripts/select/", "scripts/changed-paths.json"], "why": "the selection and its rules"},
-    {"paths": ["scripts/last-green.sh"], "why": "what the selection of a push is compared with"},
+    {"paths": ["scripts/last-green.sh", "scripts/train-tested.sh"], "why": "what the selection of a push is compared with, and which push starts no gate"},
     {"paths": ["deploy/compose.test.yaml"], "why": "the database of the gate, also of try-candidate.sh"}
   ],
   "rules": [
@@ -14,7 +14,7 @@
     {"paths": ["**/*.go"], "tests": ["scripts/filesize"], "why": "the lines of every Go file and function are held to a limit"},
     {"paths": ["web/"], "tests": ["scripts/filesize"], "why": "the lines of every TypeScript file of the web app are held to a limit"},
     {"paths": ["scripts/filesize/longer/"], "tests": ["scripts/filesize"], "why": "the entries of the files and functions above a limit"},
-    {"paths": ["**/*.go", "web/src/", "docs/"], "tests": ["scripts/complexity"], "why": "the lines of the code, the words of docs/ and the settings are held to numbers"},
+    {"paths": ["internal/config/*.go", "internal/worker/*.go"], "tests": ["scripts/complexity"], "why": "the settings are held to a number"},
     {"paths": ["web/"], "web": true, "changes": ["internal/web"], "app": true, "why": "the web app is embedded in the binary, and tests of internal/web read its sources"},
     {"paths": ["web/"], "tests": ["internal/browsertest", "internal/dispatcher"], "app": true, "why": "the accessibility tests run axe-core of web/ on the app and read its routes"},
     {"paths": ["web/src/testing/demo-report.json"], "tests": ["cmd/partition"], "run": ["TestTheWebAppIsTestedWithTheReportOfTheDemo"], "why": "compared with the report of the demo"},

@@ -33,8 +33,8 @@ type MergeMode struct {
 	// merge.
 	MedianToMerge *Seconds `json:"median_time_to_merge_seconds"`
 	// CIRunsPerItem are the runs of CI per item: one per head of its pull
-	// requests, one for the push of the merge, and of a train its share of the
-	// runs of the trains it was on.
+	// requests, one for the push of the merge unless its train ended with the tree
+	// it tested, and of a train its share of the runs of the trains it was on.
 	CIRunsPerItem float64 `json:"ci_runs_per_item"`
 }
 
@@ -76,8 +76,10 @@ func buildMerges(records store.Records, items []Item) ([]MergeMode, error) {
 		pulls[*ev.Item][pull{ev.Item.Repo, p.Pull}] = true
 	}
 	shares := map[pull]float64{}
+	// spared are the pull requests whose push CI did not test again.
+	spared := map[pull]bool{}
 	for _, ev := range records.RepoEvents {
-		if ev.Type != events.TrainPassed && ev.Type != events.TrainFailed {
+		if ev.Type != events.TrainPassed && ev.Type != events.TrainFailed && ev.Type != events.TrainMerged {
 			continue
 		}
 		var p events.Train
@@ -85,6 +87,12 @@ func buildMerges(records store.Records, items []Item) ([]MergeMode, error) {
 			return nil, fmt.Errorf("event %d (%s): %w", ev.Position, ev.Type, err)
 		}
 		if p.Mismatch || p.KnownFrom != 0 || len(p.Pulls) == 0 {
+			continue
+		}
+		if ev.Type == events.TrainMerged {
+			for _, number := range p.Pulls {
+				spared[pull{p.Repo, number}] = true
+			}
 			continue
 		}
 		// Checks that failed twice, or passed only when repeated, ran twice.
@@ -108,10 +116,15 @@ func buildMerges(records store.Records, items []Item) ([]MergeMode, error) {
 			ref := store.ItemRef{Repo: i.Repo, Number: i.Number}
 			m.Items++
 			times = append(times, i.MergedAt.Sub(*i.requestedAt))
-			runs += float64(len(heads[ref]) + 1)
+			runs += float64(len(heads[ref]))
+			push := 1.0
 			for p := range pulls[ref] {
 				runs += shares[p]
+				if spared[p] {
+					push = 0
+				}
 			}
+			runs += push
 		}
 		if m.Items > 0 {
 			m.MedianToMerge, m.CIRunsPerItem = median(times), runs/float64(m.Items)

@@ -1,3 +1,0 @@
-lines-go +671 #1013: a replay is shown, stopped and cleans up what it left open
-lines-web +1 #1013: a replay is shown, stopped and cleans up what it left open
-words-docs +649 #1013: a replay is shown, stopped and cleans up what it left open

@@ -41,6 +41,14 @@ func TestTheMergesOfTheReportAreSplitByTheirWay(t *testing.T) {
 	if m := got[1]; m.Mode != "train" || m.Items != 2 || m.CIRunsPerItem != (2+1+1+2+1+2)/2.0 {
 		t.Errorf("train %+v", m)
 	}
+	// The first of them was the end of a train whose tree is that of the base: no push of it is tested again.
+	records.RepoEvents = append(records.RepoEvents, store.Event{Type: events.TrainMerged, Payload: []byte(`{"repo":"o/r","pulls":[12]}`)},
+		store.Event{Type: events.TrainMerged, Payload: []byte(`{"repo":"o/other","pulls":[13]}`)},
+		store.Event{Type: events.TrainMerged, Payload: []byte(`{"repo":"o/r"}`)})
+	spared, err := buildMerges(records, []Item{*direct, *first, *second})
+	if err != nil || len(spared) != 2 || spared[0].CIRunsPerItem != 2 || spared[1].CIRunsPerItem != (1+1+1+2+1+2)/2.0 {
+		t.Errorf("with a merged train %+v, %v", spared, err)
+	}
 	var b strings.Builder
 	Report{Merges: got}.mergesMarkdown(&b)
 	if !strings.Contains(b.String(), "| train | 2 |") {

@@ -78,6 +78,10 @@ type trainData struct {
 	Tested string `json:"tested,omitempty"`
 	Last   string `json:"last,omitempty"`
 	Flaky  bool   `json:"flaky,omitempty"`
+	// Merged are the pull requests of the newest build that are merged.
+	Merged []int `json:"merged,omitempty"`
+	// Steps are the newest commits merged inside a train, see TrainSteps.
+	Steps []string `json:"steps,omitempty"`
 	// Tries counts the failed calls of the merge under way.
 	Tries int `json:"tries,omitempty"`
 
@@ -563,7 +567,7 @@ func (r *Reactor) buildTrain(ctx context.Context, d *trainData, q train.Decision
 	for _, i := range built.Conflicts {
 		conflicts = append(conflicts, pulls[i])
 	}
-	d.First, d.Tested, d.Last, d.Flaky, d.Tries = pulls[0], "", "", false, 0
+	d.First, d.Tested, d.Last, d.Flaky, d.Tries, d.Merged = pulls[0], "", "", false, 0, nil
 	created := events.Train{Train: q.Train, Commit: built.Commit, Pulls: pulls}
 	// Only a departure ends a wait: a build anew or a half has left before.
 	if q.Code == train.CodeFull || q.Code == train.CodeWaited {
@@ -675,7 +679,7 @@ func (r *Reactor) mergeCar(ctx context.Context, d *trainData, q train.Decision) 
 				return false, nil, err
 			}
 		}
-		d.Last = commit
+		d.merged(q.Pull, commit)
 		return true, []train.Event{{Kind: train.EventMerged, Train: q.Train, Pull: q.Pull, Commit: commit}}, nil
 	case o.Reason == flow.RefusedHeadChanged:
 		return true, []train.Event{{Kind: train.EventHeadChanged, Pull: q.Pull, Head: o.Head}, failed}, nil
@@ -686,9 +690,10 @@ func (r *Reactor) mergeCar(ctx context.Context, d *trainData, q train.Decision) 
 }
 
 // closeTrain deletes the branch of a build that is over. After a merge of all
-// of it, the tree of the base has to be the tree that was tested.
+// of it, the tree of the base has to be the tree that was tested. The last commit
+// of one that was dropped before its end has another tree and stays a step.
 func (r *Reactor) closeTrain(ctx context.Context, d *trainData, q train.Decision) (bool, []train.Event, error) {
-	if q.Code == train.CodeMerged && d.Tested != "" && d.Last != "" {
+	if d.Tested != "" && d.Last != "" {
 		tested, err := r.trains.CommitTree(ctx, d.repo, d.Tested)
 		if err != nil {
 			return false, nil, err
@@ -698,12 +703,19 @@ func (r *Reactor) closeTrain(ctx context.Context, d *trainData, q train.Decision
 			return false, nil, err
 		}
 		p := events.Train{Train: q.Train, Commit: d.Last, Mismatch: base != tested}
-		if p.Mismatch {
+		whole := q.Code == train.CodeMerged
+		switch {
+		case !whole:
+		case p.Mismatch:
 			r.log.Error("the base does not have the tree the train tested", "repo", d.repo, "base", d.State.Base,
 				"commit", d.Last, "tested", d.Tested)
 			d.record(events.TrainFailed, p)
-		} else {
+		default:
+			p.Pulls = d.Merged
 			d.record(events.TrainMerged, p)
+		}
+		if whole || !p.Mismatch {
+			d.lastIsNoStep()
 		}
 	}
 	if err := r.trains.DeleteTrainBranch(ctx, d.repo, q.Branch); err != nil {

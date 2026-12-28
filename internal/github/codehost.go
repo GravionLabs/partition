@@ -43,7 +43,8 @@ type PullState struct {
 	// event only the newest does, here and for the base, see orderRuns.
 	Checks []Check
 	// BaseChecks counts the check runs and commit statuses of the head commit
-	// of the base branch by their state, however many there are.
+	// of the base branch by their state, however many there are, with stepState
+	// for a commit inside a merge train.
 	BaseChecks map[string]int
 	// BaseFailed names the checks of that commit that failed, each name once.
 	// It is nil when the commit has more checks than one query returns: a part
@@ -56,7 +57,7 @@ type PullState struct {
 }
 
 const pullStateQuery = `query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){pullRequest(number:$number){
-state headRefOid isDraft mergeable changedFiles baseRefName baseRef{target{... on Commit{statusCheckRollup{contexts(first:100){checkRunCountsByState{state count} statusContextCountsByState{state count} pageInfo{hasNextPage} nodes{__typename ... on CheckRun{name status conclusion checkSuite{databaseId}} ... on StatusContext{context state}}}} ` + suitesQuery + `}}} commits(last:1){nodes{commit{oid ` + suitesQuery + ` statusCheckRollup{state contexts(first:100){pageInfo{hasNextPage}
+state headRefOid isDraft mergeable changedFiles baseRefName baseRef{target{... on Commit{statusCheckRollup{contexts(first:100){checkRunCountsByState{state count} statusContextCountsByState{state count} pageInfo{hasNextPage} nodes{__typename ... on CheckRun{name status conclusion checkSuite{databaseId}} ... on StatusContext{context state}}}} ` + suitesQuery + ` oid}}} commits(last:1){nodes{commit{oid ` + suitesQuery + ` statusCheckRollup{state contexts(first:100){pageInfo{hasNextPage}
 nodes{__typename ... on CheckRun{name status conclusion checkSuite{databaseId}} ... on StatusContext{context state}}}}}}}}}}`
 
 // contextNode is one check run or commit status of a rollup.
@@ -112,6 +113,7 @@ func (c *Client) PullState(ctx context.Context, repo string, number int) (PullSt
 				BaseName   string `json:"baseRefName"`
 				BaseRef    *struct {
 					Target struct {
+						OID    string `json:"oid"`
 						Rollup *struct {
 							Contexts rollupContexts `json:"contexts"`
 						} `json:"statusCheckRollup"`
@@ -150,6 +152,11 @@ func (c *Client) PullState(ctx context.Context, repo string, number int) (PullSt
 	if p.BaseRef != nil && p.BaseRef.Target.Rollup != nil {
 		contexts, suites := p.BaseRef.Target.Rollup.Contexts, p.BaseRef.Target.Suites
 		state.BaseChecks = contexts.states(suites)
+		steps, err := c.untested(ctx, repo)
+		if err != nil {
+			return PullState{}, err
+		}
+		noteStep(state.BaseChecks, steps, p.BaseRef.Target.OID)
 		if !contexts.PageInfo.HasNextPage {
 			state.BaseFailed = failedNames(newestChecks(contexts.Nodes, suites.order()))
 		}
@@ -201,7 +208,8 @@ func (p PullState) BaseConclusion() string { return baseConclusion(p.BaseChecks)
 // others gave, and events.ConclusionSuccess when at least one passed and the
 // others passed or were skipped. Else it is empty: a check that was cancelled,
 // went stale or still runs shows nothing, and so does a run of a workflow that
-// waits or was dropped before it had checks. The combined state of GitHub is no
+// waits or was dropped before it had checks, and a commit inside a merge train
+// (stepState). The combined state of GitHub is no
 // help, it calls a commit with a cancelled check a FAILURE.
 func baseConclusion(states map[string]int) string {
 	success, unknown := false, false

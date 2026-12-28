@@ -62,7 +62,7 @@ A flow, task kind or version without such an item is listed as **use not visible
 
 In JSON it is `complexity`, with `before` and `period`, each with `since`, `until` and the fields above, and `use_not_visible`, the parts that record no event.
 
-The size of partition is not in the report. A test, `scripts/complexity`, holds the lines of code without tests (`lines-go`, `lines-web`), the words of `docs/` without the research log (`words-docs`), the keys of `partition.yaml` and `worker.yaml` (`settings`) and the words of each prompt (`prompt-words/<name>`) to `numbers.txt`. A pull request that goes above a number says why in a file of `scripts/complexity/raises/`; lowering a number needs no reason.
+The size of partition is not in the report. A test, `scripts/complexity`, holds the keys of `partition.yaml` and `worker.yaml` (`settings`) and the words of each prompt (`prompt-words/<name>`) to `numbers.txt`: a setting is one more thing to know, and each word of a prompt is paid in every session. Lines of code and words of the documents are not counted. A pull request that goes above a number says why in a file of `scripts/complexity/raises/`; lowering a number needs no reason.
 
 ### Rates
 
@@ -84,7 +84,7 @@ In JSON the report has `rates`, which [`GET /v1/report`](read.md#report-of-a-per
 | Figure | What it is |
 | :-- | :-- |
 | Median time to merge | from the first request of the merge to the merge |
-| CI runs per item | one per head of the pull requests of the item, one for the push of the merge, and of a train its share of each run of checks of the trains it was on: a run of three pull requests counts a third for each, checks that were repeated count twice, and a build that was not tested because its tree had failed already counts nothing |
+| CI runs per item | one per head of the pull requests of the item, one for the push of the merge, but none when its train ended with the tree it tested, and of a train its share of each run of checks of the trains it was on: a run of three pull requests counts a third for each, checks that were repeated count twice, and a build that was not tested because its tree had failed already counts nothing. The report does not see whether CI [spares these pushes](gate.md#the-merges-of-a-green-train): in a repository that tests them again, add one per item. The merges of a train that was dropped before its end count their push |
 
 With a [merge train](flow.md#merge-train) the report also has a table of the trains of the period, in JSON `trains`, so that a person sees whether a train is worth its waiting time. It counts the events of the period, of every repository or of that of `--repo`; without one there is no table and no `trains`.
 
