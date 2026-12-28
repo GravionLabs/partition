@@ -1,2 +1,2 @@
-lines-go +369 one command updates the dispatcher and then the workers of every machine
-words-docs +355 one command updates the dispatcher and then the workers of every machine
+lines-go +532 one command updates the dispatcher and then the workers of every machine
+words-docs +522 one command updates the dispatcher and then the workers of every machine
