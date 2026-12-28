@@ -77,6 +77,7 @@ func (e *reactEnv) noJob() {
 }
 
 func TestATaskRunsOneSessionAndIsDone(t *testing.T) {
+	t.Parallel()
 	e := newReactEnv(t, ReactorOptions{TaskPolicy: configured})
 	ref := e.startTask(repo, "c")
 	if again := e.startTask(repo, "c"); again != ref {
@@ -107,6 +108,7 @@ func TestATaskRunsOneSessionAndIsDone(t *testing.T) {
 }
 
 func TestATaskOfARepositoryThatIsNotConfiguredFails(t *testing.T) {
+	t.Parallel()
 	e := newReactEnv(t, ReactorOptions{TaskPolicy: configured})
 	ref := e.startTask("other/repo", "c")
 	e.react()
@@ -118,6 +120,7 @@ func TestATaskOfARepositoryThatIsNotConfiguredFails(t *testing.T) {
 // Lost leases and cancelled sessions run again within their limits; then the
 // task fails, with the reason in the log, and no issue is labeled.
 func TestATaskRunsAgainWithinALimitAndThenFails(t *testing.T) {
+	t.Parallel()
 	e := newReactEnv(t, ReactorOptions{TaskPolicy: configured})
 
 	lost := e.startTask(repo, "lost")
@@ -160,6 +163,7 @@ func TestATaskRunsAgainWithinALimitAndThenFails(t *testing.T) {
 }
 
 func TestATaskNoWorkerHasTakenIsDropped(t *testing.T) {
+	t.Parallel()
 	e := newReactEnv(t, ReactorOptions{TaskPolicy: configured})
 	ref := e.startTask(repo, "c")
 	e.react()
@@ -177,6 +181,7 @@ func TestATaskNoWorkerHasTakenIsDropped(t *testing.T) {
 }
 
 func TestOnlyAKindOfTaskIsStarted(t *testing.T) {
+	t.Parallel()
 	e := newReactEnv(t, ReactorOptions{})
 	for _, kind := range []string{"default", "nothing"} {
 		if _, _, err := StartTask(e.ctx, e.store, flow.Builtin(), TaskRequest{Kind: kind, Repo: repo}); err == nil ||
@@ -200,6 +205,7 @@ func (w writingTask) Decide(flow.Item, flow.Event, flow.Policy) flow.Decision {
 }
 
 func TestADecisionOfATaskThatWritesIsRefused(t *testing.T) {
+	t.Parallel()
 	for _, action := range []flow.Action{
 		{Kind: flow.ActionMerge, Pull: 1, Head: headA, Gates: []string{"checks-green"}, Method: "squash"},
 		{Kind: flow.ActionReadPull, Pull: 1, Head: headA},
@@ -235,6 +241,7 @@ func TestADecisionOfATaskThatWritesIsRefused(t *testing.T) {
 
 // The state lists a task apart from the items, their jobs and their leases.
 func TestTheStateListsTasksApartFromTheItems(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, readOptions())
 	token := e.worker("owner", "mac", 2, repo)
 	ref, _, err := StartTask(e.ctx, e.store, flow.Builtin(), TaskRequest{Kind: flow.KindAcceptance, Repo: repo})

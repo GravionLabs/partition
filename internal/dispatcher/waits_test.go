@@ -15,6 +15,7 @@ import (
 // Nobody reads the state: the loop of the dispatcher records why a job waits,
 // and the reason is the one the state gives.
 func TestTheExpiryLoopRecordsWhyAJobWaits(t *testing.T) {
+	t.Parallel()
 	opts := readOptions()
 	opts.ExpireEvery = 10 * time.Millisecond
 	e := newEnv(t, opts)
@@ -49,6 +50,7 @@ func TestTheExpiryLoopRecordsWhyAJobWaits(t *testing.T) {
 }
 
 func TestTheReportSplitsTheWaitsOfTheItemsOfTheReader(t *testing.T) {
+	t.Parallel()
 	w := newReportWorld(t)
 	// wait queues a job of an item, has its reason recorded, lets it wait two
 	// minutes and runs it to a merge by partition.
@@ -102,6 +104,7 @@ func TestTheReportSplitsTheWaitsOfTheItemsOfTheReader(t *testing.T) {
 }
 
 func TestTheReportWithoutRecordsHasNoMedianWait(t *testing.T) {
+	t.Parallel()
 	out := readReport(report.Report{Totals: report.Totals{
 		MedianWait:  new(report.Seconds),
 		WaitReasons: []report.ReasonFigure{{Part: report.PartFirstWait, Reason: report.UnknownReason, Share: 1}},

@@ -61,6 +61,7 @@ func (e *reactEnv) handovers() []string {
 }
 
 func TestAnApprovalWaitsForTheChecksAndMergesAfterOneRead(t *testing.T) {
+	t.Parallel()
 	e := newReactEnv(t, ReactorOptions{})
 	e.approve(e.toReview(), headA)
 	// One read before the review and one at the approval.
@@ -85,6 +86,7 @@ func TestAnApprovalWaitsForTheChecksAndMergesAfterOneRead(t *testing.T) {
 }
 
 func TestTheChecksTimerFiresOnceAcrossRestartsAndHandsOver(t *testing.T) {
+	t.Parallel()
 	e := newReactEnv(t, repairOff())
 	e.approve(e.toReview(), headA)
 	e.clock.Advance(59 * time.Minute)
@@ -118,6 +120,7 @@ func TestTheChecksTimerFiresOnceAcrossRestartsAndHandsOver(t *testing.T) {
 }
 
 func TestRedChecksGiveAFix(t *testing.T) {
+	t.Parallel()
 	e := newReactEnv(t, ReactorOptions{})
 	e.approve(e.toReview(), headA)
 	e.checks(events.ConclusionFailure)
@@ -157,6 +160,7 @@ func waitForRedBase(t *testing.T) *reactEnv {
 }
 
 func TestARedBaseIsWaitedForAcrossRestarts(t *testing.T) {
+	t.Parallel()
 	t.Run("the base turns green and the head stays red", func(t *testing.T) {
 		e := waitForRedBase(t)
 		reads := e.host.Reads()
@@ -221,6 +225,7 @@ func TestARedBaseIsWaitedForAcrossRestarts(t *testing.T) {
 // A conflict the pull request has before its review is solved first, without
 // a review of a head that cannot be merged and without the budget.
 func TestAConflictIsSolvedBeforeTheReview(t *testing.T) {
+	t.Parallel()
 	e := newReactEnv(t, ReactorOptions{ConflictPause: time.Millisecond})
 	if err := e.tracker.Accept(e.ctx, ref(7)); err != nil {
 		t.Fatal(err)
@@ -267,6 +272,7 @@ func TestAConflictIsSolvedBeforeTheReview(t *testing.T) {
 // GitHub starts no checks for a pull request with a conflict: the approval
 // must not wait for them.
 func TestAConflictAtTheApprovalIsSolvedAtOnceAndItsReviewIsNarrow(t *testing.T) {
+	t.Parallel()
 	e := newReactEnv(t, ReactorOptions{})
 	review := e.toReview()
 	if err := e.host.Conflict(repo, 12, true); err != nil {
@@ -303,6 +309,7 @@ func TestAConflictAtTheApprovalIsSolvedAtOnceAndItsReviewIsNarrow(t *testing.T) 
 // A code host that does not answer does not hold up the review, and a read
 // request a stop cut off is answered after the restart, once.
 func TestAReadWithoutAnAnswerDoesNotHoldUpTheReview(t *testing.T) {
+	t.Parallel()
 	e := newReactEnv(t, ReactorOptions{ConflictPause: time.Millisecond})
 	e.host.UnknownConflicts(100)
 	if review := e.toReview(); review.Session.Role != flow.RoleReview {
@@ -330,6 +337,7 @@ func (h stopHost) PullFacts(ctx context.Context, repo string, number int) (event
 // A stop during the read is no answer: after the restart the read is done and
 // finds the conflict.
 func TestAReadCutOffByAStopIsDoneAgain(t *testing.T) {
+	t.Parallel()
 	e := newReactEnv(t, ReactorOptions{})
 	if err := e.tracker.Accept(e.ctx, ref(7)); err != nil {
 		t.Fatal(err)
@@ -364,6 +372,7 @@ func TestAReadCutOffByAStopIsDoneAgain(t *testing.T) {
 }
 
 func TestAReadRequestOpenAtARestartIsAnsweredOnce(t *testing.T) {
+	t.Parallel()
 	e := newReactEnv(t, ReactorOptions{})
 	e.toReview()
 	err := e.store.InTx(e.ctx, func(ctx context.Context, tx store.Tx) error {
@@ -393,6 +402,7 @@ func TestAReadRequestOpenAtARestartIsAnsweredOnce(t *testing.T) {
 }
 
 func TestAConflictWithTheBaseGivesAFix(t *testing.T) {
+	t.Parallel()
 	e := newReactEnv(t, ReactorOptions{})
 	review := e.toReview()
 	if err := e.host.Conflict(repo, 12, true); err != nil {
@@ -407,6 +417,7 @@ func TestAConflictWithTheBaseGivesAFix(t *testing.T) {
 }
 
 func TestAFailedMergeIsAskedForAgainAfterAMinuteAndNeverDoneTwice(t *testing.T) {
+	t.Parallel()
 	e := newReactEnv(t, ReactorOptions{})
 	e.host.FailMerges(errors.New("HTTP 502"), false)
 	review := e.toReview()
@@ -438,6 +449,7 @@ func TestAFailedMergeIsAskedForAgainAfterAMinuteAndNeverDoneTwice(t *testing.T) 
 }
 
 func TestAMergeRequestOpenAtARestartIsReadBeforeItIsDone(t *testing.T) {
+	t.Parallel()
 	e := newReactEnv(t, ReactorOptions{})
 	e.approve(e.toReview(), headA)
 	if err := e.host.Checks(e.ctx, repo, 12, events.ConclusionSuccess); err != nil {
@@ -480,6 +492,7 @@ func ptr[T any](v T) *T { return &v }
 // The case of pinax#304: the base is red in one check and the head in another,
 // so the head is fixed at once, and the refusal names both.
 func TestAHeadThatFailsWhereItsRedBaseDoesNotIsFixedAtOnce(t *testing.T) {
+	t.Parallel()
 	e := newReactEnv(t, repairOff())
 	e.host.BaseChecks(events.ConclusionFailure, "pages / Build the site")
 	e.approve(e.toReview(), headA)

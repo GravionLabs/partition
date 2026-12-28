@@ -13,6 +13,7 @@ import (
 // and nothing scrolls sideways (docs/STYLEGUIDE.md, "A page at 400 px"). Its
 // headings have the sizes of the guide, and it passes the accessibility check.
 func TestThePromptsFitANarrowPage(t *testing.T) {
+	t.Parallel()
 	axe := browsertest.Axe(t, "../../web")
 	b := newDemoBrowser(t)
 	page := demoPage{path: "/settings/prompts", ready: `document.querySelectorAll('app-prompt-table table').length === 2`}

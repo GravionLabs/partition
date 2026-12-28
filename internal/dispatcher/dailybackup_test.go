@@ -99,6 +99,7 @@ func wantRuns(t *testing.T, b *backups, n int) {
 }
 
 func TestTheDailyBackupRunsOnceADay(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, Options{})
 	b := &backups{e: e}
 	// Down at 09:00: it runs after the start, once.
@@ -116,6 +117,7 @@ func TestTheDailyBackupRunsOnceADay(t *testing.T) {
 }
 
 func TestAGoodBackupSinceTheDueTimeIsEnough(t *testing.T) {
+	t.Parallel()
 	for name, tc := range map[string]struct {
 		before time.Duration // how long before the start at 10:00 it ended
 		runs   int
@@ -136,6 +138,7 @@ func TestAGoodBackupSinceTheDueTimeIsEnough(t *testing.T) {
 }
 
 func TestAFailedDailyBackupWaitsForTheNextDay(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, Options{})
 	b := &backups{e: e, fails: 1}
 	stop := backingUp(dailyBackup(e, b))
@@ -153,6 +156,7 @@ func TestAFailedDailyBackupWaitsForTheNextDay(t *testing.T) {
 // What failed by hand, or was ended with the dispatcher, is not the run of the
 // day.
 func TestARunThatIsNotTheOneOfTheDayDoesNotCount(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, Options{})
 	e.finishedBackup("backup/a/finished", store.BackupResult{Result: store.BackupFailed})
 	b := &backups{e: e, fails: 1, why: store.BackupInterrupted}
@@ -164,6 +168,7 @@ func TestARunThatIsNotTheOneOfTheDayDoesNotCount(t *testing.T) {
 }
 
 func TestAPauseDoesNotHoldTheDailyBackupBack(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, Options{})
 	if err := e.store.CreateUser(e.ctx, "owner"); err != nil {
 		t.Fatal(err)
@@ -177,6 +182,7 @@ func TestAPauseDoesNotHoldTheDailyBackupBack(t *testing.T) {
 }
 
 func TestTheDailyBackupWaitsForAnotherRun(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, Options{})
 	release, err := e.store.HoldBackup(e.ctx, false)
 	if err != nil {

@@ -107,6 +107,7 @@ func open(head, checks string) events.PullState {
 }
 
 func TestTheMergeJudgesTheGatesByOneReadRightBeforeIt(t *testing.T) {
+	t.Parallel()
 	conflicting := open(headA, "success")
 	conflicting.Mergeable = events.Conflicting
 	// GitHub starts no checks for a pull request with a conflict.
@@ -167,6 +168,7 @@ func TestTheMergeJudgesTheGatesByOneReadRightBeforeIt(t *testing.T) {
 // Right after a push GitHub may answer for the head before it, or not know
 // yet whether there is a conflict.
 func TestAPullRequestIsReadAgainUntilTheAnswerIsForItsHead(t *testing.T) {
+	t.Parallel()
 	stale, unknown, clean := open(headA, ""), open(headB, ""), open(headB, "")
 	stale.Mergeable, unknown.Mergeable = events.Conflicting, events.Unknown
 	host := &stubHost{reads: []events.PullState{stale, unknown, clean}}
@@ -185,6 +187,7 @@ func TestAPullRequestIsReadAgainUntilTheAnswerIsForItsHead(t *testing.T) {
 }
 
 func TestAMergeWithoutChecksAsksAgainForAConflict(t *testing.T) {
+	t.Parallel()
 	unknown, conflicting := open(headA, ""), open(headA, "")
 	unknown.Mergeable, conflicting.Mergeable = events.Unknown, events.Conflicting
 	host := &stubHost{reads: []events.PullState{unknown, conflicting}}
@@ -195,6 +198,7 @@ func TestAMergeWithoutChecksAsksAgainForAConflict(t *testing.T) {
 }
 
 func TestAFailedMergeCallIsCheckedWithASecondRead(t *testing.T) {
+	t.Parallel()
 	timeout := errors.New("github: PUT /repos/{repo}/pulls/{number}/merge: context deadline exceeded")
 	mergedLate := open(headA, "success")
 	mergedLate.State = events.StateMerged
@@ -224,6 +228,7 @@ func TestAFailedMergeCallIsCheckedWithASecondRead(t *testing.T) {
 }
 
 func TestAMergeWithoutAReadOrACodeHostFails(t *testing.T) {
+	t.Parallel()
 	host := &stubHost{readErr: errors.New("github: rate limit of GravionLabs/graphql")}
 	typ, o := (&Reactor{host: host}).merge(context.Background(), store.ItemRef{Repo: repo, Number: 7}, approvedA)
 	if typ != flow.EventMergeFailed || o.Error != host.readErr.Error() || len(host.merged) != 0 {
@@ -236,6 +241,7 @@ func TestAMergeWithoutAReadOrACodeHostFails(t *testing.T) {
 }
 
 func TestAMergeOnlyChecksTheGatesItNames(t *testing.T) {
+	t.Parallel()
 	only := approvedA
 	only.Gates = []string{flow.GateApprovedCommit}
 	host := &stubHost{reads: []events.PullState{open(headA, "")}}
@@ -247,6 +253,7 @@ func TestAMergeOnlyChecksTheGatesItNames(t *testing.T) {
 // The pictures are asked for by a merge that names paths only, before the
 // question whether a person has to merge.
 func TestTheMergeAsksForThePicturesOfTheNamedPaths(t *testing.T) {
+	t.Parallel()
 	pictured := approvedA
 	pictured.Pictures = []string{"web/"}
 	read := []events.PullState{open(headA, "success")}
@@ -273,6 +280,7 @@ func TestTheMergeAsksForThePicturesOfTheNamedPaths(t *testing.T) {
 // Nothing of the branch of the pictures is merged, also by a merge that asks for
 // no picture.
 func TestNothingOfTheBranchOfThePicturesIsMerged(t *testing.T) {
+	t.Parallel()
 	read := []events.PullState{open(headA, "success")}
 	host := &stubHost{reads: read, carries: "it carries the branch"}
 	typ, o := (&Reactor{host: host}).merge(context.Background(), ref(7), approvedA)

@@ -87,6 +87,7 @@ func (e *reactEnv) moreSlots() {
 }
 
 func TestAMergeOfTheSameFileWaitsForTheItemWithTheConflict(t *testing.T) {
+	t.Parallel()
 	e := newReactEnv(t, ReactorOptions{})
 	e.moreSlots()
 	fix := e.conflicted(7, 12, "docs/a.md", "docs/b.md")
@@ -127,6 +128,7 @@ func TestAMergeOfTheSameFileWaitsForTheItemWithTheConflict(t *testing.T) {
 }
 
 func TestAMergeWithoutASharedFileDoesNotWait(t *testing.T) {
+	t.Parallel()
 	e := newReactEnv(t, ReactorOptions{})
 	e.moreSlots()
 	e.conflicted(7, 12, "docs/a.md")
@@ -138,6 +140,7 @@ func TestAMergeWithoutASharedFileDoesNotWait(t *testing.T) {
 }
 
 func TestTheWaitForAConflictEnds(t *testing.T) {
+	t.Parallel()
 	for name, end := range map[string]func(e *reactEnv, fix *store.ClaimedJob){
 		"after half an hour": func(e *reactEnv, _ *store.ClaimedJob) { e.clock.Advance(conflictFirst) },
 		"with a handover": func(e *reactEnv, _ *store.ClaimedJob) {
@@ -167,6 +170,7 @@ func TestTheWaitForAConflictEnds(t *testing.T) {
 
 // The first conflict decides, so the two never wait for each other.
 func TestOfTwoItemsWithAConflictTheLaterOneWaits(t *testing.T) {
+	t.Parallel()
 	e := newReactEnv(t, ReactorOptions{})
 	e.moreSlots()
 	first := e.conflicted(7, 12, "docs/a.md")
@@ -184,6 +188,7 @@ func TestOfTwoItemsWithAConflictTheLaterOneWaits(t *testing.T) {
 }
 
 func TestFilesThatCannotBeReadHoldNothingBack(t *testing.T) {
+	t.Parallel()
 	first := []store.ConflictedItem{{Item: ref(7), Pull: 12}}
 	e := newReactEnv(t, ReactorOptions{})
 	if err := e.host.Push(e.ctx, ref(7), 12, headA, "a"); err != nil {

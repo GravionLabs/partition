@@ -12,6 +12,7 @@ import (
 )
 
 func TestAJobWithoutToolsCarriesNoTokenAndGetsNone(t *testing.T) {
+	t.Parallel()
 	e, github := newTokenEnv(t)
 	worker := e.worker("owner", "laptop", 1, repo)
 	// The worker says that it runs one.
@@ -48,6 +49,7 @@ func TestAJobWithoutToolsCarriesNoTokenAndGetsNone(t *testing.T) {
 }
 
 func TestASessionOfAFlowKeepsWhatItAsksFor(t *testing.T) {
+	t.Parallel()
 	limits := &protocol.NoTools{MaxCostUSD: 0.25, TimeLimitSeconds: 300}
 	got := sessionOf(flow.Job{Role: "r", Prompt: "p", Ref: "main", Base: "main", Tier: "t", Harness: "claude",
 		Model: "m", ResultSchema: protocol.ResultReportCheck, NoTools: limits})

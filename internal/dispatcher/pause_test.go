@@ -32,6 +32,7 @@ func (e *reactEnv) events(typ string) int {
 }
 
 func TestAnIssueAcceptedDuringAPauseIsWorkedOffAfterIt(t *testing.T) {
+	t.Parallel()
 	e := newReactEnv(t, ReactorOptions{})
 	e.pause("")
 	e.accept()
@@ -49,6 +50,7 @@ func TestAnIssueAcceptedDuringAPauseIsWorkedOffAfterIt(t *testing.T) {
 }
 
 func TestARunningSessionEndsDuringAPauseAndTheNextOneWaits(t *testing.T) {
+	t.Parallel()
 	e := newReactEnv(t, ReactorOptions{})
 	e.accept()
 	e.react()
@@ -70,6 +72,7 @@ func TestARunningSessionEndsDuringAPauseAndTheNextOneWaits(t *testing.T) {
 }
 
 func TestAnApprovedItemWaitsForTheEndOfThePause(t *testing.T) {
+	t.Parallel()
 	for name, scope := range map[string]string{"instance": "", "repository": repo} {
 		t.Run(name, func(t *testing.T) {
 			e := newReactEnv(t, ReactorOptions{})
@@ -108,6 +111,7 @@ func TestAnApprovedItemWaitsForTheEndOfThePause(t *testing.T) {
 }
 
 func TestAPauseStopsAMergeThatWasAskedForBefore(t *testing.T) {
+	t.Parallel()
 	e := newReactEnv(t, ReactorOptions{})
 	review := e.toReview()
 	e.checks(events.ConclusionSuccess)
@@ -127,6 +131,7 @@ func TestAPauseStopsAMergeThatWasAskedForBefore(t *testing.T) {
 }
 
 func TestNoTimerHandsAnItemOverDuringAPause(t *testing.T) {
+	t.Parallel()
 	policy := flow.DefaultPolicy("owner", "main")
 	policy.StepsOff = []string{flow.StepReview}
 	e := newReactEnv(t, ReactorOptions{Route: fixedRoute("default", policy)})
@@ -162,6 +167,7 @@ func TestNoTimerHandsAnItemOverDuringAPause(t *testing.T) {
 }
 
 func TestAPauseDoesNotUseUpTheWaitForARedBase(t *testing.T) {
+	t.Parallel()
 	for name, scope := range map[string]string{"instance": "", "repository": repo} {
 		t.Run(name, func(t *testing.T) {
 			e := twoWaiting(t)
@@ -193,6 +199,7 @@ func TestAPauseDoesNotUseUpTheWaitForARedBase(t *testing.T) {
 }
 
 func TestAnApprovedItemIsMergedDuringAPauseOfNewItems(t *testing.T) {
+	t.Parallel()
 	e := newReactEnv(t, ReactorOptions{})
 	review := e.toReview()
 	if _, _, err := e.store.PauseNewItems(e.ctx, "", "drain", "alice"); err != nil {

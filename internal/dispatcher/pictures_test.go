@@ -65,6 +65,7 @@ func (e *reactEnv) reviewOfPictures(body string) {
 // The paths of the policy reach the merge through the log, and a pull request
 // without pictures goes to a fix session with the reason.
 func TestAPullRequestWithoutPicturesIsSentBackAndMergedOnceItHasThem(t *testing.T) {
+	t.Parallel()
 	e := picturesEnv(t)
 	e.reviewOfPictures("Closes #7")
 	e.approveNaming()
@@ -89,6 +90,7 @@ func TestAPullRequestWithoutPicturesIsSentBackAndMergedOnceItHasThem(t *testing.
 // An approval that does not name the picture is not counted: the review runs
 // again, and the second such approval hands the item over.
 func TestAnApprovalThatNamesNoPictureIsNotCounted(t *testing.T) {
+	t.Parallel()
 	e := picturesEnv(t)
 	e.reviewOfPictures(pictureLink)
 	e.approveNaming()
@@ -103,6 +105,7 @@ func TestAnApprovalThatNamesNoPictureIsNotCounted(t *testing.T) {
 
 // A pull request that carries the branch of the pictures is left to a person.
 func TestAPullRequestThatCarriesThePicturesIsHandedOver(t *testing.T) {
+	t.Parallel()
 	e := picturesEnv(t)
 	e.reviewOfPictures(pictureLink)
 	if err := e.host.CarryPictures(repo, 12, "it carries the branch of the pictures"); err != nil {
@@ -116,6 +119,7 @@ func TestAPullRequestThatCarriesThePicturesIsHandedOver(t *testing.T) {
 
 // The job of such an item waits for a worker with a browser.
 func TestAWorkerWithoutABrowserGetsNoJobOfAPictureItem(t *testing.T) {
+	t.Parallel()
 	policy := flow.DefaultPolicy("owner", "main")
 	policy.Pictures = []string{"web/"}
 	e := newReactEnv(t, ReactorOptions{

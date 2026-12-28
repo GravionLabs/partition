@@ -94,6 +94,7 @@ func routeNames(routes []protocol.ReadRoute) []string {
 }
 
 func TestFlowsNameEveryVersionAndTheRoutesAReaderMaySee(t *testing.T) {
+	t.Parallel()
 	file := flowsFile(t)
 	e := newWebEnvWith(t, Options{Repositories: func() ReadRepositories { return file }})
 	for _, user := range []string{"owner", "guest", "other"} {
@@ -200,6 +201,7 @@ func TestFlowsNameEveryVersionAndTheRoutesAReaderMaySee(t *testing.T) {
 }
 
 func TestFlowsNeedAReader(t *testing.T) {
+	t.Parallel()
 	e := newWebEnv(t)
 	worker := e.worker("alice", "w", 1)
 	for _, token := range []string{"", "nonsense", worker} {

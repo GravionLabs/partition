@@ -91,6 +91,7 @@ func text(issue int, body string) protocol.AnsweredIssue {
 func (e *shownEnv) comments() string { return strings.Join(e.to.Comments[900], "\n---\n") }
 
 func TestAnswersAreWorkedIntoTheTextsByOneSessionTwoMinutesAfterTheLast(t *testing.T) {
+	t.Parallel()
 	e := shownRun(t)
 	e.answer(1, "1 yes")
 	e.clock.Advance(answerWait - time.Second)
@@ -186,6 +187,7 @@ func TestAnswersAreWorkedIntoTheTextsByOneSessionTwoMinutesAfterTheLast(t *testi
 }
 
 func TestAReleaseLineIsNoAnswer(t *testing.T) {
+	t.Parallel()
 	e := shownRun(t)
 	e.answer(1, "/release all\n\n/release #1 #2\n")
 	e.wait()
@@ -208,6 +210,7 @@ type switchable struct {
 func (s switchable) Accepting(string) bool { return !*s.off }
 
 func TestAnswersWaitWhileTheRepositoryIsSwitchedOff(t *testing.T) {
+	t.Parallel()
 	e := shownRun(t)
 	off := true
 	e.reactor.repositories = func() ReactorRepositories { return switchable{fixedReactor{e.reactor}, &off} }
@@ -226,6 +229,7 @@ func TestAnswersWaitWhileTheRepositoryIsSwitchedOff(t *testing.T) {
 }
 
 func TestAResultThatChangesAnIssueWithoutCauseIsRefusedAndTheVersionsStay(t *testing.T) {
+	t.Parallel()
 	e := shownRun(t)
 	e.answer(1, "1 yes")
 	e.wait()
@@ -254,6 +258,7 @@ func TestAResultThatChangesAnIssueWithoutCauseIsRefusedAndTheVersionsStay(t *tes
 }
 
 func TestAfterTenSessionsARunTakesNoMoreAnswers(t *testing.T) {
+	t.Parallel()
 	e := shownRun(t)
 	for n := 1; n <= answerSessions; n++ {
 		e.answer(int64(n), "answer "+strconv.Itoa(n))
@@ -273,6 +278,7 @@ func TestAfterTenSessionsARunTakesNoMoreAnswers(t *testing.T) {
 }
 
 func TestARecordedOutcomeIsWrittenOnceAlsoAfterAFailedWrite(t *testing.T) {
+	t.Parallel()
 	e := shownRun(t)
 	e.answer(1, "1 yes")
 	e.wait()
@@ -302,6 +308,7 @@ func TestARecordedOutcomeIsWrittenOnceAlsoAfterAFailedWrite(t *testing.T) {
 }
 
 func TestADiscardedRunDropsItsSessionOnAnswers(t *testing.T) {
+	t.Parallel()
 	e := shownRun(t)
 	e.answer(1, "1 yes")
 	e.wait()
@@ -316,6 +323,7 @@ func TestADiscardedRunDropsItsSessionOnAnswers(t *testing.T) {
 }
 
 func TestTheCollectingIssuesOfOpenRunsAreThoseWhoseCommentsAreRead(t *testing.T) {
+	t.Parallel()
 	e := shownRun(t)
 	got, err := CollectingIssues(e.ctx, e.store, strings.ToUpper(repo))
 	if err != nil || !slices.Equal(got, []int{900}) {
@@ -331,6 +339,7 @@ func TestTheCollectingIssuesOfOpenRunsAreThoseWhoseCommentsAreRead(t *testing.T)
 }
 
 func TestDecisionsStandUnderTheirHeadingWithThoseBefore(t *testing.T) {
+	t.Parallel()
 	previous := "Text.\n\n## Decisions\n\n- 2026-01-01: Before.\n\n## Risk\n\nLow."
 	next := "New.\n\n```\n## Decisions\n```\n\n## Decisions\n\n- made up\n\n## Risk\n\nLow."
 	got := withDecisions(previous, next, []string{"- 2026-01-02: After."})
@@ -356,6 +365,7 @@ func TestDecisionsStandUnderTheirHeadingWithThoseBefore(t *testing.T) {
 }
 
 func TestAnIssueWithoutAVersionGetsOneFromAnAnswerThatNamesIt(t *testing.T) {
+	t.Parallel()
 	e := newShownEnv(t, 1, 2)
 	e.finishNext(asking("Which port?"))
 	for e.events(EventRefineReady) == 0 {
@@ -374,6 +384,7 @@ func TestAnIssueWithoutAVersionGetsOneFromAnAnswerThatNamesIt(t *testing.T) {
 }
 
 func TestQuestionsThatDoNotFitAreWrittenAnewAfterASessionThatGaveAResult(t *testing.T) {
+	t.Parallel()
 	long := strings.Repeat("q", 500)
 	r := &protocol.Refinement{}
 	for range 100 {
@@ -394,6 +405,7 @@ func TestQuestionsThatDoNotFitAreWrittenAnewAfterASessionThatGaveAResult(t *test
 }
 
 func TestAnUnchangedTextGetsNoNewVersion(t *testing.T) {
+	t.Parallel()
 	e := shownRun(t)
 	e.answer(1, "leave #1 as it is")
 	e.wait()
@@ -408,6 +420,7 @@ func TestAnUnchangedTextGetsNoNewVersion(t *testing.T) {
 }
 
 func TestAChangeOfOnlyTheSizeOrTheSameFilesIsANewVersion(t *testing.T) {
+	t.Parallel()
 	for name, change := range map[string]func(*protocol.AnsweredIssue){
 		"size":       func(i *protocol.AnsweredIssue) { i.Size = "L" },
 		"same files": func(i *protocol.AnsweredIssue) { i.SameFiles = []string{"#2"} },

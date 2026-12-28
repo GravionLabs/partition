@@ -15,6 +15,7 @@ import (
 )
 
 func TestTheStateShowsAUserOnlyTheirOwnUnreadableRepositories(t *testing.T) {
+	t.Parallel()
 	at := time.Date(2026, 12, 22, 12, 0, 0, 0, time.UTC)
 	entry := func(of string) store.UnreadableRepo {
 		return store.UnreadableRepo{Repo: of, Code: protocol.UnreadableBaseBranchMissing,
@@ -59,6 +60,7 @@ func TestTheStateShowsAUserOnlyTheirOwnUnreadableRepositories(t *testing.T) {
 }
 
 func TestAChangeOfTheRepositoriesIsHeard(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, readOptions())
 	e.token("owner", "mac", repo)
 	path := filepath.Join(t.TempDir(), "partition.yaml")

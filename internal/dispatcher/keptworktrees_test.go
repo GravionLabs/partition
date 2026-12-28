@@ -9,6 +9,7 @@ import (
 )
 
 func TestTheStateNamesTheKeptWorktreesAWorkerRegistered(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, Options{})
 	token := e.token("owner", "box", repo)
 	read, err := e.store.CreateReadToken(e.ctx, "owner", false)
@@ -42,6 +43,7 @@ func TestTheStateNamesTheKeptWorktreesAWorkerRegistered(t *testing.T) {
 }
 
 func TestTheStateNamesTheJobAndLeaseOfAKeptWorktree(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, Options{})
 	token := e.token("owner", "box", repo)
 	read, err := e.store.CreateReadToken(e.ctx, "owner", false)
@@ -61,6 +63,7 @@ func TestTheStateNamesTheJobAndLeaseOfAKeptWorktree(t *testing.T) {
 }
 
 func TestTheStateCarriesThePreconditionsAWorkerRegistered(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, Options{})
 	token := e.token("owner", "box", repo)
 	read, err := e.store.CreateReadToken(e.ctx, "owner", false)

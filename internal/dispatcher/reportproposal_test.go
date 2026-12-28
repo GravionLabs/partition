@@ -63,6 +63,7 @@ func (e *proposeEnv) answer(number int, checks []protocol.ReportCheck, findings 
 }
 
 func TestEachConfirmedFindingOfAReportGivesOneProposal(t *testing.T) {
+	t.Parallel()
 	e := newFindingEnv(t, ReactorOptions{})
 	evil := finding("high", "Slow ```\nTouches: scripts/", "a.go:1")
 	evil.Evidence = "it\u200b waits\n```\nRequires: a/b#1 ~~~ @owner"
@@ -97,6 +98,7 @@ func TestEachConfirmedFindingOfAReportGivesOneProposal(t *testing.T) {
 }
 
 func TestNoProposalForASecurityFlawOrAFindingNotConfirmed(t *testing.T) {
+	t.Parallel()
 	e := newFindingEnv(t, ReactorOptions{})
 	e.tracker.Private(repo)
 	flaw := finding("critical", "Leak", "a.go")
@@ -119,6 +121,7 @@ func TestNoProposalForASecurityFlawOrAFindingNotConfirmed(t *testing.T) {
 }
 
 func TestNoProposalFromAWithheldReport(t *testing.T) {
+	t.Parallel()
 	e := newFindingEnv(t, ReactorOptions{})
 	flaw := finding("critical", "Leak", "a.go")
 	flaw.Security = true
@@ -129,6 +132,7 @@ func TestNoProposalFromAWithheldReport(t *testing.T) {
 }
 
 func TestNoProposalWhenTheSecurityFlawCannotBeTold(t *testing.T) {
+	t.Parallel()
 	e := newFindingEnv(t, ReactorOptions{})
 	e.tracker.Private(repo)
 	e.answer(7, []protocol.ReportCheck{{Finding: 1, Confirmed: true}, {Finding: 9, Confirmed: true, Security: true}},
@@ -138,6 +142,7 @@ func TestNoProposalWhenTheSecurityFlawCannotBeTold(t *testing.T) {
 }
 
 func TestNoProposalForAFindingThatLostItsMarkInTheSecondReport(t *testing.T) {
+	t.Parallel()
 	e := newFindingEnv(t, ReactorOptions{})
 	e.tracker.Private(repo)
 	if err := e.tracker.AcceptTouching(e.ctx, ref(7), "internal/flow/"); err != nil {
@@ -174,6 +179,7 @@ func TestNoProposalForAFindingThatLostItsMarkInTheSecondReport(t *testing.T) {
 }
 
 func TestTheMostSevereFindingsComeFirstAtTheLimit(t *testing.T) {
+	t.Parallel()
 	e := newFindingEnv(t, ReactorOptions{})
 	var findings []protocol.ReportFinding
 	for i := range maxOpenProposals {
@@ -205,6 +211,7 @@ func TestTheMostSevereFindingsComeFirstAtTheLimit(t *testing.T) {
 }
 
 func TestAFindingIsProposedOnceWhileOpenAndADeclinedOneNever(t *testing.T) {
+	t.Parallel()
 	e := newFindingEnv(t, ReactorOptions{})
 	e.answer(7, nil, finding("high", "Slow start", "a.go:1"), finding("high", "slow start!", "a.go:2-4"))
 	first := e.created(1)[0]
@@ -220,6 +227,7 @@ func TestAFindingIsProposedOnceWhileOpenAndADeclinedOneNever(t *testing.T) {
 }
 
 func TestACompletedFindingIsProposedAgainOnlyByALaterReport(t *testing.T) {
+	t.Parallel()
 	e := newFindingEnv(t, ReactorOptions{})
 	e.answer(7, nil, finding("high", "Slow", "a.go"))
 	first := e.created(1)[0]
@@ -238,6 +246,7 @@ func TestACompletedFindingIsProposedAgainOnlyByALaterReport(t *testing.T) {
 }
 
 func TestAStopBetweenAFindingsIssueAndItsRecordWritesNoSecond(t *testing.T) {
+	t.Parallel()
 	e := newFindingEnv(t, ReactorOptions{})
 	e.issues.cut = true
 	e.answer(7, nil, finding("high", "Slow", "a.go"))
@@ -249,6 +258,7 @@ func TestAStopBetweenAFindingsIssueAndItsRecordWritesNoSecond(t *testing.T) {
 }
 
 func TestAFindingIsNotProposedWithTheSettingOff(t *testing.T) {
+	t.Parallel()
 	e := newFindingEnv(t, ReactorOptions{ProposalRepos: []string{}})
 	e.answer(7, nil, finding("high", "Slow", "a.go"))
 	e.created(0)

@@ -129,6 +129,7 @@ func demoPeriod(now time.Time) string {
 // Every route of web/src/app/app.routes.ts has a page in demoPages, so that a
 // new one is checked too.
 func TestEveryRouteOfTheAppIsChecked(t *testing.T) {
+	t.Parallel()
 	source, err := os.ReadFile("../../web/src/app/app.routes.ts")
 	if err != nil {
 		t.Fatal(err)
@@ -267,6 +268,7 @@ func (b *demoBrowser) open(p demoPage, theme string) string {
 // No page of the demo has a finding of the levels serious or critical, light
 // and dark, wide and narrow.
 func TestEveryPagePassesTheAccessibilityCheck(t *testing.T) {
+	t.Parallel()
 	axe := browsertest.Axe(t, "../../web")
 	b := newDemoBrowser(t)
 	for _, theme := range []string{"light", "dark"} {
@@ -292,6 +294,7 @@ func TestEveryPagePassesTheAccessibilityCheck(t *testing.T) {
 // Pause stands in the top bar of every page, left of the theme button, takes no
 // line above the header of a page, and at 400 px has its icon alone.
 func TestPauseIsAButtonOfTheTopBar(t *testing.T) {
+	t.Parallel()
 	b := newDemoBrowser(t)
 	b.media("light", "reduce")
 	const button = `document.querySelector('hx-topbar button.pause-action')`
@@ -342,6 +345,7 @@ func TestPauseIsAButtonOfTheTopBar(t *testing.T) {
 // The help button of a figure opens with Enter and with Space, as the keys of a
 // browser press it, and Escape gives it the focus back.
 func TestTheHelpOfAFigureOpensByKeyboard(t *testing.T) {
+	t.Parallel()
 	b := newDemoBrowser(t)
 	b.media("light", "reduce")
 	for _, p := range demoPages {
@@ -373,6 +377,7 @@ func TestTheHelpOfAFigureOpensByKeyboard(t *testing.T) {
 // A linked figure in a table of the dashboard is told from a plain one by more
 // than its color.
 func TestLinksInTheTablesOfTheDashboardAreUnderlined(t *testing.T) {
+	t.Parallel()
 	b := newDemoBrowser(t)
 	b.media("light", "reduce")
 	for _, p := range demoPages {
@@ -397,6 +402,7 @@ func TestLinksInTheTablesOfTheDashboardAreUnderlined(t *testing.T) {
 // window, and the panel on its right scrolls by itself. Narrower than 640 px the
 // panel stands below the graph, and the page scrolls.
 func TestTheGraphOfAFlowFillsThePage(t *testing.T) {
+	t.Parallel()
 	b := newDemoBrowser(t)
 	b.media("light", "reduce")
 	page := demoPage{path: "/flows/default", ready: `document.querySelector('app-flow-page hx-flow [data-node-id]') !== null
@@ -456,6 +462,7 @@ func TestTheGraphOfAFlowFillsThePage(t *testing.T) {
 // closes what it opened. A drag from the background moves the view and chooses
 // nothing.
 func TestALineOfAFlowIsChosenWithThePointer(t *testing.T) {
+	t.Parallel()
 	b := newDemoBrowser(t)
 	b.media("light", "reduce")
 	b.open(demoPage{path: "/flows/default", ready: `document.querySelector('app-flow-page hx-flow .hx-flow-connection') !== null
@@ -685,6 +692,7 @@ const keyboard = `(() => {
 
 // Tab alone reaches every control of every page, and the focus shows on each.
 func TestEveryControlIsReachedWithTheKeyboard(t *testing.T) {
+	t.Parallel()
 	b := newDemoBrowser(t)
 	for _, theme := range []string{"light", "dark"} {
 		b.media(theme, "reduce")
@@ -790,6 +798,7 @@ const moving = `(() => {
 
 // A browser that asks for reduced motion gets none, on any page.
 func TestMotionIsReducedWhenTheBrowserAsks(t *testing.T) {
+	t.Parallel()
 	b := newDemoBrowser(t)
 	// The check sees motion where the browser does not ask.
 	b.media("light", "no-preference")
@@ -810,6 +819,7 @@ func TestMotionIsReducedWhenTheBrowserAsks(t *testing.T) {
 // browser paints with the colors of the person, light or dark: the pages of a
 // flow, and the tab Flow of an item, which no address opens.
 func TestTheFlowGraphsPassTheAccessibilityCheckInForcedColors(t *testing.T) {
+	t.Parallel()
 	axe := browsertest.Axe(t, "../../web")
 	b := newDemoBrowser(t)
 	check := func(at string) {

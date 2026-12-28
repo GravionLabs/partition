@@ -40,6 +40,7 @@ func decodeTrends(t *testing.T, resp *http.Response) protocol.ReadTrends {
 }
 
 func TestTheTrendsAreOfWhatTheReaderMaySeeAndAreKept(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, readOptions())
 	for _, user := range []string{"owner", "guest"} {
 		if err := e.store.CreateUser(e.ctx, user); err != nil {
@@ -105,6 +106,7 @@ func TestTheTrendsAreOfWhatTheReaderMaySeeAndAreKept(t *testing.T) {
 }
 
 func TestARequestForTheTrendsIsChecked(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, readOptions())
 	if err := e.store.CreateUser(e.ctx, "owner"); err != nil {
 		t.Fatal(err)
@@ -140,6 +142,7 @@ func TestARequestForTheTrendsIsChecked(t *testing.T) {
 }
 
 func TestASignedInPersonReadsTheirTrends(t *testing.T) {
+	t.Parallel()
 	e := newWebEnv(t)
 	if err := e.store.CreateUser(e.ctx, "alice"); err != nil {
 		t.Fatal(err)

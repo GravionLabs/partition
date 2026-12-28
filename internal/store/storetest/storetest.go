@@ -1,7 +1,8 @@
 // Package storetest gives each test a database of its own on the Postgres
 // server of PARTITION_TEST_DATABASE_URL, and skips the test without one. A
 // migrated database is a copy of a template that is migrated once per test
-// binary; a package that asks for one calls Run in its TestMain.
+// binary; a package that asks for one calls Run in its TestMain, which also
+// bounds how many tests run beside each other.
 package storetest
 
 import (
@@ -9,9 +10,11 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
+	"flag"
 	"fmt"
 	"net/url"
 	"os"
+	"strconv"
 	"sync"
 	"testing"
 	"time"
@@ -19,6 +22,12 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
+
+// Together is how many tests of a package run beside each other when -parallel
+// is not given. A test waits for Postgres much of its time, so this is more
+// than the processors of a small machine; on a large one it keeps the packages
+// of a run below the 100 connections a Postgres takes by default.
+const Together = 8
 
 // EnvURL names the variable that points the tests at a Postgres server.
 const EnvURL = "PARTITION_TEST_DATABASE_URL"
@@ -36,6 +45,10 @@ var template struct {
 // code to exit with. A run that is aborted leaves its template; no later run
 // uses it, as each names its own.
 func Run(m interface{ Run() int }) int {
+	if err := limitParallel(); err != nil {
+		fmt.Fprintf(os.Stderr, "storetest: %v\n", err)
+		return 1
+	}
 	template.Lock()
 	template.run = true
 	template.Unlock()
@@ -49,6 +62,20 @@ func Run(m interface{ Run() int }) int {
 		}
 	}
 	return code
+}
+
+// limitParallel sets -parallel to Together, unless the command line has it.
+func limitParallel() error {
+	const name = "test.parallel"
+	if !flag.Parsed() {
+		flag.Parse()
+	}
+	given := false
+	flag.Visit(func(f *flag.Flag) { given = given || f.Name == name })
+	if given {
+		return nil
+	}
+	return flag.Set(name, strconv.Itoa(Together))
 }
 
 // NewDatabase creates an empty database, drops it when the test ends and

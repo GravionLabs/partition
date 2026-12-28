@@ -134,6 +134,7 @@ func openNumbers(list protocol.ReadOpenIssues) []int {
 }
 
 func TestTheOpenIssuesAreThoseThatPartitionDoesNotHave(t *testing.T) {
+	t.Parallel()
 	g := openIssuesOf(1, 2, 3, 4, 5, 6, 7, 8, 9)
 	g.put(10, "Ready")
 	g.put(11, "partition:proposal")
@@ -205,6 +206,7 @@ func TestTheOpenIssuesAreThoseThatPartitionDoesNotHave(t *testing.T) {
 }
 
 func TestTheTextOfAnOpenIssueIsReadAtEachRequest(t *testing.T) {
+	t.Parallel()
 	g := openIssuesOf(9)
 	opts := readOptions()
 	opts.OpenIssues = g
@@ -241,6 +243,7 @@ func TestTheTextOfAnOpenIssueIsReadAtEachRequest(t *testing.T) {
 }
 
 func TestTheOpenIssuesSayWhetherTheRefinementIsOn(t *testing.T) {
+	t.Parallel()
 	g := openIssuesOf(1)
 	g.put(2, "Please-Refine")
 	set := &refinedRepositories{fixedRead{users: readOptions().RepoUsers}}
@@ -256,6 +259,7 @@ func TestTheOpenIssuesSayWhetherTheRefinementIsOn(t *testing.T) {
 }
 
 func TestARepositoryAReaderMayNotSeeIsAsOneThatDoesNotExist(t *testing.T) {
+	t.Parallel()
 	const off = "GravionLabs/off"
 	g := openIssuesOf(9)
 	users := readOptions().RepoUsers
@@ -285,6 +289,7 @@ func TestARepositoryAReaderMayNotSeeIsAsOneThatDoesNotExist(t *testing.T) {
 }
 
 func TestAKeptListOfOpenIssuesCostsNoRequest(t *testing.T) {
+	t.Parallel()
 	g := openIssuesOf(1)
 	opts := readOptions()
 	opts.OpenIssues = g
@@ -329,6 +334,7 @@ func TestAKeptListOfOpenIssuesCostsNoRequest(t *testing.T) {
 }
 
 func TestRequestsAtTheSameTimeReadTheOpenIssuesOnce(t *testing.T) {
+	t.Parallel()
 	g := openIssuesOf(1)
 	entered, release := make(chan struct{}, 16), make(chan struct{})
 	g.before = func() { entered <- struct{}{}; <-release }
@@ -361,6 +367,7 @@ func TestRequestsAtTheSameTimeReadTheOpenIssuesOnce(t *testing.T) {
 }
 
 func TestTheOpenIssuesRefuseABadRequest(t *testing.T) {
+	t.Parallel()
 	g := openIssuesOf(1)
 	opts := readOptions()
 	opts.OpenIssues = g
@@ -392,6 +399,7 @@ func TestTheOpenIssuesRefuseABadRequest(t *testing.T) {
 }
 
 func TestTheOpenIssuesAreOnTheWebListenerToo(t *testing.T) {
+	t.Parallel()
 	g := openIssuesOf(9)
 	e := newPeopleEnv(t, Options{OpenIssues: g})
 	for _, path := range []string{
@@ -412,6 +420,7 @@ func TestTheOpenIssuesAreOnTheWebListenerToo(t *testing.T) {
 }
 
 func TestAnOperatorWithAGrantReadsTheOpenIssuesToHandOneOver(t *testing.T) {
+	t.Parallel()
 	g := openIssuesOf(9)
 	e := newPeopleEnv(t, Options{OpenIssues: g})
 	for _, r := range []string{repo, "acme/gone"} {

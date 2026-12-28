@@ -14,6 +14,7 @@ import (
 // A review is not lost for the kind of a finding: the fix session is told the
 // known kinds, and the read side and item show give them out.
 func TestTheKindOfAFindingIsTakenShownAndToldToTheFix(t *testing.T) {
+	t.Parallel()
 	e := newReactEnv(t, ReactorOptions{})
 	e.finish(e.toReview(), `{"verdict":"changes","commit":"`+headA+`","findings":[`+
 		`{"text":"wrong total","path":"a.go","line":3,"kind":"wrong-behavior"},`+

@@ -3,10 +3,12 @@ package storetest
 import (
 	"context"
 	"errors"
+	"flag"
 	"fmt"
 	"os"
 	"os/exec"
 	"regexp"
+	"strings"
 	"testing"
 
 	"github.com/GravionLabs/partition/internal/store"
@@ -57,6 +59,34 @@ func TestEachTestGetsItsOwnCopyOfOneTemplate(t *testing.T) {
 	if migrations != 1 {
 		t.Errorf("migrated %d times, want once", migrations)
 	}
+}
+
+func TestAsManyTestsRunBesideEachOtherAsSaid(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		args []string
+		want string
+	}{
+		{"nothing is said", nil, "parallel=8"},
+		{"the command line says it", []string{"-test.parallel=3"}, "parallel=3"},
+	} {
+		cmd := exec.Command(os.Args[0], append([]string{"-test.run=^TestParallelOfThisRun$"}, c.args...)...)
+		cmd.Env = append(os.Environ(), childEnv+"=parallel")
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("%s: %v\n%s", c.name, err, out)
+		}
+		if !strings.Contains(string(out), c.want+"\n") {
+			t.Errorf("%s: no %s in\n%s", c.name, c.want, out)
+		}
+	}
+}
+
+func TestParallelOfThisRun(t *testing.T) {
+	if os.Getenv(childEnv) != "parallel" {
+		t.Skip("run by TestAsManyTestsRunBesideEachOtherAsSaid")
+	}
+	fmt.Printf("parallel=%s\n", flag.Lookup("test.parallel").Value)
 }
 
 // childEnv makes TestChild a test binary of its own that ends as it says.

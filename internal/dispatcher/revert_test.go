@@ -60,6 +60,7 @@ func (e *reactEnv) acceptAgain(number int) {
 }
 
 func TestAnItemTakenBackStartsAnewWithItsNextAcceptance(t *testing.T) {
+	t.Parallel()
 	e := newReactEnv(t, repairOff())
 	if err := e.tracker.AcceptTouching(e.ctx, ref(7), "internal/store", "docs/a.md"); err != nil {
 		t.Fatal(err)
@@ -128,6 +129,7 @@ func TestAnItemTakenBackStartsAnewWithItsNextAcceptance(t *testing.T) {
 // When the pull request of a revert is closed, the same merge is taken back
 // again: what was merged since is still counted from that merge.
 func TestATakenBackMergeKeepsItsPlace(t *testing.T) {
+	t.Parallel()
 	e := newReactEnv(t, repairOff())
 	for number, pull := range []int{13, 12, 14} {
 		item := ref([]int{8, 7, 9}[number])
@@ -150,6 +152,7 @@ func TestATakenBackMergeKeepsItsPlace(t *testing.T) {
 }
 
 func TestATakenBackItemIsNotClosedByAnOpenClose(t *testing.T) {
+	t.Parallel()
 	opts := repairOff()
 	opts.CloseIssues = func(string) bool { return true }
 	e := newReactEnv(t, opts)

@@ -18,6 +18,7 @@ const evidence = `"evidence":[{"criterion":"1","met":true,"test":"TestA"}]`
 // refusal for the evidence would lose review after review. The dispatcher takes
 // it, and the flow says why it does not count.
 func TestEvidenceOfAnotherShapeIsTakenAndJudgedByTheFlow(t *testing.T) {
+	t.Parallel()
 	e := newReactEnv(t, ReactorOptions{})
 	e.finish(e.toReview(), `{"verdict":"approve","commit":"`+headA+`","findings":[]}`)
 	e.react()
@@ -47,6 +48,7 @@ func TestEvidenceOfAnotherShapeIsTakenAndJudgedByTheFlow(t *testing.T) {
 }
 
 func TestTheEvidenceIsInTheLog(t *testing.T) {
+	t.Parallel()
 	e := newReactEnv(t, ReactorOptions{})
 	e.finish(e.toReview(), `{"verdict":"approve","commit":"`+headA+`","findings":[],`+evidence+`}`)
 	if n := e.count(`SELECT count(*) FROM events WHERE type = $1 AND item_number = 7

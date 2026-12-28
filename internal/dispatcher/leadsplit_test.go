@@ -11,6 +11,7 @@ import (
 )
 
 func TestTheTotalsAndTrendsSplitTheLeadTimeAtTheFirstSession(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, readOptions())
 	mac := e.worker("owner", "mac", 1, repo)
 	ref := store.ItemRef{Repo: repo, Number: 1}

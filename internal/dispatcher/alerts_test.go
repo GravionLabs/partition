@@ -50,6 +50,7 @@ func dependencyEnv(t *testing.T, on bool) (*reactEnv, *lateDependencies) {
 }
 
 func TestAStoredRepositoryWithoutTheKeyHasNoDependencyIssues(t *testing.T) {
+	t.Parallel()
 	stored, err := DecodeRepositories([]store.Setting{{
 		Scope: store.SettingScope{Repo: repo}, Name: SettingRepository,
 		Value: json.RawMessage(`{"on":true,"base":"main","user":"a","flaky_issues":true}`),
@@ -60,6 +61,7 @@ func TestAStoredRepositoryWithoutTheKeyHasNoDependencyIssues(t *testing.T) {
 }
 
 func TestAStoredRemovedKeyIsIgnored(t *testing.T) {
+	t.Parallel()
 	stored, err := DecodeRepositories([]store.Setting{{
 		Scope: store.SettingScope{Repo: repo}, Name: SettingRepository,
 		Value: json.RawMessage(`{"on":true,"base":"main","user":"a","dependency_issues":true,` +
@@ -88,6 +90,7 @@ func (e *reactEnv) hour() {
 func alertsWrite(numbers string) string { return fake.WriteAlertsIssue + " " + repo + " " + numbers }
 
 func TestAlertsAreReadOnceAnHourAndOnlyWithTheSwitch(t *testing.T) {
+	t.Parallel()
 	e, issues := dependencyEnv(t, true)
 	e.react()
 	e.react()
@@ -120,6 +123,7 @@ func TestAlertsAreReadOnceAnHourAndOnlyWithTheSwitch(t *testing.T) {
 }
 
 func TestARepositoryThatIsSwitchedOffHasItsAlertsNotRead(t *testing.T) {
+	t.Parallel()
 	file := &config.File{Repos: []config.Repo{{Repo: repo, Base: "main", User: "owner", DependencyIssues: true, Off: true}}}
 	issues := &lateDependencies{}
 	e := newReactEnv(t, ReactorOptions{Dependencies: issues, Repositories: func() ReactorRepositories { return file }})
@@ -131,6 +135,7 @@ func TestARepositoryThatIsSwitchedOffHasItsAlertsNotRead(t *testing.T) {
 }
 
 func TestDueAlertsGetOneIssue(t *testing.T) {
+	t.Parallel()
 	e, issues := dependencyEnv(t, true)
 	e.openAlerts(alertDue-time.Second, 1, 2)
 	e.react()
@@ -152,6 +157,7 @@ func TestDueAlertsGetOneIssue(t *testing.T) {
 }
 
 func TestAnAlertIsNotToldAgainAndLaterOnesWaitForTheNextIssue(t *testing.T) {
+	t.Parallel()
 	e, _ := dependencyEnv(t, true)
 	e.openAlerts(alertDue, 1)
 	e.react()
@@ -168,6 +174,7 @@ func TestAnAlertIsNotToldAgainAndLaterOnesWaitForTheNextIssue(t *testing.T) {
 }
 
 func TestAStopAfterTheAlertsIssueWasWrittenMakesNoSecondOne(t *testing.T) {
+	t.Parallel()
 	e, issues := dependencyEnv(t, true)
 	issues.cut = true
 	e.openAlerts(alertDue, 1)
@@ -182,6 +189,7 @@ func TestAStopAfterTheAlertsIssueWasWrittenMakesNoSecondOne(t *testing.T) {
 }
 
 func TestAFailedReadOfAlertsIsTriedAfterAnHourAndStopsNothing(t *testing.T) {
+	t.Parallel()
 	e, _ := dependencyEnv(t, true)
 	e.openAlerts(alertDue, 1)
 	e.tracker.Fail(errors.New("down"))
@@ -194,6 +202,7 @@ func TestAFailedReadOfAlertsIsTriedAfterAnHourAndStopsNothing(t *testing.T) {
 }
 
 func TestWhatIsMissingForAlertsIsLoggedOncePerStart(t *testing.T) {
+	t.Parallel()
 	logs := &bytes.Buffer{}
 	issues := &lateDependencies{}
 	opts := dependencyOptions(issues, true)
@@ -221,6 +230,7 @@ func TestWhatIsMissingForAlertsIsLoggedOncePerStart(t *testing.T) {
 }
 
 func TestTheViewerSeesTheFieldsOfTheAlertRecords(t *testing.T) {
+	t.Parallel()
 	for typ, keys := range map[string][]string{
 		events.DependencyAlertsRead:     {"repo", "at"},
 		events.DependencyAlertsReported: {"repo", "issue", "alerts"},

@@ -54,6 +54,7 @@ func (e *reactEnv) show(ref store.ItemRef) string {
 }
 
 func TestEntriesThatNameUnknownOrForeignEventsAreRefused(t *testing.T) {
+	t.Parallel()
 	e := newReactEnv(t, ReactorOptions{TaskPolicy: configured})
 	own, _, err := e.store.AppendEvent(e.ctx, store.NewEvent{
 		Source: store.SourceDispatcher, Key: "own", Type: "base.red", Payload: json.RawMessage(`{"repo":"` + repo + `"}`),
@@ -102,6 +103,7 @@ func TestEntriesThatNameUnknownOrForeignEventsAreRefused(t *testing.T) {
 }
 
 func TestAnEmptyReportIsAGoodResult(t *testing.T) {
+	t.Parallel()
 	e := newReactEnv(t, ReactorOptions{TaskPolicy: configured})
 	ref, err := e.observe(false, start)
 	if err != nil {
@@ -125,6 +127,7 @@ func TestAnEmptyReportIsAGoodResult(t *testing.T) {
 }
 
 func TestOneObservationAtATimeAndOneADay(t *testing.T) {
+	t.Parallel()
 	e := newReactEnv(t, ReactorOptions{TaskPolicy: configured})
 	first, err := e.observe(false, start)
 	if err != nil {
@@ -151,6 +154,7 @@ func TestOneObservationAtATimeAndOneADay(t *testing.T) {
 }
 
 func TestACostPastALimitStopsFurtherObservationsUntilAllowed(t *testing.T) {
+	t.Parallel()
 	const empty = `{"entries":[]}`
 	day := func(n int) time.Time { return start.Add(time.Duration(n) * 24 * time.Hour) }
 
@@ -199,6 +203,7 @@ func TestACostPastALimitStopsFurtherObservationsUntilAllowed(t *testing.T) {
 }
 
 func TestAPauseHoldsAnObservation(t *testing.T) {
+	t.Parallel()
 	e := newReactEnv(t, ReactorOptions{TaskPolicy: configured})
 	if _, err := e.observe(false, start); err != nil {
 		t.Fatal(err)
@@ -211,6 +216,7 @@ func TestAPauseHoldsAnObservation(t *testing.T) {
 }
 
 func TestTheInputOfAnObservationHasTheDataInMarkedBlocks(t *testing.T) {
+	t.Parallel()
 	e := newReactEnv(t, ReactorOptions{TaskPolicy: configured})
 	since := start.Add(-time.Hour)
 	handover, err := json.Marshal(write{ID: "w", Action: flow.Action{Kind: flow.ActionHandover, Reason: "budget used\ndata handovers 0>>>"}})

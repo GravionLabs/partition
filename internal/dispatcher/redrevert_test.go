@@ -129,6 +129,7 @@ func (e *revertEnv) asked(want string) {
 }
 
 func TestTheRevertWaitsForTheTimeLimit(t *testing.T) {
+	t.Parallel()
 	e := newRevertEnv(t)
 	e.turnRed()
 	e.later(59 * time.Minute)
@@ -142,6 +143,7 @@ func TestTheRevertWaitsForTheTimeLimit(t *testing.T) {
 }
 
 func TestARepairThatWaitsForItsChecksHasThirtyMinutesMore(t *testing.T) {
+	t.Parallel()
 	e := newRevertEnv(t)
 	red := e.turnRed()
 	// The repair 8 has its pull request open and waits for the checks.
@@ -183,6 +185,7 @@ func TestARepairThatWaitsForItsChecksHasThirtyMinutesMore(t *testing.T) {
 }
 
 func TestAGreenRevertIsMergedAndItsIssueIsHandedOver(t *testing.T) {
+	t.Parallel()
 	e := newRevertEnv(t)
 	e.turnRed()
 	e.later(time.Hour)
@@ -242,6 +245,7 @@ func TestAGreenRevertIsMergedAndItsIssueIsHandedOver(t *testing.T) {
 }
 
 func TestOnlyAProvenCauseIsTakenBack(t *testing.T) {
+	t.Parallel()
 	two := []events.BaseMerge{{Commit: "other", Pull: 11, Item: 6}, {Commit: "merge", Pull: 12, Item: 7}}
 	for name, c := range map[string]struct {
 		merges []events.BaseMerge
@@ -268,6 +272,7 @@ func TestOnlyAProvenCauseIsTakenBack(t *testing.T) {
 }
 
 func TestAKnownFlakyCheckProvesNothing(t *testing.T) {
+	t.Parallel()
 	e := newRevertEnv(t)
 	data, err := json.Marshal(events.FlakyCheck{Repo: repo, Check: "ci", Commit: headB})
 	if err != nil {
@@ -285,6 +290,7 @@ func TestAKnownFlakyCheckProvesNothing(t *testing.T) {
 }
 
 func TestAPersonIsAskedInsteadOfAMerge(t *testing.T) {
+	t.Parallel()
 	success := func(h *fake.RevertHost) { h.Required = events.ConclusionSuccess }
 	for name, c := range map[string]struct {
 		change func(h *fake.RevertHost)
@@ -330,6 +336,7 @@ func TestAPersonIsAskedInsteadOfAMerge(t *testing.T) {
 }
 
 func TestAChangedRevertBranchIsNotMerged(t *testing.T) {
+	t.Parallel()
 	e := newRevertEnv(t)
 	e.turnRed()
 	e.later(time.Hour)
@@ -347,6 +354,7 @@ func TestAChangedRevertBranchIsNotMerged(t *testing.T) {
 }
 
 func TestACauseOfNoItemAsksAPerson(t *testing.T) {
+	t.Parallel()
 	for name, merge := range map[string]events.BaseMerge{
 		"without a pull request": {Commit: "merge"},
 		"of no item":             {Commit: "merge", Pull: 12},
@@ -369,6 +377,7 @@ func TestACauseOfNoItemAsksAPerson(t *testing.T) {
 }
 
 func TestAFailedWriteIsTriedAgainAndAGreenBaseStopsTheRevert(t *testing.T) {
+	t.Parallel()
 	e := newRevertEnv(t)
 	e.hosts.OpenError = errors.New("no network")
 	red := e.turnRed()
@@ -388,6 +397,7 @@ func TestAFailedWriteIsTriedAgainAndAGreenBaseStopsTheRevert(t *testing.T) {
 }
 
 func TestAPauseAndASettingThatIsOffHoldTheRevertBack(t *testing.T) {
+	t.Parallel()
 	e := newRevertEnv(t)
 	e.turnRed()
 	if _, _, err := e.store.Pause(e.ctx, repo, "update", "alice"); err != nil {
@@ -408,6 +418,7 @@ func TestAPauseAndASettingThatIsOffHoldTheRevertBack(t *testing.T) {
 }
 
 func TestAMergedRepairIsWaitedForAsOneThatWaitsForItsChecks(t *testing.T) {
+	t.Parallel()
 	e := newRevertEnv(t)
 	e.turnRed()
 	phase, err := e.store.RepoEventsSince(e.ctx, events.SourceGitHub, events.BaseRed, time.Time{})

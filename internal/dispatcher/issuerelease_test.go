@@ -48,6 +48,7 @@ func releaseEvents(t *testing.T, e *reactEnv, typ string) int {
 }
 
 func TestReleaseIssueRecordsFirstAndWrites(t *testing.T) {
+	t.Parallel()
 	m := &marks{}
 	e := newReactEnv(t, ReactorOptions{Marks: m})
 	m.store = e.store
@@ -85,6 +86,7 @@ func TestReleaseIssueRecordsFirstAndWrites(t *testing.T) {
 }
 
 func TestAnInterruptedReleaseIsFinishedLater(t *testing.T) {
+	t.Parallel()
 	m := &marks{fail: errors.New("GitHub is down")}
 	e := newReactEnv(t, ReactorOptions{Marks: m})
 	m.store = e.store
@@ -119,6 +121,7 @@ func TestAnInterruptedReleaseIsFinishedLater(t *testing.T) {
 }
 
 func TestAReleaseThatCannotBeWrittenEnds(t *testing.T) {
+	t.Parallel()
 	m := &marks{fail: fmt.Errorf("%w: the text changed", events.ErrReleaseEnded)}
 	e := newReactEnv(t, ReactorOptions{Marks: m})
 	m.store = e.store
@@ -134,6 +137,7 @@ func TestAReleaseThatCannotBeWrittenEnds(t *testing.T) {
 }
 
 func TestReleaseIssueRefusesWhatIsNoRelease(t *testing.T) {
+	t.Parallel()
 	m := &marks{}
 	e := newReactEnv(t, ReactorOptions{Marks: m})
 	m.store = e.store

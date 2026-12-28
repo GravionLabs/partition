@@ -10,6 +10,7 @@ import (
 
 // The example of docs/issues.md has the criteria that the page counts.
 func TestTheExampleOfTheIssuePageHasItsCriteria(t *testing.T) {
+	t.Parallel()
 	page, err := os.ReadFile("../../docs/issues.md")
 	if err != nil {
 		t.Fatal(err)

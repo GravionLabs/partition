@@ -72,6 +72,7 @@ func (e *reactEnv) expectFlaky(want ...string) {
 }
 
 func TestAnIssueFromTheSecondCommitOn(t *testing.T) {
+	t.Parallel()
 	e, _ := flakyEnv(t, true)
 	e.flaky("test", "a")
 	e.react()
@@ -94,6 +95,7 @@ func TestAnIssueFromTheSecondCommitOn(t *testing.T) {
 }
 
 func TestACommentThatIsNotDueWaits(t *testing.T) {
+	t.Parallel()
 	e, _ := flakyEnv(t, true)
 	e.flaky("test", "a")
 	e.flaky("test", "b")
@@ -110,6 +112,7 @@ func TestACommentThatIsNotDueWaits(t *testing.T) {
 }
 
 func TestCasesFartherApartThanTwoWeeksGiveNoIssue(t *testing.T) {
+	t.Parallel()
 	e, _ := flakyEnv(t, true)
 	e.flaky("test", "a")
 	e.clock.Advance(15 * 24 * time.Hour)
@@ -119,6 +122,7 @@ func TestCasesFartherApartThanTwoWeeksGiveNoIssue(t *testing.T) {
 }
 
 func TestALoneCaseAfterTheWindowIsAddedToTheOpenIssue(t *testing.T) {
+	t.Parallel()
 	e, _ := flakyEnv(t, true)
 	e.flaky("test", "a")
 	e.flaky("test", "b")
@@ -130,6 +134,7 @@ func TestALoneCaseAfterTheWindowIsAddedToTheOpenIssue(t *testing.T) {
 }
 
 func TestAStopBetweenTheWriteAndItsRecordWritesNoSecondIssue(t *testing.T) {
+	t.Parallel()
 	e, issues := flakyEnv(t, true)
 	issues.cut = true
 	e.flaky("test", "a")
@@ -147,6 +152,7 @@ func TestAStopBetweenTheWriteAndItsRecordWritesNoSecondIssue(t *testing.T) {
 }
 
 func TestAFailedIssueIsTriedAgainByTime(t *testing.T) {
+	t.Parallel()
 	e, _ := flakyEnv(t, true)
 	e.tracker.Fail(errors.New("down"))
 	e.flaky("test", "a")
@@ -161,6 +167,7 @@ func TestAFailedIssueIsTriedAgainByTime(t *testing.T) {
 }
 
 func TestWithoutTheSettingThereIsNoIssue(t *testing.T) {
+	t.Parallel()
 	e, _ := flakyEnv(t, false)
 	e.flaky("test", "a")
 	e.flaky("test", "b")

@@ -8,6 +8,7 @@ import (
 )
 
 func TestTheLimitOfOpenItemsHoldsFromTheNextPull(t *testing.T) {
+	t.Parallel()
 	live := config.NewLive(new(config.File))
 	limit := func(n *int) {
 		t.Helper()

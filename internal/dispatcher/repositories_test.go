@@ -203,6 +203,7 @@ func repos(state protocol.ReadState) []string {
 }
 
 func TestARepositoryIsAddedWhileTheDispatcherRuns(t *testing.T) {
+	t.Parallel()
 	le := newLiveEnv(t)
 	guest, owner := le.readToken("guest", false), le.readToken("owner", false)
 	le.hub.ready(otherRepo, 7)
@@ -249,6 +250,7 @@ func TestARepositoryIsAddedWhileTheDispatcherRuns(t *testing.T) {
 }
 
 func TestARepositoryIsTakenAwayWhileTheDispatcherRuns(t *testing.T) {
+	t.Parallel()
 	le := newLiveEnv(t)
 	guest := le.readToken("guest", false)
 	le.set(mine, theirs)
@@ -307,6 +309,7 @@ func TestARepositoryIsTakenAwayWhileTheDispatcherRuns(t *testing.T) {
 // An item in work goes on with its base after the base of its repository
 // changed: its pull request, opened later, is still its own.
 func TestAChangedBaseLeavesAnItemItsPullRequest(t *testing.T) {
+	t.Parallel()
 	le := newLiveEnv(t)
 	le.set(mine, theirs)
 	le.hub.ready(otherRepo, 7)
@@ -338,6 +341,7 @@ func TestAChangedBaseLeavesAnItemItsPullRequest(t *testing.T) {
 }
 
 func TestEachPieceOfWorkAsksForTheRepositoriesOnce(t *testing.T) {
+	t.Parallel()
 	le := newLiveEnv(t)
 	all := le.readToken("owner", true)
 	le.set(mine, theirs)
@@ -365,6 +369,7 @@ func TestEachPieceOfWorkAsksForTheRepositoriesOnce(t *testing.T) {
 
 // Run with -race: the repositories change while all three work.
 func TestTheRepositoriesChangeWhileTheDispatcherWorks(t *testing.T) {
+	t.Parallel()
 	le := newLiveEnv(t)
 	guest := le.readToken("guest", false)
 	le.hub.ready(repo, 1)
