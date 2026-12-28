@@ -24,6 +24,7 @@ var writeDemoReport = flag.Bool("write-demo-report", false, "write the report of
 // holds the list of items to.
 const demoReport = "../../web/src/testing/demo-report.json"
 
+// Not parallel: it sets environment variables.
 func TestTheWebAppIsTestedWithTheReportOfTheDemo(t *testing.T) {
 	config := demoConfig(t)
 	pool, s := demoStore(t)

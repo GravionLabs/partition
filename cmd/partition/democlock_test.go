@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
@@ -18,13 +19,15 @@ import (
 
 	"github.com/GravionLabs/partition/internal/demo"
 	"github.com/GravionLabs/partition/internal/protocol"
+	"github.com/GravionLabs/partition/internal/store"
+	"github.com/GravionLabs/partition/internal/store/storetest"
 )
 
 // With a fixed clock two runs of the demo, each loaded and served anew, say the
 // same, down to every time: what the web app shows comes from these reads.
 func TestTwoRunsOfADemoWithAFixedClockShowTheSameTimes(t *testing.T) {
+	t.Parallel()
 	const clock = "2026-01-15T14:00:00Z"
-	t.Setenv(demo.EnvClock, clock)
 	dir := t.TempDir()
 	binary := filepath.Join(dir, "partition")
 	build(t, binary, "1.0.0")
@@ -32,9 +35,9 @@ func TestTwoRunsOfADemoWithAFixedClockShowTheSameTimes(t *testing.T) {
 	crt, key := filepath.Join(dir, "d.crt"), filepath.Join(dir, "d.key")
 	command(t, dir, binary, "cert", "init", "--host", "127.0.0.1", "--cert", crt, "--key", key)
 
-	first := demoReads(t, binary, config, crt, key)
+	first := demoReads(t, clock, binary, config, crt, key)
 	time.Sleep(1100 * time.Millisecond) // past the second of the first run
-	second := demoReads(t, binary, config, crt, key)
+	second := demoReads(t, clock, binary, config, crt, key)
 	for path, want := range first {
 		if got := second[path]; got != want {
 			t.Errorf("%s differs between two runs:\n%s\nthen:\n%s", path, want, got)
@@ -53,21 +56,26 @@ func TestTwoRunsOfADemoWithAFixedClockShowTheSameTimes(t *testing.T) {
 
 // demoReads loads the demo into a new database, starts a dispatcher on it and
 // returns what it answers, by path.
-func demoReads(t *testing.T, binary, config, crt, key string) map[string]string {
+func demoReads(t *testing.T, clock, binary, config, crt, key string) map[string]string {
 	t.Helper()
-	demoStore(t) // the database of the two commands below
-	if code, out := runDemo("load", "--config", config); code != 0 {
-		t.Fatalf("demo load: exit %d: %s", code, out)
+	env := append(os.Environ(), envDatabaseURL+"="+storetest.NewMigratedDatabase(t, store.Migrate), demo.EnvClock+"="+clock)
+	output := func(args ...string) string {
+		t.Helper()
+		cmd := exec.Command(binary, args...)
+		var failed strings.Builder
+		cmd.Env, cmd.Stderr = env, &failed
+		out, err := cmd.Output()
+		if err != nil {
+			t.Fatalf("%v: %v: %s%s", args, err, out, failed.String())
+		}
+		return string(out)
 	}
-	var created, failed strings.Builder
-	if code := run([]string{"token", "create-read", demo.User, "--all"}, &created, &failed); code != 0 {
-		t.Fatalf("token create-read: exit %d: %s", code, failed.String())
-	}
-	token := strings.TrimSpace(strings.SplitN(created.String(), "\n", 2)[0])
+	output("demo", "load", "--config", config)
+	token := strings.TrimSpace(strings.SplitN(output("token", "create-read", demo.User, "--all"), "\n", 2)[0])
 
 	out := &lines{}
 	cmd := exec.Command(binary, "dispatch", "--listen", "127.0.0.1:0", "--config", config, "--cert", crt, "--key", key)
-	cmd.Stdout, cmd.Stderr = out, out
+	cmd.Env, cmd.Stdout, cmd.Stderr = env, out, out
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
 	}

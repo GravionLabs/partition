@@ -10,6 +10,7 @@ import (
 	"testing"
 )
 
+// Not parallel: it sets the transport of the notifications.
 func TestNotifyTest(t *testing.T) {
 	const secret = "s3cret-topic"
 	var bodies []string

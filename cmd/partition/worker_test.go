@@ -12,6 +12,7 @@ import (
 )
 
 func TestWorkerCommandRefuses(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	token := filepath.Join(dir, "token")
 	if err := os.WriteFile(token, []byte("abc"), 0o600); err != nil {
@@ -41,6 +42,7 @@ func TestWorkerCommandRefuses(t *testing.T) {
 	}
 }
 
+// Not parallel: it sets environment variables.
 func TestWorkerCheckPrintsWhatIsHeldBack(t *testing.T) {
 	dir := t.TempDir()
 	token, config := filepath.Join(dir, "token"), filepath.Join(dir, "worker.yaml")
@@ -78,6 +80,7 @@ func TestWorkerCheckPrintsWhatIsHeldBack(t *testing.T) {
 
 // Without --strict the status of --check says nothing of the preconditions, so
 // an exchange, which runs it, is not held back.
+// Not parallel: it sets environment variables.
 func TestWorkerCheckPreconditionsAndStrict(t *testing.T) {
 	dir := t.TempDir()
 	token, config := filepath.Join(dir, "token"), filepath.Join(dir, "worker.yaml")
@@ -128,6 +131,7 @@ func TestWorkerCheckPreconditionsAndStrict(t *testing.T) {
 }
 
 func TestPreconditionsHoldOnlyWhenEveryResultIsYes(t *testing.T) {
+	t.Parallel()
 	yes := protocol.Precondition{Check: protocol.PreconditionLogin, Result: protocol.HoldsYes}
 	for result, want := range map[string]bool{protocol.HoldsYes: true, protocol.HoldsNo: false, protocol.HoldsUnknown: false} {
 		other := protocol.Precondition{Check: protocol.PreconditionDispatcher, Result: result}

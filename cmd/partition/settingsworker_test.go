@@ -8,6 +8,7 @@ import (
 	"testing"
 )
 
+// Not parallel: it sets environment variables.
 func TestSettingsWorkerCommandsCheckTheirArguments(t *testing.T) {
 	t.Setenv(envDatabaseURL, "")
 	for _, args := range [][]string{
@@ -23,6 +24,7 @@ func TestSettingsWorkerCommandsCheckTheirArguments(t *testing.T) {
 	}
 }
 
+// Not parallel: it sets environment variables.
 func TestSettingsWorkerCommands(t *testing.T) {
 	s := database(t)
 	ran(t, 0, []string{"token", "create", "alice", "laptop"})
@@ -79,6 +81,7 @@ func TestSettingsWorkerCommands(t *testing.T) {
 	ran(t, 0, []string{"settings", "worker", "alice", "laptop"}, "holds no settings of alice/laptop")
 }
 
+// Not parallel: it sets environment variables.
 func TestSettingsWorkerTakesAWorkerFileOver(t *testing.T) {
 	database(t)
 	ran(t, 0, []string{"token", "create", "alice", "laptop"})

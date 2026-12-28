@@ -7,6 +7,7 @@ import (
 	"testing"
 )
 
+// Not parallel: it sets environment variables.
 func TestSettingsFlowChecksItsArguments(t *testing.T) {
 	t.Setenv(envDatabaseURL, "")
 	for _, args := range [][]string{
@@ -28,6 +29,7 @@ func TestSettingsFlowChecksItsArguments(t *testing.T) {
 	}
 }
 
+// Not parallel: it sets environment variables.
 func TestSettingsFlow(t *testing.T) {
 	s := database(t)
 	ran(t, 0, []string{"user", "create", "bob"})
@@ -67,6 +69,7 @@ func TestSettingsFlow(t *testing.T) {
 	}
 }
 
+// Not parallel: it sets environment variables.
 func TestConfigImportOfFlowLimits(t *testing.T) {
 	database(t)
 	path := filepath.Join(t.TempDir(), "partition.yaml")

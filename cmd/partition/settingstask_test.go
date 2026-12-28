@@ -14,6 +14,7 @@ import (
 	"github.com/GravionLabs/partition/internal/store"
 )
 
+// Not parallel: it sets environment variables.
 func TestSettingsTaskAndBackupCheckTheirArguments(t *testing.T) {
 	t.Setenv(envDatabaseURL, "")
 	for _, args := range [][]string{
@@ -36,6 +37,7 @@ func TestSettingsTaskAndBackupCheckTheirArguments(t *testing.T) {
 	}
 }
 
+// Not parallel: it sets environment variables.
 func TestSettingsTask(t *testing.T) {
 	s := database(t)
 	cmd := func(args ...string) []string { return append([]string{"settings", "task", "observe"}, args...) }
@@ -58,6 +60,7 @@ func TestSettingsTask(t *testing.T) {
 	}
 }
 
+// Not parallel: it sets environment variables.
 func TestSettingsBackup(t *testing.T) {
 	s := database(t)
 	cmd := func(args ...string) []string { return append([]string{"settings", "backup"}, args...) }
@@ -81,6 +84,7 @@ func TestSettingsBackup(t *testing.T) {
 	ran(t, 0, cmd(), "backup.at: no backup of the day, default", "backup.warn_after: 26h")
 }
 
+// Not parallel: it sets environment variables.
 func TestConfigImportOfTaskLimitsAndBackupTimes(t *testing.T) {
 	database(t)
 	path := filepath.Join(t.TempDir(), "partition.yaml")
@@ -122,6 +126,7 @@ func TestConfigImportOfTaskLimitsAndBackupTimes(t *testing.T) {
 
 // The keys of a policy are not those of one whose name goes on after a dot.
 func TestTheKeysOfAHeldPolicy(t *testing.T) {
+	t.Parallel()
 	path := filepath.Join(t.TempDir(), "partition.yaml")
 	content := "flows:\n  a: {flow: default, budget: 3}\n  a.b: {flow: default, budget: 4}\nroutes: [{policy: a}]\n"
 	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {

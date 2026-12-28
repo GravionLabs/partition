@@ -28,10 +28,15 @@ func fakeBinary(v string) string { return "#!/bin/sh\necho 'partition " + v + "'
 
 type entry struct{ name, content string }
 
+// targz is an archive of entries. It is not compressed: a built binary took
+// most of the time of a test with the race detector.
 func targz(t *testing.T, entries ...entry) []byte {
 	t.Helper()
 	var b bytes.Buffer
-	zw := gzip.NewWriter(&b)
+	zw, err := gzip.NewWriterLevel(&b, gzip.NoCompression)
+	if err != nil {
+		t.Fatal(err)
+	}
 	tw := tar.NewWriter(zw)
 	for _, e := range entries {
 		if err := tw.WriteHeader(&tar.Header{Name: e.name, Mode: 0o755, Size: int64(len(e.content)), Typeflag: tar.TypeReg}); err != nil {
@@ -173,6 +178,7 @@ func wantFiles(t *testing.T, path string, want map[string]string) {
 	}
 }
 
+// Not parallel: it sets environment variables, the version, the address of the releases, the check of signatures and the path of the binary.
 func TestUpdateInstallsAndGoesBack(t *testing.T) {
 	path := releaseServer(t, "1.0.0", "1.1.0", map[string]fakeRelease{"1.1.0": good(t, "1.1.0")})
 
@@ -235,6 +241,7 @@ func main() {
 }
 `
 
+// Not parallel: it sets environment variables, the version, the address of the releases, the check of signatures and the path of the binary.
 func TestUpdateWhileTheOldBinaryRuns(t *testing.T) {
 	path := releaseServer(t, "1.0.0", "1.1.0", map[string]fakeRelease{"1.1.0": good(t, "1.1.0")})
 	source := filepath.Join(t.TempDir(), "main.go")
@@ -276,6 +283,7 @@ func TestUpdateWhileTheOldBinaryRuns(t *testing.T) {
 	}
 }
 
+// Not parallel: it sets environment variables, the version, the address of the releases, the check of signatures and the path of the binary.
 func TestUpdateVersionAndCheck(t *testing.T) {
 	releases := map[string]fakeRelease{"1.0.0": good(t, "1.0.0"), "1.1.0": good(t, "1.1.0"), "1.2.0-rc.1": good(t, "1.2.0-rc.1")}
 	path := releaseServer(t, "1.0.0", "1.1.0", releases)
@@ -292,6 +300,7 @@ func TestUpdateVersionAndCheck(t *testing.T) {
 	wantFiles(t, path, map[string]string{"partition": "1.2.0-rc.1", "partition.previous": "1.0.0"})
 }
 
+// Not parallel: it sets environment variables, the version, the address of the releases, the check of signatures and the path of the binary.
 func TestUpdateChangesNothing(t *testing.T) {
 	ok := good(t, "1.1.0")
 	tests := []struct {
@@ -328,6 +337,7 @@ func TestUpdateChangesNothing(t *testing.T) {
 	}
 }
 
+// Not parallel: it sets environment variables, the version, the address of the releases, the check of signatures and the path of the binary.
 func TestUpdateForceReplacesABuildOfItsOwn(t *testing.T) {
 	path := releaseServer(t, "dev", "1.1.0", map[string]fakeRelease{"1.1.0": good(t, "1.1.0")})
 	if code, _, errOut := updateRun("--force"); code != 0 {
@@ -336,6 +346,7 @@ func TestUpdateForceReplacesABuildOfItsOwn(t *testing.T) {
 	wantFiles(t, path, map[string]string{"partition": "1.1.0", "partition.previous": "dev"})
 }
 
+// Not parallel: it sets environment variables, the version, the address of the releases, the check of signatures and the path of the binary.
 func TestUpdateNamesABinaryItMayNotReplace(t *testing.T) {
 	if os.Geteuid() == 0 {
 		t.Skip("root may write everywhere")
@@ -354,6 +365,7 @@ func TestUpdateNamesABinaryItMayNotReplace(t *testing.T) {
 }
 
 func TestUpdateUsage(t *testing.T) {
+	t.Parallel()
 	for _, args := range [][]string{{"--back", "--check"}, {"--back", "--allow-unsigned"}, {"--back", "--version", "1.0.0"}, {"--version", "../x"}, {"extra"}} {
 		if code, _, errOut := updateRun(args...); code != 2 || errOut == "" {
 			t.Errorf("%v: exit %d, stderr %q", args, code, errOut)
@@ -362,6 +374,7 @@ func TestUpdateUsage(t *testing.T) {
 }
 
 // The command works on the archive scripts/release-archives.sh builds.
+// Not parallel: it sets environment variables, the version, the address of the releases, the check of signatures and the path of the binary.
 func TestUpdateInstallsAReleaseArchive(t *testing.T) {
 	dir := releaseArchive(t, "9.8.7")
 	archive, err := os.ReadFile(filepath.Join(dir, "partition-9.8.7-"+runtime.GOOS+"-"+runtime.GOARCH+".tar.gz"))
@@ -378,6 +391,7 @@ func TestUpdateInstallsAReleaseArchive(t *testing.T) {
 	}
 }
 
+// Not parallel: it sets environment variables, the version, the address of the releases, the check of signatures and the path of the binary and changes the current directory.
 func TestUpdateBackAsksTheVersionBefore(t *testing.T) {
 	path := releaseServer(t, "1.1.0", "1.1.0", nil)
 	// The version before answers db pending with what it cannot run on.
@@ -418,6 +432,7 @@ func withdrawn(t *testing.T, v, reason string) fakeRelease {
 	return r
 }
 
+// Not parallel: it sets environment variables, the version, the address of the releases, the check of signatures and the path of the binary.
 func TestUpdateRefusesAWithdrawnRelease(t *testing.T) {
 	path := releaseServer(t, "1.0.0", "1.1.0", map[string]fakeRelease{
 		"1.0.0": good(t, "1.0.0"), "1.1.0": withdrawn(t, "1.1.0", "rows \x1b[2Jget lost"),
@@ -436,6 +451,7 @@ func TestUpdateRefusesAWithdrawnRelease(t *testing.T) {
 	wantFiles(t, path, map[string]string{"partition": "1.0.0"})
 }
 
+// Not parallel: it sets environment variables, the version, the address of the releases, the check of signatures and the path of the binary.
 func TestUpdateSaysThatTheInstalledVersionIsWithdrawn(t *testing.T) {
 	// A newer release is there.
 	releaseServer(t, "1.0.0", "1.1.0", map[string]fakeRelease{"1.0.0": withdrawn(t, "1.0.0", "broken"), "1.1.0": good(t, "1.1.0")})
@@ -454,6 +470,7 @@ func TestUpdateSaysThatTheInstalledVersionIsWithdrawn(t *testing.T) {
 	}
 }
 
+// Not parallel: it sets environment variables, the version, the address of the releases, the check of signatures and the path of the binary.
 func TestUpdateGoesOnWhenTheInstalledVersionCannotBeRead(t *testing.T) {
 	path := releaseServer(t, "1.0.0", "1.1.0", map[string]fakeRelease{"1.1.0": good(t, "1.1.0")})
 	for _, args := range [][]string{{"--check"}, {}} {
@@ -465,6 +482,7 @@ func TestUpdateGoesOnWhenTheInstalledVersionCannotBeRead(t *testing.T) {
 	wantFiles(t, path, map[string]string{"partition": "1.1.0", "partition.previous": "1.0.0"})
 }
 
+// Not parallel: it sets environment variables, the version, the address of the releases, the check of signatures and the path of the binary.
 func TestUpdateGoesToNoOlderVersionByItself(t *testing.T) {
 	path := releaseServer(t, "1.1.0", "1.0.0", map[string]fakeRelease{"1.0.0": good(t, "1.0.0")})
 	for _, args := range [][]string{{}, {"--force"}, {"--restart", "no.pid"}} {
@@ -481,6 +499,7 @@ func TestUpdateGoesToNoOlderVersionByItself(t *testing.T) {
 	wantFiles(t, path, map[string]string{"partition": "1.0.0", "partition.previous": "1.1.0"})
 }
 
+// Not parallel: it sets environment variables, the version, the address of the releases, the check of signatures and the path of the binary.
 func TestUpdateRefusesAWrongSignature(t *testing.T) {
 	claims := func(change func(*updatetest.Claims)) func(*updatetest.Sigstore, []byte) []byte {
 		return func(s *updatetest.Sigstore, archive []byte) []byte {
@@ -521,6 +540,7 @@ func TestUpdateRefusesAWrongSignature(t *testing.T) {
 	}
 }
 
+// Not parallel: it sets environment variables, the version, the address of the releases, the check of signatures and the path of the binary.
 func TestUpdateToAReleaseFromBeforeTheSignature(t *testing.T) {
 	old := good(t, "0.16.0")
 	old.signed = func(*updatetest.Sigstore, []byte) []byte { return nil }
@@ -538,6 +558,7 @@ func TestUpdateToAReleaseFromBeforeTheSignature(t *testing.T) {
 }
 
 // The way back needs no server and no signature.
+// Not parallel: it sets environment variables, the version, the address of the releases, the check of signatures and the path of the binary.
 func TestUpdateBackWithoutANetwork(t *testing.T) {
 	path := releaseServer(t, "1.1.0", "1.1.0", nil)
 	releasesURL = "http://127.0.0.1:1/releases"

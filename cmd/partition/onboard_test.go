@@ -12,6 +12,7 @@ import (
 	"github.com/GravionLabs/partition/internal/store"
 )
 
+// Not parallel: it sets environment variables and the address of GitHub.
 func TestTaskStartOnboardGivesTheSessionWhatTheCheckSays(t *testing.T) {
 	s := database(t)
 	t.Setenv("GH_TOKEN", "gho_secret")
@@ -70,6 +71,7 @@ func TestTaskStartOnboardGivesTheSessionWhatTheCheckSays(t *testing.T) {
 }
 
 func TestTaskStartOnboardChecksItsArguments(t *testing.T) {
+	t.Parallel()
 	for _, args := range [][]string{
 		{"task", "start", "onboard", "o/r", "o/s"},
 		{"task", "start", "onboard", "o/r", "--since", "2026-12-01"},
