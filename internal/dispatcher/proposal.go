@@ -22,7 +22,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/GravionLabs/partition/internal/config"
 	"github.com/GravionLabs/partition/internal/events"
 	"github.com/GravionLabs/partition/internal/flow"
 	"github.com/GravionLabs/partition/internal/protocol"
@@ -86,7 +85,6 @@ type proposalSettings interface {
 	Repositories() []string
 	TaskPolicy(repo, kind string) (flow.Policy, error)
 	ProposalLabels(repo string) []string
-	ReviewProposals(repo string) config.ReviewProposals
 }
 
 // proposalPass writes the proposals that are due and records the states of the

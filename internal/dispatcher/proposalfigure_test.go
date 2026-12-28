@@ -3,17 +3,20 @@ package dispatcher
 import (
 	"context"
 	"errors"
+	"fmt"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/GravionLabs/partition/internal/events"
 	"github.com/GravionLabs/partition/internal/flow"
+	"github.com/GravionLabs/partition/internal/report"
 	"github.com/GravionLabs/partition/internal/store"
 )
 
-func (e *proposeEnv) version(version string) {
-	e.event(store.SourceDispatcher, store.EventDispatcherStarted, nil, map[string]string{"version": version})
+func (e loggedFacts) versionStarts(version string) {
+	e.add(store.SourceDispatcher, store.EventDispatcherStarted, nil, map[string]string{"version": version})
 }
 
 // proposed writes the proposal of a report about a handover, now.
@@ -26,14 +29,14 @@ func (e *proposeEnv) proposed(figure string) int {
 }
 
 // carriedOut closes the proposal as completed an hour later and installs a new
-// version an hour after that; it returns when.
+// versionStarts an hour after that; it returns when.
 func (e *proposeEnv) carriedOut(number int) time.Time {
 	e.t.Helper()
 	e.clock.Advance(time.Hour)
 	e.issues.CloseProposal(number, "completed", e.clock.Now())
 	e.react()
 	e.clock.Advance(time.Hour)
-	e.version("2")
+	e.versionStarts("2")
 	return e.clock.Now()
 }
 
@@ -77,7 +80,7 @@ func (e *proposeEnv) comments(number, want int) []string {
 func TestACompletedProposalShowsItsFigureBeforeAndAfterOnce(t *testing.T) {
 	t.Parallel()
 	e := newProposeEnv(t, ReactorOptions{})
-	e.version("1")
+	e.versionStarts("1")
 	number := e.proposed("handovers_per_merged_item")
 	tracker := &failingComments{ProposalTracker: e.issues}
 	e.reactor.proposer = tracker
@@ -137,36 +140,66 @@ func TestACompletedProposalShowsItsFigureBeforeAndAfterOnce(t *testing.T) {
 	}
 }
 
-func TestWithFewMergedItemsTheAnswerIsThatItCanNotBeTold(t *testing.T) {
-	t.Parallel()
-	e := newProposeEnv(t, ReactorOptions{})
-	number := e.proposed("handovers")
-	e.carriedOut(number)
-	e.clock.Advance(measureSpan)
-	// By the reaction loop.
-	e.react()
-	if got := e.comments(number, 1)[0]; !strings.Contains(got, "**too few items to tell**") {
-		t.Errorf("%s", got)
+type failingComments struct {
+	ProposalTracker
+	calls int
+	fail  bool
+}
+
+func (f *failingComments) CommentProposal(ctx context.Context, repo string, number int, mark, body string) error {
+	f.calls++
+	if f.fail {
+		return errors.New("no tracker")
 	}
+	return f.ProposalTracker.CommentProposal(ctx, repo, number, mark, body)
+}
+
+// proposed writes the proposal of a report about a handover, now.
+func (m *memoryProposals) proposed(figure string) int {
+	m.t.Helper()
+	position := m.handedOver(7, "stuck")
+	m.report(strings.Replace(entryJSON("improvement", "stuck", "t", position), `"figure":"handovers"`, `"figure":"`+figure+`"`, 1))
+	return m.created(1)[0].Number
+}
+
+// carriedOut closes the proposal as completed an hour later and installs a new
+// versionStarts an hour after that; it returns when.
+func (m *memoryProposals) carriedOut(number int) time.Time {
+	m.t.Helper()
+	m.clock.Advance(time.Hour)
+	m.issues.CloseProposal(number, "completed", m.clock.Now())
+	m.react()
+	m.clock.Advance(time.Hour)
+	m.versionStarts("2")
+	return m.clock.Now()
+}
+
+func (m *memoryProposals) comments(number, want int) []string {
+	m.t.Helper()
+	got := m.issues.ProposalComments(number)
+	if len(got) != want {
+		m.t.Fatalf("%d comments, want %d: %q", len(got), want, got)
+	}
+	return got
 }
 
 func TestAProposalThatWasNotCarriedOutIsNotMeasured(t *testing.T) {
 	t.Parallel()
-	for name, c := range map[string]func(e *proposeEnv, number int){
-		"open": func(e *proposeEnv, _ int) { e.version("2") },
-		"not planned": func(e *proposeEnv, n int) {
+	for name, c := range map[string]func(e *memoryProposals, number int){
+		"open": func(e *memoryProposals, _ int) { e.versionStarts("2") },
+		"not planned": func(e *memoryProposals, n int) {
 			e.issues.CloseProposal(n, "not_planned", e.clock.Now())
 			e.react()
 			e.clock.Advance(time.Hour)
-			e.version("2")
+			e.versionStarts("2")
 		},
-		"no new version": func(e *proposeEnv, n int) {
+		"no new version": func(e *memoryProposals, n int) {
 			e.issues.CloseProposal(n, "completed", e.clock.Now())
 			e.react()
 			e.clock.Advance(time.Hour)
-			e.version("1")
+			e.versionStarts("1")
 		},
-		"opened again": func(e *proposeEnv, n int) {
+		"opened again": func(e *memoryProposals, n int) {
 			e.carriedOut(n)
 			e.clock.Advance(time.Hour)
 			e.issues.ReopenProposal(n)
@@ -174,8 +207,8 @@ func TestAProposalThatWasNotCarriedOutIsNotMeasured(t *testing.T) {
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
-			e := newProposeEnv(t, ReactorOptions{})
-			e.version("1")
+			e := newMemoryProposals(t)
+			e.versionStarts("1")
 			number := e.proposed("handovers")
 			e.clock.Advance(time.Hour)
 			c(e, number)
@@ -186,18 +219,71 @@ func TestAProposalThatWasNotCarriedOutIsNotMeasured(t *testing.T) {
 	}
 }
 
+func TestAProposalWithoutAKnownFigureIsNotMeasured(t *testing.T) {
+	t.Parallel()
+	e := newMemoryProposals(t)
+	number := e.proposed("happiness")
+	e.carriedOut(number)
+	e.clock.Advance(measureSpan)
+	e.react()
+	e.comments(number, 0)
+}
+
+func TestAFailedCommentWithTheFigureIsTriedAgainAfterAWait(t *testing.T) {
+	t.Parallel()
+	e := newMemoryProposals(t)
+	number := e.proposed("handovers")
+	e.carriedOut(number)
+	e.clock.Advance(measureSpan)
+	failing := &failingComments{ProposalTracker: e.issues, fail: true}
+	e.figures.comment = failing.CommentProposal
+	e.measure()
+	e.measure()
+	if failing.calls != 1 {
+		t.Fatalf("%d calls", failing.calls)
+	}
+	failing.fail = false
+	e.clock.Advance(closeRetry)
+	e.measure()
+	e.comments(number, 1)
+}
+
+func TestTheFigureOfAProposalIsReadForItsChangeAndWrittenOnce(t *testing.T) {
+	t.Parallel()
+	e := newMemoryProposals(t)
+	number := e.proposed("handovers_per_merged_item")
+	evidence := e.clock.Now()
+	installed := e.carriedOut(number)
+	e.clock.Advance(measureSpan - time.Second)
+	e.react()
+	e.comments(number, 0)
+	e.clock.Advance(time.Second)
+	e.react()
+	e.react()
+	if got := e.comments(number, 1)[0]; !strings.HasPrefix(got, "<!-- partition:measured -->\n") {
+		t.Errorf("comment %q", got)
+	}
+	want := report.EffectQuery{Repo: repo, Figure: "handovers_per_merged_item", Direction: "down",
+		Before: evidence.Add(time.Microsecond), After: installed, Span: 7 * day}
+	if !reflect.DeepEqual(e.effects, []report.EffectQuery{want}) {
+		t.Errorf("read %+v, want %+v", e.effects, want)
+	}
+	if got, want := keysOf(e.events(EventProposalMeasured)), fmt.Sprintf("proposal-measured/%s#%d", strings.ToLower(repo), number); got != want {
+		t.Errorf("recorded as %q, want %q", got, want)
+	}
+}
+
 // The states are not read while no proposal is open and --proposals is off, as
 // with --observe-patterns alone, so the issue is read before its figure.
 func TestAProposalOpenedAgainUnseenIsMeasuredAfterItsSecondClose(t *testing.T) {
 	t.Parallel()
 	for name, closedAgain := range map[string]bool{"still open": false, "closed again": true} {
 		t.Run(name, func(t *testing.T) {
-			e := newPatternEnv(t, ReactorOptions{})
-			e.version("1")
-			e.fiveConflicts("a.go")
-			e.started(1)
-			e.seen(e.noticed(patternFile)[0].Events[0])
-			number := e.created(1)[0].Number
+			t.Parallel()
+			e := newMemoryProposals(t)
+			e.versionStarts("1")
+			number := e.proposed("handovers")
+			e.settings.observe, e.settings.patterns = nil, []string{repo}
 			e.carriedOut(number)
 			e.clock.Advance(time.Hour)
 			e.issues.ReopenProposal(number)
@@ -216,88 +302,17 @@ func TestAProposalOpenedAgainUnseenIsMeasuredAfterItsSecondClose(t *testing.T) {
 			// The second fix is installed; its figure is that of this version.
 			e.react()
 			e.clock.Advance(time.Hour)
-			e.version("3")
+			e.versionStarts("3")
 			installed := e.clock.Now()
 			e.clock.Advance(measureSpan - time.Minute)
 			e.react()
 			e.comments(number, 0)
 			e.clock.Advance(time.Minute)
 			e.react()
-			if got, want := e.comments(number, 1)[0], installed.UTC().Format("2006-01-02 15:04"); !strings.Contains(got, want) {
-				t.Errorf("lacks %q:\n%s", want, got)
+			e.comments(number, 1)
+			if len(e.effects) != 1 || !e.effects[0].After.Equal(installed) {
+				t.Errorf("read %+v, want one after %s", e.effects, installed)
 			}
 		})
-	}
-}
-
-func TestAProposalWithoutAKnownFigureIsNotMeasured(t *testing.T) {
-	t.Parallel()
-	e := newProposeEnv(t, ReactorOptions{})
-	number := e.proposed("happiness")
-	e.carriedOut(number)
-	e.clock.Advance(measureSpan)
-	e.react()
-	e.comments(number, 0)
-}
-
-type failingComments struct {
-	ProposalTracker
-	calls int
-	fail  bool
-}
-
-func (f *failingComments) CommentProposal(ctx context.Context, repo string, number int, mark, body string) error {
-	f.calls++
-	if f.fail {
-		return errors.New("no tracker")
-	}
-	return f.ProposalTracker.CommentProposal(ctx, repo, number, mark, body)
-}
-
-func TestAFailedCommentWithTheFigureIsTriedAgainAfterAWait(t *testing.T) {
-	t.Parallel()
-	e := newProposeEnv(t, ReactorOptions{})
-	number := e.proposed("handovers")
-	e.carriedOut(number)
-	e.clock.Advance(measureSpan)
-	failing := &failingComments{ProposalTracker: e.issues, fail: true}
-	e.reactor.proposer = failing
-	e.measure()
-	e.measure()
-	if failing.calls != 1 {
-		t.Fatalf("%d calls", failing.calls)
-	}
-	failing.fail = false
-	e.clock.Advance(closeRetry)
-	e.measure()
-	e.comments(number, 1)
-}
-
-// The figure of a pattern of files is the conflicts with the file per merged
-// item, whatever the session named.
-func TestAPatternOfAFileIsMeasuredByTheConflictsWithIt(t *testing.T) {
-	t.Parallel()
-	e := newPatternEnv(t, ReactorOptions{})
-	e.version("1")
-	e.fiveConflicts("a.go")
-	e.started(1)
-	evidence := e.clock.Now()
-	e.seen(e.noticed(patternFile)[0].Events[0])
-	number := e.created(1)[0].Number
-	installed := e.carriedOut(number)
-	e.merged(evidence.Add(-time.Hour), 100, 10, false)
-	e.merged(installed.Add(time.Hour), 200, 10, false)
-	e.clock.Advance(time.Hour)
-	e.conflicted(200, "a.go")
-	e.conflicted(201, "b.go")
-
-	e.clock.Advance(measureSpan)
-	e.measure()
-	got := e.comments(number, 1)[0]
-	for _, want := range []string{"| Conflicts with the files per merged item | 0.50 | 0.10 |", "Files: `a.go`",
-		"Expected direction: down. Result: **better**."} {
-		if !strings.Contains(got, want) {
-			t.Errorf("lacks %q:\n%s", want, got)
-		}
 	}
 }
