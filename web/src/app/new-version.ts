@@ -7,14 +7,16 @@ import {
   effect,
   inject,
   signal,
+  untracked,
 } from '@angular/core';
 import { HxButton, HxMessage } from '@gravionlabs/helix-ui';
 import { BROWSER } from './auth/browser';
+import { Drafts } from './data/drafts';
 import { StateStore } from './data/state.store';
 
 /**
  * Loads the web app of the dispatcher anew once that one has another version than at the start of
- * the page. Where something is typed on the page, it asks first.
+ * the page. Where something is typed on the page, or a page keeps a draft, it asks first.
  */
 @Component({
   selector: 'app-new-version',
@@ -73,6 +75,7 @@ import { StateStore } from './data/state.store';
 export class NewVersion {
   private readonly browser = inject(BROWSER);
   private readonly store = inject(StateStore);
+  private readonly drafts = inject(Drafts);
   /** The version the page was loaded with; empty before the first state. */
   private first = '';
   /** What a person typed into since the page was loaded. */
@@ -100,7 +103,7 @@ export class NewVersion {
     this.first ||= version;
     if (!version || version === this.first) {
       this.found.set('');
-    } else if (this.hasText()) {
+    } else if (this.hasText() || untracked(() => this.drafts.any())) {
       this.found.set(version);
     } else {
       this.reload();

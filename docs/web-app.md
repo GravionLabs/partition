@@ -574,7 +574,7 @@ When a newer release is there and [`update.web`](configuration.md#keys) allows i
 
 - **Meanwhile** the line of the update is **Running**. While the dispatcher is away, the page says that the update goes on, and it asks again by itself.
 - **Afterwards** the line is **Done**, or **Failed** with the reason and the version the dispatcher has then.
-- **The new web app** is loaded by itself, on every page, once the dispatcher has another version than the page was loaded with. When a field holds something you entered, the page asks first: **Reload the page**, or **Not now** to save it before.
+- **The new web app** is loaded by itself, on every page, once the dispatcher has another version than the page was loaded with. When a field holds something you entered, or a page keeps a draft that is not saved, such as the prompt of another role, the page asks first: **Reload the page**, or **Not now** to save it before.
 
 #### Update the workers
 

@@ -9,6 +9,7 @@ import {
 } from '@angular/core';
 import { HxButton, HxDialog, HxField, HxForm, HxInput } from '@gravionlabs/helix-ui';
 import { Api, SessionEnded, TokenNotRenewed } from '../data/api';
+import { injectDraft } from '../data/drafts';
 import type {
   ReadPrompt,
   ReadPrompts,
@@ -267,6 +268,8 @@ export class Prompts {
   private reads = 0;
 
   constructor() {
+    // The field shows the draft of one role only, and is made anew for another.
+    injectDraft(() => Object.keys(this.drafts()).length > 0);
     // A change is an event, and the state is read anew for it.
     effect(() => {
       this.store.state();

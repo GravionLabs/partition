@@ -2689,6 +2689,21 @@ describe('SettingsPage, the labels', () => {
     expect(posts().map((p) => p.value)).toEqual([null, [], ['a', 'b'], null]);
   });
 
+  it('asks before a new version drops an entry that left its field', async () => {
+    dispatcher.settings = [skip(null)];
+    dispatcher.snapshot = { ...dispatcher.snapshot, dispatcher_version: '1.0.0' };
+    await render('labels');
+    const assign = vi.spyOn(TestBed.inject(BROWSER), 'assign');
+    await type(input('skip_labels'), 'later');
+    expect(input('skip_labels').value).toBe('');
+
+    dispatcher.snapshot = { ...dispatcher.snapshot, dispatcher_version: '1.1.0' };
+    await TestBed.inject(Follower).reread();
+    await settle();
+    expect(assign).not.toHaveBeenCalled();
+    expect(text(element.querySelector('app-new-version')!)).toContain('version 1.1.0 now');
+  });
+
   it('asks nothing for what is already set, and takes a blank label as the default', async () => {
     dispatcher.settings = [accept('go')];
     await render('labels');
@@ -3475,6 +3490,58 @@ describe('the page of the prompts', () => {
     await press('Change', dialog()!);
     expect(posts()).toEqual([{ role: 'implement', revision: 7, text: 'New {item}' }]);
     expect(text(main())).toContain('Saved.');
+  });
+
+  it('asks before a new version drops a draft whose field was replaced', async () => {
+    dispatcher.prompts = {
+      ...dispatcher.prompts,
+      may_change: true,
+      prompts: [prompt(), { ...prompt(), role: 'review' }],
+    };
+    dispatcher.snapshot = { ...dispatcher.snapshot, dispatcher_version: '1.0.0' };
+    // As over a network: the page has nothing of the other role until the answer is there.
+    const { fetch } = dispatcher;
+    const late: typeof fetch = async (input, init) => {
+      const answer = await fetch(input, init);
+      if (String(input).includes('/v1/prompts')) {
+        await new Promise((done) => setTimeout(done, 30));
+      }
+      return answer;
+    };
+    Object.assign(dispatcher, { fetch: late });
+    await render('prompts');
+    await settle(40);
+    const assign = vi.spyOn(TestBed.inject(BROWSER), 'assign');
+    const version = async (dispatcher_version: string) => {
+      dispatcher.snapshot = { ...dispatcher.snapshot, dispatcher_version };
+      await TestBed.inject(Follower).reread();
+      await settle(40);
+    };
+    await press('implement', main());
+    await settle(40);
+    const typedIn = area();
+    typedIn.value = 'New {item}';
+    typedIn.dispatchEvent(new Event('input', { bubbles: true }));
+    await settle();
+
+    await press('review', main());
+    await settle(40);
+    expect(typedIn.isConnected).toBe(false);
+    await version('1.1.0');
+    expect(assign).not.toHaveBeenCalled();
+    expect(text(element.querySelector('app-new-version')!)).toContain('version 1.1.0 now');
+
+    await press('implement', main());
+    await settle(40);
+    expect(area().value).toBe('New {item}');
+    await version('1.2.0');
+    expect(assign).not.toHaveBeenCalled();
+
+    await press('Save prompt', main());
+    await press('Change', dialog()!);
+    await settle(40);
+    await version('1.3.0');
+    expect(assign).toHaveBeenCalledTimes(1);
   });
 
   it('keeps what was typed and says why a text is refused', async () => {

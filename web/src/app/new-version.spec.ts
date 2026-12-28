@@ -1,6 +1,7 @@
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { BROWSER } from './auth/browser';
+import { Drafts } from './data/drafts';
 import { StateStore } from './data/state.store';
 import { NewVersion } from './new-version';
 
@@ -72,6 +73,20 @@ describe('A new version of the dispatcher', () => {
 
     await has('1.2.0');
     await press('Reload the page');
+    expect(assign).toHaveBeenCalledTimes(1);
+  });
+
+  it('asks while a page keeps a draft that is in no field', async () => {
+    const { element, has } = await render();
+    await has('1.0.0');
+    let unsaved = true;
+    TestBed.inject(Drafts).add(() => unsaved);
+    await has('1.1.0');
+    expect(assign).not.toHaveBeenCalled();
+    expect(element.textContent).toContain('The dispatcher has version 1.1.0 now.');
+
+    unsaved = false;
+    await has('1.2.0');
     expect(assign).toHaveBeenCalledTimes(1);
   });
 
