@@ -142,8 +142,8 @@ func (b *trainBench) boarded(number, pull int, head string) {
 	b.check(b.pass())
 }
 
-// open are the merge requests of an item without an outcome.
-func (b *trainBench) open(ref store.ItemRef) []pendingMerge {
+// openMerges are the merge requests of an item without an outcome.
+func (b *trainBench) openMerges(ref store.ItemRef) []pendingMerge {
 	b.t.Helper()
 	var out []pendingMerge
 	for _, ev := range b.m.where(func(ev store.Event) bool { return ev.Type == EventMergeRequested && *ev.Item == ref }) {
@@ -165,7 +165,7 @@ func (b *trainBench) pass() error {
 	ctx := b.t.Context()
 	for _, number := range []int{7, 8, 9} {
 		var boarding, refused []boarder
-		merges, err := b.driver().without(ctx, ref(number), b.open(ref(number)))
+		merges, err := b.driver().without(ctx, ref(number), b.openMerges(ref(number)))
 		b.check(err)
 		merges, first, err := b.order().due(ctx, ref(number), merges, func(ctx context.Context, position int64) (bool, error) {
 			return b.merger().withdrawnSince(ctx, b.reads(), ref(number), position)
