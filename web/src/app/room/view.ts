@@ -467,7 +467,7 @@ export function board(state: ReadState, repo: string, flows: ReadFlows | null = 
       continue;
     }
     if (!isOpen(i)) {
-      inactive++;
+      if (i.inactive !== 'replay_run') inactive++;
       continue;
     }
     const key = `${i.repo}#${i.number}`;

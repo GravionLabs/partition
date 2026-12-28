@@ -67,6 +67,9 @@ type faultList struct {
 	// found begins a new issue and seen a comment; criterion is the acceptance
 	// criterion of the issue.
 	found, seen, criterion string
+	// replay says that the item is of a replay run: its faults get no issue and
+	// no comment but the one on the item.
+	replay bool
 	// ready, when set, is asked before each write.
 	ready func(ctx context.Context) error
 	// place decides about a fault, given those written before it.

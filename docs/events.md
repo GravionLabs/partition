@@ -65,13 +65,13 @@ The dispatcher reads the state and the grant of `user` again when it stores the 
 
 ## Replays
 
-The events of a [replay run](replay.md). None has an item.
+The events of a [replay run](replay.md). None has an item. A stop by a person and the [clean-up](replay.md#clean-up) also cancel the jobs of its items, which writes `job.dropped` for each; the clean-up has no event of its own.
 
 | Type | Source | Key | Payload | Written by | Read by |
 | :-- | :-- | :-- | :-- | :-- | :-- |
 | `replay.started` | `dispatcher` | `replay.started/<run>` | `run`, `set`, `repo`, `config_sha256`, `limit_usd`, `started_by`, `state` | `partition replay start` | the log |
 | `replay.finished` | `dispatcher` | `replay.finished/<run>` | as `replay.started` | the reactor: every item of the run has ended | the log |
-| `replay.stopped` | `dispatcher` | `replay.stopped/<run>` | as `replay.started`, with `reason` | the claim, at the limit or an unknown cost; the claim or the reactor, when the sandbox mark is gone; the reactor, when an issue cannot be released | the log |
+| `replay.stopped` | `dispatcher` | `replay.stopped/<run>` | as `replay.started`, with `reason` | `partition replay stop`, with the reason `stopped by <user>`; the claim, at the limit or an unknown cost; the claim or the reactor, when the sandbox mark is gone; the reactor, when an issue cannot be released | the log |
 
 ## Jobs and sessions
 
@@ -106,7 +106,7 @@ What a [flow](flow.md) records with its decision, source `dispatcher`.
 | :-- | :-- | :-- | :-- | :-- | :-- |
 | `item.step_changed` | `dispatcher` | `flow/<item>/<position of the cause>/step_changed`; for a closed issue `closed/<item>/<position>` | `from`, `to`, `at`, and for tasks and releases `reason` | flows `default`, `draft`, `report`, `task`, `release`; the reactor on [a close](github-app.md#the-close) | the reactor, `partition task show`, read side, report, web app, proposals |
 | `item.conflict_session` | `dispatcher` | `flow/<item>/<position of the cause>/conflict_session` | `pull`, `head`, `conflicts`, `budget` | flow `default` | the reactor, which leaves it out for an item that is taken over |
-| `item.fault_recorded` | `dispatcher` | `fault/<item>/<position of the tracker.write>/<number of the fault>` | `write`, `fault`, `result` (`created`, `commented` or `left`, over the limit of issues), `issue`, `title` | the reactor, for every [fault of a repair session](flow.md#repair-sessions) it wrote or left | the reactor |
+| `item.fault_recorded` | `dispatcher` | `fault/<item>/<position of the tracker.write>/<number of the fault>` | `write`, `fault`, `result` (`created`, `commented` or `left`, over the limit of issues or of a [replay run](replay.md)), `issue`, `title` | the reactor, for every [fault of a repair session](flow.md#repair-sessions) it wrote or left | the reactor |
 | `item.repair_session` | `dispatcher` | `flow/<item>/<position of the cause>/repair_session` | `cause`, `reason`, `pull`, `head`, `repairs`, `budget` | flow `default` | the reactor, which leaves it out for an item that is taken over; proposals |
 | `release.merged` | `dispatcher` | `flow/<item>/<position of the cause>/merged` | `commit` | flow `release` | the reactor, for the merges since the last release |
 | `task.sync_left` | `dispatcher` | `flow/<item>/<position of the cause>/sync_left` | `pull`, `why` | flow `task` of a sync task | the reactor ([conflicts](github-app.md#conflicts-of-release-pull-requests)) |

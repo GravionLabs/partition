@@ -72,15 +72,7 @@ func (s *Store) CollectNotifications(ctx context.Context, scan NotifyScan) error
 		} else if err != nil {
 			return err
 		}
-		if _, err := tx.Exec(ctx, `
-			INSERT INTO notify_cases (key, reason, repo, number, created_at)
-			SELECT 'handover/' || e.position, $1, e.item_repo, e.item_number, $2
-			FROM event_stream s JOIN events e ON e.position = s.event_position
-			WHERE s.position > $3 AND s.position <= $4 AND e.created_at >= $5 AND e.item_repo IS NOT NULL AND e.item_kind = 'issue'
-				AND e.source = $6 AND e.type = 'tracker.write' AND e.payload->'action'->>'kind' = 'handover'
-			ORDER BY s.position
-			ON CONFLICT (key) DO NOTHING`,
-			scan.Handover, now, after, end, utc(scan.HandoverSince), SourceDispatcher); err != nil {
+		if err := collectHandovers(ctx, tx, scan, after, end); err != nil {
 			return err
 		}
 		if _, err := tx.Exec(ctx, `
@@ -179,6 +171,22 @@ func (s *Store) CollectNotifications(ctx context.Context, scan NotifyScan) error
 		return fmt.Errorf("store: collect notifications: %w", err)
 	}
 	return nil
+}
+
+// collectHandovers adds the cases of the items handed over between the
+// positions; one of a replay run is told to nobody.
+func collectHandovers(ctx context.Context, tx pgx.Tx, scan NotifyScan, after, end int64) error {
+	_, err := tx.Exec(ctx, `
+		INSERT INTO notify_cases (key, reason, repo, number, created_at)
+		SELECT 'handover/' || e.position, $1, e.item_repo, e.item_number, $2
+		FROM event_stream s JOIN events e ON e.position = s.event_position
+		WHERE s.position > $3 AND s.position <= $4 AND e.created_at >= $5 AND e.item_repo IS NOT NULL AND e.item_kind = 'issue'
+			AND e.source = $6 AND e.type = 'tracker.write' AND e.payload->'action'->>'kind' = 'handover'
+			AND NOT `+ofReplay("e.item_repo", "e.item_number")+`
+		ORDER BY s.position
+		ON CONFLICT (key) DO NOTHING`,
+		scan.Handover, utc(scan.Now), after, end, utc(scan.HandoverSince), SourceDispatcher)
+	return err
 }
 
 // collectRecorded adds the cases of what the dispatcher recorded between the

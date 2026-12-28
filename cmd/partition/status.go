@@ -260,7 +260,7 @@ func printStatus(w io.Writer, state protocol.ReadState) error {
 	item := func(repo string, number int) string { return clean(fmt.Sprintf("%s#%d", repo, number)) }
 
 	var handedOver, running, waiting, workers []string
-	merged, inactive := 0, 0
+	merged, inactive, replayed := 0, 0, 0
 	// busy are the items that run or are listed as waiting.
 	busy := map[string]bool{}
 	titles := map[string]string{}
@@ -291,6 +291,8 @@ func printStatus(w io.Writer, state protocol.ReadState) error {
 	for _, i := range state.Items {
 		name := item(i.Repo, i.Number)
 		switch {
+		case i.Inactive == protocol.InactiveReplay && !busy[name] && len(jobs[name]) == 0:
+			replayed++
 		case i.Step == flow.StepClosed || i.Step == flow.StepDone || (i.Inactive != "" && !busy[name] && len(jobs[name]) == 0):
 			inactive++
 		case len(i.WaitsForBlockers) > 0:
@@ -465,10 +467,7 @@ func printStatus(w io.Writer, state protocol.ReadState) error {
 		fmt.Fprintf(&out, "Done tasks: %d, dropped: %d\n\n", done, dropped)
 	}
 	section("Workers", workers)
-	fmt.Fprintf(&out, "Merged items: %d\n", merged)
-	if inactive > 0 {
-		fmt.Fprintf(&out, "Closed or taken back: %d\n", inactive)
-	}
+	printEnded(&out, merged, inactive, replayed)
 	_, err := w.Write(out.Bytes())
 	return err
 }
@@ -526,6 +525,18 @@ func refusedRows(refused []protocol.ReadRefusedBreakdown) []string {
 		rows = append(rows, fmt.Sprintf("%s\t%s", clean(fmt.Sprintf("%s#%d", b.Repo, b.Number)), clean(b.Reason)))
 	}
 	return rows
+}
+
+// printEnded writes the counts of the items that are not listed; the last two
+// only when there is one.
+func printEnded(out *bytes.Buffer, merged, inactive, replayed int) {
+	fmt.Fprintf(out, "Merged items: %d\n", merged)
+	if inactive > 0 {
+		fmt.Fprintf(out, "Closed or taken back: %d\n", inactive)
+	}
+	if replayed > 0 {
+		fmt.Fprintf(out, "Handed over in replay runs: %d\n", replayed)
+	}
 }
 
 // printCostLimit writes the cost of the day against its limit. Only a
