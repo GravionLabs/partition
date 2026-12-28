@@ -22,12 +22,15 @@ import (
 // and of no item; their payload is an updatePayload.
 const (
 	EventUpdateRequested = "update.requested"
-	EventUpdateStopped   = "update.stopped"
+	// EventUpdateAsked says that a worker got its turn.
+	EventUpdateAsked   = "update.asked"
+	EventUpdateStopped = "update.stopped"
 )
 
 type updatePayload struct {
 	Version string `json:"version"`
 	By      string `json:"by,omitempty"`
+	Via     Via    `json:"via,omitempty"`
 	User    string `json:"user,omitempty"`
 	Worker  string `json:"worker,omitempty"`
 	Reason  string `json:"reason,omitempty"`
@@ -46,8 +49,19 @@ type InstanceUpdate struct {
 	UpdateStep
 	// TurnSince is when the turn began.
 	TurnSince time.Time
+	// Before is the update before this one when that one stopped, else nil.
+	Before *StoppedUpdate
 	// Workers are those with a token, by user and name.
 	Workers []UpdateWorker
+}
+
+// StoppedUpdate is an update that stopped and was followed by another one.
+type StoppedUpdate struct {
+	Version, By string
+	Since       time.Time
+	// User and Worker name the one it stopped at.
+	User, Worker string
+	Reason       string
 }
 
 // UpdateStep is where an update stands.
@@ -86,7 +100,7 @@ type SessionTime struct {
 // RequestUpdate stores the version the workers are to go on as. The same
 // version again goes on where the update stands, and changed is false, unless
 // the update stopped: then it begins anew, and each worker may be asked again.
-func (s *Store) RequestUpdate(ctx context.Context, version, by string) (changed bool, err error) {
+func (s *Store) RequestUpdate(ctx context.Context, version, by string, via ...Via) (changed bool, err error) {
 	if !protocol.ValidVersion(version) {
 		return false, errors.New("store: an update needs a version")
 	}
@@ -114,7 +128,7 @@ func (s *Store) RequestUpdate(ctx context.Context, version, by string) (changed 
 			WHERE asked_version <> '' OR refused_version IS NOT NULL`); err != nil {
 			return err
 		}
-		return s.appendUpdate(ctx, tx, EventUpdateRequested, id, updatePayload{Version: version, By: by})
+		return s.appendUpdate(ctx, tx, EventUpdateRequested, updateKey(id), updatePayload{Version: version, By: by, Via: viaOf(via)})
 	})
 	if err != nil {
 		return false, fmt.Errorf("store: request an update: %w", err)
@@ -122,11 +136,18 @@ func (s *Store) RequestUpdate(ctx context.Context, version, by string) (changed 
 	return changed, nil
 }
 
-// InstanceUpdate reads the update that was asked for last and the workers.
+// InstanceUpdate reads the update that was asked for last and the workers,
+// these also before the first update.
 func (s *Store) InstanceUpdate(ctx context.Context) (InstanceUpdate, error) {
 	var u InstanceUpdate
 	err := s.InTx(ctx, func(ctx context.Context, tx Tx) (err error) {
-		u, err = instanceUpdateTx(ctx, tx)
+		if u, err = lastUpdateTx(ctx, tx); err != nil {
+			return err
+		}
+		if u.Before, err = stoppedBeforeTx(ctx, tx, u.id); err != nil {
+			return err
+		}
+		u.Workers, err = updateWorkersTx(ctx, tx, u)
 		return err
 	})
 	if err != nil {
@@ -144,7 +165,10 @@ func (s *Store) AdvanceUpdate(ctx context.Context, next func(InstanceUpdate) Upd
 			return err
 		}
 		var err error
-		if u, err = instanceUpdateTx(ctx, tx); err != nil || u.Version == "" || u.Stopped != "" {
+		if u, err = lastUpdateTx(ctx, tx); err != nil || u.Version == "" || u.Stopped != "" {
+			return err
+		}
+		if u.Workers, err = updateWorkersTx(ctx, tx, u); err != nil {
 			return err
 		}
 		step := next(u)
@@ -170,19 +194,28 @@ func (s *Store) storeStep(ctx context.Context, tx pgx.Tx, u *InstanceUpdate, ste
 		WHERE id = $1`, u.id, step.Turn, step.Stopped, u.TurnSince); err != nil {
 		return err
 	}
-	if step.Stopped == "" {
-		// What it refused before its turn is no answer to this one.
-		_, err := tx.Exec(ctx, `UPDATE workers SET asked_version = $2, refused_version = NULL WHERE id = $1`, step.Turn, u.Version)
-		return err
+	if step.Turn == 0 {
+		return nil
 	}
-	stopped := updatePayload{Version: u.Version, Reason: step.Stopped}
+	at := updatePayload{Version: u.Version, Reason: step.Stopped}
 	for _, w := range u.Workers {
 		if w.ID == step.Turn {
-			stopped.User, stopped.Worker = w.User, w.Name
+			at.User, at.Worker = w.User, w.Name
 		}
 	}
-	return s.appendUpdate(ctx, tx, EventUpdateStopped, u.id, stopped)
+	if step.Stopped != "" {
+		return s.appendUpdate(ctx, tx, EventUpdateStopped, updateKey(u.id), at)
+	}
+	// What it refused before its turn is no answer to this one.
+	if _, err := tx.Exec(ctx, `UPDATE workers SET asked_version = $2, refused_version = NULL WHERE id = $1`, step.Turn, u.Version); err != nil {
+		return err
+	}
+	// A worker may get another turn in the same update.
+	key := fmt.Sprintf("%d/%d/%d", u.id, step.Turn, u.TurnSince.UnixMicro())
+	return s.appendUpdate(ctx, tx, EventUpdateAsked, key, at)
 }
+
+func updateKey(id int64) string { return strconv.FormatInt(id, 10) }
 
 // WantedVersion returns the version a worker is asked for, empty for none.
 func (s *Store) WantedVersion(ctx context.Context, workerID int64) (string, error) {
@@ -215,11 +248,26 @@ func lastUpdateTx(ctx context.Context, tx pgx.Tx) (InstanceUpdate, error) {
 	return u, err
 }
 
-func instanceUpdateTx(ctx context.Context, tx pgx.Tx) (InstanceUpdate, error) {
-	u, err := lastUpdateTx(ctx, tx)
-	if err != nil || u.Version == "" {
-		return u, err
+// stoppedBeforeTx reads the update before that of the id, nil unless it stopped.
+func stoppedBeforeTx(ctx context.Context, tx pgx.Tx, id int64) (*StoppedUpdate, error) {
+	var u StoppedUpdate
+	err := tx.QueryRow(ctx, `
+		SELECT i.version, i.requested_by, i.requested_at, coalesce(u.name, ''), coalesce(w.name, ''), i.stopped
+		FROM (SELECT * FROM instance_updates WHERE id < $1 ORDER BY id DESC LIMIT 1) i
+		LEFT JOIN workers w ON w.id = i.worker_id LEFT JOIN users u ON u.id = w.user_id
+		WHERE i.stopped <> ''`, id).Scan(&u.Version, &u.By, &u.Since, &u.User, &u.Worker, &u.Reason)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
 	}
+	if err != nil {
+		return nil, err
+	}
+	u.Since = u.Since.UTC()
+	return &u, nil
+}
+
+// updateWorkersTx reads what the update u knows of the workers.
+func updateWorkersTx(ctx context.Context, tx pgx.Tx, u InstanceUpdate) ([]UpdateWorker, error) {
 	rows, err := tx.Query(ctx, `
 		SELECT w.id, u.name, w.name, w.version, u.disabled_at IS NOT NULL, w.follows_version, w.refused_version,
 			w.asked_version = $1, w.last_seen,
@@ -229,9 +277,9 @@ func instanceUpdateTx(ctx context.Context, tx pgx.Tx) (InstanceUpdate, error) {
 		FROM workers w JOIN users u ON u.id = w.user_id
 		WHERE w.revoked_at IS NULL ORDER BY u.name, w.name`, u.Version, u.Turn, u.TurnSince)
 	if err != nil {
-		return u, err
+		return nil, err
 	}
-	u.Workers, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (UpdateWorker, error) {
+	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (UpdateWorker, error) {
 		var w UpdateWorker
 		var refused, sessions []byte
 		if err := row.Scan(&w.ID, &w.User, &w.Name, &w.Version, &w.UserDisabled, &w.Follows, &refused, &w.Asked,
@@ -250,16 +298,15 @@ func instanceUpdateTx(ctx context.Context, tx pgx.Tx) (InstanceUpdate, error) {
 		}
 		return w, nil
 	})
-	return u, err
 }
 
-func (s *Store) appendUpdate(ctx context.Context, tx pgx.Tx, typ string, id int64, p updatePayload) error {
+func (s *Store) appendUpdate(ctx context.Context, tx pgx.Tx, typ, key string, p updatePayload) error {
 	payload, err := json.Marshal(p)
 	if err != nil {
 		return err
 	}
 	_, _, err = s.appendEvent(ctx, tx, NewEvent{
-		Source: SourceDispatcher, Key: typ + "/" + strconv.FormatInt(id, 10), Type: typ, Payload: payload,
+		Source: SourceDispatcher, Key: typ + "/" + key, Type: typ, Payload: payload,
 	})
 	return err
 }

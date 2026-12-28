@@ -608,8 +608,9 @@ describe('Workers page: cards', () => {
           of('a', { ...all, last_seen: at(600) }),
           of('b', all),
           of('c', { version_differs: true, version: 'v0.1.0' }),
-          of('d'),
+          of('d', { version: 'v0.2.0' }),
         ],
+        dispatcher_version: 'v0.2.0',
       }),
       '/workers',
     );
@@ -624,9 +625,9 @@ describe('Workers page: cards', () => {
     // What the tag does not say is still there.
     for (const card of cards().slice(0, 2)) {
       expect(clean(card)).toContain('At its limit: claude account main, free again in 2 h');
-      expect(clean(card)).toContain('Version v0.1.0 , which differs from the version of');
+      expect(clean(card)).toContain('Version v0.1.0 · not that of the dispatcher, v0.2.0');
     }
-    expect(clean(cards()[3])).not.toContain('differs');
+    expect(clean(cards()[3])).toContain('Version v0.2.0 · the version of the dispatcher');
   });
 
   it('shows used, free and held back slots, who set a limit and until when', async () => {

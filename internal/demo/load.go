@@ -52,10 +52,11 @@ type loader struct {
 
 // worker is one invented worker.
 type worker struct {
-	id    int64
-	name  string
-	tags  []string
-	slots int
+	id      int64
+	name    string
+	tags    []string
+	slots   int
+	version string
 	// kept and keptBytes are its kept worktrees and their size.
 	kept      int
 	keptBytes int64
@@ -111,8 +112,8 @@ func (d *loader) load(ctx context.Context) error {
 			return err
 		}
 	}
-	atlas, comet := worker{name: "atlas", tags: []string{"linux"}, slots: 3, kept: 2, keptBytes: 1_400_000_000},
-		worker{name: "comet", tags: []string{"macos"}, slots: 1}
+	atlas, comet := worker{name: "atlas", tags: []string{"linux"}, slots: 3, version: Version, kept: 2, keptBytes: 1_400_000_000},
+		worker{name: "comet", tags: []string{"macos"}, slots: 1, version: olderVersion}
 	for _, w := range []*worker{&atlas, &comet} {
 		if err := d.register(ctx, w); err != nil {
 			return err
@@ -131,6 +132,7 @@ func (d *loader) load(ctx context.Context) error {
 		func() error { return d.intake(ctx) },
 		func() error { return d.releases(ctx) },
 		func() error { return d.redBase(ctx) },
+		func() error { return d.updates(ctx, comet) },
 	} {
 		if err := step(); err != nil {
 			return err
@@ -169,7 +171,9 @@ func (w *worker) registration() store.Registration {
 		harness.Tiers = []string{"fast", "standard", "strong"}
 		harness.Efforts = []string{"low", "medium", "high", "xhigh", "max"}
 	}
+	follows := true
 	return store.Registration{
+		Version: w.version, FollowsVersion: &follows,
 		Tags: w.tags, Harnesses: []protocol.Harness{harness}, Slots: w.slots,
 		KeptWorktrees: &w.kept, KeptBytes: &w.keptBytes,
 	}
