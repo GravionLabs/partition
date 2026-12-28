@@ -548,7 +548,9 @@ describe('the counts of the diagram of an item', () => {
     expect(badge('fix')).toBe('1×');
     expect(badge('merge')).toBeUndefined();
     expect(content('review').querySelector('.hx-flow-label')!.textContent!.trim()).toBe('review');
-    expect(content('review').querySelector('.hx-flow-state')!.textContent!.trim()).toBe('current');
+    expect(content('review').querySelector('.hx-flow-state')!.textContent!.trim()).toBe(
+      'running · 0 s',
+    );
   });
 
   it('tells the kind of each step by color, icon and word, beside its state', async () => {
@@ -619,12 +621,75 @@ describe('the counts of the diagram of an item', () => {
       li.firstChild!.textContent!.trim(),
     );
 
-    expect(texts).toContain('review, session, current, 2 passes, 2 sessions');
+    expect(texts).toContain('review, session, current, 2 passes, 2 sessions, running');
     expect(texts).toContain('new, start, done, 1 pass, 0 sessions');
     expect(texts).toContain('merge, merge, open');
     const ways = [...list.querySelectorAll('ul li')].map((li) => li.textContent!.trim());
     expect(ways).toContain('to fix, 1×, done');
     expect(ways).toContain('to review, 1×, current');
     expect(ways).toContain('to merge, open');
+  });
+
+  const word = (id: string) =>
+    content(id).querySelector('.hx-flow-state')!.textContent!.trim().replace(/\s+/g, ' ');
+  const moving = () => content('review').querySelector('.running .pi-play');
+  const name = () => node('review')!.getAttribute('aria-label');
+  const send = async (event: ReadEvent) => {
+    dispatcher.stream.send({ ...event });
+    await settle(10);
+  };
+
+  /** The results of the two sessions of the review that the events leave running. */
+  const results = async (from: number, outcome: string) => {
+    for (const [i, job] of [2, 3].entries()) {
+      await send({ ...recorded[6], position: from + i, data: { job, outcome } });
+    }
+  };
+
+  it('says how long the session runs, and goes on without a reload or a new name', async () => {
+    await counts();
+    await results(8, 'succeeded');
+    // The dispatcher of the tests says it is 10:00 when its state is read.
+    await send({ ...lease(10, 4, 'review'), time: '2026-12-22T10:00:00Z' });
+    expect(word('review')).toMatch(/^running · \d+ s$/);
+    expect(moving()).not.toBeNull();
+    const named = name();
+
+    await settle(5 * 60_000);
+
+    expect(word('review')).toBe('running · 5 min');
+    expect(name()).toBe(named);
+  });
+
+  it('says waiting once the session ended or lost its lease, and running with the next one', async () => {
+    await counts();
+    await results(8, 'failed');
+    expect(word('review')).toBe('waiting');
+    expect(content('review').querySelector('.pi-clock')).not.toBeNull();
+    expect(moving()).toBeNull();
+    expect(name()).toMatch(/, waiting$/);
+
+    await send(lease(10, 4, 'review'));
+    expect(word('review')).toBe('running · 0 s');
+    expect(name()).toMatch(/, running$/);
+
+    await send({ ...recorded[2], position: 11, type: 'job.lease_lost', data: { job: 4 } });
+    expect(word('review')).toBe('waiting');
+  });
+
+  it('reads as before in a step that waits for a person', async () => {
+    await counts();
+    await send(step(8, 'review', 'handover'));
+
+    expect(word('handover')).toBe('current');
+    expect(word('merge')).toBe('open');
+    expect(node('handover')!.getAttribute('aria-label')).not.toMatch(/waiting|running/);
+  });
+
+  it('reads as before at an end', async () => {
+    await counts();
+    await send(step(8, 'review', 'merged'));
+
+    expect(word('merged')).toBe('done');
   });
 });

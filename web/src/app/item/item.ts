@@ -209,6 +209,7 @@ const address = /^(job|event)-\d+$/;
               [flow]="drawn.flow"
               [current]="drawn.current"
               [events]="history.events()"
+              [now]="now()"
               [(all)]="disturbances"
               (chosen)="choose($event)"
             />
