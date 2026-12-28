@@ -31,7 +31,6 @@ func appendEvent(ctx context.Context, log events.Log, typ, key string, item *sto
 // Kinds of a Write.
 const (
 	WriteHandover = "handover"
-	WriteMirror   = "mirror"
 	WriteResume   = "resume"
 	WriteMark     = "mark"
 	WriteClose    = "close"
@@ -50,8 +49,8 @@ const (
 type Write struct {
 	Item store.ItemRef
 	Kind string
-	// Text is the reason of a handover, the step of a mirror or the pull
-	// request of a close, "#12".
+	// Text is the reason of a handover or the pull request of a close,
+	// "#12".
 	Text string
 }
 
@@ -72,12 +71,8 @@ type Tracker struct {
 	// flaky holds the open issue of each check of a repository.
 	flaky map[string]*flakyIssue
 	// flakyWait, when set, holds a comment back until then.
-	flakyWait time.Time
-	// dependency holds the issue of each dependency update pull request.
-	dependency     map[string]*dependencyIssue
-	dependencyWait time.Time
-	closedIssues   map[int]bool
-	notDependency  map[string]bool
+	flakyWait    time.Time
+	closedIssues map[int]bool
 	// alerts is what a read of the alerts of a repository answers.
 	alerts      map[string]events.DependencyAlerts
 	alertReads  map[string]int
@@ -92,22 +87,13 @@ type Tracker struct {
 	reports    map[store.ItemRef]string
 	withdrawal map[store.ItemRef]int64
 	fail       error
-	// The code scanning alerts and their issues.
-	scanning map[string]events.CodeScanningAlerts
-	// The secret scanning alerts and how often they were read.
-	secrets        map[string]events.SecretScanningAlerts
-	secretReads    map[string]int
-	scanningReads  map[string]int
-	scanningIssues map[string][]events.CodeScanningIssue
 }
 
 // NewTracker returns a tracker that appends to the log.
 func NewTracker(log events.Log) *Tracker {
-	return &Tracker{flaky: map[string]*flakyIssue{}, dependency: map[string]*dependencyIssue{},
-		closedIssues: map[int]bool{}, notDependency: map[string]bool{}, log: log, labels: map[store.ItemRef][]string{},
-		alerts: map[string]events.DependencyAlerts{}, scanning: map[string]events.CodeScanningAlerts{},
-		secrets: map[string]events.SecretScanningAlerts{}, secretReads: map[string]int{},
-		scanningReads: map[string]int{}, scanningIssues: map[string][]events.CodeScanningIssue{}, alertReads: map[string]int{}, alertIssues: map[string][]alertsIssue{},
+	return &Tracker{flaky: map[string]*flakyIssue{},
+		closedIssues: map[int]bool{}, log: log, labels: map[store.ItemRef][]string{},
+		alerts: map[string]events.DependencyAlerts{}, alertReads: map[string]int{}, alertIssues: map[string][]alertsIssue{},
 		closed: map[store.ItemRef]bool{}, private: map[string]bool{}, reports: map[store.ItemRef]string{}, waiting: map[store.ItemRef]store.ItemRef{},
 		accepted: map[store.ItemRef]string{}, withdrawal: map[store.ItemRef]int64{}}
 }
@@ -352,17 +338,6 @@ func (t *Tracker) HoldFlakyComments(until time.Time) {
 	t.flakyWait = until
 }
 
-// Mirror records the step as the status of the item.
-func (t *Tracker) Mirror(_ context.Context, item store.ItemRef, step string) error {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	if t.fail != nil {
-		return t.fail
-	}
-	t.writes = append(t.writes, Write{Item: item, Kind: WriteMirror, Text: step})
-	return nil
-}
-
 // Writes returns the writes so far, in order.
 func (t *Tracker) Writes() []Write {
 	t.mu.Lock()
@@ -381,7 +356,7 @@ func (t *Tracker) Labels(item store.ItemRef) []string {
 type pull struct {
 	// failed names the checks that failed, see FailedChecks.
 	failed []string
-	// body is what SetPull set; SetPull and SetFiles set files.
+	// body is that of OpenPull; SetFiles sets files.
 	body  string
 	files []string
 	gone  []string
@@ -434,7 +409,7 @@ type CodeHost struct {
 	merges     []Merge
 	reads      int
 	unknown    int
-	// failFiles, when set, fails NeedsPerson, PullFiles and MissingPictures.
+	// failFiles, when set, fails NeedsPerson and PullFiles.
 	failFiles error
 	// commits are those of the base a release may take, by repository;
 	// failCommits, when set, fails their read.
@@ -539,19 +514,6 @@ func (h *CodeHost) Head(repo string, number int) (head string, open bool) {
 	return p.head, !p.closed
 }
 
-// SetPull sets the files a pull request changes and its description, which
-// MissingPictures judges.
-func (h *CodeHost) SetPull(repo string, number int, body string, files ...string) error {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	p, ok := h.pulls[pullKey(repo, number)]
-	if !ok {
-		return fmt.Errorf("fake: no pull request %s#%d", repo, number)
-	}
-	p.body, p.files = body, slices.Clone(files)
-	return nil
-}
-
 // OpenPull opens a pull request of no item, as a session does by hand, from
 // branch into base with what it says.
 func (h *CodeHost) OpenPull(repo string, number int, text events.PullText) {
@@ -591,21 +553,6 @@ func (h *CodeHost) CarriesPictures(_ context.Context, repo string, number int, _
 		return p.carries, nil
 	}
 	return "", nil
-}
-
-// MissingPictures judges what SetPull set; FailFiles fails it too.
-func (h *CodeHost) MissingPictures(_ context.Context, repo string, number int, _ events.PullState, paths, looked []string) (string, string, error) {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	if h.failFiles != nil {
-		return "", "", h.failFiles
-	}
-	p, ok := h.pulls[pullKey(repo, number)]
-	if !ok {
-		return "", "", fmt.Errorf("fake: no pull request %s#%d", repo, number)
-	}
-	reason, why := flow.MissingPictures(repo, number, paths, p.files, p.body, looked)
-	return reason, why, nil
 }
 
 // NeedPerson leaves the merge of a pull request to a person for the reason;
@@ -659,7 +606,7 @@ func (h *CodeHost) PullFiles(_ context.Context, repo string, number int, _ event
 	return p.files, p.gone, "", nil
 }
 
-// FailFiles makes NeedsPerson, PullFiles and MissingPictures fail with err until it is called with nil.
+// FailFiles makes NeedsPerson and PullFiles fail with err until it is called with nil.
 func (h *CodeHost) FailFiles(err error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -932,59 +879,6 @@ func (h *CodeHost) FindCandidate(_ context.Context, _, commit string, _ int64) (
 // MergeCommit is the commit the fake host makes by merging the head.
 func MergeCommit(head string) string { return "merge-of-" + head }
 
-// Kinds of the writes of a dependency update.
-const (
-	WriteDependencyIssue   = "dependency_issue"
-	WriteDependencyComment = "dependency_comment"
-)
-
-type dependencyIssue struct {
-	number    int
-	heads     map[string]bool
-	ended     bool
-	commented time.Time
-}
-
-// ReportDependency keeps one issue per pull request, which names each head
-// once and its end once. A write is recorded as "<pull> <news> <head>".
-func (t *Tracker) ReportDependency(_ context.Context, repo string, r events.DependencyReport) (events.DependencyIssue, error) {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	var none events.DependencyIssue
-	if t.fail != nil {
-		return none, t.fail
-	}
-	key := repo + "#" + strconv.Itoa(r.Pull)
-	issue, kind := t.dependency[key], WriteDependencyComment
-	if issue == nil {
-		if !r.Create {
-			return none, nil
-		}
-		if t.notDependency[key] {
-			return events.DependencyIssue{NotOne: true}, nil
-		}
-		issue, kind = &dependencyIssue{number: 200 + len(t.dependency), heads: map[string]bool{}}, WriteDependencyIssue
-	}
-	found := events.DependencyIssue{Number: issue.number}
-	red := r.News == events.DependencyRed
-	if t.closedIssues[issue.number] || (red && issue.heads[r.Head]) || (!red && issue.ended) {
-		return found, nil
-	}
-	if kind == WriteDependencyComment && !t.dependencyWait.IsZero() {
-		found.Wait = t.dependencyWait
-		return found, nil
-	}
-	if red {
-		issue.heads[r.Head] = true
-	} else {
-		issue.ended = true
-	}
-	t.dependency[key] = issue
-	t.writes = append(t.writes, Write{Item: store.ItemRef{Repo: repo, Number: issue.number}, Kind: kind,
-		Text: strconv.Itoa(r.Pull) + " " + r.News + " " + r.Head})
-	return found, nil
-}
-
 // WriteAlertsIssue is the kind of the write of an issue of dependency alerts.
 const WriteAlertsIssue = "alerts_issue"
 
@@ -1055,27 +949,11 @@ func (t *Tracker) ReportAlerts(_ context.Context, repo string, r events.AlertRep
 	return append(named, events.NamedAlerts{Issue: issue.number, Alerts: issue.alerts}), nil
 }
 
-// HoldDependencyComments makes ReportDependency ask to wait until then before
-// it comments; the zero time ends that.
-func (t *Tracker) HoldDependencyComments(until time.Time) {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	t.dependencyWait = until
-}
-
-// CloseIssue closes an issue of a dependency update as a person does.
+// CloseIssue closes an issue of dependency alerts as a person does.
 func (t *Tracker) CloseIssue(number int) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	t.closedIssues[number] = true
-}
-
-// NotADependency makes ReportDependency say that the pull request is no
-// update of a bot.
-func (t *Tracker) NotADependency(repo string, pull int) {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	t.notDependency[repo+"#"+strconv.Itoa(pull)] = true
 }
 
 // CommentRelease writes the comment with the mark on a pull request once, see
@@ -1146,97 +1024,6 @@ func (h *CodeHost) Contains(_ context.Context, _, commit, head string) (bool, er
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	return !h.lacking[[2]string{commit, head}], nil
-}
-
-// SetSecretScanningAlerts sets what SecretScanningAlerts answers for a
-// repository.
-func (t *Tracker) SetSecretScanningAlerts(repo string, read events.SecretScanningAlerts) {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	t.secrets[repo] = read
-}
-
-// SecretScanningReads returns how often the alerts of a repository were read.
-func (t *Tracker) SecretScanningReads(repo string) int {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	return t.secretReads[repo]
-}
-
-// SecretScanningAlerts returns what SetSecretScanningAlerts set.
-func (t *Tracker) SecretScanningAlerts(_ context.Context, repo string) (events.SecretScanningAlerts, error) {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	t.secretReads[repo]++
-	if t.fail != nil {
-		return events.SecretScanningAlerts{}, t.fail
-	}
-	return t.secrets[repo], nil
-}
-
-// WriteCodeScanningIssue is the kind of the write of an issue of code scanning
-// alerts.
-const WriteCodeScanningIssue = "code_scanning_issue"
-
-// SetCodeScanningAlerts sets what CodeScanningAlerts answers for a repository.
-func (t *Tracker) SetCodeScanningAlerts(repo string, read events.CodeScanningAlerts) {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	t.scanning[repo] = read
-}
-
-// CodeScanningReads returns how often the alerts of a repository were read.
-func (t *Tracker) CodeScanningReads(repo string) int {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	return t.scanningReads[repo]
-}
-
-// CodeScanningAlerts returns what SetCodeScanningAlerts set.
-func (t *Tracker) CodeScanningAlerts(_ context.Context, repo string) (events.CodeScanningAlerts, error) {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	t.scanningReads[repo]++
-	if t.fail != nil {
-		return events.CodeScanningAlerts{}, t.fail
-	}
-	return t.scanning[repo], nil
-}
-
-// CodeScanningIssues returns the issues ReportCodeScanning created, all of
-// them when since is not zero; CloseIssue closes one.
-func (t *Tracker) CodeScanningIssues(_ context.Context, repo string, since time.Time) ([]events.CodeScanningIssue, error) {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	if t.fail != nil {
-		return nil, t.fail
-	}
-	var out []events.CodeScanningIssue
-	for _, i := range t.scanningIssues[repo] {
-		i.Open = !t.closedIssues[i.Number]
-		if i.Open || !since.IsZero() {
-			out = append(out, i)
-		}
-	}
-	return out, nil
-}
-
-// ReportCodeScanning records a write as "<repo> <label> <alerts>".
-func (t *Tracker) ReportCodeScanning(_ context.Context, repo string, r events.CodeScanningReport) (int, error) {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	if t.fail != nil {
-		return 0, t.fail
-	}
-	issue := events.CodeScanningIssue{Number: 400 + len(t.scanningIssues[repo]), Batch: r.Batch}
-	t.scanningIssues[repo] = append(t.scanningIssues[repo], issue)
-	var numbers []string
-	for _, a := range r.Alerts {
-		numbers = append(numbers, strconv.Itoa(a.Number))
-	}
-	t.writes = append(t.writes, Write{Item: store.ItemRef{Repo: repo, Number: issue.Number}, Kind: WriteCodeScanningIssue,
-		Text: repo + " " + r.Label + " " + strings.Join(numbers, ",")})
-	return issue.Number, nil
 }
 
 // BranchDeletion is one call of DeleteMergedBranch.

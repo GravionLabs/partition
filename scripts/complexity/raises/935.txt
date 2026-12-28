@@ -1,0 +1,2 @@
+settings +2 github.ingress and github.deliveries_every: changes of GitHub in seconds without an open port, and the interval of its reads
+words-docs +323 the delivery log: what the owner sets in the settings of the app, how it is read and what it leaves to the reader

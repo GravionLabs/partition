@@ -22,7 +22,7 @@ func newMilestoneEnv(t *testing.T, starts bool) *releaseEnv {
 	opts.ReleasePolicy = func(r string) (flow.Policy, error) {
 		p, err := policy(r)
 		if err == nil {
-			p.Release = &flow.ReleaseSettings{Faults: "propose"}
+			p.Release = &flow.ReleaseSettings{}
 		}
 		return p, err
 	}
@@ -61,6 +61,7 @@ func (e *releaseEnv) releases() int {
 }
 
 func TestADoneMilestoneStartsARelease(t *testing.T) {
+	t.Parallel()
 	e := newMilestoneEnv(t, true)
 	e.host.SetMilestones(repo, doneMilestone(3, commitA))
 	e.pass()
@@ -85,6 +86,7 @@ func TestADoneMilestoneStartsARelease(t *testing.T) {
 }
 
 func TestWithoutTheSettingNoMilestoneStartsARelease(t *testing.T) {
+	t.Parallel()
 	e := newMilestoneEnv(t, false)
 	open := doneMilestone(4, commitA)
 	open.Issues[0].Below[0].Closed = false
@@ -114,6 +116,7 @@ func TestWithoutTheSettingNoMilestoneStartsARelease(t *testing.T) {
 }
 
 func TestAMilestoneStartsAtMostOneRelease(t *testing.T) {
+	t.Parallel()
 	for _, end := range []string{flow.StepFailed, flow.StepStopped} {
 		t.Run(end, func(t *testing.T) {
 			e := newMilestoneEnv(t, true)
@@ -143,6 +146,7 @@ func TestAMilestoneStartsAtMostOneRelease(t *testing.T) {
 }
 
 func TestAPauseOfNewItemsLetsAMilestoneStartItsRelease(t *testing.T) {
+	t.Parallel()
 	e := newMilestoneEnv(t, true)
 	e.host.SetMilestones(repo, doneMilestone(3, commitA))
 	if _, _, err := e.store.PauseNewItems(e.ctx, "", "drain", "owner"); err != nil {
@@ -155,6 +159,7 @@ func TestAPauseOfNewItemsLetsAMilestoneStartItsRelease(t *testing.T) {
 }
 
 func TestMilestonesThatStartNothing(t *testing.T) {
+	t.Parallel()
 	noFeature := doneMilestone(3, commitA)
 	noFeature.Issues[0].Feature = false
 	unread := doneMilestone(3, commitA)
@@ -201,6 +206,7 @@ func TestMilestonesThatStartNothing(t *testing.T) {
 }
 
 func TestAFailedReadOfTheMilestonesIsTriedAgain(t *testing.T) {
+	t.Parallel()
 	e := newMilestoneEnv(t, true)
 	e.host.SetMilestones(repo, doneMilestone(3, commitA))
 	e.host.FailMilestones(errors.New("HTTP 502"))
@@ -213,6 +219,7 @@ func TestAFailedReadOfTheMilestonesIsTriedAgain(t *testing.T) {
 }
 
 func TestAMilestoneWaitsForTheOpenReleaseAndIsJudgedAgain(t *testing.T) {
+	t.Parallel()
 	for name, onMain := range map[string]bool{"its merges are released": true, "they are not": false} {
 		t.Run(name, func(t *testing.T) {
 			e := newMilestoneEnv(t, true)
@@ -236,6 +243,7 @@ func TestAMilestoneWaitsForTheOpenReleaseAndIsJudgedAgain(t *testing.T) {
 }
 
 func TestTheReleaseOfAMilestoneWaitsForItsMerges(t *testing.T) {
+	t.Parallel()
 	e := newMilestoneEnv(t, true)
 	e.host.SetMilestones(repo, doneMilestone(3, commitB))
 	e.host.SetLacking(repo, "", commitB)
@@ -263,6 +271,7 @@ func TestTheReleaseOfAMilestoneWaitsForItsMerges(t *testing.T) {
 }
 
 func TestTheSummaryNamesTheIssuesThatAreNotInTheCandidate(t *testing.T) {
+	t.Parallel()
 	e := newMilestoneEnv(t, true)
 	e.host.SetMilestones(repo, doneMilestone(3, commitA))
 	// The release waits for checks while two issues are added: one open, one
@@ -296,6 +305,7 @@ func TestTheSummaryNamesTheIssuesThatAreNotInTheCandidate(t *testing.T) {
 // A merge the default branch has, such as of a hotfix, is not waited for and is
 // not named as missing.
 func TestTheReleaseOfAMilestoneDoesNotWaitForWhatIsReleased(t *testing.T) {
+	t.Parallel()
 	e := newMilestoneEnv(t, true)
 	m := doneMilestone(3, commitA)
 	m.Issues = append(m.Issues, flow.MilestoneIssue{Repo: repo, Number: 8, Closed: true, Completed: true, Merges: []string{commitC}})
@@ -312,6 +322,7 @@ func TestTheReleaseOfAMilestoneDoesNotWaitForWhatIsReleased(t *testing.T) {
 // The person asked because of the last candidate the limit allows approves it
 // without another one, so that question names what it lacks too.
 func TestTheQuestionAtTheLimitNamesTheIssuesThatAreNotInTheCandidate(t *testing.T) {
+	t.Parallel()
 	l := newLoop(t)
 	m := doneMilestone(3, commitA)
 	m.Issues = append(m.Issues, flow.MilestoneIssue{Repo: repo, Number: 8})

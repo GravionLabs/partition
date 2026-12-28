@@ -39,6 +39,7 @@ func limitKey(t *testing.T, sub protocol.ReadLimitSubject, name string) protocol
 
 // Each key says who set it: not who changed another key of the same setting.
 func TestTheLimitsSayDefaultsAndWhoSetEachKey(t *testing.T) {
+	t.Parallel()
 	e := settingsEnv(t)
 	admin := e.access("owner", "boss")
 	other := e.access("guest", "boss")
@@ -75,6 +76,7 @@ func TestTheLimitsSayDefaultsAndWhoSetEachKey(t *testing.T) {
 }
 
 func TestTheLimitsNeedARole(t *testing.T) {
+	t.Parallel()
 	e := settingsEnv(t)
 	if status, _ := e.limits(e.access("guest")); status != http.StatusForbidden {
 		t.Errorf("without a role: %d", status)
@@ -82,9 +84,10 @@ func TestTheLimitsNeedARole(t *testing.T) {
 }
 
 func TestTheLimitFieldsOfAPolicyFollowItsFlow(t *testing.T) {
-	file := fileWithPolicy(t, "flows: {standard: {flow: default}, old: {flow: default, version: 1}}\nroutes: [{policy: standard}]\n")
+	t.Parallel()
+	file := fileWithPolicy(t, "flows: {standard: {flow: default}, old: {flow: draft, version: 1}}\nroutes: [{policy: standard}]\n")
 	stored, err := file.WithStored(config.Stored{Limits: map[string]protocol.FlowLimits{
-		"old": {Pictures: []string{"web/"}},
+		"old": {RepeatReview: new("changes")},
 	}})
 	if err != nil {
 		t.Fatal(err)
@@ -95,12 +98,12 @@ func TestTheLimitFieldsOfAPolicyFollowItsFlow(t *testing.T) {
 	name, keys := stored.FlowLimitFields("standard")
 	sub := protocol.ReadLimitSubject{Name: "standard", Keys: keys}
 	if name != "default" || limitKey(t, sub, "budget").Default != "5" || limitKey(t, sub, "roles.review.tier").Default != flow.DefaultStrongTier ||
-		limitKey(t, sub, "roles.implement.tier").Default != flow.DefaultTier || limitKey(t, sub, "pictures").Unused {
+		limitKey(t, sub, "roles.implement.tier").Default != flow.DefaultTier || limitKey(t, sub, "repeat_review").Unused {
 		t.Errorf("%s %+v", name, keys)
 	}
-	// Version 1 knows no pictures: the stored key is named as without effect.
+	// The draft flow knows no such review: the stored key is named as without effect.
 	_, keys = stored.FlowLimitFields("old")
-	if k := limitKey(t, protocol.ReadLimitSubject{Keys: keys}, "pictures"); !k.Unused {
+	if k := limitKey(t, protocol.ReadLimitSubject{Keys: keys}, "repeat_review"); !k.Unused {
 		t.Errorf("%+v", k)
 	}
 }

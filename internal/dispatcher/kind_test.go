@@ -12,6 +12,7 @@ import (
 )
 
 func TestAWorkerHoldsAnIssueAndATaskOfOneNumber(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, readOptions())
 	runStream(t, e)
 	token := e.worker("owner", "mac", 2, repo)
@@ -19,7 +20,7 @@ func TestAWorkerHoldsAnIssueAndATaskOfOneNumber(t *testing.T) {
 	e.enqueue(7)
 	if err := e.store.InTx(e.ctx, func(ctx context.Context, tx store.Tx) error {
 		_, err := e.store.EnqueueJob(ctx, tx, store.JobSpec{User: "owner", Item: task, Session: protocol.Session{
-			Role: "answer", Prompt: "p", Ref: "agent/task-7", Base: "main",
+			Role: "acceptance", Prompt: "p", Ref: "agent/task-7", Base: "main",
 			Tier: "standard", Harness: "claude", ResultSchema: protocol.ResultVerdict,
 		}})
 		return err
@@ -48,6 +49,7 @@ func TestAWorkerHoldsAnIssueAndATaskOfOneNumber(t *testing.T) {
 }
 
 func TestTheReactionLoopKeepsAnIssueAndATaskOfOneNumberApart(t *testing.T) {
+	t.Parallel()
 	e := newReactEnv(t, ReactorOptions{})
 	task := store.ItemRef{Repo: repo, Number: 7, Kind: store.KindTask}
 	if err := e.tracker.Accept(e.ctx, ref(7)); err != nil {

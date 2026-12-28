@@ -146,13 +146,6 @@ export function diagram(
   const shown = flow.steps.filter((s) => all || names.has(s.name));
   const ids = new Set(shown.map((s) => s.name));
 
-  // An optional step was passed by when the item took another normal way from a step before it.
-  const passed = new Set(
-    [...went.taken.values()]
-      .filter((t) => normal.some((n) => n.from === t.from && n.to === t.to))
-      .flatMap((t) => normal.filter((n) => n.from === t.from && known.get(n.to)?.optional))
-      .map((n) => n.to),
-  );
   const ended = known.get(current)!.kind === 'end' && succeeded.has(current);
 
   const state = (name: string, kind: string): HxFlowState => {
@@ -165,7 +158,7 @@ export function diagram(
       }
       return went.failed.has(name) ? 'failed' : 'done';
     }
-    return passed.has(name) || (ended && kind !== 'end') ? 'skipped' : 'open';
+    return ended && kind !== 'end' ? 'skipped' : 'open';
   };
 
   const nodes = shown.map((s): StepNode => {

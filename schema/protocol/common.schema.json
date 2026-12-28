@@ -48,8 +48,6 @@
         "lend": { "type": "boolean" },
         "time_limit": { "$ref": "#/$defs/name" },
         "grace": { "$ref": "#/$defs/name" },
-        "repositories": { "$ref": "#/$defs/name" },
-        "worktree_dir": { "$ref": "#/$defs/name" },
         "tiers": {
           "type": "object",
           "additionalProperties": {

@@ -55,7 +55,7 @@ const (
 
 // firstSigned is the first release that carries a signature. The tests of the
 // command set it when they link a binary.
-var firstSigned = "0.15.0"
+var firstSigned = "0.17.0"
 
 var versionForm = regexp.MustCompile(`^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$`)
 

@@ -18,7 +18,7 @@ import (
 // request is open and waits for its checks.
 func prepared(t *testing.T, releaseWorkflow string) (*releaseEnv, string, int) {
 	t.Helper()
-	return preparedWith(t, flow.ReleaseSettings{ReleaseWorkflow: releaseWorkflow, Faults: "propose"})
+	return preparedWith(t, flow.ReleaseSettings{ReleaseWorkflow: releaseWorkflow})
 }
 
 // preparedWith is prepared with the release section given.
@@ -89,6 +89,7 @@ func (e *releaseEnv) noMerge() {
 }
 
 func TestAnApprovedReleaseIsMergedWithTheCommitOfTheCandidate(t *testing.T) {
+	t.Parallel()
 	e, branch, pull := prepared(t, "")
 	if _, err := ApproveRelease(e.ctx, e.store, "owner", repo, commitA); err == nil {
 		t.Error("approved before the checks")
@@ -130,6 +131,7 @@ func TestAnApprovedReleaseIsMergedWithTheCommitOfTheCandidate(t *testing.T) {
 var conventionalTitle = regexp.MustCompile(`^(build|chore|ci|docs|feat|fix|perf|refactor|revert|style|test)\([a-z0-9-]+\): \S.*$`)
 
 func TestTheTitleOfAReleasePullRequestIsAConventionalCommit(t *testing.T) {
+	t.Parallel()
 	commit := strings.Repeat("0123456789", 4)
 	for name, tc := range map[string]struct {
 		state flow.ReleaseState
@@ -153,7 +155,8 @@ func TestTheTitleOfAReleasePullRequestIsAConventionalCommit(t *testing.T) {
 }
 
 func TestAReleaseWithAPullRequestOfTheOldTitleGoesOn(t *testing.T) {
-	e := newSectionEnv(t, flow.ReleaseSettings{Faults: "propose"})
+	t.Parallel()
+	e := newSectionEnv(t, flow.ReleaseSettings{})
 	ref, _ := e.start()
 	branch := "partition/release-" + strconv.Itoa(ref.Number) + "-1"
 	old := "release: candidate " + commitA
@@ -179,6 +182,7 @@ func TestAReleaseWithAPullRequestOfTheOldTitleGoesOn(t *testing.T) {
 }
 
 func TestAMergeRequestWithoutAnApprovalInTheLogMergesNothing(t *testing.T) {
+	t.Parallel()
 	e, _, pull := prepared(t, "")
 	item, st := e.green(pull)
 	// A state that claims an approval the log does not have.
@@ -205,6 +209,7 @@ func TestAMergeRequestWithoutAnApprovalInTheLogMergesNothing(t *testing.T) {
 }
 
 func TestChangesOfTheDefaultBranchLapseTheApprovalAndAContinueTakesANewerCommit(t *testing.T) {
+	t.Parallel()
 	e, branch, pull := prepared(t, "")
 	e.green(pull)
 	// They arrive between the approval and the merge.
@@ -242,6 +247,7 @@ func TestChangesOfTheDefaultBranchLapseTheApprovalAndAContinueTakesANewerCommit(
 }
 
 func TestARefusedMergeKeepsTheApprovalUntilAContinue(t *testing.T) {
+	t.Parallel()
 	e, _, pull := prepared(t, "release.yml")
 	e.green(pull)
 	e.host.FailMerges(errors.New("HTTP 405: repository rule violations"), false)
@@ -264,6 +270,7 @@ func TestARefusedMergeKeepsTheApprovalUntilAContinue(t *testing.T) {
 }
 
 func TestAPauseHoldsTheMergeOfARelease(t *testing.T) {
+	t.Parallel()
 	e, _, pull := prepared(t, "")
 	e.green(pull)
 	if _, _, err := e.store.Pause(e.ctx, repo, "test", "owner"); err != nil {
@@ -282,6 +289,7 @@ func TestAPauseHoldsTheMergeOfARelease(t *testing.T) {
 }
 
 func TestAReleaseThatChangesWorkflowFilesIsMergedByAPerson(t *testing.T) {
+	t.Parallel()
 	e, _, pull := prepared(t, "")
 	e.host.SetDefaultBranch(false, false, true)
 	item, st := e.green(pull)
@@ -299,6 +307,7 @@ func TestAReleaseThatChangesWorkflowFilesIsMergedByAPerson(t *testing.T) {
 }
 
 func TestARefusedBranchNamesTheCommandAndThePullRequestFollows(t *testing.T) {
+	t.Parallel()
 	opts := releaseOptions()
 	e := &releaseEnv{reactEnv: newReactEnv(t, opts), opts: opts}
 	e.restart()
@@ -308,7 +317,7 @@ func TestARefusedBranchNamesTheCommandAndThePullRequestFollows(t *testing.T) {
 	e.opts.ReleasePolicy = func(r string) (flow.Policy, error) {
 		p, err := policy(r)
 		if err == nil {
-			p.Release = &flow.ReleaseSettings{Faults: "propose"}
+			p.Release = &flow.ReleaseSettings{}
 		}
 		return p, err
 	}
@@ -329,6 +338,7 @@ func TestARefusedBranchNamesTheCommandAndThePullRequestFollows(t *testing.T) {
 }
 
 func TestAPersonWhoClosesThePullRequestStopsTheReleaseAndAStopClosesIt(t *testing.T) {
+	t.Parallel()
 	e, branch, pull := prepared(t, "")
 	e.green(pull)
 	e.host.CloseByHand(repo, pull)
@@ -355,6 +365,7 @@ func TestAPersonWhoClosesThePullRequestStopsTheReleaseAndAStopClosesIt(t *testin
 // The dispatcher may be down between the two commands: it then decides the
 // approval first and finds the release merging when it comes to the stop.
 func TestAStopBeforeTheMergeCallWinsOverTheApproval(t *testing.T) {
+	t.Parallel()
 	for _, paused := range []bool{false, true} {
 		e, branch, pull := prepared(t, "")
 		e.green(pull)
@@ -390,6 +401,7 @@ func TestAStopBeforeTheMergeCallWinsOverTheApproval(t *testing.T) {
 // A stop that was decided without ending the release does not use up the next
 // one.
 func TestAStopCanBeSaidAgain(t *testing.T) {
+	t.Parallel()
 	e, _, _ := prepared(t, "")
 	item, _ := e.release()
 	for range 2 {

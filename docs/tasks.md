@@ -9,11 +9,11 @@ The tier, budget and cost limits of a kind are [settings of the store](configura
 A [task](flow.md#tasks) is a session that delivers no issue. On `server`, with `PARTITION_DATABASE_URL` set:
 
 ```sh
-partition task start answer acme/website
-partition task start answer acme/website --cause 4f2a9c1
+partition task start acceptance acme/website
+partition task start acceptance acme/website --cause 4f2a9c1
 ```
 
-The running dispatcher goes on with it, and a worker of the repository's user takes it like any session. The same `--cause` starts one task; without one, the task of that kind and repository that has not ended is returned instead of a second one (of [`refine`](#refine-an-issue) the task of the same issue). A task of a repository that the [store does not hold](configuration.md#repositories-and-labels) ends as `failed`. [`partition status`](watching.md#read-the-state) lists the tasks, and the answer of `answer` is the summary of its `job.result`.
+The running dispatcher goes on with it, and a worker of the repository's user takes it like any session. The same `--cause` starts one task; without one, the task of that kind and repository that has not ended is returned instead of a second one (of [`refine`](#refine-an-issue) the task of the same issue). A task of a repository that the [store does not hold](configuration.md#repositories-and-labels) ends as `failed`. [`partition status`](watching.md#read-the-state) lists the tasks.
 
 `--needs <tag>` names a tag the worker must have, such as `browser`, as the label `needs:<tag>` does for an issue; give it once per tag. When no worker of a user of the repository has all of them, the command says that the task waits.
 
@@ -81,7 +81,7 @@ partition task start breakdown acme/website --issue 42
 partition task show 'acme/website#task-7'
 ```
 
-A [`breakdown`](flow.md#breaking-a-feature-down) task reads an open Feature, its sub-issues and the code and proposes at most 10 issues, each with acceptance criteria, `Touches:`, `Tests:`, `Level:`, `Size:` (`S` or `M`) and blockers. A second session checks them; a fault goes back once, a fault after that fails the task. You read the proposals with `task show`. With [`--breakdown-issues`](configuration.md#settings-in-the-store) the dispatcher [writes them as proposed sub-issues](flow.md#the-sub-issues-of-a-breakdown) of the Feature, which you read, change and mark ready, or close; else you create the issues yourself.
+A [`breakdown`](flow.md#breaking-a-feature-down) task reads an open Feature, its sub-issues and the code and proposes at most 10 issues, each with acceptance criteria, `Touches:`, `Tests:`, `Level:` and blockers; `Size:` and `Tier:` are voluntary, and a proposal of size `L` is refused. A second session checks them; a fault goes back once, a fault after that fails the task. You read the proposals with `task show`. With [`--breakdown-issues`](configuration.md#settings-in-the-store) the dispatcher [writes them as proposed sub-issues](flow.md#the-sub-issues-of-a-breakdown) of the Feature, which you read, change and mark ready, or close; else you create the issues yourself.
 
 The command reads the Feature with your login, as `partition issue ready` does, and refuses an issue that is closed, a pull request or not a Feature. One breakdown runs per repository at a time. After a run that cost more than 25 USD, or while the runs of 7 days cost more than 100 USD in a repository, a start there needs `--allow-cost` ([settings](configuration.md#tasks)).
 
@@ -133,6 +133,6 @@ How the product is built and started belongs to its repository: the session read
 What it writes:
 
 - per fault one issue with the label `bug` and neither a ready mark nor the accept label, with the steps, what was expected, what happened, the commit and, when it is known, [`Caused by: #<item>`](items.md#name-the-cause-of-a-bug); a fault that has an open issue gets a comment there;
-- the summary of its `job.result`: for each item and for the main path works, does not work or could not be tried, and why.
+- in its `job.result`, for each criterion of each item and for the main path, [works, does not work or could not be tried](protocol.md#what-an-acceptance-tried), and why; the summary says in at most three sentences what came out. `partition task show` prints both.
 
 It changes no code, pushes nothing and sets no other label. What it started is stopped with it, as for every session. As with every kind, the same `--cause` starts one task, and without one an unfinished `acceptance` task of the repository is returned: its items are those it was started with.

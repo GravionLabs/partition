@@ -164,9 +164,9 @@ func (d *loader) register(ctx context.Context, w *worker) error {
 
 func (w *worker) registration() store.Registration {
 	harness := protocol.Harness{Harness: "claude", Accounts: []string{"team"}}
-	// One machine lets the settings choose its models, so that a page shows it.
+	// One machine names its tiers and efforts, so that a page shows them.
 	if w.name == "atlas" {
-		harness.Models, harness.Tiers = []string{"sonnet", "opus"}, []string{"standard", "strong"}
+		harness.Tiers = []string{"fast", "standard", "strong"}
 		harness.Efforts = []string{"low", "medium", "high", "xhigh", "max"}
 	}
 	return store.Registration{
@@ -293,6 +293,7 @@ func (d *loader) review(ctx context.Context, w worker, item store.ItemRef, pull,
 		result = map[string]any{"verdict": "changes", "commit": head(pull, push), "findings": findings}
 		summary = "Changes requested."
 	}
+	result["notes"] = protocol.Notes{{Text: "The helper could have a shorter name.", Path: "README.md"}}
 	if err := d.finish(ctx, w, item, reviewTook, protocol.OutcomeSucceeded, result, summary, 0.64); err != nil {
 		return err
 	}
@@ -382,9 +383,9 @@ func (d *loader) reached(ctx context.Context, item store.ItemRef, step string) e
 }
 
 func (d *loader) handedOver(ctx context.Context, atlas, comet worker) error {
-	// Two failed sessions; the configuration switches the repair off.
+	// Two failed sessions, and a repair session that leaves it to a person.
 	failing := store.ItemRef{Repo: Shop, Number: 110}
-	d.ago(d.today(90*time.Minute) + 2*failedTook)
+	d.ago(d.today(90*time.Minute) + 3*failedTook)
 	if err := d.accept(ctx, failing, "Send order mails from a queue"); err != nil {
 		return err
 	}
@@ -396,6 +397,15 @@ func (d *loader) handedOver(ctx context.Context, atlas, comet worker) error {
 		if err := d.react(ctx); err != nil {
 			return err
 		}
+	}
+	if err := d.finish(ctx, atlas, failing, failedTook, protocol.OutcomeSucceeded, map[string]any{
+		"verdict": "changes", "commit": strings.Repeat("0", 40),
+		"findings": []protocol.Finding{{Text: "The mail server of the tests has to be started again."}},
+	}, "The mail server of the tests is down.", 0.38); err != nil {
+		return err
+	}
+	if err := d.react(ctx); err != nil {
+		return err
 	}
 	if err := d.reached(ctx, failing, flow.StepHandover); err != nil {
 		return err

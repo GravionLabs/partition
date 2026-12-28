@@ -68,25 +68,25 @@ func TestARegistrationKeepsWhatTheWorkerSaysAboutSettings(t *testing.T) {
 		}
 		return got.Workers[0]
 	}
-	if w := state(); w.Applied != nil || w.MaxSlots != 0 || w.Refused != nil {
+	if w := state(); w.Applied != nil || w.Refused != nil {
 		t.Errorf("an older worker: %+v", w)
 	}
 	revision := int64(5)
 	refused := []protocol.RefusedSetting{{Key: "slots", Reason: "too many"}}
-	if err := e.store.RegisterWorker(e.ctx, id.WorkerID, Registration{Slots: 2, Revision: &revision, MaxSlots: 4, Refused: refused}); err != nil {
+	if err := e.store.RegisterWorker(e.ctx, id.WorkerID, Registration{Slots: 2, Revision: &revision, Refused: refused}); err != nil {
 		t.Fatal(err)
 	}
 	w := state()
 	raw, _ := json.Marshal(w.Refused)
-	if w.Applied == nil || *w.Applied != 5 || w.MaxSlots != 4 || string(raw) != `[{"key":"slots","reason":"too many"}]` {
+	if w.Applied == nil || *w.Applied != 5 || string(raw) != `[{"key":"slots","reason":"too many"}]` {
 		t.Errorf("a follower: %+v", w)
 	}
 	// What the next registration leaves out is none, and without a revision
 	// the rest does not count.
-	if err := e.store.RegisterWorker(e.ctx, id.WorkerID, Registration{Slots: 2, MaxSlots: 4, Refused: refused}); err != nil {
+	if err := e.store.RegisterWorker(e.ctx, id.WorkerID, Registration{Slots: 2, Refused: refused}); err != nil {
 		t.Fatal(err)
 	}
-	if w := state(); w.Applied != nil || w.MaxSlots != 0 || w.Refused != nil {
+	if w := state(); w.Applied != nil || w.Refused != nil {
 		t.Errorf("after an older worker: %+v", w)
 	}
 }

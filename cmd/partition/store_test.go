@@ -74,7 +74,7 @@ func TestStoreCommands(t *testing.T) {
 		return stdout.String(), stderr.String()
 	}
 
-	if out, _ := cmd(0, "db", "migrate"); out != "Applied migration 1.\nApplied migration 2.\nApplied migration 3.\nApplied migration 4.\nApplied migration 5.\nApplied migration 6.\nApplied migration 7.\nApplied migration 8.\nApplied migration 9.\nApplied migration 10.\nApplied migration 11.\nApplied migration 12.\nApplied migration 13.\nApplied migration 14.\nApplied migration 15.\nApplied migration 16.\nApplied migration 17.\nApplied migration 18.\nApplied migration 19.\nApplied migration 20.\nApplied migration 21.\nApplied migration 22.\nApplied migration 23.\nApplied migration 24.\nApplied migration 25.\nApplied migration 26.\n" {
+	if out, _ := cmd(0, "db", "migrate"); out != "Applied migration 1.\nApplied migration 2.\nApplied migration 3.\nApplied migration 4.\nApplied migration 5.\nApplied migration 6.\nApplied migration 7.\nApplied migration 8.\nApplied migration 9.\nApplied migration 10.\nApplied migration 11.\nApplied migration 12.\nApplied migration 13.\nApplied migration 14.\nApplied migration 15.\nApplied migration 16.\nApplied migration 17.\nApplied migration 18.\nApplied migration 19.\nApplied migration 20.\nApplied migration 21.\nApplied migration 22.\nApplied migration 23.\nApplied migration 24.\nApplied migration 25.\nApplied migration 26.\nApplied migration 27.\n" {
 		t.Errorf("first migrate printed %q", out)
 	}
 	if out, _ := cmd(0, "db", "migrate"); out != "The database is up to date.\n" {
@@ -129,7 +129,7 @@ func TestStoreCommands(t *testing.T) {
 	}
 	defer pool2.Close()
 	if _, err := pool2.Exec(context.Background(), `INSERT INTO items (repo, number, flow_name, flow_version, step)
-		VALUES ('GravionLabs/partition', 8, 'default', 7, 'implement')`); err != nil {
+		VALUES ('GravionLabs/partition', 8, 'default', 18, 'implement')`); err != nil {
 		t.Fatal(err)
 	}
 	if out, _ := cmd(0, "item", "take", "owner", "GravionLabs/partition#8"); !strings.Contains(out, "Took GravionLabs/partition#8 over for user owner") ||
@@ -137,15 +137,28 @@ func TestStoreCommands(t *testing.T) {
 		t.Errorf("item take printed %q", out)
 	}
 
-	if out, _ := cmd(0, "item", "show", "GravionLabs/partition#8"); !strings.Contains(out, "of kind default:") ||
+	if out, _ := cmd(0, "item", "show", "GravionLabs/partition#8"); !strings.Contains(out, "of kind default v18:") ||
 		!strings.Contains(out, "The item has no review.") {
 		t.Errorf("item show printed %q", out)
 	}
 	if _, errOut := cmd(1, "item", "show", "GravionLabs/partition#99"); !strings.Contains(errOut, "there is no item") {
 		t.Errorf("item show of no item: stderr %q", errOut)
 	}
+	// An item that ended on a version that is gone shows the one it had; an
+	// open one is not resumed.
+	if _, err := pool2.Exec(context.Background(), `INSERT INTO items (repo, number, flow_name, flow_version, step)
+		VALUES ('GravionLabs/partition', 9, 'default', 1, 'merged'), ('GravionLabs/partition', 10, 'default', 3, 'handover')`); err != nil {
+		t.Fatal(err)
+	}
+	if out, _ := cmd(0, "item", "show", "GravionLabs/partition#9"); !strings.Contains(out, "#9 of kind default v1: merged") {
+		t.Errorf("item show printed %q", out)
+	}
+	if _, errOut := cmd(1, "item", "resume", "owner", "GravionLabs/partition#10"); !strings.Contains(errOut, "GravionLabs/partition#10 is on flow default v3, which this release of partition no longer has") {
+		t.Errorf("item resume: stderr %q", errOut)
+	}
 
-	if out, _ := cmd(0, "report", "--since", "2026-12-22"); !strings.Contains(out, "| Merged by partition | 0 |") {
+	if out, _ := cmd(0, "report", "--since", "2026-12-22"); !strings.Contains(out, "| Merged by partition | 0 |") ||
+		!strings.Contains(out, "### Complexity") {
 		t.Errorf("report printed %q", out)
 	}
 	if out, _ := cmd(0, "report", "--since", "2026-12-22", "--until", "2026-12-22T08:00", "--format", "json"); !json.Valid([]byte(out)) || !strings.Contains(out, `"until": "2026-12-22T08:00:00Z"`) {

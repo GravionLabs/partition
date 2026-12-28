@@ -48,6 +48,7 @@ func (e planEnv) unplanned() int {
 }
 
 func TestAPlanRequestRunsOneTaskAndRemovesTheLabel(t *testing.T) {
+	t.Parallel()
 	e := newPlanEnv(t)
 	e.request("a", 1)
 	e.request("a", 1)
@@ -88,6 +89,7 @@ func TestAPlanRequestRunsOneTaskAndRemovesTheLabel(t *testing.T) {
 }
 
 func TestAFailedPlanKeepsTheLabelAndIsNotStartedAgain(t *testing.T) {
+	t.Parallel()
 	e := newPlanEnv(t)
 	e.request("a", 1)
 	job := e.take()
@@ -108,6 +110,7 @@ func TestAFailedPlanKeepsTheLabelAndIsNotStartedAgain(t *testing.T) {
 
 // A newer request keeps the label for its own task.
 func TestAnOlderPlanLeavesTheLabelToTheNewerOne(t *testing.T) {
+	t.Parallel()
 	e := newPlanEnv(t)
 	e.request("a", 1)
 	first := e.take()
@@ -125,6 +128,7 @@ func TestAnOlderPlanLeavesTheLabelToTheNewerOne(t *testing.T) {
 }
 
 func TestAFailedRemovalOfThePlanLabelIsTriedAgain(t *testing.T) {
+	t.Parallel()
 	e := newPlanEnv(t)
 	e.request("a", 1)
 	job := e.take()

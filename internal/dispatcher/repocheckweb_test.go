@@ -155,6 +155,7 @@ func checkLine(t *testing.T, answer protocol.RepositoryCheck, prefix string) pro
 const userRequirement = "the user of the repository"
 
 func TestOnlyAnAdminChecksARepository(t *testing.T) {
+	t.Parallel()
 	e, g := checkEnv(t, Options{})
 	for name, tc := range map[string]struct {
 		token  string
@@ -178,6 +179,7 @@ func TestOnlyAnAdminChecksARepository(t *testing.T) {
 }
 
 func TestACheckNamesARepository(t *testing.T) {
+	t.Parallel()
 	e, g := checkEnv(t, Options{})
 	admin := e.access("owner", "boss")
 	for _, query := range []string{
@@ -194,6 +196,7 @@ func TestACheckNamesARepository(t *testing.T) {
 }
 
 func TestWithoutAGitHubAppThereIsNoCheck(t *testing.T) {
+	t.Parallel()
 	e := newPeopleEnv(t, Options{})
 	status, body := e.repositoryCheck(e.access("owner", "boss"), "?repo=acme/api")
 	if status != http.StatusNotFound || body != `{"error":"no_github"}` {
@@ -202,6 +205,7 @@ func TestWithoutAGitHubAppThereIsNoCheck(t *testing.T) {
 }
 
 func TestTheWorkerListenerHasNoCheckOfARepository(t *testing.T) {
+	t.Parallel()
 	e, g := checkEnv(t, Options{})
 	req, err := http.NewRequest(http.MethodGet, e.http.URL+protocol.PathRepositoryCheck+"?repo=acme/api", nil)
 	if err != nil {
@@ -219,6 +223,7 @@ func TestTheWorkerListenerHasNoCheckOfARepository(t *testing.T) {
 }
 
 func TestARepositoryTheStoreDoesNotHoldIsCheckedOnItsDefaultBranch(t *testing.T) {
+	t.Parallel()
 	e, g := checkEnv(t, Options{})
 	got := e.checked("?repo=acme/new")
 	if got.Repo != "acme/new" || got.Base != "trunk" || got.Version != protocol.ReadVersion {
@@ -251,6 +256,7 @@ func TestARepositoryTheStoreDoesNotHoldIsCheckedOnItsDefaultBranch(t *testing.T)
 }
 
 func TestACheckIsKeptForAnHourAndReadAnew(t *testing.T) {
+	t.Parallel()
 	e, g := checkEnv(t, Options{})
 	if g.count("") != 0 {
 		t.Fatal("GitHub was read before a check was asked for")
@@ -274,6 +280,7 @@ func TestACheckIsKeptForAnHourAndReadAnew(t *testing.T) {
 }
 
 func TestWhatTheStoreHoldsIsAskedForEachCheck(t *testing.T) {
+	t.Parallel()
 	e, g := checkEnv(t, Options{})
 	change := func(f func(*config.Repo)) {
 		t.Helper()
@@ -317,6 +324,7 @@ func TestWhatTheStoreHoldsIsAskedForEachCheck(t *testing.T) {
 }
 
 func TestACheckOfWhichGitHubAnsweredNothingIsNotKept(t *testing.T) {
+	t.Parallel()
 	e, g := checkEnv(t, Options{})
 	g.set(func() { g.down = true })
 	for range 2 {
@@ -351,6 +359,7 @@ func TestACheckOfWhichGitHubAnsweredNothingIsNotKept(t *testing.T) {
 }
 
 func TestChecksAtTheSameTimeReadGitHubOnce(t *testing.T) {
+	t.Parallel()
 	e, g := checkEnv(t, Options{})
 	release := make(chan struct{})
 	g.before = func(context.Context) error { <-release; return nil }
@@ -380,6 +389,7 @@ func TestChecksAtTheSameTimeReadGitHubOnce(t *testing.T) {
 }
 
 func TestACheckThatTakesTooLongIsNotKept(t *testing.T) {
+	t.Parallel()
 	e, g := checkEnv(t, Options{RequestTimeout: time.Second})
 	// The first read answers, the next ones hang until the read is cut off.
 	var reads atomic.Int32

@@ -153,6 +153,7 @@ func onlyRepo(state protocol.ReadState, repo string) protocol.ReadState {
 	state.BlockedIssues = slices.DeleteFunc(state.BlockedIssues, func(i protocol.ReadBlockedIssue) bool { return other(i.Repo) })
 	state.UnreadRepos = slices.DeleteFunc(state.UnreadRepos, other)
 	state.UnreadableRepos = slices.DeleteFunc(state.UnreadableRepos, func(r protocol.ReadUnreadableRepo) bool { return other(r.Repo) })
+	state.UntoldReleases = slices.DeleteFunc(state.UntoldReleases, func(r protocol.ReadUntoldRelease) bool { return other(r.Repo) })
 	state.Pauses = slices.DeleteFunc(state.Pauses, func(p protocol.ReadPause) bool { return p.Repo != "" && other(p.Repo) })
 	state.Tasks = slices.DeleteFunc(state.Tasks, func(t protocol.ReadTask) bool { return other(t.Repo) })
 	state.Releases = slices.DeleteFunc(state.Releases, func(r protocol.ReadRelease) bool { return other(r.Repo) })
@@ -259,7 +260,7 @@ func printStatus(w io.Writer, state protocol.ReadState) error {
 	item := func(repo string, number int) string { return clean(fmt.Sprintf("%s#%d", repo, number)) }
 
 	var handedOver, running, waiting, workers []string
-	merged, inactive := 0, 0
+	merged, inactive, replayed := 0, 0, 0
 	// busy are the items that run or are listed as waiting.
 	busy := map[string]bool{}
 	titles := map[string]string{}
@@ -290,6 +291,8 @@ func printStatus(w io.Writer, state protocol.ReadState) error {
 	for _, i := range state.Items {
 		name := item(i.Repo, i.Number)
 		switch {
+		case i.Inactive == protocol.InactiveReplay && !busy[name] && len(jobs[name]) == 0:
+			replayed++
 		case i.Step == flow.StepClosed || i.Step == flow.StepDone || (i.Inactive != "" && !busy[name] && len(jobs[name]) == 0):
 			inactive++
 		case len(i.WaitsForBlockers) > 0:
@@ -430,16 +433,11 @@ func printStatus(w io.Writer, state protocol.ReadState) error {
 		fmt.Fprintf(&out, "Idle since %s: released issues wait for a person or a blocker\n\n", since(i.Since))
 		section("Holding up", holders)
 	}
-	var unreadable []string
-	for _, r := range state.UnreadableRepos {
-		reason := clean(r.Reason)
-		if r.Branch != "" {
-			reason += ": " + clean(r.Branch)
-		}
-		unreadable = append(unreadable, fmt.Sprintf("%s\t%s\tsince %s\t%s", clean(r.Repo), clean(r.Code), since(r.Since), reason))
-	}
-	if len(unreadable) > 0 {
+	if unreadable := unreadableRows(state.UnreadableRepos, since); len(unreadable) > 0 {
 		section("Repositories that cannot be read", unreadable)
+	}
+	if untold := untoldRows(state.UntoldReleases, since); len(untold) > 0 {
+		section("Release pull requests that need a person, without a comment", untold)
 	}
 	printCostLimit(&out, state.CostLimit)
 	if len(releases) > 0 {
@@ -469,10 +467,7 @@ func printStatus(w io.Writer, state protocol.ReadState) error {
 		fmt.Fprintf(&out, "Done tasks: %d, dropped: %d\n\n", done, dropped)
 	}
 	section("Workers", workers)
-	fmt.Fprintf(&out, "Merged items: %d\n", merged)
-	if inactive > 0 {
-		fmt.Fprintf(&out, "Closed or taken back: %d\n", inactive)
-	}
+	printEnded(&out, merged, inactive, replayed)
 	_, err := w.Write(out.Bytes())
 	return err
 }
@@ -499,6 +494,30 @@ func pausedRows(pauses []protocol.ReadPause, since func(time.Time) string) []str
 	return rows
 }
 
+// unreadableRows are a row for each repository that cannot be read.
+func unreadableRows(repos []protocol.ReadUnreadableRepo, since func(time.Time) string) []string {
+	var rows []string
+	for _, r := range repos {
+		reason := clean(r.Reason)
+		if r.Branch != "" {
+			reason += ": " + clean(r.Branch)
+		}
+		rows = append(rows, fmt.Sprintf("%s\t%s\tsince %s\t%s", clean(r.Repo), clean(r.Code), since(r.Since), reason))
+	}
+	return rows
+}
+
+// untoldRows are a row for each release pull request whose comment for a person
+// cannot be written, with what it would have said.
+func untoldRows(releases []protocol.ReadUntoldRelease, since func(time.Time) string) []string {
+	var rows []string
+	for _, r := range releases {
+		rows = append(rows, fmt.Sprintf("%s\t%s\tsince %s\t%s (%s)", clean(fmt.Sprintf("%s#%d", r.Repo, r.Pull)),
+			clean(r.Code), since(r.Since), clean(r.Text), clean(r.Reason)))
+	}
+	return rows
+}
+
 // refusedRows are a row for each issue whose breakdown label starts nothing.
 func refusedRows(refused []protocol.ReadRefusedBreakdown) []string {
 	var rows []string
@@ -506,6 +525,18 @@ func refusedRows(refused []protocol.ReadRefusedBreakdown) []string {
 		rows = append(rows, fmt.Sprintf("%s\t%s", clean(fmt.Sprintf("%s#%d", b.Repo, b.Number)), clean(b.Reason)))
 	}
 	return rows
+}
+
+// printEnded writes the counts of the items that are not listed; the last two
+// only when there is one.
+func printEnded(out *bytes.Buffer, merged, inactive, replayed int) {
+	fmt.Fprintf(out, "Merged items: %d\n", merged)
+	if inactive > 0 {
+		fmt.Fprintf(out, "Closed or taken back: %d\n", inactive)
+	}
+	if replayed > 0 {
+		fmt.Fprintf(out, "Handed over in replay runs: %d\n", replayed)
+	}
 }
 
 // printCostLimit writes the cost of the day against its limit. Only a

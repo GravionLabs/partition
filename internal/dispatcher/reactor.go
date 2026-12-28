@@ -51,9 +51,11 @@ func InWork() store.InWork {
 	}
 }
 
-// inWorkOf is InWork with the limits of open items of the repositories.
-func inWorkOf(repos ReadRepositories) store.InWork {
+// inWorkOf is InWork with the limits of open items of the repositories, without
+// the items on a version of the flows that is gone.
+func inWorkOf(repos ReadRepositories, flows *flow.Registry) store.InWork {
 	work := InWork()
+	work.Oldest = flows.Oldest()
 	work.Limits = repos.OpenItemsLimits()
 	return work
 }
@@ -94,7 +96,7 @@ type ReactorOptions struct {
 	// blockers, and the repositories that were not read yet, see
 	// followBlockers; nil knows of none, and then no label is changed.
 	BlockedOf func(repos []string) ([]store.BlockedIssue, []string)
-	// Tracker receives the handover and mirror writes; nil fails each write,
+	// Tracker receives the writes to the tracker; nil fails each write,
 	// and the failure is recorded as an event.
 	Tracker Tracker
 	// CodeHost merges; nil fails each merge, and the failure is recorded as
@@ -122,20 +124,12 @@ type ReactorOptions struct {
 	// which Issues writes; nil, of either, creates none.
 	FlakyIssues func(repo string) bool
 	Issues      IssueTracker
-	// DependencyRepos are the repositories whose red dependency updates and
-	// dependency alerts get an issue, which Dependencies writes; nil, of either, writes none.
+	// DependencyRepos are the repositories whose dependency alerts get an
+	// issue, which Dependencies writes; nil, of either, writes none.
 	// DependencyBase gives their base branch.
 	DependencyRepos []string
 	DependencyBase  func(repo string) string
 	Dependencies    DependencyTracker
-	// CodeScanningRepos are the repositories whose old code scanning alerts get
-	// an issue, which CodeScanning writes; nil, of either, writes none.
-	CodeScanningRepos map[string]config.CodeScanning
-	CodeScanning      CodeScanningTracker
-	// SecretScanningRepos are the repositories whose secret scanning alerts
-	// SecretScanning reads; nil, of either, reads none.
-	SecretScanningRepos []string
-	SecretScanning      SecretScanningTracker
 	// RedBaseRepos are the repositories whose base, when it turns red, gets
 	// a task of the kind flow.KindRedBase.
 	RedBaseRepos []string
@@ -144,10 +138,6 @@ type ReactorOptions struct {
 	RedRepairRepos []string
 	// RedRepairs writes the issues of those repairs.
 	RedRepairs RedRepairTracker
-	// RedReverts are the repositories whose merge that turned the base red is
-	// taken back, with the time the repair has; it needs RedRevertHost.
-	RedReverts    map[string]time.Duration
-	RedRevertHost RedRevertHost
 	// ProposalRepos are the repositories for which the report of a watching
 	// session and the findings of published reports and of project reviews are
 	// written as issues, which Proposals does; nil writes none.
@@ -257,28 +247,20 @@ type Reactor struct {
 	mergeWaits map[string]mergeWait
 	// flakyRetries holds the reports of flaky checks that wait, by repository
 	// and check.
-	flakyRetries map[flakyCheck]retry
-	flakyIssues  func(repo string) bool
-	issues       IssueTracker
-	// dependencyRetries holds the reports of dependency updates that wait.
-	dependencyRetries map[dependencyPull]retry
-	dependencies      DependencyTracker
-	dependencyRepos   []string
+	flakyRetries    map[flakyCheck]retry
+	flakyIssues     func(repo string) bool
+	issues          IssueTracker
+	dependencies    DependencyTracker
+	dependencyRepos []string
 	// alertsMissing holds the repositories whose alerts could not be read
 	// since the start, for one line in the log each.
-	alertsMissing     map[string]bool
-	scanning          CodeScanningTracker
-	codeScanningRepos map[string]config.CodeScanning
-	secrets           SecretScanningTracker
-	secretRepos       []string
-	dependencyBase    func(repo string) string
-	redBaseRepos      []string
-	redRepairRepos    []string
-	redRepairs        RedRepairTracker
-	redRevertRepos    map[string]time.Duration
-	redReverts        RedRevertHost
-	syncHost          SyncHost
-	onboardHost       OnboardHost
+	alertsMissing  map[string]bool
+	dependencyBase func(repo string) string
+	redBaseRepos   []string
+	redRepairRepos []string
+	redRepairs     RedRepairTracker
+	syncHost       SyncHost
+	onboardHost    OnboardHost
 	// syncRetries holds the calls of the sync of releases that failed, by the
 	// key of what is owed.
 	syncRetries     map[string]retry
@@ -355,13 +337,9 @@ func NewReactor(opts ReactorOptions) (*Reactor, error) {
 		closeIssues: opts.CloseIssues, protectedPaths: opts.ProtectedPaths, requiredChecksOnly: opts.RequiredChecksOnly, deleteBranches: opts.DeleteBranches, closed: opts.Closed, retries: map[timedWrite]retry{}, mergeWaits: map[string]mergeWait{},
 		flakyIssues: opts.FlakyIssues, issues: opts.Issues, flakyRetries: map[flakyCheck]retry{},
 		redBaseRepos: opts.RedBaseRepos, redRepairRepos: opts.RedRepairRepos, redRepairs: opts.RedRepairs,
-		redRevertRepos: opts.RedReverts, redReverts: opts.RedRevertHost,
 		syncHost: opts.Sync, onboardHost: opts.Onboard, syncRetries: map[string]retry{},
 		dependencyRepos: opts.DependencyRepos, dependencyBase: opts.DependencyBase,
-		dependencies: opts.Dependencies, dependencyRetries: map[dependencyPull]retry{},
-		alertsMissing: map[string]bool{},
-		scanning:      opts.CodeScanning, codeScanningRepos: opts.CodeScanningRepos,
-		secrets: opts.SecretScanning, secretRepos: opts.SecretScanningRepos,
+		dependencies: opts.Dependencies, alertsMissing: map[string]bool{},
 		releases: opts.ReleasePolicy, releaseHost: opts.Releases, blockedOf: opts.BlockedOf,
 		releaseRepos: opts.ReleaseRepos, milestoneRepos: opts.MilestoneRepos,
 		milestoneNext: map[string]time.Time{}, onDefault: map[string]bool{},
@@ -436,6 +414,9 @@ func (r *Reactor) Run(ctx context.Context) {
 		default:
 		}
 	}
+	if err := r.logHeldBack(ctx); err != nil && ctx.Err() == nil {
+		r.log.Error("reading the open items on a version that is gone failed", "error", err)
+	}
 	go func() {
 		for ctx.Err() == nil {
 			if err := r.store.Listen(ctx, notify); err != nil && ctx.Err() == nil {
@@ -463,7 +444,7 @@ func (r *Reactor) Run(ctx context.Context) {
 }
 
 // ProcessAll fires the timers that are due, reports the flaky checks, the
-// red dependency updates and the dependency alerts and
+// dependency alerts and
 // starts or drops the tasks of red bases, starts the sessions of conflicting
 // release pull requests, notes for the items that wait for their checks that
 // their base has moved, starts the tasks whose rhythm is due, the planning
@@ -496,7 +477,7 @@ func (r *Reactor) Loop() *Loop {
 
 // processAll is one pass of ProcessAll.
 func (r *Reactor) processAll(ctx context.Context) error {
-	failed := errors.Join(r.fireTimers(ctx), r.reportFlaky(ctx), r.reportDependencies(ctx), r.reportAlerts(ctx), r.reportCodeScanning(ctx), r.readSecretScanning(ctx), r.redBases(ctx), r.redRepairsDue(ctx), r.redRevertsDue(ctx), r.syncReleases(ctx), r.checkOnboards(ctx), r.startPlans(ctx), r.runReplay(ctx), r.scheduleRefines(ctx), r.advanceRefines(ctx), r.noteWaits(ctx), r.observePatterns(ctx), r.startRhythms(ctx), r.propose(ctx), r.writeBreakdowns(ctx), r.startBreakdowns(ctx), r.measureProposals(ctx), r.finishReleases(ctx), r.startMilestones(ctx), r.followBlockers(ctx), r.noteBaseMoves(ctx))
+	failed := errors.Join(r.fireTimers(ctx), r.reportFlaky(ctx), r.reportAlerts(ctx), r.redBases(ctx), r.redRepairsDue(ctx), r.syncReleases(ctx), r.checkOnboards(ctx), r.startPlans(ctx), r.runReplay(ctx), r.cleanReplays(ctx), r.scheduleRefines(ctx), r.advanceRefines(ctx), r.noteWaits(ctx), r.observePatterns(ctx), r.startRhythms(ctx), r.propose(ctx), r.writeBreakdowns(ctx), r.startBreakdowns(ctx), r.measureProposals(ctx), r.finishReleases(ctx), r.startMilestones(ctx), r.followBlockers(ctx), r.noteBaseMoves(ctx))
 	items, err := r.store.ItemsBehind(ctx)
 	if err != nil {
 		return errors.Join(failed, err)
@@ -562,7 +543,7 @@ func (r *Reactor) processAll(ctx context.Context) error {
 	}
 	var closes []store.ItemRef
 	for _, kind := range []string{
-		writeClose, writeUnmark, writeMark, flow.ActionCloseRelease, flow.ActionPublishReport, writeDeleteBranch,
+		writeClose, writeUnmark, writeMark, flow.ActionCloseRelease, flow.ActionPublishReport, flow.ActionFileFaults, writeDeleteBranch, writeMirror,
 	} {
 		refs, err := r.store.OpenWrites(ctx, events.TrackerWrite, kind, keyWriteDone)
 		if err != nil {
@@ -608,9 +589,12 @@ func (r *Reactor) processItem(ctx context.Context, ref store.ItemRef, closeDue b
 			// The outcome of a write is no new event for the writes: a
 			// done write of one pass would else try the failed write of
 			// the same pass again.
-			due = due || (ev.Type != events.TrackerWriteFailed && ev.Type != events.TrackerWriteDone)
+			due = due || !outcomeOfWrite(ev.Type)
 			last = ev.Position
 			continue
+		}
+		if held, err := r.isHeldBack(ctx, ref); err != nil || held {
+			return err
 		}
 		// No call to the tracker or code host is ever made for a task, but the
 		// merge of the solution of a conflict.
@@ -633,7 +617,8 @@ func (r *Reactor) processItem(ctx context.Context, ref store.ItemRef, closeDue b
 // events, the enqueued jobs and the processed position are one transaction,
 // held under the advisory lock of the item. It returns the event, or nil
 // when there is none. An item without a row and without an item.accepted has
-// none: its events wait until it is accepted.
+// none: its events wait until it is accepted. Nor has an open item on a version
+// that is gone, see stepGone.
 func (r *Reactor) step(ctx context.Context, ref store.ItemRef) (*store.Event, error) {
 	// One decision sees one state of the repositories.
 	ctx, set := r.pin(ctx)
@@ -666,6 +651,11 @@ func (r *Reactor) step(ctx context.Context, ref store.ItemRef) (*store.Event, er
 			}
 			handled = ev
 			return nil
+		}
+		if r.flows.Gone(item.FlowName, item.FlowVersion) {
+			if handled, ev, err = r.stepGone(ctx, tx, &item, ev); err != nil || ev == nil {
+				return err
+			}
 		}
 		labels, err := acceptedLabels(ev)
 		if err != nil {
@@ -724,6 +714,12 @@ func (r *Reactor) step(ctx context.Context, ref store.ItemRef) (*store.Event, er
 		return nil
 	})
 	return handled, err
+}
+
+// outcomeOfWrite says whether events of the type only record what came of a
+// tracker write.
+func outcomeOfWrite(typ string) bool {
+	return typ == events.TrackerWriteFailed || typ == events.TrackerWriteDone || typ == EventRepairFaultRecorded
 }
 
 // startAnew takes an item whose merge was taken back to where it was before

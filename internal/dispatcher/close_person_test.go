@@ -12,6 +12,7 @@ import (
 
 // A merge of a person closes the issue, whatever step the item was in.
 func TestAMergeByAPersonClosesTheIssueInEveryStep(t *testing.T) {
+	t.Parallel()
 	push := func(e *reactEnv) *store.ClaimedJob {
 		e.t.Helper()
 		if err := e.tracker.Accept(e.ctx, ref(7)); err != nil {
@@ -86,6 +87,7 @@ func (e *reactEnv) closesAsked() int {
 }
 
 func TestTheCloseIsAskedOncePerMerge(t *testing.T) {
+	t.Parallel()
 	for name, order := range map[string][]string{
 		"GitHub first":     {events.SourceGitHub, store.SourceDispatcher},
 		"dispatcher first": {store.SourceDispatcher, events.SourceGitHub},
@@ -115,6 +117,7 @@ func TestTheCloseIsAskedOncePerMerge(t *testing.T) {
 }
 
 func TestAMergeThatIsNotTheItemsIntoTheBaseClosesNothing(t *testing.T) {
+	t.Parallel()
 	for name, merge := range map[string]struct {
 		pull int
 		base string
@@ -136,6 +139,7 @@ func TestAMergeThatIsNotTheItemsIntoTheBaseClosesNothing(t *testing.T) {
 // A dispatcher that finds the pull request merged into another branch reads
 // that with it.
 func TestTheMergeReadsTheBaseOfThePullRequest(t *testing.T) {
+	t.Parallel()
 	state := events.PullState{State: events.StateMerged, Head: headA, BaseRef: "other"}
 	typ, o := (&Reactor{host: &stubHost{reads: []events.PullState{state}}}).merge(t.Context(), ref(7), approvedA)
 	if typ != flow.EventMergeDone || o.BaseRef != "other" || o.Commit != "" {
@@ -146,6 +150,7 @@ func TestTheMergeReadsTheBaseOfThePullRequest(t *testing.T) {
 // A person who reopens the issue keeps it open, and so does a revert: the old
 // merge is seen again and asks nothing.
 func TestAnOldMergeDoesNotCloseTheIssueAgain(t *testing.T) {
+	t.Parallel()
 	for name, reverted := range map[string]bool{"reopened": false, "reverted": true} {
 		t.Run(name, func(t *testing.T) {
 			e, _ := closing(t)
@@ -174,6 +179,7 @@ func TestAnOldMergeDoesNotCloseTheIssueAgain(t *testing.T) {
 // The merge was done before the setting, or before the update that asks for
 // this close: what is in the log and seen again asks nothing.
 func TestAMergeSeenBeforeClosesNothingLater(t *testing.T) {
+	t.Parallel()
 	on := false
 	e := newReactEnv(t, ReactorOptions{CloseIssues: func(string) bool { return on }})
 	e.approve(e.toReview(), headA)

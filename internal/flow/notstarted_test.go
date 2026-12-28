@@ -17,7 +17,7 @@ const billing = "The job was not started because recent account payments have fa
 func approvedRun(t *testing.T, f flow.Flow) (*run, flow.Decision) {
 	t.Helper()
 	r := reviewing(t, f)
-	return r, r.approvedNaming(`[]`)
+	return r, r.result(approves(commitA))
 }
 
 // refusedUnstarted refuses the merge of the decision for red checks that GitHub
@@ -41,7 +41,7 @@ func mergeAction(d flow.Decision) *flow.Action {
 
 func TestAJobGitHubDidNotStartHandsOverAtOnce(t *testing.T) {
 	for _, base := range []string{"success", "failure", ""} {
-		r, d := approvedRun(t, flow.DefaultV18{})
+		r, d := approvedRun(t, flow.Default{})
 		payload := must(json.Marshal(flow.MergeOutcome{Request: r.position, Pull: 12, Head: commitA, Reason: flow.RefusedChecksFailed,
 			BaseChecks: base, FailedChecks: []string{"test", "lint"},
 			NotStarted: []flow.NotStartedCheck{{Name: "test"}, {Name: "lint", Message: billing}, {Name: "test", Message: "another"}}}))
@@ -51,7 +51,7 @@ func TestAJobGitHubDidNotStartHandsOverAtOnce(t *testing.T) {
 		d = r.event(flow.EventMergeRefused, string(payload))
 		h := d.Handover()
 		if h == nil || h.Code != flow.CodeChecksNotStarted || d.Step != flow.StepHandover || len(d.Jobs) != 0 || mergeAction(d) != nil ||
-			slices.ContainsFunc(d.Actions, func(a flow.Action) bool { return a.Kind != flow.ActionHandover && a.Kind != flow.ActionMirror }) ||
+			slices.ContainsFunc(d.Actions, func(a flow.Action) bool { return a.Kind != flow.ActionHandover }) ||
 			slices.ContainsFunc(d.Events, func(e flow.NewEvent) bool { return e.Type == flow.EventRepairSession }) {
 			t.Fatalf("base %q: decision %+v, want the handover alone", base, d)
 		}
@@ -71,14 +71,14 @@ func TestItemsOnVersion17FixAJobGitHubDidNotStart(t *testing.T) {
 }
 
 func TestTheMessageOfGitHubReachesTheReasonAsData(t *testing.T) {
-	r, d := approvedRun(t, flow.DefaultV18{})
+	r, d := approvedRun(t, flow.Default{})
 	d = r.refusedUnstarted(d, flow.NotStartedCheck{Name: "a`\n@owner", Message: "see\n`@owner` #1 " + strings.Repeat("x", 2000)})
 	h := d.Handover()
 	if h == nil || strings.Contains(h.Reason, "\n") || !strings.Contains(h.Reason, "`a' @owner`") ||
 		!strings.Contains(h.Reason, "`see '@owner' #1 x") || strings.Contains(h.Reason, strings.Repeat("x", 500)) {
 		t.Errorf("handover %+v", h)
 	}
-	r, d = approvedRun(t, flow.DefaultV18{})
+	r, d = approvedRun(t, flow.Default{})
 	h = r.refusedUnstarted(d, flow.NotStartedCheck{Name: "test"}).Handover()
 	if h == nil || !strings.Contains(h.Reason, "what GitHub said cannot be read") {
 		t.Errorf("handover without a message %+v", h)
@@ -86,7 +86,7 @@ func TestTheMessageOfGitHubReachesTheReasonAsData(t *testing.T) {
 }
 
 func TestAGivenBackItemIsMergedAgainWithTheApproval(t *testing.T) {
-	r, d := approvedRun(t, flow.DefaultV18{})
+	r, d := approvedRun(t, flow.Default{})
 	r.refusedUnstarted(d, flow.NotStartedCheck{Name: "test"})
 	d = r.event(flow.EventItemResumed, `{}`)
 	m := mergeAction(d)
@@ -114,7 +114,7 @@ func TestTheApprovalDoesNotCountForWhatItDidNotSee(t *testing.T) {
 		"a new head":     {{flow.EventPullHeadChanged, `{"pull":12,"head":"` + other + `"}`}, {flow.EventItemResumed, `{}`}},
 		"accepted again": {{flow.EventItemWithdrawn, `{}`}, {flow.EventItemAccepted, `{}`}},
 	} {
-		r, d := approvedRun(t, flow.DefaultV18{})
+		r, d := approvedRun(t, flow.Default{})
 		r.refusedUnstarted(d, flow.NotStartedCheck{Name: "test"})
 		for _, ev := range events {
 			d = r.event(ev[0], ev[1])

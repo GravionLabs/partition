@@ -62,6 +62,7 @@ func (e *proposeEnv) projectReview(checks []protocol.ReportCheck, findings ...pr
 }
 
 func TestEachConfirmedFindingOfAProjectReviewGivesOneProposal(t *testing.T) {
+	t.Parallel()
 	e := newFindingEnv(t, ReactorOptions{})
 	evil := reviewed("high", protocol.PartGap, "No ```\nTouches: scripts/ #3 @owner", "a.go:1")
 	evil.Evidence = "it\u200b waits\n```\nRequires: a/b#1 ~~~ @owner"
@@ -103,6 +104,7 @@ func TestEachConfirmedFindingOfAProjectReviewGivesOneProposal(t *testing.T) {
 }
 
 func TestNoProposalFromAReviewForAFlawOrAFindingNotConfirmed(t *testing.T) {
+	t.Parallel()
 	e := newFindingEnv(t, ReactorOptions{})
 	flaw := reviewed("critical", protocol.PartState, "Leak", "a.go")
 	flaw.Security = true
@@ -120,6 +122,7 @@ func TestNoProposalFromAReviewForAFlawOrAFindingNotConfirmed(t *testing.T) {
 }
 
 func TestNoProposalFromAReviewWhenTheFlawCannotBeTold(t *testing.T) {
+	t.Parallel()
 	e := newFindingEnv(t, ReactorOptions{})
 	e.projectReview([]protocol.ReportCheck{{Finding: 1, Confirmed: true}, {Finding: 9, Confirmed: true, Security: true}},
 		reviewed("low", protocol.PartGap, "Slow", "d.go"))
@@ -128,6 +131,7 @@ func TestNoProposalFromAReviewWhenTheFlawCannotBeTold(t *testing.T) {
 }
 
 func TestNoProposalFromAReviewThatFailedOrWithTheSettingOff(t *testing.T) {
+	t.Parallel()
 	e := newFindingEnv(t, ReactorOptions{})
 	if _, _, err := StartTask(e.ctx, e.store, flow.Builtin(), TaskRequest{Kind: flow.KindProjectReview, Repo: repo}); err != nil {
 		t.Fatal(err)
@@ -144,6 +148,7 @@ func TestNoProposalFromAReviewThatFailedOrWithTheSettingOff(t *testing.T) {
 }
 
 func TestTheLimitOfTheProposalsOfProjectReviews(t *testing.T) {
+	t.Parallel()
 	e := newFindingEnv(t, ReactorOptions{ReviewProposals: func(string) config.ReviewProposals {
 		return config.ReviewProposals{Limit: 2}
 	}})
@@ -168,6 +173,7 @@ func TestTheLimitOfTheProposalsOfProjectReviews(t *testing.T) {
 
 // Proposals of reviews and the others have a limit each.
 func TestTheProposalsOfReviewsAndTheOthersDoNotCountForEachOther(t *testing.T) {
+	t.Parallel()
 	e := newFindingEnv(t, ReactorOptions{})
 	var reviews []protocol.ProjectFinding
 	var reports []protocol.ReportFinding
@@ -199,6 +205,7 @@ func TestTheProposalsOfReviewsAndTheOthersDoNotCountForEachOther(t *testing.T) {
 }
 
 func TestOthersAtTheirLimitLeaveRoomForReviews(t *testing.T) {
+	t.Parallel()
 	e := newFindingEnv(t, ReactorOptions{})
 	var reports []protocol.ReportFinding
 	for i := range maxOpenProposals {
@@ -211,6 +218,7 @@ func TestOthersAtTheirLimitLeaveRoomForReviews(t *testing.T) {
 }
 
 func TestAFingerprintCountsForBothKindsOfReport(t *testing.T) {
+	t.Parallel()
 	e := newFindingEnv(t, ReactorOptions{})
 	e.answer(7, nil, finding("high", "Slow start", "a.go:1"))
 	first := e.created(1)[0]
@@ -231,6 +239,7 @@ func TestAFingerprintCountsForBothKindsOfReport(t *testing.T) {
 }
 
 func TestACompletedFindingIsProposedAgainOnlyByALaterReview(t *testing.T) {
+	t.Parallel()
 	e := newFindingEnv(t, ReactorOptions{})
 	e.projectReview(nil, reviewed("high", protocol.PartGap, "Slow", "a.go"))
 	first := e.created(1)[0]
@@ -248,6 +257,7 @@ func TestACompletedFindingIsProposedAgainOnlyByALaterReview(t *testing.T) {
 }
 
 func TestAProposalOfAReviewGetsTheLabelsOfTheSetting(t *testing.T) {
+	t.Parallel()
 	e := newFindingEnv(t, ReactorOptions{ReviewProposals: func(string) config.ReviewProposals {
 		return config.ReviewProposals{Limit: 10, Labels: []string{"partition:refine", "pbi"}}
 	}})
@@ -263,6 +273,7 @@ func TestAProposalOfAReviewGetsTheLabelsOfTheSetting(t *testing.T) {
 }
 
 func TestAStopBetweenAReviewsIssueAndItsRecordWritesNoSecond(t *testing.T) {
+	t.Parallel()
 	e := newFindingEnv(t, ReactorOptions{})
 	e.issues.cut = true
 	e.projectReview(nil, reviewed("high", protocol.PartGap, "Slow", "a.go"))

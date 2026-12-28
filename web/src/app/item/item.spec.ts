@@ -192,6 +192,27 @@ describe('ItemPage', () => {
     expect(page()).toContain('basket.go:27');
   });
 
+  it('shows the tier of a session and that of the issue', async () => {
+    const tiers = (issue?: string) =>
+      recorded.map((e) =>
+        e.type === 'job.leased'
+          ? { ...e, data: { ...e.data, tier: 'strong' } }
+          : e.type === 'item.accepted'
+            ? { ...e, data: { ...e.data, tier: issue } }
+            : e,
+      );
+    dispatcher.itemParts = { 0: part(tiers('fast'), 16) };
+    await render();
+    expect(entry('job-1').textContent).toContain('tier strong (issue: fast) · 8 min');
+
+    TestBed.inject(Follower).stop();
+    TestBed.resetTestingModule();
+    // An item accepted before its event carried a tier.
+    dispatcher.itemParts = { 0: part(tiers(), 16) };
+    await render();
+    expect(entry('job-1').textContent).toContain('tier strong · 8 min');
+  });
+
   describe('of a review', () => {
     const commit = 'a'.repeat(40);
     const links = (id: string) =>
@@ -270,6 +291,38 @@ describe('ItemPage', () => {
       expect(page()).not.toContain('gave no evidence');
       // A session that is no review has no such block.
       expect(entry('job-1').querySelector('h4')).toBeNull();
+    });
+
+    it('shows the notes apart from the findings', async () => {
+      dispatcher.findings = {
+        ...findings,
+        reviews: [
+          review('job-3', {
+            notes: [
+              { text: 'A <b>shorter</b> name.', path: 'basket.go' },
+              { text: 'Reads well.' },
+              { text: 'Odd.', path: '../x' },
+            ],
+          }),
+          review('job-2', {}),
+        ],
+      };
+      await render();
+
+      expect(texts(entry('job-3'), 'h4')).toEqual(['Criteria', 'Notes']);
+      expect(texts(entry('job-3'), '.notes li')).toEqual([
+        'A <b>shorter</b> name. basket.go',
+        'Reads well.',
+        'Odd. ../x',
+      ]);
+      expect(links('job-3')).toContainEqual([
+        'basket.go',
+        `https://github.com/acme/shop/blob/${commit}/basket.go`,
+      ]);
+      expect(entry('job-3').querySelectorAll('.notes a').length).toBe(1);
+      expect(entry('job-3').querySelectorAll('.findings li').length).toBe(1);
+      expect(entry('job-3').textContent).toContain('· 1 finding');
+      expect(texts(entry('job-2'), 'h4')).toEqual(['Criteria']);
     });
 
     it('says when a review gave no evidence', async () => {

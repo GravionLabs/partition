@@ -15,6 +15,8 @@ import (
 
 const reportUsage = "partition report --since <time> [--until <time>] [--compare <time> [--compare-until <time>]] [--repo <owner/repo>] [--findings] [--by flow|model] [--format markdown|json]"
 
+const replayReportUsage = "partition report --replay <run> --compare-replay <run> [--by flow|model] [--format markdown|json]"
+
 // parseTime reads an RFC 3339 time, or a day or minute in UTC.
 func parseTime(text string) (time.Time, error) {
 	for _, layout := range []string{time.RFC3339, "2006-01-02T15:04", "2006-01-02 15:04", time.DateOnly} {
@@ -25,8 +27,26 @@ func parseTime(text string) (time.Time, error) {
 	return time.Time{}, fmt.Errorf("%q is not a time, want 2026-12-22, 2026-12-22T08:00 (both UTC) or 2026-12-22T08:00:00+01:00", text)
 }
 
+// reportOfPeriods is the report of one period or a comparison of two.
+type reportOfPeriods interface {
+	Markdown(io.Writer) error
+	ListFindings()
+	GroupBy(string)
+	ReadComplexity(context.Context, *store.Store) error
+}
+
+// writeReport writes the report as markdown or json.
+func writeReport(w io.Writer, r interface{ Markdown(io.Writer) error }, format string) error {
+	if format != "json" {
+		return r.Markdown(w)
+	}
+	enc := json.NewEncoder(w)
+	enc.SetIndent("", "  ")
+	return enc.Encode(r)
+}
+
 // reportCommand prints the figures of a period from the store, or those of two
-// periods beside each other.
+// periods or two replay runs beside each other.
 func reportCommand(args []string, stdout, stderr io.Writer) int {
 	flags := flag.NewFlagSet("report", flag.ContinueOnError)
 	flags.SetOutput(stderr)
@@ -38,13 +58,19 @@ func reportCommand(args []string, stdout, stderr io.Writer) int {
 	by := flags.String("by", "", "also group the figures: flow or model")
 	repo := flags.String("repo", "", "only the items of this owner/repo")
 	format := flags.String("format", "markdown", "markdown or json")
+	replay := flags.String("replay", "", "a replay run to compare with that of --compare-replay")
+	compareReplay := flags.String("compare-replay", "", "the replay run to compare with that of --replay")
 	if err := flags.Parse(args); err != nil {
 		return 2
+	}
+	if *replay != "" || *compareReplay != "" {
+		return replayReport(flags, stdout, stderr)
 	}
 	if flags.NArg() != 0 || *sinceText == "" || (*format != "markdown" && *format != "json") ||
 		(*compareUntilText != "" && *compareText == "") ||
 		(*by != "" && *by != report.ByFlow && *by != report.ByModel) {
 		fmt.Fprintln(stderr, "partition: usage: "+reportUsage)
+		fmt.Fprintln(stderr, "partition: usage: "+replayReportUsage)
 		return 2
 	}
 	until := time.Now()
@@ -83,11 +109,7 @@ func reportCommand(args []string, stdout, stderr io.Writer) int {
 	if err != nil {
 		return fail(err)
 	}
-	var r interface {
-		Markdown(io.Writer) error
-		ListFindings()
-		GroupBy(string)
-	}
+	var r reportOfPeriods
 	targets, err := s.Targets(ctx)
 	if err != nil {
 		return fail(err)
@@ -103,6 +125,9 @@ func reportCommand(args []string, stdout, stderr io.Writer) int {
 		one.Targets = report.Judge(one, targets)
 		r = &one
 	}
+	if err == nil {
+		err = r.ReadComplexity(ctx, s)
+	}
 	if err == nil && *findings {
 		r.ListFindings()
 	}
@@ -112,14 +137,7 @@ func reportCommand(args []string, stdout, stderr io.Writer) int {
 	if *by != "" {
 		r.GroupBy(*by)
 	}
-	if *format == "json" {
-		enc := json.NewEncoder(stdout)
-		enc.SetIndent("", "  ")
-		err = enc.Encode(r)
-	} else {
-		err = r.Markdown(stdout)
-	}
-	if err != nil {
+	if err = writeReport(stdout, r, *format); err != nil {
 		return fail(err)
 	}
 	return 0

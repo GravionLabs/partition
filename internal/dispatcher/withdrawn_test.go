@@ -57,6 +57,7 @@ func (e *reactEnv) hook() *hookHost {
 }
 
 func TestAWithdrawnItemStartsNothingAndAnAcceptanceWaitsForItsSession(t *testing.T) {
+	t.Parallel()
 	e := newReactEnv(t, ReactorOptions{})
 	review := e.toReview()
 	e.withdraw()
@@ -92,6 +93,7 @@ func TestAWithdrawnItemStartsNothingAndAnAcceptanceWaitsForItsSession(t *testing
 }
 
 func TestASessionNoWorkerHasTakenIsDropped(t *testing.T) {
+	t.Parallel()
 	e := newReactEnv(t, ReactorOptions{})
 	e.accept()
 	e.react()
@@ -110,6 +112,7 @@ func TestASessionNoWorkerHasTakenIsDropped(t *testing.T) {
 }
 
 func TestAMergeAskedForBeforeAWithdrawalIsNotDone(t *testing.T) {
+	t.Parallel()
 	// The withdrawal reaches the log after the merge was asked for, during the
 	// read right before the call.
 	ready := func(t *testing.T) (*reactEnv, *hookHost, *store.ClaimedJob) {
@@ -155,26 +158,11 @@ func TestAMergeAskedForBeforeAWithdrawalIsNotDone(t *testing.T) {
 			t.Errorf("merges %+v, step %s, handovers %q", e.host.Merges(), e.step(), e.handovers())
 		}
 	})
-	t.Run("a flow that does not follow withdrawals", func(t *testing.T) {
-		e := newReactEnv(t, ReactorOptions{})
-		err := e.store.InTx(e.ctx, func(ctx context.Context, tx store.Tx) error {
-			return e.store.PutItem(ctx, tx, store.Item{Ref: ref(7), FlowName: "default", FlowVersion: 3, Step: flow.StepNew})
-		})
-		if err != nil {
-			t.Fatal(err)
-		}
-		review := e.toReview()
-		e.checks(events.ConclusionSuccess)
-		e.hook().read = e.withdraw
-		e.approve(review, headA)
-		if item := e.itemState(7); item.FlowVersion != 3 || item.Step != flow.StepMerged || len(e.host.Merges()) != 1 {
-			t.Errorf("item %+v, merges %+v, want v3 to merge as before", item, e.host.Merges())
-		}
-	})
 }
 
 // An item a person has starts anew when its issue is accepted again.
 func TestANewAcceptanceOfAHandedOverItemStartsItAnew(t *testing.T) {
+	t.Parallel()
 	e := newReactEnv(t, repairOff())
 	e.handOver(flow.RoleReview)
 	e.withdraw()

@@ -20,9 +20,9 @@ type FaultIssue struct {
 	Comments []string
 }
 
-// FaultIssues returns the issues of the release by their marks and the known
+// FaultIssues returns the issues of the release or item by their marks and the known
 // ones.
-func (h *CodeHost) FaultIssues(_ context.Context, repo string, release int, since time.Time, known []int) ([]events.FaultIssue, error) {
+func (h *CodeHost) FaultIssues(_ context.Context, repo string, of events.FaultMark, since time.Time, known []int) ([]events.FaultIssue, error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if h.failFaults != nil && !h.lose {
@@ -30,7 +30,7 @@ func (h *CodeHost) FaultIssues(_ context.Context, repo string, release int, sinc
 	}
 	var out []events.FaultIssue
 	for _, f := range h.faults {
-		if f.Repo == repo && (!since.IsZero() && f.Mark.Release == release || slices.Contains(known, f.Number)) {
+		if f.Repo == repo && (!since.IsZero() && f.Mark.SameSource(of) || slices.Contains(known, f.Number)) {
 			out = append(out, f.FaultIssue)
 		}
 	}

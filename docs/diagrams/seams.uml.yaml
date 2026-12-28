@@ -16,9 +16,6 @@ classes:
         name: Resume
         params: item
       - visibility: +
-        name: Mirror
-        params: item, step
-      - visibility: +
         name: Close
         params: item, pull
       - visibility: +
@@ -58,9 +55,6 @@ classes:
       - visibility: +
         name: CarriesPictures
         params: repo, number, facts
-      - visibility: +
-        name: MissingPictures
-        params: repo, number, facts, paths, looked
       - visibility: +
         name: Merge
         params: repo, number, head, method
@@ -112,29 +106,12 @@ classes:
     stereotype: interface
     methods:
       - visibility: +
-        name: ReportDependency
-        params: repo, report
-      - visibility: +
         name: DependencyAlerts
         params: repo
       - visibility: +
         name: ReportAlerts
         params: repo, report
     position: { x: 420, y: 780 }
-  - id: CodeScanningTracker
-    name: CodeScanningTracker
-    stereotype: interface
-    methods:
-      - visibility: +
-        name: CodeScanningAlerts
-        params: repo
-      - visibility: +
-        name: CodeScanningIssues
-        params: repo, since
-      - visibility: +
-        name: ReportCodeScanning
-        params: repo, report
-    position: { x: 840, y: 780 }
   - id: ReleaseHost
     name: ReleaseHost
     stereotype: interface
@@ -162,7 +139,7 @@ classes:
         params: repo, number
       - visibility: +
         name: FaultIssues
-        params: repo, release, since, known
+        params: repo, of, since, known
       - visibility: +
         name: CreateFault
         params: repo, issue
@@ -257,10 +234,6 @@ relations:
     kind: realization
     from: Client
     to: DependencyTracker
-  - id: Client-CodeScanningTracker
-    kind: realization
-    from: Client
-    to: CodeScanningTracker
   - id: Client-ReleaseHost
     kind: realization
     from: Client
@@ -281,10 +254,6 @@ relations:
     kind: realization
     from: Fake
     to: DependencyTracker
-  - id: Fake-CodeScanningTracker
-    kind: realization
-    from: Fake
-    to: CodeScanningTracker
   - id: Fake-ReleaseHost
     kind: realization
     from: Fake

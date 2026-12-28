@@ -31,14 +31,8 @@ export interface Repository {
   flaky_issues: boolean;
   red_base_issues: boolean;
   red_base_repairs?: boolean;
-  red_base_revert?: boolean;
-  red_base_revert_after?: number | null;
   /** Absent in a setting stored before the key, which is off. */
   dependency_issues?: boolean;
-  /** Absent or null without issues of code scanning alerts; the web app does not set it. */
-  code_scanning?: { severity?: string; days?: number; label?: string } | null;
-  /** Absent unless secret scanning alerts are notified; the web app does not set it. */
-  secret_scanning?: boolean;
   proposals: boolean;
   breakdown_issues?: boolean;
   breakdown_label?: string | null;
@@ -98,8 +92,6 @@ export type RepositoryDraft = Record<Switch, boolean> & {
   refineClears: string[];
   reviewProposalsLimit: string;
   openItemsLimit: string;
-  /** Minutes; empty is 60. */
-  revertAfter: string;
   /** "HH:MM"; empty is none. */
   refineTime: string;
   refineZone: string;
@@ -127,7 +119,6 @@ export const newRepository = (base: string, user: string): Repository => ({
   flaky_issues: false,
   red_base_issues: false,
   red_base_repairs: false,
-  red_base_revert: false,
   dependency_issues: false,
   proposals: false,
   observe_patterns: false,
@@ -150,8 +141,6 @@ export const repositoryDraft = (r: Repository): RepositoryDraft => ({
   flaky_issues: r.flaky_issues,
   red_base_issues: r.red_base_issues,
   red_base_repairs: r.red_base_repairs ?? false,
-  red_base_revert: r.red_base_revert ?? false,
-  revertAfter: r.red_base_revert_after?.toString() ?? '',
   dependency_issues: r.dependency_issues ?? false,
   proposals: r.proposals,
   breakdown_issues: r.breakdown_issues ?? false,
@@ -199,9 +188,6 @@ function draftValue(d: RepositoryDraft): Repository {
     flaky_issues: d.flaky_issues,
     red_base_issues: d.red_base_issues,
     red_base_repairs: d.red_base_issues && d.red_base_repairs,
-    red_base_revert: d.red_base_revert,
-    red_base_revert_after:
-      d.red_base_revert && d.revertAfter.trim() ? Number(d.revertAfter) : null,
     dependency_issues: d.dependency_issues,
     proposals: d.proposals,
     breakdown_issues: d.breakdown_issues,
@@ -337,9 +323,6 @@ export function describeRepository(r: Repository | null): string[] {
         ? 'No new item is started'
         : `No new item is started with ${r.open_items_limit} in work`,
     );
-  }
-  if (r.red_base_revert_after != null) {
-    lines.push(`A merge is taken back ${r.red_base_revert_after} minutes after the base turned red`);
   }
   if (r.refine_at != null) {
     lines.push(`Refine runs start at ${r.refine_at}`);

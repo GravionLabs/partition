@@ -224,18 +224,7 @@ func TestAnOlderDispatcherIsWarnedAboutOnce(t *testing.T) {
 }
 
 func TestShareConfig(t *testing.T) {
-	valid, err := os.ReadFile("../../deploy/worker.example.yaml")
-	if err != nil {
-		t.Fatal(err)
-	}
-	load := func(extra string) (Config, error) {
-		path := filepath.Join(t.TempDir(), "worker.yaml")
-		data := strings.Replace(string(valid), "slots: 2", "slots: 4", 1) + "\n" + extra
-		if err := os.WriteFile(path, []byte(data), 0o600); err != nil {
-			t.Fatal(err)
-		}
-		return LoadConfig(path)
-	}
+	load := func(extra string) (Config, error) { return loadFile(t, "slots: 4\n"+extra) }
 	c, err := load("shares:\n  - {repo: acme/shop, slots: 2}\n  - {repo: acme/website, slots: 2}\nlend: true\n")
 	if err != nil || len(c.Shares) != 2 || c.Lend == nil || !*c.Lend {
 		t.Fatalf("%+v, %v", c, err)

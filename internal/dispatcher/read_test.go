@@ -189,7 +189,7 @@ func twoUsers(e *env) {
 					return err
 				}
 				return e.store.PutItem(ctx, tx, store.Item{
-					Ref: store.ItemRef{Repo: r, Number: number}, Owner: user, FlowName: "default", FlowVersion: 1,
+					Ref: store.ItemRef{Repo: r, Number: number}, Owner: user, FlowName: "default", FlowVersion: latestDefault,
 					Step: "implement", State: json.RawMessage(`{"pull":57}`),
 				})
 			})
@@ -231,6 +231,7 @@ func seen(list []protocol.ReadEvent) (repos []string, types []string) {
 }
 
 func TestTheStateAndTheStreamShowAUserOnlyTheirOwn(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, readOptions())
 	runStream(t, e)
 	twoUsers(e)
@@ -336,6 +337,7 @@ func runStream(t *testing.T, e *env) {
 }
 
 func TestTheDataOfAnEventHoldsTheNamedFieldsOnly(t *testing.T) {
+	t.Parallel()
 	for _, tt := range []struct{ source, typ, payload, want string }{
 		{"dispatcher", "item.step_changed", `{"from":"review","to":"merge","x":1}`, `{"from":"review","to":"merge"}`},
 		{"dispatcher", "tracker.write", `{"id":"w","action":{"kind":"handover","reason":"r","code":"c","gates":["g"]}}`, `{"code":"c","kind":"handover","reason":"r"}`},
@@ -362,6 +364,7 @@ func TestTheDataOfAnEventHoldsTheNamedFieldsOnly(t *testing.T) {
 }
 
 func TestTheStateNamesWorkersLimitsAndTheReasonOfAHandover(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, readOptions())
 	mac := e.worker("owner", "mac", 2, repo)
 	resets := start.Add(time.Hour)
@@ -373,7 +376,7 @@ func TestTheStateNamesWorkersLimitsAndTheReasonOfAHandover(t *testing.T) {
 		{Harness: "claude", Account: "fine"},
 	}}, &resp)
 	err := e.store.InTx(e.ctx, func(ctx context.Context, tx store.Tx) error {
-		return e.store.PutItem(ctx, tx, store.Item{Ref: ref(9), FlowName: "default", FlowVersion: 2, Step: "handover", SessionsUsed: 3})
+		return e.store.PutItem(ctx, tx, store.Item{Ref: ref(9), FlowName: "default", FlowVersion: latestDefault, Step: "handover", SessionsUsed: 3})
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -387,18 +390,19 @@ func TestTheStateNamesWorkersLimitsAndTheReasonOfAHandover(t *testing.T) {
 		t.Errorf("worker %+v", w)
 	}
 	// The item has no owner yet: it is that of the repository's user.
-	if i := state.Items[0]; i.User != "owner" || i.HandoverReason != "the checks failed" || i.HandoverCode != "checks_timeout" || i.Pull != 0 || i.SessionsUsed != 3 || i.Flow.Name != "default" || i.Flow.Version != 2 {
+	if i := state.Items[0]; i.User != "owner" || i.HandoverReason != "the checks failed" || i.HandoverCode != "checks_timeout" || i.Pull != 0 || i.SessionsUsed != 3 || i.Flow.Name != "default" || i.Flow.Version != latestDefault {
 		t.Errorf("item %+v", i)
 	}
 }
 
 func TestTheStateMarksItemsNobodyHasToActOn(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, readOptions())
 	e.token("owner", "mac", repo)
 	put := func(repo string, number int, step string) {
 		t.Helper()
 		if err := e.store.InTx(e.ctx, func(ctx context.Context, tx store.Tx) error {
-			return e.store.PutItem(ctx, tx, store.Item{Ref: store.ItemRef{Repo: repo, Number: number}, FlowName: "default", FlowVersion: 1, Step: step})
+			return e.store.PutItem(ctx, tx, store.Item{Ref: store.ItemRef{Repo: repo, Number: number}, FlowName: "default", FlowVersion: latestDefault, Step: step})
 		}); err != nil {
 			t.Fatal(err)
 		}
@@ -436,6 +440,7 @@ func TestTheStateMarksItemsNobodyHasToActOn(t *testing.T) {
 }
 
 func TestTheStreamGoesOnFromThePositionOfTheState(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, readOptions())
 	runStream(t, e)
 	e.token("owner", "mac", repo)
@@ -478,6 +483,7 @@ func TestTheStreamGoesOnFromThePositionOfTheState(t *testing.T) {
 }
 
 func TestReadTokensAndWorkerTokensDoNotStandInForEachOther(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, readOptions())
 	mac := e.worker("owner", "mac", 1, repo)
 	replaced := e.readToken("owner", false)
@@ -534,6 +540,7 @@ func TestReadTokensAndWorkerTokensDoNotStandInForEachOther(t *testing.T) {
 }
 
 func TestAnOpenStreamEndsWhenItsTokenStopsHolding(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, readOptions())
 	e.token("owner", "mac", repo)
 	s := openStream(t, e.ctx, e.http.Client(), e.http.URL, e.readToken("owner", false), 0)
@@ -623,6 +630,7 @@ func TestAStreamOutlivesTheRequestTimeoutAndEndsWithTheDispatcher(t *testing.T) 
 }
 
 func TestTheDispatcherSpeaksHTTP11Only(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, readOptions())
 	url, _, roots, _ := serve(t, e)
 	conn, err := tls.Dial("tcp", strings.TrimPrefix(url, "https://"),
@@ -732,6 +740,7 @@ func TestHeldTransactionsAreThoseThatDoNotEndByThemselves(t *testing.T) {
 }
 
 func TestAStalledReaderHoldsNothingUp(t *testing.T) {
+	t.Parallel()
 	opts := readOptions()
 	opts.StreamWriteTimeout = 3 * time.Second
 	e := newEnv(t, opts)
@@ -775,6 +784,7 @@ func TestAStalledReaderHoldsNothingUp(t *testing.T) {
 }
 
 func TestAStalledReaderDoesNotDelayTheStop(t *testing.T) {
+	t.Parallel()
 	opts := readOptions()
 	opts.StreamWriteTimeout = time.Minute
 	e := newEnv(t, opts)

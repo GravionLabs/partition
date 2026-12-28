@@ -63,6 +63,7 @@ func (e *repairEnv) releases() int {
 }
 
 func TestWithTheSettingOffNoRepairIsReleased(t *testing.T) {
+	t.Parallel()
 	e := newRepairEnv(t, false)
 	e.red(headA, 0, redAnswer)
 	if len(e.repairs.Created()) != 0 || e.releases() != 0 || len(*e.marks) != 0 {
@@ -71,6 +72,7 @@ func TestWithTheSettingOffNoRepairIsReleased(t *testing.T) {
 }
 
 func TestARedBaseLeadsToOneReleasedRepairAlsoAfterARestart(t *testing.T) {
+	t.Parallel()
 	e := newRepairEnv(t, true)
 	e.base(events.BaseRed, headA, 0)
 	e.react()
@@ -137,6 +139,7 @@ func (e *repairEnv) payloadOf(typ string) []byte {
 }
 
 func TestAFlakyCheckAndABrokenRunnerReleaseNothing(t *testing.T) {
+	t.Parallel()
 	for _, cause := range []string{"flaky", "runner"} {
 		e := newRepairEnv(t, true)
 		e.red(headA, 0, strings.Replace(redAnswer, `{"verdict"`, `{"red_cause":"`+cause+`","verdict"`, 1))
@@ -160,6 +163,7 @@ func TestAFlakyCheckAndABrokenRunnerReleaseNothing(t *testing.T) {
 }
 
 func TestABaseGreenBeforeTheRepairStartsTakesTheIssueBack(t *testing.T) {
+	t.Parallel()
 	e := newRepairEnv(t, true)
 	red := e.red(headA, 0, redAnswer)
 	number := e.repairs.Created()[0].Number
@@ -172,6 +176,7 @@ func TestABaseGreenBeforeTheRepairStartsTakesTheIssueBack(t *testing.T) {
 }
 
 func TestARepairThatStartedIsNotTakenBack(t *testing.T) {
+	t.Parallel()
 	e := newRepairEnv(t, true)
 	red := e.red(headA, 0, redAnswer)
 	if err := e.tracker.Accept(e.ctx, ref(e.repairs.Created()[0].Number)); err != nil {
@@ -187,6 +192,7 @@ func TestARepairThatStartedIsNotTakenBack(t *testing.T) {
 }
 
 func TestACheckThatTurnsRedAgainWithinSevenDaysIsOnlyProposed(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		later time.Duration
 		// taken is how long after the base turned red the task ends.
@@ -240,6 +246,7 @@ func TestACheckThatTurnsRedAgainWithinSevenDaysIsOnlyProposed(t *testing.T) {
 }
 
 func TestTwoRepairsTakenBackSwitchTheSettingOff(t *testing.T) {
+	t.Parallel()
 	e := newRepairEnv(t, true)
 	set, err := RepositorySetting(config.Repo{Repo: repo, Base: "main", User: "owner", RedBaseIssues: true, RedBaseRepairs: true})
 	if err != nil {
@@ -296,6 +303,7 @@ func TestTwoRepairsTakenBackSwitchTheSettingOff(t *testing.T) {
 
 // The text of a repair names no path, so what protects the base stays.
 func TestARepairOfAProtectedPathOrAWorkflowIsHandedOver(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		file   string
 		merged bool
@@ -342,6 +350,7 @@ func TestARepairOfAProtectedPathOrAWorkflowIsHandedOver(t *testing.T) {
 // A base that turns red between redBases and redRepairsDue of one pass gets the
 // same task as ever: it is told to write no issue.
 func TestARedBaseSeenFirstByTheRepairStartsTheSameTask(t *testing.T) {
+	t.Parallel()
 	e := newRepairEnv(t, true)
 	e.react()
 	e.base(events.BaseRed, headA, 0)
@@ -359,6 +368,7 @@ func TestARedBaseSeenFirstByTheRepairStartsTheSameTask(t *testing.T) {
 
 // The repair is delivered as every issue: the cost limit holds it back.
 func TestTheCostLimitHoldsARepairBack(t *testing.T) {
+	t.Parallel()
 	e := newRepairEnv(t, true)
 	e.base(events.BaseRed, headA, 0)
 	e.react()
@@ -376,6 +386,7 @@ func TestTheCostLimitHoldsARepairBack(t *testing.T) {
 // One attempt per red phase: a repair that ends in a handover, which tells the
 // owner, gets no second one.
 func TestARepairThatIsHandedOverGetsNoSecondOne(t *testing.T) {
+	t.Parallel()
 	e := newRepairEnv(t, true)
 	e.red(headA, 0, redAnswer)
 	item := ref(e.repairs.Created()[0].Number)

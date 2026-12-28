@@ -24,6 +24,7 @@ import (
 type Via string
 
 const (
+	// ViaWebhook is a delivery, posted or read from the delivery log.
 	ViaWebhook Via = "webhook"
 	ViaReader  Via = "reader"
 )
@@ -40,6 +41,8 @@ type Source struct {
 	logger  *slog.Logger
 	// pinax is nil with the REST reader, see UsePinax.
 	pinax *Pinax
+	// deliveries is nil without the delivery log, see UseDeliveries.
+	deliveries *deliveryLog
 	// labels gives the accept and skip labels of a repository, see UseLabels.
 	labels func(repo string) config.Labels
 	// base gives the base branch of a repository, see UseBases; nil lets a
@@ -470,6 +473,7 @@ func (s *Source) emitAccepted(ctx context.Context, via Via, set Repositories, ke
 	accepted := events.Item{
 		Number: item.Number, BodySHA256: bodyHash(i.Body), Title: i.Title, RequiredTags: i.requiredTags(), Labels: i.labelNames(),
 		Waiting: waiting, Paths: parseTouches(i.Body), CostLimitUSD: parseCostLimit(i.Body),
+		Tier: parseTier(i.Body),
 	}
 	if err := s.releaser(ctx, set, item.Repo, accepted.BodySHA256, mark, &accepted); err != nil {
 		return err
@@ -598,89 +602,20 @@ func (p pull) payload(repo string) events.Pull {
 	return out
 }
 
-// heads returns the last head event of each pull request.
-func (s *Source) heads(ctx context.Context, repo string) (map[int]store.Event, error) {
-	return s.log.LatestPerSubject(ctx, events.SourceGitHub, repo, events.PullOpened, events.PullHeadChanged)
-}
-
-// observeHead appends the head of an open pull request: pull_request.opened
-// for the first one the log sees, else pull_request.head_changed.
-func (s *Source) observeHead(ctx context.Context, via Via, repo string, p pull) error {
-	if p.Number <= 0 || p.Head.SHA == "" {
-		return errors.New("github: a pull request needs a number and a head")
-	}
-	defer s.lock(repo, p.Number)()
-	heads, err := s.heads(ctx, repo)
-	if err != nil {
-		return err
-	}
-	typ := events.PullOpened
-	if _, seen := heads[p.Number]; seen {
-		typ = events.PullHeadChanged
-	}
-	item, err := s.itemOf(ctx, repo, p)
-	if err != nil {
-		return err
-	}
-	return s.emit(ctx, via, typ, events.HeadKey(repo, p.Number, p.Head.SHA), item, p.payload(repo))
-}
-
-func (s *Source) observeClosed(ctx context.Context, via Via, repo string, p pull) error {
-	if p.Number <= 0 || p.Head.SHA == "" {
-		return errors.New("github: a pull request needs a number and a head")
-	}
-	defer s.lock(repo, p.Number)()
-	item, err := s.itemOf(ctx, repo, p)
-	if err != nil {
-		return err
-	}
-	if p.Merged || p.MergedAt != nil {
-		return s.emit(ctx, via, events.PullMerged, events.MergedKey(repo, p.Number), item, p.payload(repo))
-	}
-	return s.emit(ctx, via, events.PullClosed, events.ClosedKey(repo, p.Number, p.Head.SHA), item, p.payload(repo))
-}
-
 // passing are the conclusions of a check suite that do not fail it.
 var passing = map[string]bool{"success": true, "neutral": true, "skipped": true}
 
-// observeChecks appends checks.completed once every check suite of the head
-// with check runs has completed. A suite without runs never completes: GitHub
-// creates one for every app that may write checks. For the pull request of an
+// observeChecks appends checks.completed once every check suite of the head that
+// counts has completed, see readSuites. For the pull request of an
 // item in a repository whose merges wait only for the required checks, success
 // is appended once those have passed, see requiredPassed, and not before.
 func (s *Source) observeChecks(ctx context.Context, via Via, repo string, number int, head string) error {
 	defer s.lock(repo, number)()
-	type suite struct {
-		Status     string `json:"status"`
-		Conclusion string `json:"conclusion"`
-		Runs       int    `json:"latest_check_runs_count"`
-	}
-	var suites []suite
-	err := s.client.pages(ctx, repo, "/commits/{sha}/check-suites", "/commits/"+head+"/check-suites?per_page=100",
-		false, func(body []byte) error {
-			var page struct {
-				Suites []suite `json:"check_suites"`
-			}
-			err := json.Unmarshal(body, &page)
-			suites = append(suites, page.Suites...)
-			return err
-		})
+	suites, err := s.client.readSuites(ctx, repo, head)
 	if err != nil {
 		return err
 	}
-	ran, running, conclusion := false, false, events.ConclusionSuccess
-	for _, su := range suites {
-		switch {
-		case su.Runs == 0:
-		case su.Status != "completed":
-			running = true
-		default:
-			ran = true
-			if !passing[su.Conclusion] {
-				conclusion = events.ConclusionFailure
-			}
-		}
-	}
+	ran, running, conclusion := suites.ran, suites.running, suites.conclusion
 	_, set := s.pin(ctx)
 	requiredOnly := set.RequiredChecksOnly(repo) && conclusion == events.ConclusionSuccess
 	if !ran || (running && !requiredOnly) {
@@ -689,6 +624,19 @@ func (s *Source) observeChecks(ctx context.Context, via Via, repo string, number
 	heads, err := s.heads(ctx, repo)
 	if err != nil {
 		return err
+	}
+	// The event names the item of its pull request and is written once, so the
+	// pull request comes first, also when its delivery failed or is not read.
+	if _, seen := heads[number]; !seen {
+		if err := s.appendPull(ctx, via, repo, number); err != nil {
+			return err
+		}
+		if heads, err = s.heads(ctx, repo); err != nil {
+			return err
+		}
+		if _, seen := heads[number]; !seen {
+			return nil
+		}
 	}
 	if requiredOnly && heads[number].Item != nil {
 		if passed, err := s.requiredPassed(ctx, repo, number, head, running); err != nil || !passed {
@@ -702,7 +650,7 @@ func (s *Source) observeChecks(ctx context.Context, via Via, repo string, number
 	// event back, but a rate limit stops the read as everywhere.
 	var limit *RateLimitError
 	if conclusion == events.ConclusionFailure {
-		checks.Failed, err = s.client.failedChecks(ctx, repo, head)
+		checks.Failed, err = s.client.failedChecks(ctx, repo, head, suites.order)
 		switch {
 		case ctx.Err() != nil:
 			return ctx.Err()

@@ -128,19 +128,10 @@ var (
 		events.TrackerWriteDone: named("kind"), events.TrackerWriteFailed: named("kind error"),
 		store.EventTimerSet: timerFields, store.EventTimerFired: timerFields,
 		events.FlakyReported:            named("repo check commit issue"),
-		events.DependencyReported:       named("repo pull head news issue"),
 		events.DependencyAlertsRead:     named("repo at"),
 		events.DependencyAlertsReported: named("repo issue alerts"),
-		events.CodeScanningRead:         named("repo at"),
-		events.CodeScanningDue:          named("repo batch alerts at"),
-		events.CodeScanningReported:     named("repo issue batch alerts at"),
-		events.SecretScanningRead:       named("repo at"),
-		events.SecretScanningOpen:       named("repo at new"),
 		events.SyncStopped:              named("repo pull reason budget task proposed"),
-		events.RedRevertOpened:          viewerRevertFields,
-		events.RedRevertMerged:          viewerRevertFields,
-		events.RedRevertDone:            viewerRevertFields,
-		events.RedRevertAsked:           viewerRevertFields,
+		events.SyncCommentDropped:       named("repo pull code"),
 	}
 
 	viewerGitHubFields = map[string]fields{
@@ -155,8 +146,6 @@ var (
 
 		events.ReleaseConflicting: viewerReleaseFields, events.ReleaseClean: viewerReleaseFields,
 	}
-
-	viewerRevertFields = named("repo pull item commit revert_pull number reason").with("check", named("name url"))
 
 	viewerReleaseFields = named("repo pull branch head base_branch base")
 

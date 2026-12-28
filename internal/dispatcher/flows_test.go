@@ -32,9 +32,7 @@ flows:
   standard: {flow: default}
   careful:
     flow: default
-    version: 8
-    steps: {review: "off"}
-    gates: [approved-commit]
+    version: 17
     roles: {implement: {prompt: prompt-marker.md}}
   draft: {flow: draft}
 routes:
@@ -94,6 +92,7 @@ func routeNames(routes []protocol.ReadRoute) []string {
 }
 
 func TestFlowsNameEveryVersionAndTheRoutesAReaderMaySee(t *testing.T) {
+	t.Parallel()
 	file := flowsFile(t)
 	e := newWebEnvWith(t, Options{Repositories: func() ReadRepositories { return file }})
 	for _, user := range []string{"owner", "guest", "other"} {
@@ -131,7 +130,7 @@ func TestFlowsNameEveryVersionAndTheRoutesAReaderMaySee(t *testing.T) {
 		for _, v := range f.Versions {
 			got = append(got, v.Version)
 			versions++
-			registered, ok := registry.Get(f.Name, v.Version)
+			registered, ok := registry.Registered(f.Name, v.Version)
 			if !ok {
 				t.Fatalf("%s v%d is not registered", f.Name, v.Version)
 			}
@@ -162,10 +161,8 @@ func TestFlowsNameEveryVersionAndTheRoutesAReaderMaySee(t *testing.T) {
 	}
 
 	latest, _ := registry.Latest("default")
-	careful := protocol.ReadRoute{Repo: repo, Label: "careful", Policy: "careful", Flow: "default", Version: 8,
-		StepsOff: []string{"review"}, Gates: []string{"approved-commit"}}
-	standard := protocol.ReadRoute{Policy: "standard", Flow: "default", Version: latest.Version(),
-		StepsOff: []string{}, Gates: []string{}}
+	careful := protocol.ReadRoute{Repo: repo, Label: "careful", Policy: "careful", Flow: "default", Version: 17}
+	standard := protocol.ReadRoute{Policy: "standard", Flow: "default", Version: latest.Version()}
 	owner := []string{repo + "|careful|careful", "|docs|draft", "||standard"}
 	guest := []string{strings.ToUpper(otherRepo) + "||draft", "|docs|draft", "||standard"}
 	every := []string{owner[0], guest[0], "GravionLabs/gone||draft", "|docs|draft", "||standard"}
@@ -200,6 +197,7 @@ func TestFlowsNameEveryVersionAndTheRoutesAReaderMaySee(t *testing.T) {
 }
 
 func TestFlowsNeedAReader(t *testing.T) {
+	t.Parallel()
 	e := newWebEnv(t)
 	worker := e.worker("alice", "w", 1)
 	for _, token := range []string{"", "nonsense", worker} {

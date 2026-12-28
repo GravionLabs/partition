@@ -10,8 +10,8 @@ type Share struct {
 	Slots int    `yaml:"slots" json:"slots"`
 }
 
-// WorkerValues are the keys of worker.yaml that may be in the store. A nil
-// value is not set.
+// WorkerValues are the settings of a worker that the store holds. A path, a
+// command or an argument is never among them. A nil value is not set.
 type WorkerValues struct {
 	Slots *int `yaml:"slots,omitempty" json:"slots,omitempty"`
 	// Shares that are set and empty divide nothing.
@@ -20,10 +20,6 @@ type WorkerValues struct {
 	// TimeLimit and Grace are Go durations, "30m".
 	TimeLimit *string `yaml:"time_limit,omitempty" json:"time_limit,omitempty"`
 	Grace     *string `yaml:"grace,omitempty" json:"grace,omitempty"`
-	// Repositories and WorktreeDir are relative: the first to the root of the
-	// worker, the second to a clone.
-	Repositories *string `yaml:"repositories,omitempty" json:"repositories,omitempty"`
-	WorktreeDir  *string `yaml:"worktree_dir,omitempty" json:"worktree_dir,omitempty"`
 	// Tiers is the model and effort of a tier, by harness and tier.
 	Tiers map[string]map[string]TierValues `yaml:"tiers,omitempty" json:"tiers,omitempty"`
 }

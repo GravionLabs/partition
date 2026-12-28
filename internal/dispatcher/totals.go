@@ -143,6 +143,9 @@ func (c *totalsCache) work(key totalsKey, a *totalsAnswer, run *totalsRun, backg
 		if p := recover(); p != nil {
 			run.err = fmt.Errorf("the figures were not worked out: %v", p)
 		}
+		if run.err != nil && background && c.log != nil {
+			c.log.Error("figures of a period not read", "answer", key.kind, "repo", key.repo, "error", run.err)
+		}
 		c.mu.Lock()
 		a.running = nil
 		if run.err == nil {
@@ -152,9 +155,6 @@ func (c *totalsCache) work(key totalsKey, a *totalsAnswer, run *totalsRun, backg
 		}
 		close(run.done)
 		c.mu.Unlock()
-		if run.err != nil && background && c.log != nil {
-			c.log.Error("figures of a period not read", "answer", key.kind, "repo", key.repo, "error", run.err)
-		}
 	}()
 	run.data, at, run.err = work()
 }

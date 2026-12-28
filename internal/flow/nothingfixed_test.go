@@ -20,7 +20,7 @@ func reviewing(t *testing.T, f flow.Flow) *run {
 	t.Helper()
 	r, _ := newRunOf(t, f, flow.DefaultPolicy("owner", "main"))
 	r.policy.Budget = 20
-	r.implemented("")
+	r.implemented()
 	r.reviewed()
 	return r
 }
@@ -58,7 +58,7 @@ func handsOverForNothingFixed(t *testing.T, d flow.Decision) string {
 }
 
 func TestTheSecondFixThatChangesNothingHandsOver(t *testing.T) {
-	r := reviewing(t, flow.DefaultV15{})
+	r := reviewing(t, flow.Default{})
 	r.goesOn(r.round(commitA, commitA), commitA)
 	reason := handsOverForNothingFixed(t, r.round(commitA, commitA))
 	for _, want := range []string{"#12", commitA, "read the last finding, decide it, and change the issue or the branch before you give the item back"} {
@@ -71,7 +71,7 @@ func TestTheSecondFixThatChangesNothingHandsOver(t *testing.T) {
 // The review of a disturbance does not start a repair session either: the
 // repair step stays untouched.
 func TestNothingFixedStartsNoRepair(t *testing.T) {
-	r := reviewing(t, flow.DefaultV15{})
+	r := reviewing(t, flow.Default{})
 	r.goesOn(r.round(commitA, commitA), commitA)
 	d := r.round(commitA, commitA)
 	if slices.ContainsFunc(d.Events, func(e flow.NewEvent) bool { return e.Type == flow.EventRepairSession }) {
@@ -81,7 +81,7 @@ func TestNothingFixedStartsNoRepair(t *testing.T) {
 }
 
 func TestAnApprovalAfterTheFirstGoesOnToTheMerge(t *testing.T) {
-	r := reviewing(t, flow.DefaultV15{})
+	r := reviewing(t, flow.Default{})
 	r.goesOn(r.round(commitA, commitA), commitA)
 	if d := r.result(approves(commitA)); d.Step != flow.StepMerge || !merges(d) {
 		t.Fatalf("decision %+v, want the merge", d)
@@ -90,14 +90,14 @@ func TestAnApprovalAfterTheFirstGoesOnToTheMerge(t *testing.T) {
 
 func TestWhatStartsTheCountAnew(t *testing.T) {
 	t.Run("a fix with a new head", func(t *testing.T) {
-		r := reviewing(t, flow.DefaultV15{})
+		r := reviewing(t, flow.Default{})
 		r.goesOn(r.round(commitA, commitA), commitA)
 		r.goesOn(r.round(commitA, commitB), commitB)
 		r.goesOn(r.round(commitB, commitB), commitB)
 		handsOverForNothingFixed(t, r.round(commitB, commitB))
 	})
 	t.Run("a new head that GitHub reports before the result", func(t *testing.T) {
-		r := reviewing(t, flow.DefaultV15{})
+		r := reviewing(t, flow.Default{})
 		r.goesOn(r.round(commitA, commitA), commitA)
 		job(t, r.result(changesAt(commitA)), flow.RoleFix)
 		r.event(flow.EventPullHeadChanged, `{"pull":12,"head":"`+commitB+`","head_ref":"agent/7-delivery"}`)
@@ -105,16 +105,16 @@ func TestWhatStartsTheCountAnew(t *testing.T) {
 		r.goesOn(r.round(commitB, commitB), commitB)
 	})
 	t.Run("an approval", func(t *testing.T) {
-		r := reviewing(t, flow.DefaultV15{})
+		r := reviewing(t, flow.Default{})
 		r.goesOn(r.round(commitA, commitA), commitA)
-		r.refused(r.result(approves(commitA)), flow.RefusedChecksFailed)
-		// The fix for the red check changes nothing either.
+		r.refused(r.result(approves(commitA)), flow.RefusedConflict)
+		// The session for the conflict changes nothing either.
 		r.goesOn(r.fixEnds(commitA), commitA)
 		r.goesOn(r.round(commitA, commitA), commitA)
 		handsOverForNothingFixed(t, r.round(commitA, commitA))
 	})
 	handedOver := func(t *testing.T) *run {
-		r := reviewing(t, flow.DefaultV15{})
+		r := reviewing(t, flow.Default{})
 		r.goesOn(r.round(commitA, commitA), commitA)
 		handsOverForNothingFixed(t, r.round(commitA, commitA))
 		return r
@@ -135,7 +135,7 @@ func TestWhatStartsTheCountAnew(t *testing.T) {
 		afterwards(t, r, r.event(flow.EventItemAccepted, `{}`))
 	})
 	t.Run("giving it back after one", func(t *testing.T) {
-		r := reviewing(t, flow.DefaultV15{})
+		r := reviewing(t, flow.Default{})
 		r.goesOn(r.round(commitA, commitA), commitA)
 		r.event(flow.EventItemTakenOver, `{"by":"owner"}`)
 		r.event(flow.EventJobResult, `{"outcome":"cancelled"}`)
@@ -152,7 +152,7 @@ func TestASessionWithoutAResultNeitherCountsNorStartsAnew(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			// Before the first: it does not count.
-			r := reviewing(t, flow.DefaultV15{})
+			r := reviewing(t, flow.Default{})
 			job(t, r.result(changesAt(commitA)), flow.RoleFix)
 			job(t, disturb(r), flow.RoleFix)
 			r.goesOn(r.fixEnds(commitA), commitA)
@@ -175,16 +175,12 @@ func TestAFixForSomethingElseDoesNotCount(t *testing.T) {
 		}
 	}
 	for name, fix := range map[string]func(t *testing.T, r *run){
-		"a red check":      refused(flow.RefusedChecksFailed),
-		"missing pictures": refused(flow.RefusedNoPictures),
-		"a conflict": func(t *testing.T, r *run) {
-			d := r.refused(r.result(approves(commitA)), flow.RefusedConflict)
-			job(t, d, flow.RoleFix)
-			r.goesOn(r.fixEnds(commitA), commitA)
-		},
+		// Only a version before 19 reviews the head after it.
+		"a red check": refused(flow.RefusedChecksFailed),
+		"a conflict":  refused(flow.RefusedConflict),
 	} {
 		t.Run(name, func(t *testing.T) {
-			r := reviewing(t, flow.DefaultV15{})
+			r := reviewing(t, flow.DefaultV18{})
 			fix(t, r)
 			r.goesOn(r.round(commitA, commitA), commitA)
 			handsOverForNothingFixed(t, r.round(commitA, commitA))
@@ -199,7 +195,7 @@ func TestAFixForSomethingElseDoesNotCount(t *testing.T) {
 		r.goesOn(r.fixEnds(head), head)
 	}
 	t.Run("a conflict between two neither counts nor starts anew", func(t *testing.T) {
-		r := reviewing(t, flow.DefaultV15{})
+		r := reviewing(t, flow.Default{})
 		if d := r.round(commitA, commitA); d.Step != flow.StepReview {
 			t.Fatalf("decision %+v", d)
 		}
@@ -207,7 +203,7 @@ func TestAFixForSomethingElseDoesNotCount(t *testing.T) {
 		handsOverForNothingFixed(t, r.round(commitA, commitA))
 	})
 	t.Run("a conflict solved with a new head starts anew", func(t *testing.T) {
-		r := reviewing(t, flow.DefaultV15{})
+		r := reviewing(t, flow.Default{})
 		r.round(commitA, commitA)
 		conflictBeforeReview(t, r, commitC)
 		r.goesOn(r.round(commitC, commitC), commitC)
@@ -217,7 +213,7 @@ func TestAFixForSomethingElseDoesNotCount(t *testing.T) {
 func TestTheReasonHasTheSummaryOfTheLastSessionAsData(t *testing.T) {
 	last := func(t *testing.T, summary string) string {
 		t.Helper()
-		r := reviewing(t, flow.DefaultV15{})
+		r := reviewing(t, flow.Default{})
 		r.goesOn(r.round(commitA, commitA), commitA)
 		job(t, r.result(changesAt(commitA)), flow.RoleFix)
 		data, err := json.Marshal(summary)
@@ -242,12 +238,5 @@ func TestTheReasonHasTheSummaryOfTheLastSessionAsData(t *testing.T) {
 		if got := last(t, empty); !strings.HasSuffix(got, "of the last session it gave no summary") {
 			t.Errorf("%q: reason %q", empty, got)
 		}
-	}
-}
-
-func TestEarlierVersionsReviewAgain(t *testing.T) {
-	r := reviewing(t, flow.DefaultV14{})
-	for range 3 {
-		r.goesOn(r.round(commitA, commitA), commitA)
 	}
 }

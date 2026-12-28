@@ -59,6 +59,7 @@ func (e *webEnv) events() int {
 }
 
 func TestPauseAndUnpauseFollowTheRoles(t *testing.T) {
+	t.Parallel()
 	e := newPeopleEnv(t, Options{})
 	both := `{"repo":"` + repo + `"}`
 	other := `{"repo":"` + otherRepo + `"}`
@@ -109,6 +110,7 @@ func TestPauseAndUnpauseFollowTheRoles(t *testing.T) {
 }
 
 func TestAPauseFromTheWebKeepsItsReasonAndSaysWhatHolds(t *testing.T) {
+	t.Parallel()
 	e := newPeopleEnv(t, Options{})
 	admin := e.access("owner", "boss")
 	if status, body := e.write(admin, protocol.PathPause, `{"reason":" upgrade "}`); status != http.StatusOK {
@@ -137,6 +139,7 @@ func TestAPauseFromTheWebKeepsItsReasonAndSaysWhatHolds(t *testing.T) {
 }
 
 func TestTheSlotLimitFollowsTheRoles(t *testing.T) {
+	t.Parallel()
 	e := settingsEnv(t)
 	limit := func(user, slots string) string {
 		return `{"user":"` + user + `","worker":"box","slots":` + slots + `}`
@@ -187,6 +190,7 @@ func TestTheSlotLimitFollowsTheRoles(t *testing.T) {
 }
 
 func TestTheSlotLimitHasAnEndAndTheChecksOfTheCommand(t *testing.T) {
+	t.Parallel()
 	e := settingsEnv(t)
 	token := e.access("owner", "hand")
 	until := e.clock.Now().Add(time.Hour).UTC().Truncate(time.Second)
@@ -224,6 +228,7 @@ func TestTheSlotLimitHasAnEndAndTheChecksOfTheCommand(t *testing.T) {
 }
 
 func TestGivingAnItemBackFollowsTheRightsOfTheTakeOver(t *testing.T) {
+	t.Parallel()
 	e := newPeopleEnv(t, Options{})
 	for i, tc := range []struct {
 		name  string
@@ -246,7 +251,7 @@ func TestGivingAnItemBackFollowsTheRightsOfTheTakeOver(t *testing.T) {
 		{"both, other without owner", []string{"boss", "hand"}, otherRepo, "", 200, "guest"},
 	} {
 		number := 10 + i
-		e.item(tc.repo, number, tc.owner, "default", 7, flow.StepHandover)
+		e.item(tc.repo, number, tc.owner, "default", latestDefault, flow.StepHandover)
 		before := e.events()
 		status, body := e.write(e.access("owner", tc.roles...), protocol.PathGiveBack, takeOverBody(tc.repo, number))
 		code := protocol.RefusedNoRight
@@ -271,23 +276,25 @@ func TestGivingAnItemBackFollowsTheRightsOfTheTakeOver(t *testing.T) {
 }
 
 func TestARefusedGiveBackHasAFixedCode(t *testing.T) {
+	t.Parallel()
 	e := newPeopleEnv(t, Options{})
 	token := e.access("owner", "hand")
 	for i, tc := range []struct {
 		name    string
+		flow    string
 		version int
 		step    string
 		// An event that was not decided yet.
 		source, typ string
 		code        string
 	}{
-		{"in work", 7, flow.StepImplement, "", "", protocol.RefusedNotHandedOver},
-		{"final", 2, flow.StepHandover, "", "", protocol.RefusedFinal},
-		{"withdrawn", 7, flow.StepHandover, "github", "item.withdrawn", protocol.RefusedWithdrawn},
-		{"given back", 7, flow.StepHandover, store.SourceDispatcher, "given", protocol.RefusedGivenBack},
+		{"in work", "default", latestDefault, flow.StepImplement, "", "", protocol.RefusedNotHandedOver},
+		{"final", "draft", 1, flow.StepHandover, "", "", protocol.RefusedFinal},
+		{"withdrawn", "default", latestDefault, flow.StepHandover, "github", "item.withdrawn", protocol.RefusedWithdrawn},
+		{"given back", "default", latestDefault, flow.StepHandover, store.SourceDispatcher, "given", protocol.RefusedGivenBack},
 	} {
 		number := 10 + i
-		e.item(repo, number, "owner", "default", tc.version, tc.step)
+		e.item(repo, number, "owner", tc.flow, tc.version, tc.step)
 		switch tc.typ {
 		case "":
 		case "given":
@@ -305,6 +312,7 @@ func TestARefusedGiveBackHasAFixedCode(t *testing.T) {
 
 // A give-back of the web app does what item resume does: the item goes on.
 func TestAGiveBackFromTheWebAppGoesOn(t *testing.T) {
+	t.Parallel()
 	w := newWebEnvWith(t, Options{RepoUsers: map[string]string{repo: "owner"}})
 	e := newReactOn(t, w.env, repairOff())
 	if err := e.store.LinkAccount(e.ctx, "owner", "a-owner"); err != nil {
@@ -326,8 +334,9 @@ func TestAGiveBackFromTheWebAppGoesOn(t *testing.T) {
 }
 
 func TestTheWritesAreForSignedInPeopleOnTheWebListenerOnly(t *testing.T) {
+	t.Parallel()
 	e := settingsEnv(t)
-	e.item(repo, 10, "owner", "default", 7, flow.StepHandover)
+	e.item(repo, 10, "owner", "default", latestDefault, flow.StepHandover)
 	writes := map[string]string{
 		protocol.PathPause:    `{}`,
 		protocol.PathPriority: `{"repo":"` + repo + `","number":10,"priority":"low"}`,
@@ -377,6 +386,7 @@ func TestTheWritesAreForSignedInPeopleOnTheWebListenerOnly(t *testing.T) {
 // What the store could not take is refused as another shape before it, not as a
 // failure of the dispatcher.
 func TestMalformedValuesOfAWriteAreRefusedAsInvalid(t *testing.T) {
+	t.Parallel()
 	e := settingsEnv(t)
 	token := e.access("owner", "boss", "hand")
 	before := e.events()
@@ -406,6 +416,7 @@ func TestMalformedValuesOfAWriteAreRefusedAsInvalid(t *testing.T) {
 }
 
 func TestAPauseFromTheWebStopsNewItemsOnlyOrEverything(t *testing.T) {
+	t.Parallel()
 	e := newPeopleEnv(t, Options{})
 	admin := e.access("owner", "boss")
 	for _, step := range []struct{ body, changed, kind string }{

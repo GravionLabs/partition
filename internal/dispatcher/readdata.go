@@ -33,8 +33,8 @@ func (f fields) with(key string, below fields) fields {
 }
 
 var (
-	itemFields  = named("number required_tags waiting")
-	jobFields   = named("job lease worker expires_at")
+	itemFields  = named("number required_tags waiting tier")
+	jobFields   = named("job lease worker expires_at tier")
 	mergeFields = named("pull head commit reason")
 	readFields  = named("pull head conflict")
 	fixFields   = named("pull head conflicts repairs budget cause reason")

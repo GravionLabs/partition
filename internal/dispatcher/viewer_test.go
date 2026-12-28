@@ -79,6 +79,7 @@ func (r *takenLines) keys() string {
 }
 
 func TestEveryEventIsSentToTheViewerWithItsNamedFields(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, Options{})
 	sender, viewer := shipper(t)
 	d, gh := store.SourceDispatcher, events.SourceGitHub
@@ -165,6 +166,7 @@ func TestEveryEventIsSentToTheViewerWithItsNamedFields(t *testing.T) {
 }
 
 func TestSendingGoesOnAfterARestartWithAtMost24Hours(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, Options{})
 	var got takenLines
 	e.add("dispatcher", "a", "item.resumed", 1, `{}`)
@@ -194,6 +196,7 @@ func TestSendingGoesOnAfterARestartWithAtMost24Hours(t *testing.T) {
 }
 
 func TestSendingSendsMoreThanOneBatch(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, Options{})
 	for i := range viewerBatch + 1 {
 		e.add("dispatcher", fmt.Sprint(i), "item.resumed", 1, `{}`)
@@ -207,6 +210,7 @@ func TestSendingSendsMoreThanOneBatch(t *testing.T) {
 
 // An event with a smaller log position that commits after a later one is sent.
 func TestAnEventThatCommitsLateIsSent(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, Options{})
 	var got takenLines
 	tx, err := e.pool.Begin(e.ctx)
@@ -237,6 +241,7 @@ func TestAnEventThatCommitsLateIsSent(t *testing.T) {
 
 // A viewer that fails gets the same events again; none counts as sent.
 func TestEventsTheViewerDidNotTakeAreSentAgain(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, Options{})
 	e.add("dispatcher", "a", "item.resumed", 1, `{}`)
 	sender, viewer := shipper(t)
@@ -266,6 +271,7 @@ func (v *stuckViewer) Deliver(ctx context.Context, _ []logs.Line) error {
 }
 
 func TestAViewerThatIsDownHoldsNoTransactionAndDoesNotSlowTheLoop(t *testing.T) {
+	t.Parallel()
 	e := newReactEnv(t, ReactorOptions{})
 	e.server.viewerEvery = 10 * time.Millisecond
 	e.add("dispatcher", "a", "item.resumed", 1, `{}`)
@@ -311,6 +317,7 @@ func TestAViewerThatIsDownHoldsNoTransactionAndDoesNotSlowTheLoop(t *testing.T) 
 // the fields and values of web/src/testing/log-search.json: the lines must
 // have them.
 func TestTheSearchesOfTheWebAppFindTheLines(t *testing.T) {
+	t.Parallel()
 	data, err := os.ReadFile("../../web/src/testing/log-search.json")
 	if err != nil {
 		t.Fatal(err)

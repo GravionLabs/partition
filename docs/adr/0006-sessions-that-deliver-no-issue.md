@@ -90,6 +90,8 @@ A task pushes nothing and merges nothing.
 - The dispatcher enforces its own side: the decision of a task flow may hold no `merge`, `read_pull`, `handover`, `resume`, `mirror` or `close`, and no `Tracker` or `CodeHost` call is made with the reference of a task. A write about an issue names that issue in the action.
 - **The session is not fenced.** It runs with the login of the worker, so "pushes nothing" and the limits below are rules of its prompt. Fencing would need a token per session with fewer rights; that is not part of this decision.
 
+**Note of 2026-12-28** (#1149): the action `mirror` is gone ([ADR 0004](0004-events-dispatcher-workers-and-jobs.md#adapters)), so no decision holds one.
+
 Each kind of task names what it may write, in its flow and its prompt:
 
 | Kind | May write |
@@ -106,7 +108,19 @@ Each kind of task names what it may write, in its flow and its prompt:
 
 **Note of 2026-12-27, proposed** (#529, [ADR 0020](0020-held-back-scenarios-and-acceptance-by-itself.md#what-changes-in-other-adrs)): an acceptance that is given held-back scenarios writes nothing and returns a report, from which the dispatcher writes the issues. The dispatcher also starts an acceptance by itself when a Feature is done, where the repository switches that on.
 
+**Note of 2026-12-27** (#1140): a session reports and the dispatcher writes. The `repair` session of an item, which is no task, wrote issues and comments about faults that are not of its change by itself; now it reports them in `faults` of its result, and the dispatcher writes them with the code it has for `candidate`. `acceptance`, `red-base` and `learn` are to follow if they stay; until then the table holds for them.
+
 A new kind adds its row in the pull request that adds it. No task ever sets `ready` or the accept label, or changes the body of an issue.
+
+**Note of 2026-12-28** (#1141): what the code does where the text above says otherwise. `sync` and `onboard` push, so "a task pushes nothing and merges nothing" does not hold for them: `sync` pushes its own branch, and the dispatcher merges its pull request once another session approved it; `onboard` pushes its own branch and merges nothing. `learn` writes nothing: it returns proposals, and the dispatcher writes the issues. The table lacks these kinds:
+
+| Kind | May write |
+| :-- | :-- |
+| sync (#447) | the merge of the default branch and its fixes on its branch `partition/sync-…`, and one pull request into the release branch; the dispatcher merges it |
+| onboard | the branch of the session and one pull request, which no flow reviews or merges |
+| refine-answers | nothing; it returns the new texts of a refine run |
+| breakdown | nothing; it returns proposed issues that a second session checks, and the dispatcher may write them as sub-issues |
+| release-check | nothing; it returns a report per point, from which the dispatcher writes proposals |
 
 **Note of 2026-12-27, proposed** (#535, [ADR 0021](0021-triage-of-outside-issues-signals-and-dependency-updates.md#what-changes-in-other-adrs)): a kind `triage` writes nothing and returns fixed fields; the dispatcher writes one comment on the new issue of an author without write access. Its session has no tools.
 

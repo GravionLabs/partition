@@ -40,44 +40,10 @@ func usableHarnesses(registered []byte, accounts []protocol.Account) ([]string, 
 	return usable, nil
 }
 
-// noToolsHarnesses returns the harnesses with which a worker says it runs a
-// session without tools.
-func noToolsHarnesses(registered []byte) ([]string, error) {
-	harnesses, err := registeredHarnesses(registered)
-	if err != nil {
-		return nil, err
-	}
-	names := []string{}
-	for _, h := range harnesses {
-		if h.NoTools {
-			names = append(names, h.Harness)
-		}
-	}
-	return names, nil
-}
-
-// runnableHarnesses returns both: those usable now and those for a session
-// without tools.
-func runnableHarnesses(registered []byte, accounts []protocol.Account) (usable, noTools []string, err error) {
-	if usable, err = usableHarnesses(registered, accounts); err != nil {
-		return nil, nil, err
-	}
-	noTools, err = noToolsHarnesses(registered)
-	return usable, noTools, err
-}
-
 func registeredHarnesses(registered []byte) ([]protocol.Harness, error) {
 	var harnesses []protocol.Harness
 	if err := json.Unmarshal(registered, &harnesses); err != nil {
 		return nil, fmt.Errorf("store: harnesses of a worker: %w", err)
 	}
 	return harnesses, nil
-}
-
-// harnessRegistered holds when a worker with the registered harnesses has that
-// of the job j and, for a session without tools, says that it runs one with it.
-func harnessRegistered(harnesses string) string {
-	return `EXISTS (SELECT 1 FROM jsonb_array_elements(` + harnesses + `) h
-		WHERE h->>'harness' = j.args->'session'->>'harness'
-			AND (j.args->'session'->'no_tools' IS NULL OR (h->>'no_tools')::boolean))`
 }

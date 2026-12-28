@@ -1,4 +1,5 @@
 import type { ReadFlows, ReadIdleHolder, ReadItem, ReadState, ReadTask, ReadWaitingJob, ReadWorker } from '../data/read';
+import { flowVersion } from '../data/flow-version';
 import type { PriorityTarget } from '../item/priority';
 import { blockerLinks } from './waits-for';
 
@@ -58,7 +59,6 @@ export interface StepTag {
 const stepIcons: Record<string, string> = {
   new: 'pi pi-plus-circle',
   implement: 'pi pi-code',
-  checks: 'pi pi-list-check',
   review: 'pi pi-eye',
   fix: 'pi pi-wrench',
   repair: 'pi pi-hammer',
@@ -147,8 +147,7 @@ export function repositories(state: ReadState, selected: string): string[] {
     ...(state.blocked_issues ?? []),
     ...(state.releases ?? []).filter((r) => r.open && r.needs_person),
     ...(state.tasks ?? []).filter((t) => t.step === 'failed'),
-    ...(state.red_bases ?? []),
-    ...(state.unreadable_repos ?? []),
+    ...[state.red_bases ?? [], state.untold_releases ?? [], state.unreadable_repos ?? []].flat(),
   ].map((entry) => entry.repo);
   return [...new Set([...all, ...(state.unread_repos ?? []), selected])].filter(Boolean).sort();
 }
@@ -334,7 +333,7 @@ export interface Board {
  * The order of today, for the steps no answer of GET /v1/flows places: those that
  * are not here follow these, by name. Handover is always last.
  */
-const stepOrder = ['new', 'implement', 'checks', 'review', 'fix', 'repair', 'merge'];
+const stepOrder = ['new', 'implement', 'review', 'fix', 'repair', 'merge'];
 
 function rank(step: string): number {
   if (step === 'handover') {
@@ -367,9 +366,8 @@ export function stepsInOrder(
   );
   const order: string[] = [];
   const person = new Set<string>();
-  for (const { name, version } of followed) {
-    const flow = flows.flows.find((f) => f.name === name)?.versions.find((v) => v.version === version);
-    const followedSteps = flow?.steps ?? [];
+  for (const wanted of followed) {
+    const followedSteps = flowVersion(flows, wanted)?.steps ?? [];
     // New steps stand before the first shared one, and at the end without one.
     const shared = followedSteps.find((step) => order.includes(step.name));
     let at = (shared ? order.indexOf(shared.name) : order.length) - 1;
@@ -399,7 +397,6 @@ export function stepsInOrder(
 const stepWaits: Record<string, string> = {
   new: 'Waits to be started.',
   implement: 'Waits for its next session.',
-  checks: 'Waits for the checks.',
   review: 'Waits for its next session.',
   fix: 'Waits for its next session.',
   repair: 'Waits for its next session.',
@@ -468,7 +465,7 @@ export function board(state: ReadState, repo: string, flows: ReadFlows | null = 
       continue;
     }
     if (!isOpen(i)) {
-      inactive++;
+      if (i.inactive !== 'replay_run') inactive++;
       continue;
     }
     const key = `${i.repo}#${i.number}`;

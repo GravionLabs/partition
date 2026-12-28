@@ -38,6 +38,7 @@ Exceptions:
 - **From a version without the second factor.** The update changes nothing in the realm of Keycloak that exists. Take the new [files of `deploy/`](running.md#the-files-of-deploy), set `KEYCLOAK_BACKUP_DIR` and [switch it on](web-setup.md#a-realm-that-exists). Every account is then asked to set up a one-time password at its next sign-in. Going back needs the dump the step made, or `kc update realms/partition -s browserFlow=browser`, which asks a second factor only of who set one up; with [further identity providers](web-setup.md#further-identity-providers), use the dump.
 - **From 0.10.0 or before.** A worker of such a version waits for its sessions once more, and its free slots stay empty until the last one ended. From the next update on, the new version [takes new jobs at once](worker.md#exchange-for-the-installed-binary).
 - **From a version without `inherit`.** After the update a session no longer gets the whole environment of the worker, only a [default list](worker.md#environment-of-a-session), so a build or a login that needs another variable fails until you name it in `inherit` of `worker.yaml`. After you installed the new version, run `partition worker --check` with the arguments of the worker to see what is held back. An older worker refuses the key, so it cannot be started with it: add it once the new version is installed. A worker reads the file only at its start or exchange, so after a change of a running new worker, run `partition restart --pid-file worker.pid` or stop and start it. Remove the key before you go back.
+- **From a version whose workers have slots and models in `worker.yaml`.** They moved to the store. An older worker and this dispatcher work together, and a file with the old keys still holds where the store has no value, so nothing has to happen at the update itself. [Take the settings of each worker over](#take-the-settings-of-a-worker-over) before the next release. Two things change without it: a tier for which the file names no model now has the [built-in one](worker.md#settings-of-the-dispatcher), and so an issue with `Tier: fast` runs on Haiku also with a worker whose file has no `fast`. Set them in the store to have it otherwise.
 - **From a version without the kind of an item (before migration `0008`).** The dispatcher must be stopped (step 2) and the database dumped before step 4. An older binary does not run on the new schema, so the dump is the only way back. Dump while Postgres runs, from the directory of `deploy/`, into a file with mode 0600 outside the repository:
 
   ```sh
@@ -45,8 +46,27 @@ Exceptions:
     pg_dump -U partition --format=custom partition > partition.dump)
   ```
 
-- **From a dispatcher before `default` v6, the workers first.** Update and start the workers while the old dispatcher runs, then update the dispatcher. An old worker does not tell its session the shape of the evidence that v6 asks a review for, which can cost a second review or a handover ([flow.md](flow.md#evidence-of-a-review)). Do not go back to an older dispatcher while items are on v6 or later.
+- **From a version that has flow versions this one no longer has.** An open item on such a version is not worked on after the update: [find these items first](#items-on-a-version-that-goes).
+- **From a dispatcher whose reviews give no evidence, the workers first.** Update and start the workers while the old dispatcher runs, then update the dispatcher. An old worker does not tell its session the shape of the evidence that a review is asked for, which can cost a second review or a handover ([flow.md](flow.md#evidence-of-a-review)).
 - **From a version that found the GitHub App by itself.** Older versions read the app from a default file or from environment variables under older names. Neither is read any more, and the dispatcher does not start without an app named in one of three ways: `github.app_id` and `github.app_key_file`, `github.app_config` naming a JSON file with them, or the variables `PARTITION_GITHUB_APP_ID` and `PARTITION_GITHUB_APP_KEY_FILE`, which come before the file ([configuration.md](configuration.md#keys)). Set one of these before step 4; a key file that others can read is refused, so `chmod 600` it.
+
+### Items on a version that goes
+
+partition keeps at most two versions of a flow, for now three of `default`, so an update can drop the version an open item is on ([what happens to it](flow.md#registry-and-versions)). Of `default` only v17, v18 and v19 are left. Before you update, list the open items on a version that goes:
+
+```sh
+docker compose --file deploy/compose.yaml exec -T postgres psql -U partition partition -c "
+  SELECT repo, number, flow_name, flow_version, step FROM items
+  WHERE kind = 'issue' AND flow_name = 'default' AND flow_version < 17
+    AND step NOT IN ('new', 'merged', 'closed')
+  ORDER BY repo, number"
+```
+
+Let the old version finish them, or close their issues. When `partition.yaml` names one of these versions with [`version`](configuration.md#try-a-version-of-a-flow), take it out.
+
+After the update the dispatcher logs each item that is left. Close its issue, then open and release it again, which starts it anew on the latest version, or go back to the release before.
+
+**To go back**, stop the dispatcher and [put the old version back](#the-way-back). It reads every item on the version it had and goes on with the open ones and the events that came meanwhile; 0.15.0 also has the version of an item that was started anew.
 
 ## Update with one command
 
@@ -115,9 +135,9 @@ The [files of `deploy/`](running.md#the-files-of-deploy) stay as they are: the c
 
 ## The signature of a release
 
-From `v0.15.0` on, each release carries `partition-<version>.sigstore.jsonl`: a [GitHub artifact attestation](https://docs.github.com/actions/security-guides/using-artifact-attestations-to-establish-provenance-for-builds) of every archive and of the binary in it. `partition update` installs an archive only when the attestation is of that file and was signed for [`release.yml`](https://github.com/GravionLabs/partition/blob/main/.github/workflows/release.yml) of the repository of partition on `main`. It needs no login and no further server. When the signature is missing or wrong, or cannot be downloaded, nothing is changed and the message says why. It proves which workflow built the file, from which branch, not that the code is good: a change of `release.yml` on `main` is signed too ([security](security.md#releases-and-updates)).
+From `v0.17.0` on, each release carries `partition-<version>.sigstore.jsonl`: a [GitHub artifact attestation](https://docs.github.com/actions/security-guides/using-artifact-attestations-to-establish-provenance-for-builds) of every archive and of the binary in it. `partition update` installs an archive only when the attestation is of that file and was signed for [`release.yml`](https://github.com/GravionLabs/partition/blob/main/.github/workflows/release.yml) of the repository of partition on `main`. It needs no login and no further server. When the signature is missing or wrong, or cannot be downloaded, nothing is changed and the message says why. It proves which workflow built the file, from which branch, not that the code is good: a change of `release.yml` on `main` is signed too ([security](security.md#releases-and-updates)).
 
-- **A release from before `v0.15.0`** has no signature. `partition update --version <v>` installs it only with `--allow-unsigned`. The flag changes nothing for a later release.
+- **A release from before `v0.17.0`** has no signature. `partition update --version <v>` installs it only with `--allow-unsigned`. The flag changes nothing for a later release.
 - **The way back**, `partition update --back`, checks no signature and needs no network.
 - **The trust root of Sigstore** is part of the binary. Should Sigstore replace its keys, an older `partition update` refuses newer releases; check one by hand as below and [install it by hand](running.md#by-hand).
 
@@ -125,10 +145,10 @@ To check a release by hand, with [`gh`](https://cli.github.com), in a new, empty
 
 ```sh
 platform=linux-amd64
-gh release download v0.15.0 --repo GravionLabs/partition --pattern "*-$platform.tar.gz" --pattern "*.sigstore.jsonl"
-gh attestation verify partition-0.15.0-$platform.tar.gz --repo GravionLabs/partition \
+gh release download v0.17.0 --repo GravionLabs/partition --pattern "*-$platform.tar.gz" --pattern "*.sigstore.jsonl"
+gh attestation verify partition-0.17.0-$platform.tar.gz --repo GravionLabs/partition \
   --signer-workflow GravionLabs/partition/.github/workflows/release.yml --source-ref refs/heads/main \
-  --bundle partition-0.15.0.sigstore.jsonl
+  --bundle partition-0.17.0.sigstore.jsonl
 ```
 
 The same command checks an installed binary: give its path instead of the archive.
@@ -189,9 +209,23 @@ An admin does the same in the [web app](web-app.md#add-and-remove-workers).
 
 `token create` with the name of an existing worker replaces its token. The running worker is refused at its next request: it drops its sessions without reporting them, and ends.
 
+## Take the settings of a worker over
+
+The slots, shares, lending, time limit, grace, models and efforts of a worker [moved](worker.md#keys-that-moved) from its `worker.yaml` into the store. For one release the file still holds where the store has no value. Take them over once per worker, on `server`, with `PARTITION_DATABASE_URL` set and, for a worker on another machine, a copy of its file:
+
+```sh
+partition settings worker alice laptop --from worker.yaml --by alice
+```
+
+- It takes all values or none and prints the settings the worker then has. The worker applies them with its next exchange, and as they are those of its file, nothing changes in operation.
+- A value the store has already, of the worker or as a default, counted before the file and stays; the command names it. A second run changes nothing.
+- A value the store does not take is refused with the reason, such as a model that is not one plain name.
+
+Then delete the keys from `worker.yaml`; the worker names them in its log until you do. `max_slots`, `root` and `models` do nothing any more and go too. The way back to the version before needs the file with its keys, so keep a copy until then. The dispatcher of that version sends the same settings from the store, but its worker takes a model only when `models` of its file lists it. It knows neither `shares` as a default nor `lend` of a worker without `shares` of its own: with the first it sends no settings to any worker, with the second none to that worker, and only logs it. Clear these values before you go back.
+
 ## Take the settings over into the store
 
-A release that moves a setting from `partition.yaml` into the [store](configuration.md#settings-in-the-store) needs this once, on `server`, with `PARTITION_DATABASE_URL` set. The settings moved so far are `repos`, `github.accept_label`, `github.skip_labels`, `daily_cost_limit`, `workers` and, of each entry of `flows`, `budget`, `conflict_budget`, `checks_timeout_minutes`, `base_timeout_minutes`, `repeat_review`, `reproduction`, `pictures` and `roles.<role>.tier` ([limits of a flow](configuration.md#limits-of-a-flow)), of each entry of `tasks` `tier`, `budget`, `run_cost_usd` and `week_cost_usd` ([tasks](configuration.md#tasks)), and `backup.at`, `backup.time_zone` and `backup.warn_after` ([backup](configuration.md#backup)); `backup.command` and the prompt and harness of a kind stay. A file without these keys needs only step 1. A key imported by an earlier release is deleted from the file already. The user of `--by` must exist, and each user of a repository needs its grant (`partition user grant`), since an imported repository is switched on.
+A release that moves a setting from `partition.yaml` into the [store](configuration.md#settings-in-the-store) needs this once, on `server`, with `PARTITION_DATABASE_URL` set. The settings moved so far are `repos`, `github.accept_label`, `github.skip_labels`, `daily_cost_limit`, `workers` and, of each entry of `flows`, `budget`, `conflict_budget`, `checks_timeout_minutes`, `base_timeout_minutes`, `repeat_review` and `roles.<role>.tier` ([limits of a flow](configuration.md#limits-of-a-flow)), of each entry of `tasks` `tier`, `budget`, `run_cost_usd` and `week_cost_usd` ([tasks](configuration.md#tasks)), and `backup.at`, `backup.time_zone` and `backup.warn_after` ([backup](configuration.md#backup)); `backup.command` and the prompt and harness of a kind stay. A file without these keys needs only step 1. A key imported by an earlier release is deleted from the file already. The user of `--by` must exist, and each user of a repository needs its grant (`partition user grant`), since an imported repository is switched on.
 
 1. Keep a copy of `partition.yaml`, back up the database, install the new version and run `partition db migrate`. The running dispatcher goes on with what it read at start.
 2. Run `partition config import partition.yaml --by <user>`. It writes the settings that moved, as events of that user, all of them or none, and names the keys to delete. It does not change the file. When the store holds one of the settings already, nothing is imported and the command names the keys of that setting: the store's value holds. Compare it with `partition settings show`, set in the store what you want to keep of the file, delete only the named keys and run the import again for the rest.
@@ -202,6 +236,38 @@ The limits of a flow, the limits of the tasks and the times of the backup move w
 Do not delete a key before its import: the file would be accepted and the dispatcher would run without the setting. An exchange with a file that still has the key is refused and changes nothing.
 
 The way back to the version before needs the kept copy of the file: put it back, then install the version before (`partition update --back`, then `partition restart --pid-file <file>`). The changes of these settings made in the store since the import are lost to that version; add them to the file by hand.
+
+## Removed keys
+
+partition no longer has these. A `partition.yaml` that still has one is refused with its name, by `config check` too, so an [exchange](#exchange-the-running-dispatcher) with such a file changes nothing: delete the key, then update. What the store still holds of one is ignored.
+
+| Key | What was there |
+| :-- | :-- |
+| `repositories.<owner/repo>.release`, `repositories.<owner/repo>.release.faults`, and `faults` in the `release` of a repository of the old list | the only value was `propose`: the issues of the faults of a release are [proposed](flow.md#faults-and-the-loop), as before |
+| `tasks.answer` | the kind of task `answer`, one line about a repository |
+| `code_scanning` and `secret_scanning` of a repository, in the old list and below `repositories` | partition's own issues and messages for [what GitHub reports itself](#what-github-reports-itself) |
+| `flows.<name>.gates`, `flows.<name>.steps`, `flows.<name>.pictures` and `flows.<name>.reproduction` | [switches of the flow](#switches-of-the-flow) nobody used |
+| `red_base_revert` and `red_base_revert_after` of a repository, in the old list and below `repositories` | the [revert of a red base](#switches-of-the-flow) by the dispatcher |
+| `web.cli_client_id` | the client of `partition login`, see [below](#the-sign-in-of-the-command-line) |
+
+An `answer` task that has not ended at the update is not advanced anymore, so update when [`partition status`](watching.md#read-the-state) shows none.
+
+### The sign-in of the command line
+
+`partition mcp` only reads now. Its options `--write` and `--login-file` and the commands `partition login` and `partition logout` are gone; change the operation in the [web app](web-app.md#web-app) or with the [commands](commands.md) on `server`. An MCP server that is set up with one of the two options does not start anymore: take them out of its arguments ([ask from a coding agent](watching.md#ask-from-a-coding-agent)).
+
+Whoever signed in has a refresh token on their machine, in `partition/login.json` of the configuration directory (`~/.config/partition/login.json` on Linux, `~/Library/Application Support/partition/login.json` on macOS), or in the file they named with `--login-file`. The update leaves it there, and it stays valid at the identity provider until it is ended:
+
+1. Before the update, run `partition logout` on each such machine, with the same `--login-file` if there was one. It ends the session at the provider and deletes the file. After the update, delete the file by hand; step 3 ends the session.
+2. Delete the empty file beside it with the ending `.lock`.
+3. In a realm that exists, delete the client `partition-cli`, which nothing else uses. No kept sign-in works after that; an access token given out before ends within 5 minutes. As an [administrator](web-setup.md#first-administrator), with `kc` as there:
+
+   ```sh
+   kc get clients -r partition -q clientId=partition-cli --fields id
+   kc delete clients/<id> -r partition
+   ```
+
+If `web.cli_client_id` named the client of the web app itself, keep that client and [end the sessions of everyone](web-setup.md#a-realm-that-exists) instead: a kept sign-in would now count as one of the web app.
 
 ## The old names of the labels
 
@@ -235,3 +301,22 @@ partition labels rename --back <owner/repo> --by <user>
 ```
 
 It renames the labels to the old names, or where both exist gives the issues with the new one the old one too, and sets the accept label and the plan label of the repository back. It creates and deletes no label. partition goes on writing the new names, so a new label can appear again; it counts all the same. After the end, `partition settings repo set <owner/repo> --old-labels-ended=false --by <user>` lets the old names count again, and `--back` works then. An issue that was withdrawn at the end is accepted again once one of the names of its accept label counts.
+
+## What GitHub reports itself
+
+partition writes no issue for code scanning alerts and none for a dependency update with a red check, and it sends no message for secret scanning alerts: GitHub shows all of them itself. The [issues of dependency alerts](github-app.md#dependency-alerts), of [red bases](github-app.md#the-base) and of [flaky checks](github-app.md#flaky-checks) stay.
+
+- **Settings.** The keys `code_scanning` and `secret_scanning` of a repository are gone, and with them the flags `--code-scanning-issues`, `--code-scanning-severity`, `--code-scanning-days`, `--code-scanning-label`, `--secret-scanning-alerts` and `--config` of `partition settings repo set`. A stored setting that still has one of the keys does no harm: it is ignored. A `partition.yaml` that still has one, on an entry of its list of repositories or below `repositories`, is refused with a message that names the key: delete it.
+- **Dependency updates.** The setting `--dependency-issues` stays, for the alerts alone. Issues written for red updates stay open; close them yourself.
+- **Permissions of the app.** An owner may take away **Code scanning alerts: read** and **Secret scanning alerts: read**, under **Permissions** of the app. Keep **Dependabot alerts: read**.
+
+## Switches of the flow
+
+The flow `default` has one way: every pull request is reviewed, and a merge needs green checks and an approval of the commit that is merged. No policy changes that. These are gone:
+
+- **Gates and steps of a policy.** `gates` and `steps` of an entry of `flows` in `partition.yaml`.
+- **Pictures and reproduction.** The keys `pictures` and `reproduction` of the [limits of a flow](configuration.md#limits-of-a-flow), with the flags `--pictures` and `--reproduction` of `partition settings flow`. The branch `partition/pictures` is still [never merged](flow.md#the-branch-of-the-pictures).
+- **The revert of a red base by the dispatcher.** The flags `--red-base-revert` and `--red-base-revert-after` of `partition settings repo set`. Take a merge back [yourself](items.md#take-a-merge-back). The [bug issue of a red base](flow.md#a-red-base-leads-to-a-bug-issue) and its repair stay. A revert that is open at the update is not merged by partition any more: merge or close it.
+- **The labels `flow:docs` and `flow:risky`** choose no kind of work any more, see [what happens to an issue with one](issues.md#labels-that-choose-a-kind-of-work).
+
+A stored setting and the policy of an item that still have one of the keys do no harm: the key is ignored. A `partition.yaml` that still has one is refused with a message that names it: delete it. The prompts and the events of the past stay in the store.

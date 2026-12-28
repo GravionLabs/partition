@@ -41,10 +41,6 @@ type NotifyScan struct {
 	// Refinement is that of a collecting issue of a refine run, RefineShown
 	// the type of the event that says it was written.
 	Refinement, RefineShown string
-	// SecretScanning is that of new secret scanning alerts of a repository,
-	// SecretsOpen the type of the event that records them. Its case has the
-	// number 0: it is of no issue.
-	SecretScanning, SecretsOpen string
 	// Idle is that of an idle time (EventIdleStarted).
 	Idle string
 	// BaseRed and BaseGreen are the reasons of a red phase of a base and of its
@@ -52,10 +48,6 @@ type NotifyScan struct {
 	// its end only when its beginning was told.
 	BaseRed, BaseGreen string
 	RedBefore          time.Time
-	// Reverted is that of a merge the dispatcher took back, RevertDone the
-	// type of the event that says so; RevertAsks is that of a revert a person
-	// has to go on with, RevertAsked its type.
-	Reverted, RevertDone, RevertAsks, RevertAsked string
 }
 
 // CollectNotifications adds the new cases in one transaction, each once: the
@@ -76,15 +68,7 @@ func (s *Store) CollectNotifications(ctx context.Context, scan NotifyScan) error
 		} else if err != nil {
 			return err
 		}
-		if _, err := tx.Exec(ctx, `
-			INSERT INTO notify_cases (key, reason, repo, number, created_at)
-			SELECT 'handover/' || e.position, $1, e.item_repo, e.item_number, $2
-			FROM event_stream s JOIN events e ON e.position = s.event_position
-			WHERE s.position > $3 AND s.position <= $4 AND e.created_at >= $5 AND e.item_repo IS NOT NULL AND e.item_kind = 'issue'
-				AND e.source = $6 AND e.type = 'tracker.write' AND e.payload->'action'->>'kind' = 'handover'
-			ORDER BY s.position
-			ON CONFLICT (key) DO NOTHING`,
-			scan.Handover, now, after, end, utc(scan.HandoverSince), SourceDispatcher); err != nil {
+		if err := collectHandovers(ctx, tx, scan, after, end); err != nil {
 			return err
 		}
 		if _, err := tx.Exec(ctx, `
@@ -108,7 +92,7 @@ func (s *Store) CollectNotifications(ctx context.Context, scan NotifyScan) error
 			scan.Refinement, now, after, end, utc(scan.HandoverSince), SourceDispatcher, scan.RefineShown); err != nil {
 			return err
 		}
-		if err := collectRecorded(ctx, tx, scan, after, end); err != nil {
+		if err := collectIdle(ctx, tx, scan, after, end); err != nil {
 			return err
 		}
 		if _, err := tx.Exec(ctx, `
@@ -162,7 +146,7 @@ func (s *Store) CollectNotifications(ctx context.Context, scan NotifyScan) error
 						WHERE j.kind = $4 AND j.state = 'available' AND j.args->>'user' = wu.name
 							AND `+jobItemKind+` = 'issue'
 							AND `+repoGranted("w.user_id")+` AND `+needsMet("w.tags")+`
-							AND `+harnessRegistered("w.harnesses")+`
+							AND j.args->'session'->>'harness' IN (SELECT h->>'harness' FROM jsonb_array_elements(w.harnesses) h)
 					) c ORDER BY rank, id LIMIT 1
 				) i
 				WHERE w.revoked_at IS NULL AND w.last_seen < $3
@@ -185,36 +169,27 @@ func (s *Store) CollectNotifications(ctx context.Context, scan NotifyScan) error
 	return nil
 }
 
-// collectRecorded adds the cases of what the dispatcher recorded between the
-// positions: secret scanning alerts, reverts of a red base and idle times.
-func collectRecorded(ctx context.Context, tx Tx, scan NotifyScan, after, end int64) error {
-	now := utc(scan.Now)
-	if _, err := tx.Exec(ctx, `
+// collectHandovers adds the cases of the items handed over between the
+// positions; one of a replay run is told to nobody.
+func collectHandovers(ctx context.Context, tx pgx.Tx, scan NotifyScan, after, end int64) error {
+	_, err := tx.Exec(ctx, `
 		INSERT INTO notify_cases (key, reason, repo, number, created_at)
-		SELECT 'secrets/' || e.position, $1, e.payload->>'repo', 0, $2
+		SELECT 'handover/' || e.position, $1, e.item_repo, e.item_number, $2
 		FROM event_stream s JOIN events e ON e.position = s.event_position
-		WHERE s.position > $3 AND s.position <= $4 AND e.created_at >= $5 AND e.source = $6 AND e.type = $7
-			AND e.payload->'new' > '0'::jsonb
+		WHERE s.position > $3 AND s.position <= $4 AND e.created_at >= $5 AND e.item_repo IS NOT NULL AND e.item_kind = 'issue'
+			AND e.source = $6 AND e.type = 'tracker.write' AND e.payload->'action'->>'kind' = 'handover'
+			AND NOT `+ofReplay("e.item_repo", "e.item_number")+`
 		ORDER BY s.position
 		ON CONFLICT (key) DO NOTHING`,
-		scan.SecretScanning, now, after, end, utc(scan.HandoverSince), SourceDispatcher, scan.SecretsOpen); err != nil {
-		return err
-	}
-	for _, told := range [][2]string{{scan.Reverted, scan.RevertDone}, {scan.RevertAsks, scan.RevertAsked}} {
-		if _, err := tx.Exec(ctx, `
-			INSERT INTO notify_cases (key, reason, repo, number, created_at)
-			SELECT 'revert/' || e.position, $1, e.payload->>'repo', coalesce((e.payload->>'number')::integer, 0), $2
-			FROM event_stream s JOIN events e ON e.position = s.event_position
-			WHERE s.position > $3 AND s.position <= $4 AND e.created_at >= $5 AND e.source = $6 AND e.type = $7
-			ORDER BY s.position
-			ON CONFLICT (key) DO NOTHING`,
-			told[0], now, after, end, utc(scan.HandoverSince), SourceDispatcher, told[1]); err != nil {
-			return err
-		}
-	}
+		scan.Handover, utc(scan.Now), after, end, utc(scan.HandoverSince), SourceDispatcher)
+	return err
+}
+
+// collectIdle adds the cases of the idle times recorded between the positions.
+func collectIdle(ctx context.Context, tx Tx, scan NotifyScan, after, end int64) error {
 	// One message per idle time, and the next one only after a session: the
 	// key names the last session before it.
-	if _, err := tx.Exec(ctx, `
+	_, err := tx.Exec(ctx, `
 		INSERT INTO notify_cases (key, reason, repo, number, created_at)
 		SELECT 'idle/' || (e.payload->>'session'), $1, e.payload->>'repo', (e.payload->>'number')::integer, $2
 		FROM event_stream s JOIN events e ON e.position = s.event_position
@@ -222,10 +197,8 @@ func collectRecorded(ctx context.Context, tx Tx, scan NotifyScan, after, end int
 			AND e.payload->>'repo' <> ''
 		ORDER BY s.position
 		ON CONFLICT (key) DO NOTHING`,
-		scan.Idle, now, after, end, utc(scan.HandoverSince), SourceDispatcher, EventIdleStarted); err != nil {
-		return err
-	}
-	return nil
+		scan.Idle, utc(scan.Now), after, end, utc(scan.HandoverSince), SourceDispatcher, EventIdleStarted)
+	return err
 }
 
 // OpenNotifications returns the cases not yet told or dropped, the oldest

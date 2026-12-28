@@ -75,6 +75,7 @@ func (e *proposeEnv) comments(number, want int) []string {
 }
 
 func TestACompletedProposalShowsItsFigureBeforeAndAfterOnce(t *testing.T) {
+	t.Parallel()
 	e := newProposeEnv(t, ReactorOptions{})
 	e.version("1")
 	number := e.proposed("handovers_per_merged_item")
@@ -137,6 +138,7 @@ func TestACompletedProposalShowsItsFigureBeforeAndAfterOnce(t *testing.T) {
 }
 
 func TestWithFewMergedItemsTheAnswerIsThatItCanNotBeTold(t *testing.T) {
+	t.Parallel()
 	e := newProposeEnv(t, ReactorOptions{})
 	number := e.proposed("handovers")
 	e.carriedOut(number)
@@ -149,6 +151,7 @@ func TestWithFewMergedItemsTheAnswerIsThatItCanNotBeTold(t *testing.T) {
 }
 
 func TestAProposalThatWasNotCarriedOutIsNotMeasured(t *testing.T) {
+	t.Parallel()
 	for name, c := range map[string]func(e *proposeEnv, number int){
 		"open": func(e *proposeEnv, _ int) { e.version("2") },
 		"not planned": func(e *proposeEnv, n int) {
@@ -186,6 +189,7 @@ func TestAProposalThatWasNotCarriedOutIsNotMeasured(t *testing.T) {
 // The states are not read while no proposal is open and --proposals is off, as
 // with --observe-patterns alone, so the issue is read before its figure.
 func TestAProposalOpenedAgainUnseenIsMeasuredAfterItsSecondClose(t *testing.T) {
+	t.Parallel()
 	for name, closedAgain := range map[string]bool{"still open": false, "closed again": true} {
 		t.Run(name, func(t *testing.T) {
 			e := newPatternEnv(t, ReactorOptions{})
@@ -227,6 +231,7 @@ func TestAProposalOpenedAgainUnseenIsMeasuredAfterItsSecondClose(t *testing.T) {
 }
 
 func TestAProposalWithoutAKnownFigureIsNotMeasured(t *testing.T) {
+	t.Parallel()
 	e := newProposeEnv(t, ReactorOptions{})
 	number := e.proposed("happiness")
 	e.carriedOut(number)
@@ -250,6 +255,7 @@ func (f *failingComments) CommentProposal(ctx context.Context, repo string, numb
 }
 
 func TestAFailedCommentWithTheFigureIsTriedAgainAfterAWait(t *testing.T) {
+	t.Parallel()
 	e := newProposeEnv(t, ReactorOptions{})
 	number := e.proposed("handovers")
 	e.carriedOut(number)
@@ -270,6 +276,7 @@ func TestAFailedCommentWithTheFigureIsTriedAgainAfterAWait(t *testing.T) {
 // The figure of a pattern of files is the conflicts with the file per merged
 // item, whatever the session named.
 func TestAPatternOfAFileIsMeasuredByTheConflictsWithIt(t *testing.T) {
+	t.Parallel()
 	e := newPatternEnv(t, ReactorOptions{})
 	e.version("1")
 	e.fiveConflicts("a.go")

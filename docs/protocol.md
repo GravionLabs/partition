@@ -50,8 +50,6 @@ The worker announces its name, its tags, its harnesses with their accounts, its 
 }
 ```
 
-A harness may say `"no_tools": true`: the worker runs a [session without tools](worker.md#a-session-without-tools) with it. A job that asks for one is given only to a harness that says so. A worker that does not know the field sends none, so it gets no such job; a dispatcher that does not know it ignores it.
-
 `version` is optional: the version of the worker's binary, 1 to 64 characters without control characters; another one is an invalid message. A worker that sends none is shown as unknown. A dispatcher that does not know the field ignores it ([order of an update](updating.md#update)).
 
 The answer names the user and the worker the token belongs to:
@@ -66,7 +64,7 @@ or gives the reason of the refusal: `unknown_token`, `revoked_token` or `protoco
 { "protocol_version": 1, "accepted": false, "reason": "revoked_token" }
 ```
 
-A worker that follows the [settings of the store](#settings-of-a-worker) also sends `revision`, `max_slots` and `refused`, all optional:
+A worker that follows the [settings of the store](#settings-of-a-worker) also sends `revision` and `refused`, both optional:
 
 ```json register.request
 {
@@ -75,31 +73,29 @@ A worker that follows the [settings of the store](#settings-of-a-worker) also se
   "tags": ["macos"],
   "harnesses": [{ "harness": "claude", "accounts": ["personal"] }],
   "slots": 2,
-  "max_slots": 4,
   "revision": 41,
-  "refused": [{ "key": "repositories", "reason": "the folder is not writable" }]
+  "refused": [{ "key": "shares", "reason": "not valid shares, or their sum is above the slots" }]
 }
 ```
 
 | Field | Meaning |
 | :-- | :-- |
-| `revision` | that of the settings the worker applies, 0 before it got any. A worker that sends none does not follow settings, and `max_slots` and `refused` of it are not kept |
-| `max_slots` | the bound its machine sets for the slots, at least 1 |
+| `revision` | that of the settings the worker applies, 0 before it got any. A worker that sends none does not follow settings, and `refused` of it is not kept |
 | `refused` | the keys it did not apply, at most 32, each with `key` (1 to 64 characters) and `reason` (at most 200), both without control characters |
 
-A harness for which the settings may choose a [model and effort](worker.md#model-and-effort) has three more fields, all optional. A dispatcher of a version before ignores them:
+A harness also names its tiers and efforts, for the settings of its [model and effort](worker.md#model-and-effort). Both are optional:
 
 ```json register.request
 {
   "protocol_version": 1,
   "name": "laptop",
   "tags": ["macos"],
-  "harnesses": [{ "harness": "claude", "accounts": ["personal"], "models": ["sonnet", "opus"], "tiers": ["standard"], "efforts": ["low", "medium", "high"] }],
+  "harnesses": [{ "harness": "claude", "accounts": ["personal"], "tiers": ["fast", "standard", "strong"], "efforts": ["low", "medium", "high"] }],
   "slots": 2
 }
 ```
 
-`models` are those of `worker.yaml`, at most 64, `tiers` the tiers its file names and `efforts` those the harness knows.
+`tiers` are the tiers the worker has and `efforts` those the harness knows. A job on the tier `fast` that a worker without it takes [runs on `standard`](worker.md#the-tier-fast).
 
 A worker also says what it keeps of stopped sessions ([worker.md](worker.md#kept-branches)), in three optional fields:
 
@@ -145,14 +141,19 @@ The answers of an accepted `register`, of `pull` and of `heartbeat` (also with `
     "lend": false,
     "time_limit": "2h",
     "grace": "5m",
-    "repositories": "Source/{owner}/{repo}",
-    "worktree_dir": ".worktrees",
     "tiers": { "claude": { "standard": { "model": "opus", "effort": "high" } } }
   }
 }
 ```
 
-A key that is left out is not set. `revision` changes with every change of the defaults or of the settings of this worker, also a removal, and is 0 before the first one. An answer without `settings` says nothing: the dispatcher could not read them, or is of an older version of partition, and the worker goes on with what it has. `tiers` is by harness and tier; a [worker takes](worker.md#model-and-effort) a model or effort only when its file allows it, and one of a version before ignores the key. The number of slots the dispatcher counts with is still the `slots` of the registration.
+A key that is left out is not set. `revision` changes with every change of the defaults or of the settings of this worker, also a removal, and is 0 before the first one. An answer without `settings` says nothing: the dispatcher could not read them, or is of an older version of partition, and the worker goes on with what it has. `tiers` is by harness and tier; a model is one plain name, an effort one the [harness knows](worker.md#model-and-effort). The number of slots the dispatcher counts with is still the `slots` of the registration.
+
+### Next to the release before
+
+A worker and a dispatcher of this release and of the one before work together in both directions, as an update needs it:
+
+- **A worker of the release before** also sends `max_slots` and, per harness, `models`, the bounds its file sets. The dispatcher takes the registration and does not read them. Such a worker refuses a value beyond its bounds, keeps that of its file and says so in `refused`. It names `efforts` only for a harness with `models`.
+- **A dispatcher of the release before** may send `repositories` and `worktree_dir`. The worker does not read them: its paths are those of its file.
 
 ## pull
 
@@ -225,9 +226,6 @@ or one job with its lease:
 | `base` | the branch the work is meant for |
 | `tier`, `harness`, `model` | which agent runs the session; `model` is optional |
 | `result_schema` | the name of the expected result shape |
-| `no_tools` | optional: asks for a [session without tools](worker.md#a-session-without-tools), with `max_cost_usd`, the most it may spend (above 0, at most 1000), and `time_limit_seconds`, the longest it may run (1 to 86400); both are required in it |
-
-A job with `no_tools` carries no `github_token`, and [`token`](#token) answers the holder of its lease with status 404. Its `ref` and `base` name nothing the worker checks out. Its result is sent as that of any other job, with a fixed `summary` of the worker when it succeeded.
 
 `job.github_token` is there when the dispatcher has a [session app](github-app.md#the-session-app): a GitHub token of that app for `session.repo` alone, with what `session.role` needs, and `expires_at`, when it ends. A worker that does not know the field ignores it. When GitHub gives no token, the job is not handed out and stays in the queue.
 
@@ -277,7 +275,7 @@ Without the lease, with a lost one or for another job than that of the lease the
 { "protocol_version": 1, "status": "lease_lost" }
 ```
 
-A dispatcher without a session app answers a holder of the lease with status 404, as does any dispatcher for a job with `no_tools`, and one that got no token from GitHub with status 503; both are `{"error":"<message>"}`. A dispatcher of an earlier version does not have the route.
+A dispatcher without a session app answers a holder of the lease with status 404, and one that got no token from GitHub with status 503; both are `{"error":"<message>"}`. A dispatcher of an earlier version does not have the route.
 
 ## events
 
@@ -340,7 +338,7 @@ A `partition.quota` only measures: the dispatcher stores it like every event of 
 
 ## result
 
-Ends a session. `outcome` is `succeeded`, `failed` or `cancelled`. `result` has the shape named by `result_schema` of the job; it is required when the outcome is `succeeded` and may be left out otherwise. `summary` has at most three sentences; a sentence ends at `.`, `!` or `?` followed by white space or the end of the text.
+Ends a session. `outcome` is `succeeded`, `failed` or `cancelled`. `result` has the shape named by `result_schema` of the job; it is required when the outcome is `succeeded` and may be left out otherwise. `summary` has at most three sentences; a sentence ends at `.`, `!` or `?` followed by white space or the end of the text. A worker sends the first three sentences of a longer one, and a fixed sentence instead of one that is still refused.
 
 `usage` is optional and says what the session used. A worker that does not send it is accepted, and a value it does not know is left out, never estimated. It holds no content of the session.
 
@@ -396,7 +394,8 @@ A session that was stopped has no final figures. It then reports the duration, t
   "result": {
     "verdict": "changes",
     "commit": "bcaf42d19b8a11dc86e3bee085f1db4e51448d2d",
-    "findings": [{ "text": "The token is logged.", "path": "internal/worker/run.go", "line": 40, "kind": "security" }]
+    "findings": [{ "text": "The token is logged.", "path": "internal/worker/run.go", "line": 40, "kind": "security" }],
+    "notes": [{ "text": "The helper could have a shorter name.", "path": "internal/worker/run.go" }]
   },
   "summary": "One finding."
 }
@@ -496,12 +495,12 @@ A result on a lease that no longer holds (an old fencing token, a released or ex
 
 | Shape | Fields |
 | :-- | :-- |
-| `pull_request` | `number`, `head_commit`, optional [`reproduction`](#reproduction) and [`conflict_files`](#files-that-conflicted) |
-| `verdict` | `verdict` (`approve` or `changes`), `commit` (the reviewed commit), `findings` (each `text`, optional `path`, `line` and [`kind`](#kind-of-a-finding)), optional `evidence`, [`repair_issue` and `red_cause`](#the-repair-of-a-red-base) |
+| `pull_request` | `number`, `head_commit`, optional [`conflict_files`](#files-that-conflicted) |
+| `verdict` | `verdict` (`approve` or `changes`), `commit` (the reviewed commit), `findings` (each `text`, optional `path`, `line` and [`kind`](#kind-of-a-finding)), optional [`evidence`](#evidence), [`notes`](#notes-of-a-review), [`items` and `main_path`](#what-an-acceptance-tried), [`faults`](#faults-of-a-repair-session), [`repair_issue` and `red_cause`](#the-repair-of-a-red-base) |
 | `commits` | `branch`, `head_commit`, optional [`conflict_files`](#files-that-conflicted) |
 | `report` | `entries`, at most 3 and possibly none; each `kind` (`fault` or `improvement`), `subject` (200 characters), `events` (1 to 50 positions of the log, each once), `figure` (100), `direction` (`up` or `down`), `size` (100), `text` (1000) |
 | `proposals` | `proposals`, at most 20 and possibly none; each `cause` (100 characters), `findings` (1 to 50 IDs, each once), `measure` (`gate`, `agents`, `lesson` or `issue-text`), `wording` (2000), `helped` (500) |
-| `refinement` | `verdict` (`fine`, `changed` or `questions`), `text_sha256`, `title` (256 characters, one line), `body` (60,000), `blockers` (at most 20, each `#<n>` or `<owner>/<repo>#<n>`), `size` (`S`, `M` or `L`), `same_files` (at most 50 issues), optional `parts` (2 to 6; each `title`, `body`, `blockers`, also `part <n>` for an earlier one) and `questions` (at most 10; each `question` (500), `options` (2 to 6, 500 each), `recommendation` (the number of an option) and `reason` (500)) |
+| `refinement` | `verdict` (`fine`, `changed`, `questions` or `closed`), `text_sha256`, `title` (256 characters, one line), `body` (60,000), `blockers` (at most 20, each `#<n>` or `<owner>/<repo>#<n>`), `size` (`S`, `M` or `L`), `same_files` (at most 50 issues), optional `parts` (2 to 6; each `title`, `body`, `blockers`, also `part <n>` for an earlier one) and `questions` (at most 10; each `question` (500), `options` (2 to 6, 500 each), `recommendation` (the number of an option) and `reason` (500)) |
 | `refine_answers` | `questions` (each `number`, `state` `answered` or `open`, and `text`, one line of at most 500 characters: the decision, or what is unclear), `issues` (each `issue` and the complete `title`, `body`, `blockers`, `size`, `same_files` and optional `parts`, with the limits of `refinement`) and `new_questions` (each `issue` and a question as in `refinement`) |
 | `investigation` | `report` with `summary` (2000 characters), `sections` (at most 6; `title` 100, `text` 1500), `findings` (at most 20; `severity` `critical`, `high`, `medium` or `low`, `security`, `title` 100, `place` 200, `evidence` 600, `proposal` 500), `sources` (at most 20, 300) and `untried` (at most 10, 200) |
 | `project_review` | `report` with `summary` (2000 characters), `findings` (at most 20; `part` `state`, `gap`, `improvement`, `comparison` or `structure`, at most 5 of them `structure`, `severity`, `security`, `title` 100, `evidence` 600, `proposal` 500, `size` `S`, `M` or `L`; a `comparison` has a `url` (300), every other part a `path` (200) and a full `commit`), `projects` (at most 10; `name` 100, `url` 300), `sources` (at most 20, 300) and `untried` (at most 10, 200) |
@@ -522,13 +521,13 @@ A result on a lease that no longer holds (an old fencing token, a released or ex
 
 `project_review` is the result of the first session of a [project review](flow.md#reviewing-a-project); its check has the shape `report_check`. It refuses any field it does not name ([`result-project_review.schema.json`](../schema/protocol/result-project_review.schema.json)), and a result over a limit is refused with the path of the field. A `summary` beside `report` is that of the result file. The protocol version stays 1: a worker of an earlier version ends such a session as `failed`. So does a worker from before the part `structure`, when the report has a finding of it: update the workers first.
 
-`breakdown` is the result of the first session of a [breakdown](flow.md#breaking-a-feature-down); its check has the shape `verdict`. It refuses any field it does not name ([`result-breakdown.schema.json`](../schema/protocol/result-breakdown.schema.json)): `issues` holds 0 to 10 entries, each with `title` (one line), `body` and `blockers`. Beyond the schema, each body has a heading `Acceptance criteria` with a list, the lines `Touches:`, `Tests:`, `Level:` and `Size:` with `S` or `M`; a blocker is `#<n>`, `<owner>/<repo>#<n>` or `part <n>` of an earlier issue; and no title or body holds a ready mark, a mark of partition or a line that begins with `/release`. An error names what is missing; a worker that refuses such a result says it in the summary of the failed session, so it is the reason of the failed task.
+`breakdown` is the result of the first session of a [breakdown](flow.md#breaking-a-feature-down); its check has the shape `verdict`. It refuses any field it does not name ([`result-breakdown.schema.json`](../schema/protocol/result-breakdown.schema.json)): `issues` holds 0 to 10 entries, each with `title` (one line), `body` and `blockers`. Beyond the schema, each body has a heading `Acceptance criteria` with a list, the lines `Touches:`, `Tests:` and `Level:`, and no `Size:` line other than `S` or `M` (the line is voluntary); a blocker is `#<n>`, `<owner>/<repo>#<n>` or `part <n>` of an earlier issue; and no title or body holds a ready mark, a mark of partition or a line that begins with `/release`. An error names what is missing; a worker that refuses such a result says it in the summary of the failed session, so it is the reason of the failed task.
 
 `refinement` is the result of a [refine task](flow.md#refining-an-issue). It refuses any field it does not name ([`result-refinement.schema.json`](../schema/protocol/result-refinement.schema.json)), and beyond the schema, each time with the name of the field:
 
-- `fine` whose `title` and `body` are not the text of `text_sha256`, or with `parts`,
+- `fine` or `closed` whose `title` and `body` are not the text of `text_sha256`, or with `parts`,
 - `questions` without a question, and a question with another verdict,
-- a `body`, also of a part, without acceptance criteria (a heading with a list), a `Tests:` line, a `Touches:` line, the risk or what is out of scope,
+- except with `closed`, the verdict for an issue that is not open, a `body`, also of a part, without acceptance criteria (a heading with a list), a `Tests:` line, a `Touches:` line, the risk or what is out of scope,
 - a ready mark, a mark of partition or a line that begins with `/release` in a title, body, question, option or reason,
 - a `recommendation` of no option, and a part that waits for itself or a later part.
 
@@ -536,26 +535,13 @@ A result on a lease that no longer holds (an old fencing token, a released or ex
 
 `refine_answers` is the result of the task that works [the answers](flow.md#answers-in-the-collecting-issue) of a person into the texts of a refine run. It refuses any field it does not name ([`result-refine_answers.schema.json`](../schema/protocol/result-refine_answers.schema.json)). Beyond the schema, the texts are held to the rules of a `refinement`, each time with the name of the field, and no question or issue is named twice. The dispatcher also holds it to what the task was given: an entry for every open question, the text of every issue with an answered one, and no other issue than those of the run that have an answered question or are named in an answer.
 
-### Reproduction
-
-`reproduction` shows that the test of a bug fix fails without the fix. An implement session gives it when its prompt asks for it, as those of `default` v10 do for a policy with `reproduction: required` ([flow.md](flow.md#reproduction-of-a-bug)). It holds either the first three fields or `no_test`.
-
-| Field | Meaning |
-| :-- | :-- |
-| `test` | the name of the test |
-| `command` | the command that runs only this test |
-| `failure` | the failing line of its output without the fix |
-| `no_test` | why the bug cannot be shown by a test |
-
-The field is additive, and the protocol version stays 1: a dispatcher and a worker of the version before take a result with and without it. The shape is in `$defs/reproduction` of [`result-pull_request.schema.json`](../schema/protocol/result-pull_request.schema.json) and is **not enforced**, since a refused result would be lost; the flow takes another shape as missing.
-
 ### Files that conflicted
 
-`conflict_files`, in the shapes `commits` and `pull_request`, names the files that conflicted in the merges a session made. The worker fills it from git and drops what the session wrote there: it does each merge commit on the first parents between the commit the session started at and the head of its result (the latest 20) again with `git merge-tree`, which needs Git 2.38 or newer, and takes the files git names. It names at most 50 files, each once, sorted, and none without a conflict, after a rebase or with an older Git. The dispatcher cuts the list to 50 names of at most 1024 bytes before the log keeps it in `job.result`, and drops it from a result of another shape. The field is additive, and the protocol version stays 1: a result of a worker of the version before names no file and is taken. The shape is **not enforced**, as that of `reproduction`.
+`conflict_files`, in the shapes `commits` and `pull_request`, names the files that conflicted in the merges a session made. The worker fills it from git and drops what the session wrote there: it does each merge commit on the first parents between the commit the session started at and the head of its result (the latest 20) again with `git merge-tree`, which needs Git 2.38 or newer, and takes the files git names. It names at most 50 files, each once, sorted, and none without a conflict, after a rebase or with an older Git. The dispatcher cuts the list to 50 names of at most 1024 bytes before the log keeps it in `job.result`, and drops it from a result of another shape. The field is additive, and the protocol version stays 1: a result of a worker of the version before names no file and is taken. The shape is **not enforced**, since a refused result would be lost.
 
 ### Evidence
 
-`evidence` is a list with one entry per acceptance criterion. A session gives it when its prompt asks for it, as the reviews of `default` v6 do ([flow.md](flow.md#evidence-of-a-review)).
+`evidence` is a list with one entry per acceptance criterion. A session gives it when its prompt asks for it, as the reviews of `default` do ([flow.md](flow.md#evidence-of-a-review)).
 
 | Field of an entry | Meaning |
 | :-- | :-- |
@@ -564,9 +550,18 @@ The field is additive, and the protocol version stays 1: a dispatcher and a work
 | `test` | the name of the test that shows it; `test` or `path` is required |
 | `path`, `symbol` | the file and the function, type or section in it that meets it |
 | `note` | what was run, whether a new test failed without the change, what could not be run |
-| `pictures` | the pictures the review looked at, as links or paths on `partition/pictures`; asked for when the policy needs [pictures](flow.md#pictures-of-a-change) |
 
 The field is additive: a result without it stays valid, and the protocol version stays 1. The shape is in `$defs/evidence` of [`result-verdict.schema.json`](../schema/protocol/result-verdict.schema.json) and is **not enforced**: a dispatcher takes a result whose evidence has another shape and stores it as it is, and a worker sends it unchanged. A worker drops a refused result, so a check here would lose the verdict; what the evidence is worth is for the flow to say.
+
+### Notes of a review
+
+`notes` is a list of what a review saw that does not block. Each entry has a `text` and, when it is about a file, its `path`. Notes never change the verdict, count as no findings and are no input of a fix session.
+
+The field is additive: a result without it stays valid, and the protocol version stays 1. A worker of an earlier version passes it on unchanged. The shape is in `$defs/notes` of [`result-verdict.schema.json`](../schema/protocol/result-verdict.schema.json) and, like that of the evidence, is **not enforced**; whoever reads the notes leaves out an entry without a text.
+
+### What an acceptance tried
+
+An [`acceptance`](tasks.md#try-out-the-merged-result) task reports each point it tried beside its verdict. `items` has the shape it has in `candidate_report`: per item its `criteria`, each with `criterion` (counted from 1 in the issue), `result` (`works`, `fails` for does not work or `untried` for could not be tried) and `done`. `main_path` has `result` and `done` for the main path of the product. Both fields are additive and **not enforced**, as the notes are.
 
 ### The repair of a red base
 
@@ -574,9 +569,23 @@ A `red-base` task and a repair session for a red base may name the issue of the 
 
 Where the [dispatcher releases the repair](flow.md#the-dispatcher-releases-the-repair), the input of a `red-base` task asks for `red_cause`: `merge`, `flaky` or `runner`. It is additive and not enforced; with `flaky` or `runner` no repair is released.
 
+### Faults of a repair session
+
+`faults` is a list of the faults a [repair session](flow.md#repair-sessions) saw that are not of its change. The dispatcher writes the issues and comments about them; the session writes none.
+
+| Field of an entry | Meaning |
+| :-- | :-- |
+| `title` | the fault in a few words; required |
+| `check` | the name of the failing test or check |
+| `run` | the run that shows it, as a link or an id |
+| `error` | what failed, from the log |
+| `issue` | the number of an open issue the session found for the same fault |
+
+The field is additive, and the protocol version stays 1: a result of a worker of the version before, or of a prompt that does not ask for it, has none and is taken. The shape is in `$defs/faults` of [`result-verdict.schema.json`](../schema/protocol/result-verdict.schema.json) and is **not enforced**: an entry the flow cannot read is left out, and one without a title is named by its check or error. Of an `issue` only one of the repository of the session counts.
+
 ### Kind of a finding
 
-`kind` says what a finding is about, so findings can be counted. It is optional. A session gives it when its prompt asks for it, as the reviews of `default` v8 do ([flow.md](flow.md#kind-of-a-finding)), and takes the first that fits:
+`kind` says what a finding is about, so findings can be counted. It is optional. A session gives it when its prompt asks for it, as the reviews of `default` do ([flow.md](flow.md#kind-of-a-finding)), and takes the first that fits:
 
 | `kind` | A finding of it | Example |
 | :-- | :-- | :-- |
@@ -586,7 +595,7 @@ Where the [dispatcher releases the repair](flow.md#the-dispatcher-releases-the-r
 | `test-weak` | a test passes although what it is meant to test is broken | "The test passes with the fix taken back." |
 | `docs-outdated` | a document or comment does not say what the code does | "`docs/read.md` does not name the new field." |
 | `rule-broken` | a rule of the repository is not followed | "A key file is written with mode 0644." |
-| `design` | it works, but the way it is built will cause trouble | "The same list is kept in three places." |
+| `design` | one of two cases only: a limit or boundary the repository states is broken, or a file, type or function got a second responsibility | "`store.go` now also writes the report, which belongs in `report.go`." |
 | `security` | a secret, data or access is not protected | "The token is logged." |
 | `other` | none of the above | "The commit holds a file of an editor." |
 
@@ -642,10 +651,11 @@ Additions to version 1, which a reader of the first version ignores; a dispatche
 - `unreadable_repos`: the repositories whose last read failed, see [read.md](read.md#repositories-that-cannot-be-read). Left out when there is none.
 - `priority` and `raised_by` of an item and of a blocked issue, see [read.md](read.md#priorities), absent for a normal one.
 - `red_bases`: the repositories whose base is red, and `waits_for_red_base` of an item whose merge waits for it, see [read.md](read.md#red-bases).
+- `untold_releases`: the release pull requests that need a person and on which no comment can say so, see [read.md](read.md#release-pull-requests-nobody-was-told-about). Left out when there is none.
 - `pauses`: the pauses that hold, see [read.md](read.md#pauses), an empty list without one; and the `reason` `paused` of a waiting job.
 - `limit` and `limit_until` of a worker and the `reason` `slot_limit` of a waiting job, see [read.md](read.md#slot-limits). Both fields are left out without a limit.
 - `slots_by` and `slots_until` of a worker: why its number of slots holds and until when, see [read.md](read.md#slot-limits).
-- `follows_settings`, `settings_revision`, `settings_current`, `max_slots` and `refused_settings` of a worker, see [read.md](read.md#settings-of-the-workers).
+- `follows_settings`, `settings_revision`, `settings_current` and `refused_settings` of a worker, see [read.md](read.md#settings-of-the-workers).
 - `kept_worktrees` and `kept_bytes` of a worker: what it keeps of stopped sessions, see [read.md](read.md#kept-worktrees). Both are left out for a worker that did not report.
 - `preconditions` of a worker: the checks of its machine for fenced sessions, see [read.md](read.md#preconditions-of-fenced-sessions). Left out for a worker that did not report.
 - `kept` of a worker: its kept worktrees, each with `job`, `lease`, the item (`repo`, `number`, `kind`, `title`) and `ended`, see [read.md](read.md#kept-worktrees).
@@ -696,10 +706,10 @@ Additions to version 1, which a reader of the first version ignores; a dispatche
   "unread_repos": ["acme/site"],
   "pauses": [{ "repo": "acme/site", "reason": "update of the machines", "by": "alice", "since": "2026-12-19T09:58:00Z" }],
   "tasks": [{
-    "repo": "acme/shop", "number": 7, "kind": "answer", "user": "alice", "step": "running",
-    "sessions_used": 1, "budget": 3, "flow": { "name": "answer", "version": 1 },
+    "repo": "acme/shop", "number": 7, "kind": "plan", "user": "alice", "step": "running",
+    "sessions_used": 1, "budget": 3, "flow": { "name": "plan", "version": 1 },
     "requested_at": "2026-12-19T10:00:00Z",
-    "waiting": { "job": "job-19", "repo": "acme/shop", "number": 7, "user": "alice", "role": "answer", "since": "2026-12-19T10:00:00Z", "needs": [], "reason": "queued" }
+    "waiting": { "job": "job-19", "repo": "acme/shop", "number": 7, "user": "alice", "role": "plan", "since": "2026-12-19T10:00:00Z", "needs": [], "reason": "queued" }
   }],
   "releases": [{
     "repo": "acme/shop", "number": 3, "user": "alice", "step": "approval", "open": true,
@@ -722,7 +732,8 @@ The findings of an item: the reviews, the oldest first. `path`, `line` and [`kin
     "job": "job-16", "time": "2026-12-19T09:55:00Z", "verdict": "changes",
     "commit": "0123456789abcdef0123456789abcdef01234567",
     "findings": [{ "text": "The total ignores the discount.", "path": "basket.go", "line": 27, "kind": "wrong-behavior" }],
-    "evidence": [{ "criterion": "1 the total counts the discount", "met": false, "test": "TestDiscount", "path": "basket.go", "symbol": "Total", "note": "Fails." }]
+    "evidence": [{ "criterion": "1 the total counts the discount", "met": false, "test": "TestDiscount", "path": "basket.go", "symbol": "Total", "note": "Fails." }],
+    "notes": [{ "text": "The name of the helper could be shorter.", "path": "basket.go" }]
   }]
 }
 ```
@@ -786,7 +797,7 @@ partition dispatch --listen 192.168.1.10:8443 --config partition.yaml --cert dis
 - **TLS.** `cert init` makes a self-signed ECDSA P-256 certificate for one host name or IP address, valid for five years, and never overwrites a file. It prints the fingerprint as `sha256:<64 hex digits>` of the certificate; workers pin it. TLS 1.3 only, and HTTP/1.1 only, so a stalled reader of the event stream holds a connection of its own, which the dispatcher can close.
 - **Listener.** `--listen` is required and names a host: an address without a host or with `0.0.0.0` or `::` is refused.
 - **Configuration.** `--config` is `partition.yaml` ([configuration.md](configuration.md)): the flows, routes and policies, `request_timeout` (default 30 s) and the optional `github` section. The repositories and their users are not in it but [in the store](configuration.md#settings-in-the-store). An unknown key, or an unknown name of a flow, role, gate or prompt file, is refused. `partition config check <file>` runs the same checks. The database URL stays in `PARTITION_DATABASE_URL`.
-- **GitHub.** With a `github` section it is also the event source of GitHub ([github-app.md](github-app.md)): the reader, and with a webhook secret the endpoint `POST /webhooks/github`. `--reconcile <interval>` overrides `github.reconcile`.
+- **GitHub.** With a `github` section it is also the event source of GitHub ([github-app.md](github-app.md)): the reader, and with a webhook secret the endpoint `POST /webhooks/github` or with `github.ingress: deliveries` the [delivery log](github-app.md#the-delivery-log) of the app. `--reconcile <interval>` overrides `github.reconcile`.
 - **Identity.** User and worker come from the token, never from a body; the `name` of `register` is informational.
 - **Timeouts.** Every request, also of a mounted handler, is bounded by `request_timeout` and answered 503 past it, but for the [event stream](read.md#the-stream-stays-open), which stays open.
 - **Expiry.** A background loop runs `ExpireLeases` every 10 s; an error is logged and the loop keeps running.

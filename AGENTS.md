@@ -22,10 +22,10 @@ A test that lacks what it needs is skipped, so a green run may have tested less 
 
 - Work on a branch from `release/next`; a pull request targets `release/next`.
 - Write everything in US English.
-- Issue levels are `[Objective]`, `[Feature]` and `[PBI]`; there is no Task level.
+- Issue types are `[Objective]`, `[Feature]` and `[PBI]`; there is no Task type.
 - Every code change ships with tests.
 - Standard library first. A new dependency is named and justified in the pull request.
-- The lists of known violations in `scripts/filesize/` and `scripts/lint-baseline.txt` only shrink: never add a line or raise a number. Split a file by responsibility and a function by steps that have a name, not by lines.
+- The lists of known violations in `scripts/filesize/longer/` (one file per entry) and `scripts/lint-baseline.txt` only shrink: never add a line or raise a number. Split a file by responsibility and a function by steps that have a name, not by lines.
 - Never log or store a token. Key files are written with mode 0600.
 - partition brings example files for services in `deploy/`, but installs and enables nothing, and has no system unit and no timer of the system, such as a systemd timer or cron ([ADR 0011](docs/adr/0011-dispatcher-and-workers-may-run-as-services-of-a-person.md)). The dispatcher goes by its own clock.
 - Name machines by role, `server` and `laptop`, never by host name.
@@ -33,7 +33,7 @@ A test that lacks what it needs is skipped, so a green run may have tested less 
 - A feature documents itself on the page of its subject, such as `docs/queue.md` or `docs/web-app.md`, not in `docs/running.md`, which only leads from nothing to a running instance.
 - An ADR stays `Proposed` until the owner accepts it. ADRs are not published on the site, and no page of it links to one.
 - A finding is a new file `docs/research-log/<YYYY-MM-DD>-<slug>.md` in the [entry format](docs/research-log.md#entry-format); no index is edited.
-- `docs/study-1/` is read-only. So is the repository GravionLabs/skills from here, and the policy of its ADR 0029 is not changed from here.
+- The repository GravionLabs/skills is read-only from here, and the policy of its ADR 0029 is not changed from here.
 
 ## Footguns
 

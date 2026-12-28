@@ -162,6 +162,11 @@ func LoadMoved(path string, flows *flow.Registry) (*File, error) {
 	if err != nil {
 		return nil, fmt.Errorf("config: %w", err)
 	}
+	// Before the decoder, which would call them unknown fields.
+	if keys := removedKeys(data); len(keys) != 0 {
+		return nil, fmt.Errorf("config %s: %s: partition no longer has this; delete it from the file (docs/updating.md, \"Removed keys\")",
+			path, strings.Join(keys, ", "))
+	}
 	f := &File{path: path, policies: map[string]resolved{}, tasks: map[string]flow.Policy{}}
 	dec := yaml.NewDecoder(bytes.NewReader(data))
 	dec.KnownFields(true)
@@ -282,6 +287,9 @@ func (f *File) check(flows *flow.Registry) error {
 		default:
 			return fmt.Errorf("github.reader: %q is not %s or %s", f.GitHub.Reader, ReaderREST, ReaderPinax)
 		}
+		if err := f.GitHub.checkIngress(); err != nil {
+			return err
+		}
 		if f.GitHub.AppConfig != "" && (f.GitHub.AppID != "" || f.GitHub.AppKeyFile != "") {
 			return errors.New("github.app_config: is not allowed together with github.app_id or github.app_key_file")
 		}
@@ -292,6 +300,22 @@ func (f *File) check(flows *flow.Registry) error {
 		}
 		f.GitHub.SessionAppKeyFile = expandHome(f.GitHub.SessionAppKeyFile, f.path)
 		f.GitHub.WebhookSecretFile = expandHome(f.GitHub.WebhookSecretFile, f.path)
+	}
+	return nil
+}
+
+// checkIngress checks how changes of GitHub arrive.
+func (g *GitHub) checkIngress() error {
+	switch g.Ingress {
+	case "", IngressReader, IngressDeliveries:
+	default:
+		return fmt.Errorf("github.ingress: %q is not %s or %s", g.Ingress, IngressReader, IngressDeliveries)
+	}
+	if g.Ingress != "" && g.WebhookSecretFile != "" {
+		return errors.New("github.ingress: is not allowed together with github.webhook_secret_file")
+	}
+	if g.DeliveriesEvery != 0 && g.Ingress != IngressDeliveries {
+		return fmt.Errorf("github.deliveries_every: needs github.ingress: %s", IngressDeliveries)
 	}
 	return nil
 }

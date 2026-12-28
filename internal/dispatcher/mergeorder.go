@@ -49,7 +49,9 @@ func (r *Reactor) goFirst(ctx context.Context, ref store.ItemRef) ([]store.Confl
 	if ref.Kind != store.KindIssue {
 		return nil, nil
 	}
-	all, err := r.store.ConflictedItems(ctx, ref.Repo, flow.EventConflictSession, InWork())
+	work := InWork()
+	work.Oldest = r.flows.Oldest()
+	all, err := r.store.ConflictedItems(ctx, ref.Repo, flow.EventConflictSession, work)
 	if err != nil {
 		return nil, err
 	}

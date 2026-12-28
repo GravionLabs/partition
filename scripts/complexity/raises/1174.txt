@@ -1,0 +1,2 @@
+lines-go +145 of the runs of a workflow only the newest counts, for the events, the merge, the base and a release
+words-docs +284 of the runs of a workflow only the newest counts, for the events, the merge, the base and a release

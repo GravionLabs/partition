@@ -36,8 +36,6 @@ const (
 	// ReasonRefinement is the collecting issue of a refine run; the number is
 	// its own.
 	ReasonRefinement = "refinement"
-	// ReasonSecretScanning is new secret scanning alerts of a repository.
-	ReasonSecretScanning = "secret_scanning"
 	// ReasonIdle is an idle instance; the item is the one that holds up the
 	// most.
 	ReasonIdle = "idle"
@@ -45,11 +43,6 @@ const (
 	// that it is green again. Neither has a number.
 	ReasonBaseRed   = "base_red"
 	ReasonBaseGreen = "base_green"
-	// ReasonMergeTakenBack is a merge the dispatcher took back, the number is
-	// that of its issue; ReasonRevertAsks a red base whose merge a person has
-	// to take back or look at, the number is that of the pull request.
-	ReasonMergeTakenBack = "merge_taken_back"
-	ReasonRevertAsks     = "revert_asks"
 )
 
 // Timeout bounds one delivery.
@@ -87,17 +80,6 @@ func Refinement(repo string, number, questions int) Message {
 	return m
 }
 
-// SecretScanning is the message about new secret scanning alerts of a
-// repository. It says nothing of them: no number, type or place, only the
-// link to the list, which GitHub shows to those who may see it.
-func SecretScanning(repo string) Message {
-	link := "https://github.com/" + repo + "/security/secret-scanning"
-	return Message{
-		Text:   fmt.Sprintf("partition: %s %s %s", ReasonSecretScanning, repo, link),
-		Reason: ReasonSecretScanning, Repo: repo, URL: link,
-	}
-}
-
 // Base is the message about the base branch of a repository that turned red or
 // green again. It names no check, only the link to the branch.
 func Base(reason, repo, branch string) Message {
@@ -110,13 +92,6 @@ func Base(reason, repo, branch string) Message {
 		Text:   fmt.Sprintf("partition: %s %s %s", reason, repo, link),
 		Reason: reason, Repo: repo, URL: link,
 	}
-}
-
-// Commits is the message about the commits of a repository, for a case that
-// names no issue and no pull request.
-func Commits(reason, repo string) Message {
-	link := "https://github.com/" + repo + "/commits"
-	return Message{Text: fmt.Sprintf("partition: %s %s %s", reason, repo, link), Reason: reason, Repo: repo, URL: link}
 }
 
 // Many is the message that stands for count cases.

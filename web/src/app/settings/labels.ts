@@ -3,7 +3,7 @@ import type { Repository } from './repository';
 
 /** What holds while a label of the instance is `null` (docs/configuration.md). */
 export const defaultAcceptLabel = 'ready';
-export const defaultSkipLabels = ['interactive', 'needs-decision'];
+export const defaultSkipLabels = ['interactive', 'needs-decision', 'needs-refinement'];
 
 /** The renamed labels, the new and the old name of each (docs/configuration.md). */
 const renamed = [
@@ -120,7 +120,7 @@ export const fixedLabels = [
   },
   {
     name: 'dependencies',
-    use: 'Marks an issue that partition opens for a red dependency update or a vulnerability alert.',
+    use: 'Marks an issue that partition opens for vulnerability alerts.',
   },
   {
     name: 'needs:<tag>',

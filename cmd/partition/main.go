@@ -68,10 +68,6 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return statusCommand(args[1:], stdout, stderr)
 	case "mcp":
 		return mcpCommand(args[1:], os.Stdin, stdout, stderr)
-	case "login":
-		return loginCommand(args[1:], stdout, stderr)
-	case "logout":
-		return logoutCommand(args[1:], stdout, stderr)
 	case "report":
 		return reportCommand(args[1:], stdout, stderr)
 	case "update":
@@ -176,6 +172,11 @@ Commands:
                                  up to the cost limit; the dispatcher writes
                                  branches and issues and merges into these
                                  branches
+  replay show [<run>]            list the runs, or print the set, state, cost
+                                 and issues of one
+  replay stop <run> --by <user>  end a running replay; the dispatcher closes its
+                                 pull requests and issues and deletes its
+                                 branches
   settings show                  print the settings of the store, with who
                                  changed each and when
   settings cost-limit (<usd> [--time-zone <zone>] | --clear) --by <user>
@@ -187,14 +188,16 @@ Commands:
   settings schedule <user> <worker> [(<file> | --clear) --by <user>]
                                  show, set from a file or clear the schedule of
                                  a worker; it applies from the next claim on
-  settings worker <user> <worker> [(<file> | --clear) --by <user>]
-                                 show, set from a file or clear the settings of
-                                 a worker: slots, shares, time limits, paths
+  settings worker <user> <worker>
+    [(<file> | --from <worker.yaml> | --clear) --by <user>]
+                                 show, set from a file, take over from its
+                                 worker.yaml or clear the settings of a worker:
+                                 slots, shares, models, time limits
   settings worker-defaults [(<file> | --clear) --by <user>]
                                  the same for the defaults of all workers
   settings flow <policy> [--budget <n>] [--conflict-budget <n>]
     [--checks-timeout-minutes <n>] [--base-timeout-minutes <n>]
-    [--repeat-review changes] [--reproduction required] [--pictures <a,b>]
+    [--repeat-review changes]
     [--tier <role>=<tier>] [--default <key,...>] [--config <file>]
     [--by <user>]                show or change the limits of a policy of flows;
                                  they apply to items accepted from then on
@@ -215,16 +218,10 @@ Commands:
                                  --accept-label, --skip-labels, --close-issues,
                                  --delete-branches,
                                  --flaky-issues, --red-base-issues,
-                                 --red-base-repairs, --red-base-revert,
-                                 --red-base-revert-after,
+                                 --red-base-repairs,
                                  --dependency-issues, --proposals,
                                  --sandbox on|off,
                                  --observe-patterns,
-                                 --code-scanning-issues, --code-scanning-severity,
-                                 --code-scanning-days, --code-scanning-label,
-                                 --secret-scanning-alerts,
-                                 --config (to switch code scanning issues or
-                                 secret scanning alerts on),
                                  --review-proposals-limit, --refine-proposals,
                                  --breakdown-issues,
                                  --open-items-limit,
@@ -322,18 +319,14 @@ Commands:
   mcp --dispatcher <url> --token-file <file> --fingerprint <sha256:...>
                                  speak MCP over stdio, so a coding agent
                                  reads that state, with a read token
-    [--write]                    with --write it also pauses, limits slots,
-    [--login-file <file>]        gives items back and sets the cost limit and
-                                 schedules, as the signed-in person
-  login --web <url>              sign in at the identity provider with a code
-    [--ca-file <file>]           in the browser and keep the refresh token,
-    [--login-file <file>]        mode 0600
-  logout [--login-file <file>]   end that sign-in and remove its file
   report --since <time> [--until <time>] [--repo <owner/repo>]
     [--compare <time> [--compare-until <time>]] [--findings] [--by flow|model]
     [--format markdown|json]     print time, sessions, outcome, cost and the
                                  review findings of the
                                  items of a period
+  report --replay <run> --compare-replay <run> [--by flow|model]
+    [--format markdown|json]     print two ended runs of a replay set
+                                 beside each other
   cert init --host <name>        make a self-signed certificate and key,
     [--cert <file>] [--key <file>] print the fingerprint workers pin; with
     [--keep]                       --keep a pair that is there stays

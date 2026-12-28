@@ -522,19 +522,19 @@ func TestUpdateRefusesAWrongSignature(t *testing.T) {
 }
 
 func TestUpdateToAReleaseFromBeforeTheSignature(t *testing.T) {
-	old := good(t, "0.14.0")
+	old := good(t, "0.16.0")
 	old.signed = func(*updatetest.Sigstore, []byte) []byte { return nil }
-	path := releaseServer(t, "1.0.0", "1.0.0", map[string]fakeRelease{"0.14.0": old})
+	path := releaseServer(t, "1.0.0", "1.0.0", map[string]fakeRelease{"0.16.0": old})
 
-	code, _, errOut := updateRun("--version", "0.14.0", "--force")
+	code, _, errOut := updateRun("--version", "0.16.0", "--force")
 	if code != 1 || !strings.Contains(errOut, "--allow-unsigned") {
 		t.Errorf("without the flag: %d %q", code, errOut)
 	}
 	wantFiles(t, path, map[string]string{"partition": "1.0.0"})
-	if code, _, errOut := updateRun("--version", "0.14.0", "--allow-unsigned"); code != 0 {
+	if code, _, errOut := updateRun("--version", "0.16.0", "--allow-unsigned"); code != 0 {
 		t.Fatal(errOut)
 	}
-	wantFiles(t, path, map[string]string{"partition": "0.14.0", "partition.previous": "1.0.0"})
+	wantFiles(t, path, map[string]string{"partition": "0.16.0", "partition.previous": "1.0.0"})
 }
 
 // The way back needs no server and no signature.

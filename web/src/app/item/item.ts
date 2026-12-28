@@ -22,6 +22,7 @@ import {
   HxTabs,
   type HxMenuItem,
 } from "@gravionlabs/helix-ui";
+import { flowVersion } from "../data/flow-version";
 import { injectFlows } from "../data/flows";
 import { StateStore } from "../data/state.store";
 import { Me } from "../data/me";
@@ -35,7 +36,6 @@ import {
   lastReview,
   lastSession,
 } from "../room/handover-action";
-import { AllowedPathsOfItem } from "./allowed-paths";
 import { diagram } from "./diagram";
 import { FlowDiagram } from "./flow-diagram";
 import { ItemActions } from "./item-actions";
@@ -59,7 +59,6 @@ const address = /^(job|event)-\d+$/;
 @Component({
   selector: "app-item",
   imports: [
-    AllowedPathsOfItem,
     FlowDiagram,
     HxButton,
     HxPageHeader,
@@ -143,18 +142,6 @@ const address = /^(job|event)-\d+$/;
       }
       @for (item of priority(); track item.repo + "#" + item.number) {
         <app-priority [target]="item" tagged />
-      }
-      @for (key of [ref().repo + "#" + ref().number]; track key) {
-        <app-allowed-paths
-          [repo]="ref().repo"
-          [number]="ref().number"
-          [events]="history.events()"
-          [now]="now()"
-          [waiting]="
-            item()?.step === 'handover' &&
-            item()?.handover_code === 'protected_path'
-          "
-        />
       }
       @if (item()?.waits_for_blockers; as blockers) {
         <p><app-waits-for [repo]="ref().repo" [blockers]="blockers" /></p>
@@ -356,14 +343,10 @@ export class ItemPage {
   private readonly injector = inject(Injector);
   private readonly wide = injectWide();
   private readonly flows = injectFlows();
-  /** The flow of the item in its version, when the dispatcher describes it. */
+  /** The flow the item is drawn with, when the dispatcher describes it. */
   private readonly flow = computed(() => {
     const wanted = this.item()?.flow;
-    const found =
-      wanted &&
-      this.flows()
-        ?.flows.find((f) => f.name === wanted.name)
-        ?.versions.find((v) => v.version === wanted.version);
+    const found = wanted && flowVersion(this.flows(), wanted);
     return found && found.steps.length ? found : undefined;
   });
   protected readonly byPerson = computed(

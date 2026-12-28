@@ -41,6 +41,39 @@ describe('timeline', () => {
     expect(fix).toMatchObject({ outcome: 'cancelled', others: ['task.started'] });
   });
 
+  it('gives a session its tier and that of the text accepted before it', () => {
+    const leased = (position: number, job: number, tier?: string) => ({
+      ...recorded[0],
+      position,
+      type: 'job.leased',
+      data: { job, role: 'implement', worker: 'mac', tier },
+    });
+    const accepted = (position: number, tier?: string) => ({
+      ...recorded[0],
+      position,
+      type: 'item.accepted',
+      data: { number: 42, tier },
+    });
+    const tiers = timeline([
+      accepted(1),
+      leased(2, 1),
+      accepted(3, 'fast'),
+      leased(4, 2, 'fast'),
+      leased(5, 3, 'strong'),
+      accepted(6, 'standard'),
+      leased(7, 4, 'standard'),
+    ])
+      .filter((e): e is Session => e.kind === 'session')
+      .map(({ tier, issueTier }) => [tier, issueTier]);
+
+    expect(tiers).toEqual([
+      ['standard', 'standard'],
+      ['strong', 'fast'],
+      ['fast', 'fast'],
+      [undefined, undefined],
+    ]);
+  });
+
   it('shows a type it does not know by its name, and leaves bookkeeping out', () => {
     const notes = timeline(recorded).filter((e): e is Note => e.kind === 'note');
 
@@ -367,7 +400,6 @@ const elsewhere = [
   ...['plan.requested', 'refine.labeled', 'refine.commented', 'check.flaky'],
   ...['base.red', 'base.green', 'base.repair', 'breakdown.requested'],
   ...['red_repair.released', 'red_repair.withdrawn', 'red_repair.stopped'],
-  ...['red_revert.opened', 'red_revert.merged', 'red_revert.done', 'red_revert.asked'],
   ...['train.created', 'train.passed', 'train.failed', 'train.merged'],
   ...['release.conflicting', 'release.clean', 'defect.reported', 'defect.withdrawn'],
   ...['issue.released', 'issue.release_marked', 'issue.release_ended'],
@@ -385,6 +417,7 @@ const elsewhere = [
   ...['release.pull_requested', 'release.pull_read', 'release.merge_requested'],
   ...['release.merge_answered', 'release.release_run_requested', 'release.release_run_read'],
   ...['release.sync_stopped', 'release.sync_commented', 'release.sync_checked'],
+  ...['release.sync_comment_dropped'],
   ...['task.requested', 'task.dropped', 'task.dismissed', 'onboard.checked'],
   // What the reactions of a repository record.
   ...['proposal.written', 'proposal.skipped', 'proposal.state', 'report.accepted'],
@@ -398,9 +431,7 @@ const elsewhere = [
   ...['rhythm.noted', 'check.flaky_reported'],
   ...['pattern.noticed', 'pattern.commented', 'issue.waiting'],
   ...['milestones.judged', 'milestone.closed'],
-  ...['dependency.reported', 'dependency.alerts_read', 'dependency.alerts_reported'],
-  ...['code_scanning.read', 'code_scanning.due', 'code_scanning.reported'],
-  ...['secret_scanning.read', 'secret_scanning.open'],
+  ...['dependency.alerts_read', 'dependency.alerts_reported'],
   // Of the instance, its users and workers, and the demo.
   ...['dispatcher.started', 'backup.started', 'backup.finished', 'worker.version'],
   ...['backup_command.configured'],

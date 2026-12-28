@@ -70,6 +70,7 @@ Each branch and issue is written once, also after a stop of the dispatcher. The 
 - The items of the run use the policies of the file, with its prompts. A [prompt stored in the web app](configuration.md) does not reach them. Every other item keeps its own.
 - A pull request of the run has the branch of its item as base, and an approved one is merged into it. A merge into any other branch, above all the base of the repository, is refused and the item is handed over. A run merges directly, without a [merge train](flow.md#merge-train).
 - The checks of the sandbox have to run on a pull request into any branch.
+- A [fault that a repair session reports](flow.md#repair-sessions) and that is not of its change gets no issue and no comment on another issue. One comment on the issue of the item names these faults.
 
 ## One session at a time, up to the limit
 
@@ -78,8 +79,52 @@ At most one session of a run is given out at a time. Before each one the known c
 ## How a run ends
 
 - `done`: every item is merged, handed over, closed or done.
-- `stopped`: the limit is reached, the cost of a session is not known, an issue of the run cannot be released, or the repository is no longer marked as a sandbox (`--sandbox off` stops the run). The jobs of a stopped run are not given out. Its branches and issues stay. Without the mark an open pull request of the run is not merged.
+- `stopped`: a person [stops it](#stop-a-run), the limit is reached, the cost of a session is not known, an issue of the run cannot be released, or the repository is no longer marked as a sandbox (`--sandbox off` stops the run). The jobs of a stopped run are not given out. Without the mark an open pull request of the run is not merged.
 
 A [pause](queue.md) holds a run back and does not end it. A run that is `done` or `stopped` starts no further session, also not for an item that a person gives back.
+
+## Show the runs
+
+```sh
+partition replay show                  # every run with its state and clean-up
+partition replay show strong-review    # one run
+```
+
+For one run it prints the set, the state with the reason of a stop, the known cost against the limit, the sessions without a known cost, the clean-up and, for each issue of the set, the issue written for it and its outcome: `merged`, `handed over`, `done`, `closed`, `not started`, or the step it was on when the run ended. While the run runs, the outcome is the step now. The command needs the database of `PARTITION_DATABASE_URL`.
+
+## Stop a run
+
+```sh
+partition replay stop strong-review --by alice
+```
+
+The run is `stopped` with the reason `stopped by alice`. Its waiting jobs are cancelled, a running session loses its lease and stops at its next heartbeat, what it still sends is refused, and no session follows. A run that is not running is refused with its state.
+
+## Compare two runs
+
+```sh
+partition report --replay cheap-review --compare-replay strong-review
+```
+
+The command shows [two ended runs of one set beside each other](report.md#compare-two-replays). A set has few issues, so a difference can be chance.
+
+The items of a run are work of the replay only: the [report of a period](report.md#report), the [totals of the read side](read.md#figures-of-a-period) and the targets leave them out. The [daily cost limit](queue.md) counts their sessions.
+
+## Clean-up
+
+When a run ended, for any reason, the dispatcher removes what the run left open. It cancels the jobs of the run, waits until no session of it can write any more (the time of a lease, 2 minutes, after a lease was taken back), and then, for each issue:
+
+1. closes the open pull requests from the branches `agent/<issue>-delivery` and `agent/<issue>-report`;
+2. closes the issue as not planned, so nothing counts it as delivered work; also a merge does not close it as completed;
+3. deletes those two branches, and then `partition/replay-<run>-<n>`.
+
+- Only what the run wrote is touched: branches of an issue only when it had a session, and a base branch whose writing was not recorded only when it is at the start commit.
+- A branch with another open pull request from or into it is kept, as its deletion would close that one. This is a failed clean-up until the pull request is closed or merged.
+- An issue that version 0.15.0 opened for a [fault a repair session of the run reported](flow.md#repair-sessions) is closed as not planned with the issue of its item. One that only got a comment stays open.
+- Each issue is recorded once it is done, so after a stop of the dispatcher the clean-up goes on. A failed one is repeated; [`replay show`](#show-the-runs) says why it failed.
+- A [pause](queue.md) holds the clean-up back.
+- A run stopped because the mark was taken off is cleaned up too.
+
+A handed-over item of a run [sends no message](watching.md#notifications) and does not count as waiting for a person: the [read side](read.md#what-an-item-is) marks it inactive as `replay_run`. GitHub can restore a deleted branch.
 
 The log holds `replay.started`, `replay.finished` and `replay.stopped` ([events](events.md#replays)). Before going back to a version of partition without replay runs, switch the mark off: such a version holds no run to its limit.

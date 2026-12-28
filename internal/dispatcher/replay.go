@@ -33,6 +33,17 @@ type ReplayHost interface {
 	// CreateReplayIssue returns the issue of the app whose text ends with mark,
 	// written since the time since, else it creates it with the title and body.
 	CreateReplayIssue(ctx context.Context, repo, mark, title, body string, since time.Time) (int, error)
+	// FindReplayIssue is the issue CreateReplayIssue would return, zero when it
+	// would create one.
+	FindReplayIssue(ctx context.Context, repo, mark string, since time.Time) (int, error)
+	// CloseReplayPulls closes the open pull requests from the branch.
+	CloseReplayPulls(ctx context.Context, repo, head string) error
+	// CloseReplayIssue closes the issue as not planned; a closed one is done.
+	CloseReplayIssue(ctx context.Context, repo string, number int) error
+	// DeleteReplayBranch deletes the branch; one that is gone is done. With a
+	// commit it deletes the branch only when it is at that commit. It is an
+	// error while an open pull request is from or into the branch.
+	DeleteReplayBranch(ctx context.Context, repo, branch, commit string) error
 }
 
 // runReplay writes what the running replay run still lacks. A run whose
@@ -86,7 +97,7 @@ func (r *Reactor) writeReplayItem(ctx context.Context, run store.ReplayRun, item
 			return false, err
 		}
 	}
-	mark := fmt.Sprintf("<!-- partition:replay run=%s n=%d -->", run.Name, item.N)
+	mark := replayMark(item)
 	body := item.Body + "\n\n" + mark
 	if item.Issue == 0 {
 		// The clock of GitHub may differ from that of the dispatcher.
@@ -114,6 +125,11 @@ func (r *Reactor) writeReplayItem(ctx context.Context, run store.ReplayRun, item
 	return err == nil && !open, err
 }
 
+// replayMark is the last line of the text of the issue of an item.
+func replayMark(item store.ReplayItem) string {
+	return fmt.Sprintf("<!-- partition:replay run=%s n=%d -->", item.Run, item.N)
+}
+
 // replayPolicy gives an item of a replay run that has none its flow and policy.
 func (r *Reactor) replayPolicy(ctx context.Context, tx store.Tx, item *store.Item) error {
 	if len(item.Policy) > 0 {
@@ -133,45 +149,10 @@ func (r *Reactor) replayPolicy(ctx context.Context, tx store.Tx, item *store.Ite
 	}
 	if item.Step == flow.StepNew {
 		item.FlowName, item.FlowVersion = replay.FlowName, replay.FlowVersion
+		// A run of an earlier release may name a version that is gone.
+		if f, ok := r.flows.Get(item.FlowName, item.FlowVersion); ok {
+			item.FlowVersion = f.Version()
+		}
 	}
 	return nil
-}
-
-// replayBranch is what a merge of an item asks for a replay run.
-func (r *Reactor) replayBranch(ctx context.Context, held store.Held, ref store.ItemRef) (branch string, marked bool, err error) {
-	err = held.InTx(ctx, func(ctx context.Context, tx store.Tx) error {
-		replay, err := r.store.ReplayItemTx(ctx, tx, ref)
-		if err != nil || replay == nil {
-			return err
-		}
-		branch = replay.Branch()
-		marked, err = r.store.SandboxTx(ctx, tx, ref.Repo)
-		return err
-	})
-	return branch, marked, err
-}
-
-// judgeRead is judge behind the rule of a replay run: its pull request is
-// merged into the branch of its item only, and not once the repository is no
-// sandbox any more.
-func judgeRead(ctx context.Context, state events.PullState, m mergeRequest, o *flow.MergeOutcome) (string, bool) {
-	if m.replay == nil {
-		return judge(state, m, o)
-	}
-	refuse := func(why string) (string, bool) {
-		o.Head, o.BaseChecks, o.BaseRef = state.Head, state.BaseChecks, state.BaseRef
-		o.Reason, o.Error = RefusedReplayBase, why
-		return flow.EventMergeRefused, true
-	}
-	switch branch, marked, err := m.replay(ctx); {
-	case err != nil:
-		o.Error = err.Error()
-		return flow.EventMergeFailed, true
-	case branch == "":
-	case state.BaseRef != branch:
-		return refuse("a pull request of a replay run is merged into " + branch + " only")
-	case !marked && state.State == events.StateOpen:
-		return refuse(store.ReplayNoSandbox)
-	}
-	return judge(state, m, o)
 }

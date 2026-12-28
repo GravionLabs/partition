@@ -31,7 +31,7 @@ func releaseOptions() ReactorOptions {
 		}
 		p := flow.DefaultPolicy("owner", "release/next")
 		p.Prompts = map[string]string{}
-		p.Release = &flow.ReleaseSettings{CandidateWorkflow: "candidate.yml", Test: true, Faults: "propose"}
+		p.Release = &flow.ReleaseSettings{CandidateWorkflow: "candidate.yml", Test: true}
 		return p, nil
 	}}
 }
@@ -114,6 +114,7 @@ func (e *releaseEnv) stop() {
 }
 
 func TestAReleaseTakesTheNewestGreenCommitAndCanBeStopped(t *testing.T) {
+	t.Parallel()
 	e := newReleaseEnv(t)
 	e.host.SetReleaseCommits(repo,
 		flow.ReleaseCommit{Commit: commitC, Item: 9},
@@ -155,6 +156,7 @@ func TestAReleaseTakesTheNewestGreenCommitAndCanBeStopped(t *testing.T) {
 }
 
 func TestAReleaseWaitsForGreenChecksOverRestarts(t *testing.T) {
+	t.Parallel()
 	e := newReleaseEnv(t)
 	e.host.SetReleaseCommits(repo, flow.ReleaseCommit{Commit: commitA})
 	e.start()
@@ -186,6 +188,7 @@ func TestAReleaseWaitsForGreenChecksOverRestarts(t *testing.T) {
 }
 
 func TestAReleaseIsStoppedWhileItWaitsOrBeforeItWasRead(t *testing.T) {
+	t.Parallel()
 	e := newReleaseEnv(t)
 	e.host.SetReleaseCommits(repo, flow.ReleaseCommit{Commit: commitA})
 	e.start()
@@ -205,6 +208,7 @@ func TestAReleaseIsStoppedWhileItWaitsOrBeforeItWasRead(t *testing.T) {
 }
 
 func TestAReleaseStartsAfterTheLastMergedOneAndIsEmptyWithoutNews(t *testing.T) {
+	t.Parallel()
 	e := newReleaseEnv(t)
 	e.host.SetReleaseCommits(repo,
 		flow.ReleaseCommit{Commit: commitB, Checks: "success", Item: 8},
@@ -236,6 +240,7 @@ func TestAReleaseStartsAfterTheLastMergedOneAndIsEmptyWithoutNews(t *testing.T) 
 }
 
 func TestAReleaseOfARepositoryWithoutASectionIsRefused(t *testing.T) {
+	t.Parallel()
 	e := newReleaseEnv(t)
 	_, _, err := StartRelease(e.ctx, e.store, flow.Builtin(), "GravionLabs/other")
 	if !errors.Is(err, ErrNoReleaseSection) {
@@ -259,6 +264,7 @@ func TestAReleaseOfARepositoryWithoutASectionIsRefused(t *testing.T) {
 }
 
 func TestItemsGoOnBeingDeliveredWhileAReleaseRuns(t *testing.T) {
+	t.Parallel()
 	e := newReleaseEnv(t)
 	e.host.SetReleaseCommits(repo, flow.ReleaseCommit{Commit: commitA, Checks: "success"})
 	e.start()
@@ -294,6 +300,7 @@ func (e *releaseEnv) later(d time.Duration) (store.Item, flow.ReleaseState) {
 }
 
 func TestAReleaseHasItsCandidateBuilt(t *testing.T) {
+	t.Parallel()
 	e := building(t)
 	e.react()
 	item, st := e.release()
@@ -325,6 +332,7 @@ func TestAReleaseHasItsCandidateBuilt(t *testing.T) {
 }
 
 func TestARestartBetweenTheStartOfARunAndItsRecordStartsNoSecondOne(t *testing.T) {
+	t.Parallel()
 	e := building(t)
 	ctx, cancel := context.WithCancel(e.ctx)
 	defer cancel()
@@ -344,6 +352,7 @@ func TestARestartBetweenTheStartOfARunAndItsRecordStartsNoSecondOne(t *testing.T
 }
 
 func TestAStartThatFailsSaysWhyAndIsTriedAgain(t *testing.T) {
+	t.Parallel()
 	e := building(t)
 	e.host.FailStarts(errors.New("the app needs the permission Actions: write"))
 	e.react()
@@ -358,6 +367,7 @@ func TestAStartThatFailsSaysWhyAndIsTriedAgain(t *testing.T) {
 }
 
 func TestAFailedOrSlowRunEndsTheReleaseWithItsLink(t *testing.T) {
+	t.Parallel()
 	for name, tc := range map[string]struct {
 		finish string
 		after  time.Duration
@@ -382,6 +392,7 @@ func TestAFailedOrSlowRunEndsTheReleaseWithItsLink(t *testing.T) {
 }
 
 func TestAReleaseIsStoppedWhileItBuilds(t *testing.T) {
+	t.Parallel()
 	e := building(t)
 	e.react()
 	e.stop()
@@ -391,6 +402,7 @@ func TestAReleaseIsStoppedWhileItBuilds(t *testing.T) {
 }
 
 func TestNoRunIsStartedDuringAPauseNorForAStoppedRelease(t *testing.T) {
+	t.Parallel()
 	e := building(t)
 	if _, _, err := e.store.Pause(e.ctx, repo, "update", "owner"); err != nil {
 		t.Fatal(err)
@@ -426,6 +438,7 @@ func (e *releaseEnv) readSide() *env {
 }
 
 func TestTheReadSideShowsTheReleaseOfARepository(t *testing.T) {
+	t.Parallel()
 	e := building(t)
 	for _, user := range []string{"owner", "guest"} {
 		if err := e.store.CreateUser(e.ctx, user); err != nil && !errors.Is(err, store.ErrExists) {

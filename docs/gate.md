@@ -20,8 +20,6 @@ All of them run the Go tests with the race detector (`go test -race`), which nee
 
 The packages whose tests start or stop containers, `deploy` and `scripts`, run after all others and one after the other, with and without `--changed`: on Linux each container changes the networks of the machine, and Chrome then gives up every request that is open (`ERR_NETWORK_CHANGED`), which fails a browser test. A test of `scripts/select` fails when a test file names Docker, or runs a script that does, and `verify.sh` does not run its package apart; a file that only names it is listed there with its reason. This holds within one run of the gate, and CI runs the two packages as a [part](#the-parts) of their own, on a machine where no other test runs. Containers of another run or program on the same machine still change its networks.
 
-The templates of new products ([architecture.md](architecture.md#the-parts)) have a gate of their own: a test of `internal/template` renders each file of `templates/cli/` into an empty folder and runs `scripts/verify.sh` of the result, without the network. So the gate of partition builds that skeleton too.
-
 ### The linter
 
 [golangci-lint](https://golangci-lint.run) finds what `go vet` does not report, such as unchecked errors and unused code. It is a tool of Go in a module of its own, [`tools/go.mod`](../tools/go.mod), so every machine with Go has the same version without an installation by hand, and the module of the binary gets no dependency by it. The first run builds it, which takes a while; Renovate keeps the version current. [`.golangci.yml`](../.golangci.yml) names what it checks: its standard linters. Two things are left out, as nearly every change here has them and they say little: an unchecked `fmt.Fprint`, `Fprintf` or `Fprintln`, and shadowed variables, which `govet` reports only when it is told to.
@@ -56,7 +54,7 @@ A new vulnerability fails the gate without any change of the repository. Raise t
 | Who | What it runs |
 | :--- | :--- |
 | a person who wants to know before the push | `scripts/verify.sh --changed --local` |
-| a session of a coding agent: `implement`, `fix`, or one a person leads | the tests of what it changes and the quick checks of the changed files; a fix for a failed check also that test or step. Not the gate, unless the change is about the gate or these tests, or the person asks for it; then once, and never two at the same time ([flow.md](flow.md#the-default-flow)) |
+| a session of a coding agent: `implement`, `fix`, `repair`, `sync`, or one a person leads | the tests that fit the change; a fix for a failed check also that test or step. Not the gate, unless the change is about the gate itself, or the person asks for it; then once, and never two at the same time ([flow.md](flow.md#the-default-flow)) |
 | the checks of a pull request and of a push to `release/next` (CI) | the gate: what the change reaches, or everything, see below; a push may [wait and be dropped](#the-pushes-to-releasenext) for a newer one |
 
 The checks of the pull request are the one run of the gate for a change that a session delivers, beside its review, and nothing is merged before they are green.
@@ -120,6 +118,8 @@ CI runs the gate in parts, one job each, beside each other on runners of their o
 The job `select` runs before them. It makes the selection once, with the selection and rules of the base commit; `verify.sh` of the change says which parts have something of it to run. These parts start, and each runs what the selection names for it. `rest` always starts, as format, vet and the linter always run: a pull request that changes only an ADR starts `rest` and no other part. In doubt every part starts and runs everything: when the base has no selection, when it fails or answers something unknown, and whenever [everything runs](#who-runs-it) without a selection.
 
 A part with tests builds the web app first when they need it, so no test is skipped for a missing app. The check `verify` sums them up: it is green only when the job `select` and every part it started ended green, so a `select` that fails or is canceled makes it red. It also runs in a canceled run, as a required check that is skipped counts as passed; only in a canceled run of a [push to `release/next`](#the-pushes-to-releasenext) it does not. A checked commit of a candidate that is older than the parts runs as a whole in `rest`.
+
+The tests of `internal/dispatcher` run beside each other, each with a database of its own: every test begins with `t.Parallel()`, or has a line `Not parallel: <reason>` in its comment, and a test holds this. In every package whose `TestMain` calls `storetest.Run`, 8 tests run at once unless `-parallel` says otherwise. All packages of a run share the 100 connections of one Postgres.
 
 One part runs on a machine with `--part`, before the other arguments:
 

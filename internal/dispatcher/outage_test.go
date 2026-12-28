@@ -139,6 +139,7 @@ func serverPair(t *testing.T) tls.Certificate {
 }
 
 func TestAJobWhoseLeaseWasSparedIsNotHandedToAnotherWorker(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, Options{})
 	mac := e.worker("owner", "mac", 1, repo)
 	other := e.worker("owner", "server", 1, repo)
@@ -163,6 +164,7 @@ func TestAJobWhoseLeaseWasSparedIsNotHandedToAnotherWorker(t *testing.T) {
 }
 
 func TestASparedLeaseOfAWorkerThatDoesNotReportExpires(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, Options{})
 	mac := e.worker("owner", "mac", 1, repo)
 	other := e.worker("owner", "server", 1, repo)
@@ -202,6 +204,8 @@ func TestASparedLeaseOfAWorkerThatDoesNotReportExpires(t *testing.T) {
 
 // A real worker runs a session, the dispatcher stops for longer than the lease
 // time and starts again, and the session ends by itself.
+//
+// Not parallel: it sets environment variables.
 func TestASessionSurvivesAnOutageOfTheDispatcher(t *testing.T) {
 	e := newEnv(t, Options{})
 	token := e.token("owner", "mac", repo)

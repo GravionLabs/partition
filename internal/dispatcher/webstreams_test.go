@@ -78,6 +78,7 @@ func (e *webEnv) logged(parts ...string) {
 }
 
 func TestAPersonReadsWhatTheyMaySee(t *testing.T) {
+	t.Parallel()
 	e := newPeopleEnv(t, Options{})
 	for _, tt := range []struct {
 		user  string
@@ -165,6 +166,7 @@ func TestAPersonReadsWhatTheyMaySee(t *testing.T) {
 }
 
 func TestAStreamOfAPersonEndsAndGoesOnWithoutALoss(t *testing.T) {
+	t.Parallel()
 	for _, tt := range []struct {
 		name, outcome string
 		roles         []string
@@ -220,6 +222,7 @@ func TestAStreamOfAPersonEndsAndGoesOnWithoutALoss(t *testing.T) {
 // A token made before the roles changed opens no stream any more, and ends
 // none of a newer one.
 func TestAnOlderTokenDoesNotBringARoleBack(t *testing.T) {
+	t.Parallel()
 	e := newPeopleEnv(t, Options{})
 	old := e.access("owner", "boss")
 	e.clock.Advance(time.Second)
@@ -237,6 +240,7 @@ func TestAnOlderTokenDoesNotBringARoleBack(t *testing.T) {
 }
 
 func TestTheOpenStreamsOfAPersonAreLimited(t *testing.T) {
+	t.Parallel()
 	e := newPeopleEnv(t, Options{PersonStreams: 2})
 	// A second account of the same person counts with the first one.
 	if err := e.store.LinkAccount(e.ctx, "owner", "a-owner-2"); err != nil {

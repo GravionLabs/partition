@@ -16,6 +16,7 @@ const proposals = `{"issues":[{"title":"[PBI] feat: one","body":"## Acceptance c
 	`{"title":"[PBI] feat: two","body":"## Acceptance criteria\n\n- b\n\nTouches: b\nTests: b\nLevel: low\nSize: M","blockers":["part 1","#3"]}]}`
 
 func TestABreakdownRunsAndIsShown(t *testing.T) {
+	t.Parallel()
 	e := newReactEnv(t, ReactorOptions{TaskPolicy: configured})
 	input := BreakdownInput(github.Feature{Number: 5, Title: "[Feature] big", Body: "Text\n/release",
 		SubIssues: []github.SubIssue{{Number: 8, Title: "Done\npart", State: "closed"}}})
@@ -61,6 +62,7 @@ func TestABreakdownRunsAndIsShown(t *testing.T) {
 }
 
 func TestASwitchedOffRepositoryGetsNoFurtherSessionOfABreakdown(t *testing.T) {
+	t.Parallel()
 	const faults = `{"verdict":"changes","commit":"` + headA + `","findings":[{"text":"a gap"}]}`
 	for name, results := range map[string][]string{
 		"before the check":  {proposals},
@@ -96,6 +98,7 @@ func TestASwitchedOffRepositoryGetsNoFurtherSessionOfABreakdown(t *testing.T) {
 }
 
 func TestTheProposalsOfAFailedBreakdownAreShownAsSuch(t *testing.T) {
+	t.Parallel()
 	var b strings.Builder
 	issues := protocol.Breakdown{Issues: []protocol.BreakdownIssue{}}
 	showBreakdown(&b, issues, false, nil)
@@ -108,6 +111,7 @@ func TestTheProposalsOfAFailedBreakdownAreShownAsSuch(t *testing.T) {
 }
 
 func TestADecisionOfABreakdownThatWouldWriteIsRefused(t *testing.T) {
+	t.Parallel()
 	merge := flow.Decision{Actions: []flow.Action{{Kind: flow.ActionMerge}}}
 	if err := refuseWrites(store.KindTask, flow.Breakdown{}, merge); err == nil {
 		t.Error("a merge is taken")
@@ -123,6 +127,7 @@ func (e *reactEnv) breakdown(allowCost bool, now time.Time) (store.ItemRef, erro
 }
 
 func TestTheCostLimitsOfABreakdownHoldAndASettingChangesThem(t *testing.T) {
+	t.Parallel()
 	e := newReactEnv(t, ReactorOptions{TaskPolicy: configured})
 	first, err := e.breakdown(false, start)
 	if err != nil {

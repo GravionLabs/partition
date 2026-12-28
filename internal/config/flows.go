@@ -33,8 +33,6 @@ type FlowSpec struct {
 	// ConflictBudget is the number of sessions an item may use to solve
 	// conflicts with the base.
 	ConflictBudget *int `yaml:"conflict_budget"`
-	// Gates are gates a merge must pass on top of those of the flow.
-	Gates []string `yaml:"gates"`
 	// MergeMethod is merge, squash or rebase.
 	MergeMethod string `yaml:"merge_method"`
 	// ChecksTimeoutMinutes bounds the wait for the checks of an approved head.
@@ -46,20 +44,10 @@ type FlowSpec struct {
 	TrainWaitMinutes *int   `yaml:"train_wait_minutes"`
 	// BaseTimeoutMinutes bounds the wait for a red base to turn green.
 	BaseTimeoutMinutes *int `yaml:"base_timeout_minutes"`
-	// Steps switches optional steps of the flow on or off; the order of the
-	// steps belongs to the flow.
-	Steps map[string]string `yaml:"steps"`
-	// Reproduction is "required" when an implement session has to show that its
-	// test fails without the fix, for a flow that knows it; nil asks for
-	// nothing.
-	Reproduction *string `yaml:"reproduction"`
 	// RepeatReview is "changes" when the review after a fix looks at the
 	// findings and what changed since, for a flow that knows it; nil leaves it
 	// a full review.
 	RepeatReview *string `yaml:"repeat_review"`
-	// Pictures are the paths whose change needs pictures linked in the pull
-	// request, for a flow that knows it; nil asks for none.
-	Pictures []string `yaml:"pictures"`
 }
 
 // train reads merge, train_size and train_wait_minutes into the policy. With
@@ -159,32 +147,15 @@ func (f *File) resolve(key string, spec FlowSpec, flows *flow.Registry) (resolve
 		return none, fmt.Errorf("%s.flow: %q is the flow of releases, which no route gives to an issue", key, spec.Flow)
 	}
 	// named is the flow as the errors below name it: with the version when the
-	// entry sets one, since its roles and steps are those of that version.
+	// entry sets one, since its roles are those of that version.
 	latest, version, named := fl.Version(), 0, spec.Flow
 	if v := spec.Version; v != nil {
-		if fl, ok = flows.Get(spec.Flow, *v); !ok {
+		if fl, ok = flows.Registered(spec.Flow, *v); !ok {
 			return none, fmt.Errorf("%s.version: flow %s has no version %d; its versions are %v", key, spec.Flow, *v, flows.Versions(spec.Flow))
 		}
 		version, named = *v, fmt.Sprintf("%s v%d", spec.Flow, *v)
 	}
 	p := flow.DefaultPolicy("", "")
-	var optional []string
-	if o, ok := fl.(flow.OptionalSteps); ok {
-		optional = o.OptionalSteps()
-	}
-	for _, step := range slices.Sorted(maps.Keys(spec.Steps)) {
-		stepKey, value := key+".steps."+step, spec.Steps[step]
-		if !slices.Contains(optional, step) {
-			return none, fmt.Errorf("%s: flow %s has no optional step %q; its optional steps are %v", stepKey, named, step, optional)
-		}
-		switch value {
-		case "on":
-		case "off":
-			p.StepsOff = append(p.StepsOff, step)
-		default:
-			return none, fmt.Errorf("%s: %q is not on or off; the optional steps are %v", stepKey, value, optional)
-		}
-	}
 	// Before the limits, which name a role too.
 	for _, name := range slices.Sorted(maps.Keys(spec.Roles)) {
 		if !slices.Contains(fl.Roles(), name) {
@@ -203,19 +174,6 @@ func (f *File) resolve(key string, spec FlowSpec, flows *flow.Registry) (resolve
 	if err := spec.train(key, &p); err != nil {
 		return none, err
 	}
-	var policyGates []string
-	if g, ok := fl.(flow.PolicyGates); ok {
-		policyGates = g.PolicyGates()
-	}
-	for i, gate := range spec.Gates {
-		if !slices.Contains(flow.GateNames(), gate) {
-			return none, fmt.Errorf("%s.gates[%d]: no gate %q; the gates are %v", key, i, gate, flow.GateNames())
-		}
-		if !slices.Contains(policyGates, gate) {
-			return none, fmt.Errorf("%s.gates[%d]: flow %s has no gate %q; its gates are %v", key, i, named, gate, policyGates)
-		}
-	}
-	p.Gates = spec.Gates
 	if err := f.resolveRoles(key, spec.Roles, &p); err != nil {
 		return none, err
 	}
@@ -256,14 +214,13 @@ func (f *File) resolveRoles(key string, roles map[string]Role, p *flow.Policy) e
 // Route returns the flow and the policy of an item of a repository, whose issue
 // has the labels at its acceptance: the named policy of the first route that
 // matches, with the user and base of the repository. The version is the one the
-// policy names; zero is the latest. Of the labels flow:risky, flow:bug and
-// flow:docs only the strictest counts, whatever the order of the routes.
+// policy names; zero is the latest.
 func (f *File) Route(repo string, labels []string) (string, int, flow.Policy, error) {
 	i := slices.IndexFunc(f.Repos, func(r Repo) bool { return strings.EqualFold(r.Repo, repo) })
 	if i < 0 {
 		return "", 0, flow.Policy{}, fmt.Errorf("config %s: repository %s is not listed", f.path, repo)
 	}
-	if route := f.routeOf(repo, strictest(labels)); route != nil {
+	if route := f.routeOf(repo, labels); route != nil {
 		r := f.policies[route.Policy]
 		p := f.withLimits(route.Policy, r)
 		p.User, p.Base = f.Repos[i].User, f.Repos[i].Base
@@ -305,9 +262,7 @@ type RouteStart struct {
 	Policy string
 	Flow   string
 	// Version is the version new items start on.
-	Version  int
-	StepsOff []string
-	Gates    []string
+	Version int
 }
 
 // RouteStarts returns every route, in the order they are tried. It holds no
@@ -320,10 +275,7 @@ func (f *File) RouteStarts() []RouteStart {
 		if version == 0 {
 			version = r.latest
 		}
-		out = append(out, RouteStart{
-			Repo: route.Repo, Label: route.Label, Policy: route.Policy, Flow: r.flow, Version: version,
-			StepsOff: slices.Clone(r.policy.StepsOff), Gates: slices.Clone(r.policy.Gates),
-		})
+		out = append(out, RouteStart{Repo: route.Repo, Label: route.Label, Policy: route.Policy, Flow: r.flow, Version: version})
 	}
 	return out
 }

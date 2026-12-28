@@ -34,6 +34,7 @@ func setCostLimits(ctx context.Context, s *store.Store, kind string, limits Cost
 // A change of the tier and budget of a kind holds for the next task, without a
 // restart.
 func TestATaskStartedAfterAChangeHasIt(t *testing.T) {
+	t.Parallel()
 	e := settingsEnv(t)
 	path := filepath.Join(t.TempDir(), "partition.yaml")
 	if err := os.WriteFile(path, []byte("flows: {standard: {flow: default}}\nroutes: [{policy: standard}]\n"), 0o600); err != nil {
@@ -80,6 +81,7 @@ func TestATaskStartedAfterAChangeHasIt(t *testing.T) {
 }
 
 func TestTheSettingsOfTasksAndBackupAreChangedByAdmins(t *testing.T) {
+	t.Parallel()
 	e := settingsEnv(t)
 	admin := e.access("owner", "boss")
 	operator := e.access("guest", "hand")
@@ -91,7 +93,7 @@ func TestTheSettingsOfTasksAndBackupAreChangedByAdmins(t *testing.T) {
 		"task:observe": {`{"run_cost_usd":2}`, map[string]string{
 			`{"budget":0}`: "tasks.observe.budget", `{"run_cost_usd":0}`: "tasks.observe.run_cost_usd",
 		}},
-		"task:answer": {`{"budget":2}`, map[string]string{`{"week_cost_usd":1}`: "tasks.answer.week_cost_usd"}},
+		"task:acceptance": {`{"budget":2}`, map[string]string{`{"week_cost_usd":1}`: "tasks.acceptance.week_cost_usd"}},
 		"backup": {`{"at":"03:00","time_zone":"UTC","warn_after":"26h"}`, map[string]string{
 			`{"at":"03:00"}`: "backup.time_zone", `{"warn_after":"-1h"}`: "backup.warn_after",
 		}},
@@ -140,6 +142,7 @@ func TestTheSettingsOfTasksAndBackupAreChangedByAdmins(t *testing.T) {
 }
 
 func TestTheDispatcherRecordsWhetherItHasABackupCommand(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, Options{})
 	if got, err := BackupCommandConfigured(e.ctx, e.store); err != nil || got != nil {
 		t.Fatalf("before a start: %v %v", got, err)

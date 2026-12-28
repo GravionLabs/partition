@@ -14,6 +14,7 @@ import (
 // The commands the read side names are those ApproveRelease, ContinueRelease
 // and StopRelease accept, in every step and for each reason to ask.
 func TestTheReadSideNamesTheCommandsTheDispatcherAccepts(t *testing.T) {
+	t.Parallel()
 	e := building(t)
 	ctx := context.Background()
 	type release struct {
@@ -76,6 +77,7 @@ func TestTheReadSideNamesTheCommandsTheDispatcherAccepts(t *testing.T) {
 }
 
 func TestTheReadSideNamesTheReleasedVersion(t *testing.T) {
+	t.Parallel()
 	state, err := json.Marshal(flow.ReleaseState{Version: "v0.3.0",
 		Candidate: &flow.Candidate{Commit: "c", Version: "0.3.0-rc017"}})
 	if err != nil {

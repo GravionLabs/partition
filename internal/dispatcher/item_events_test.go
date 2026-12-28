@@ -41,6 +41,7 @@ func positions(events []protocol.ReadEvent) (out []int64) {
 }
 
 func TestTheEventsOfAnItemAreReadByTheVisibilityOfTheReadSide(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, readOptions())
 	twoUsers(e)
 	owner, guest := e.readToken("owner", false), e.readToken("guest", false)
@@ -101,12 +102,13 @@ func TestTheEventsOfAnItemAreReadByTheVisibilityOfTheReadSide(t *testing.T) {
 }
 
 func TestThePartsAndTheStreamGiveEveryEventOfAnItemOnce(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, readOptions())
 	runStream(t, e)
 	put := func(number int) {
 		err := e.store.InTx(e.ctx, func(ctx context.Context, tx store.Tx) error {
 			return e.store.PutItem(ctx, tx, store.Item{Ref: ref(number), Owner: "owner", FlowName: "default",
-				FlowVersion: 1, Step: "merged", Policy: json.RawMessage(`{"budget":5}`)})
+				FlowVersion: latestDefault, Step: "merged", Policy: json.RawMessage(`{"budget":5}`)})
 		})
 		if err != nil {
 			t.Fatal(err)
@@ -164,6 +166,7 @@ func TestThePartsAndTheStreamGiveEveryEventOfAnItemOnce(t *testing.T) {
 }
 
 func TestAPersonReadsTheEventsOfAnItem(t *testing.T) {
+	t.Parallel()
 	e := newPeopleEnv(t, Options{})
 	status := func(user string) (int, string) {
 		resp, body := e.request(http.MethodGet, itemEventsPath(repo, 1, ""), "Bearer "+e.access(user))

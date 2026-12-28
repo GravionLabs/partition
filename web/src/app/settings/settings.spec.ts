@@ -11,7 +11,8 @@ import { Session } from '../auth/session';
 import { FETCH } from '../data/api';
 import { Me } from '../data/me';
 import { Follower } from '../data/follower';
-import type { ReadPrompt, ReadSetting, ReadWorker } from '../data/read';
+import type { ReadSetting, ReadWorker } from '../data/read';
+import type { ReadPrompt } from '../data/read-prompts';
 import {
   newRepository,
   repositoryChanges,
@@ -23,7 +24,7 @@ import {
   ownLabels,
 } from './repository';
 import { switches } from './repository-switches';
-import { groups, sectionChanges } from './repository-groups';
+import { groups } from './repository-groups';
 import { chosen, pick } from '../../testing/select';
 import { acceptNotes, describeLabels, inForce } from './labels';
 import { saveWithin } from './setting-save';
@@ -1130,7 +1131,7 @@ describe('the repositories on the page', () => {
     expect(dialogs()).toBe(0);
   });
 
-  it('switches the issues of dependency updates, off for a setting without the key', async () => {
+  it('switches the issues of dependency alerts, off for a setting without the key', async () => {
     const stored = shop();
     delete (stored.value as Partial<Repository>).dependency_issues;
     dispatcher.settings = [stored];
@@ -1138,13 +1139,13 @@ describe('the repositories on the page', () => {
 
     const toggle = box('dependency_issues');
     expect(toggle.checked).toBe(false);
-    expect(text(sheet())).toContain('Issues for red dependency updates and alerts');
+    expect(text(sheet())).toContain('Issues for dependency alerts');
     toggle.click();
     await change();
 
     expect(posts()).toMatchObject([{ repo: 'acme/shop', value: { dependency_issues: true } }]);
     await open('repositories');
-    expect(text(row('acme/shop'))).toContain('Issues for red dependency updates and alerts');
+    expect(text(row('acme/shop'))).toContain('Issues for dependency alerts');
   });
 
   it('has the deletion of merged branches on until a person switches it off', async () => {
@@ -1171,23 +1172,6 @@ describe('the repositories on the page', () => {
       value: { refine_issues: true, refine_label: 'refine-me', refine_limit: 25 },
     });
     expect(text(sheet())).toContain('Overridden, instead of partition:refine (default)');
-  });
-
-  it('keeps the minutes before a merge is taken back within their bounds', async () => {
-    dispatcher.settings = [shop({ red_base_revert: true })];
-    await openShop('disturbances');
-    const minutes = () => box('red_base_revert_after');
-
-    expect(minutes().closest('hx-input-number')).not.toBeNull();
-    expect(described(minutes())).toContain('In force: 60 (default)');
-    await type(minutes(), '0');
-    expect(minutes().value).toBe('1');
-    await type(minutes(), '20000');
-    expect(minutes().value.replace(/\D/g, '')).toBe('10080');
-    await change();
-
-    expect(posts()[0]).toMatchObject({ value: { red_base_revert_after: 10080 } });
-    expect(described(minutes())).toContain('Overridden, instead of 60 (default)');
   });
 
   it('saves the limit and the refinement of the proposals of project reviews', async () => {
@@ -1792,7 +1776,7 @@ describe('the repositories on the page', () => {
     expect(described(box('open_items_limit'))).toContain('In force: no limit (default)');
     expect(described(box('accept_label'))).toContain('In force: ready (instance)');
     expect(described(box('skip_labels'))).toContain(
-      'In force: interactive, needs-decision (instance)',
+      'In force: interactive, needs-decision, needs-refinement (instance)',
     );
     await go('Project review');
     expect(described(box('review_proposals_limit'))).toContain('In force: 10 (default)');
@@ -1806,7 +1790,7 @@ describe('the repositories on the page', () => {
       'skip_labels',
       { skip_labels: ['a'] },
       'Skip labels',
-      'interactive, needs-decision (instance)',
+      'interactive, needs-decision, needs-refinement (instance)',
     ],
     [
       'planning',
@@ -2080,13 +2064,9 @@ describe('the values of a repository', () => {
       item_user: '',
       delete_branches: true,
       red_base_repairs: true,
-      red_base_revert: true,
-      red_base_revert_after: 90,
       dependency_issues: true,
       breakdown_issues: false,
       breakdown_label: null,
-      code_scanning: null,
-      secret_scanning: false,
       observe_patterns: false,
       review_proposals_limit: null,
       open_items_limit: null,
@@ -2102,7 +2082,7 @@ describe('the values of a repository', () => {
       rhythms: null,
     };
     // The web app sets none of these.
-    const unset = ['code_scanning', 'secret_scanning', 'old_labels_ended'];
+    const unset = ['old_labels_ended'];
     const grouped = groups.flatMap((g) => [...g.keys]);
     expect([...grouped].sort()).toEqual(
       Object.keys(all)
@@ -2675,11 +2655,11 @@ describe('SettingsPage, the labels', () => {
 
     await toggleNone();
     expect(described(input('skip_labels'))).toContain(
-      'In force: interactive, needs-decision (default)',
+      'In force: interactive, needs-decision, needs-refinement (default)',
     );
     await submitSkip();
     expect(values('old')).toEqual(['No skip label']);
-    expect(values('new')).toEqual(['The default: interactive, needs-decision']);
+    expect(values('new')).toEqual(['The default: interactive, needs-decision, needs-refinement']);
     await press('Change', dialog()!);
     expect(none().checked).toBe(false);
 
@@ -3006,7 +2986,6 @@ describe('the settings of the workers', () => {
     follows_settings: true,
     settings_revision: 5,
     settings_current: true,
-    max_slots: 8,
     ...more,
   });
   const setting = (
@@ -3041,11 +3020,8 @@ describe('the settings of the workers', () => {
     dispatcher = new Dispatcher();
     dispatcher.me = { user: 'alice', roles: ['admin'] };
     dispatcher.settings = [
-      setting('worker_defaults', {
-        time_limit: '1h',
-        worktree_dir: '.worktrees',
-      }),
-      setting('worker', { slots: 3, repositories: 'src/{owner}/{repo}' }),
+      setting('worker_defaults', { time_limit: '1h' }),
+      setting('worker', { slots: 3, shares: [{ repo: 'acme/shop', slots: 2 }] }),
     ];
   });
 
@@ -3071,17 +3047,14 @@ describe('the settings of the workers', () => {
     expect(cells[1][4]).toBe('Last heartbeat never');
     expect(input('time_limit', form(all)).value).toBe('1h');
     expect(text(row('Time limit'))).toContain('Default for all workers: 1h');
-    expect(text(row('Grace time'))).toContain('from worker.yaml');
-    // Shares are a setting of one worker.
-    expect(row('Shares')).toBeUndefined();
+    expect(text(row('Grace time'))).toContain('In force: 10m, built in');
+    expect(row('Shares')).toBeDefined();
   });
 
-  it('shows each setting of a worker with where it comes from, and the bound', async () => {
+  it('shows each setting of a worker with where it comes from', async () => {
     await start();
 
     for (const label of [
-      'Path of the clones',
-      'Worktree directory',
       'Maximum of the slots',
       'Shares',
       'Time limit',
@@ -3089,12 +3062,13 @@ describe('the settings of the workers', () => {
     ]) {
       expect(row(label), label).toBeDefined();
     }
-    expect(input('repositories').value).toBe('src/{owner}/{repo}');
-    expect(text(row('Path of the clones'))).toContain(', own value of the worker');
+    expect(input('shares').value).toBe('acme/shop 2');
+    expect(text(row('Shares'))).toContain(', own value of the worker');
     expect(text(row('Maximum of the slots'))).toContain(', own value of the worker');
     expect(text(row('Time limit'))).toContain('In force: 1h, from the defaults for all workers');
-    expect(text(row('Grace time'))).toContain('from worker.yaml');
-    expect(text(row('Bound of the machine'))).toContain('8 slots');
+    expect(text(row('Grace time'))).toContain(
+      'In force: 10m, built in, unless worker.yaml still sets it',
+    );
     expect(button('Reset', row('Time limit'))).toBeUndefined();
   });
 
@@ -3103,15 +3077,15 @@ describe('the settings of the workers', () => {
       slots: 2,
       refused_settings: [
         { key: 'slots', reason: 'above max_slots of worker.yaml' },
-        { key: 'repositories', reason: 'the path does not lie below root' },
+        { key: 'shares', reason: 'their sum is above the slots' },
       ],
     });
 
     expect(text(row('Maximum of the slots'))).toContain(
       'Set, but not in force: 3, own value of the worker',
     );
-    expect(text(row('Path of the clones'))).toContain(
-      'Set, but not in force: src/{owner}/{repo}, own value of the worker',
+    expect(text(row('Shares'))).toContain(
+      'Set, but not in force: acme/shop 2, own value of the worker',
     );
     expect(text(row('Time limit'))).toContain('In force: 1h, from the defaults for all workers');
   });
@@ -3129,7 +3103,7 @@ describe('the settings of the workers', () => {
   });
 
   it.each<[string, string[], Partial<ReadWorker>, string]>([
-    ['from its file', ['admin'], {}, 'In force: 2 slots, from worker.yaml'],
+    ['by nobody', ['admin'], {}, 'In force: 2 slots, built in, unless worker.yaml still sets it'],
     [
       'of a worker that does not follow settings',
       ['operator'],
@@ -3146,7 +3120,7 @@ describe('the settings of the workers', () => {
       'to an operator, who is not shown the defaults',
       ['operator'],
       {},
-      'In force: 2 slots, from the defaults for all workers or worker.yaml',
+      'In force: 2 slots, from the defaults for all workers or built in',
     ],
     [
       'to an operator, after a refused default',
@@ -3166,19 +3140,12 @@ describe('the settings of the workers', () => {
     expect(text(row('Maximum of the slots'))).toContain(hint);
   });
 
-  it('bounds the number of slots by that of the machine', async () => {
-    await start();
-
-    await type(input('slots'), '9');
-    expect(input('slots').value).toBe('8');
-  });
-
   it('sets a value back with Reset, which is sent as not set', async () => {
     await start();
     await type(input('grace'), '5m');
     await press('Reset', row('Maximum of the slots'));
     await press('Change settings');
-    expect(values('new')).toEqual(['Path of the clones: src/{owner}/{repo}', 'Grace time: 5m']);
+    expect(values('new')).toEqual(['Shares: acme/shop 2', 'Grace time: 5m']);
     await press('Change', dialog()!);
 
     expect(posts()).toEqual([
@@ -3187,14 +3154,14 @@ describe('the settings of the workers', () => {
         user: 'alice',
         worker: 'mac',
         revision: 4,
-        value: { repositories: 'src/{owner}/{repo}', grace: '5m' },
+        value: { shares: [{ repo: 'acme/shop', slots: 2 }], grace: '5m' },
       },
     ]);
     expect(input('slots').value).toBe('');
     expect(input('grace').value).toBe('5m');
     // The person's own save does not make the form stale.
     expect(text(settingsForm())).not.toContain('changed while you were typing');
-    await press('Reset', row('Path of the clones'));
+    await press('Reset', row('Shares'));
     await press('Reset', row('Grace time'));
     await press('Change settings');
     await press('Change', dialog()!);
@@ -3231,7 +3198,6 @@ describe('the settings of the workers', () => {
     expect(posts().map((p) => p.value)).toEqual([
       {
         slots: 4,
-        repositories: 'src/{owner}/{repo}',
         shares: [
           { repo: 'acme/shop', slots: 2 },
           { repo: 'acme/app', slots: 1 },
@@ -3244,14 +3210,14 @@ describe('the settings of the workers', () => {
   it('shows what the worker applies while it differs, and why it refused a setting', async () => {
     await start(mac, {
       slots: 2,
-      refused_settings: [{ key: 'repositories', reason: 'the path does not lie below root' }],
+      refused_settings: [{ key: 'shares', reason: 'their sum is above the slots' }],
     });
 
     expect(text(row('Maximum of the slots'))).toContain('The worker applies: 2 slots');
-    expect(text(row('Path of the clones'))).toContain(
-      'The worker refused it: the path does not lie below root. It keeps the value before.',
+    expect(text(row('Shares'))).toContain(
+      'The worker refused it: their sum is above the slots. It keeps the value before.',
     );
-    expect(text(row('Path of the clones'))).not.toContain('Not applied yet');
+    expect(text(row('Shares'))).not.toContain('Not applied yet');
     expect(text(row('Grace time'))).not.toContain('applied');
   });
 
@@ -3271,7 +3237,7 @@ describe('the settings of the workers', () => {
       slots: 2,
       settings_current: false,
       refused_settings: [
-        { key: 'repositories', reason: 'the path does not lie below root' },
+        { key: 'shares', reason: 'their sum is above the slots' },
         { key: 'grace', reason: 'not a duration' },
       ],
     });
@@ -3279,12 +3245,12 @@ describe('the settings of the workers', () => {
     expect(text(main())).toContain('has not applied the latest settings');
     expect(text(row('Maximum of the slots'))).toContain('The worker applies: 2 slots');
     expect(text(row('Time limit'))).toContain('Not applied yet');
-    const path = text(row('Path of the clones'));
-    expect(path).toContain(
-      'The worker refused a value of earlier settings: the path does not lie below root.',
+    const shares = text(row('Shares'));
+    expect(shares).toContain(
+      'The worker refused a value of earlier settings: their sum is above the slots.',
     );
-    expect(path).toContain('Not applied yet');
-    expect(path).not.toContain('refused it');
+    expect(shares).toContain('Not applied yet');
+    expect(shares).not.toContain('refused it');
     // Also for a refused value that was removed since.
     expect(text(row('Grace time'))).toContain('earlier settings: not a duration.');
     expect(text(row('Grace time'))).toContain('Not applied yet');
@@ -3295,21 +3261,6 @@ describe('the settings of the workers', () => {
 
     expect(main().querySelector('app-worker-settings .applied')).toBeNull();
     expect(text(main())).not.toContain('not applied');
-  });
-
-  it('says what happens to clones and worktrees before a path changes, and asks', async () => {
-    await start();
-    await type(input('grace'), '5m');
-    await press('Change settings', settingsForm());
-    expect(notes()).toEqual([]);
-    await press('Cancel', dialog()!);
-
-    await type(input('worktree_dir'), '.trees');
-    await press('Change settings', settingsForm());
-
-    expect(notes().join()).toContain('Nothing at the old one is moved or deleted');
-    expect(notes().join()).toContain('worktrees');
-    expect(posts()).toEqual([]);
   });
 
   it('names the workers a default holds for before it is saved', async () => {
@@ -3329,7 +3280,6 @@ describe('the settings of the workers', () => {
         revision: 4,
         value: {
           time_limit: '1h',
-          worktree_dir: '.worktrees',
           grace: '5m',
           slots: 2,
         },
@@ -3343,7 +3293,7 @@ describe('the settings of the workers', () => {
     for (const path of [mac, 'all-workers']) {
       await open(path);
       const keys = main().querySelector('app-worker-file-keys')!;
-      for (const key of ['name', 'tags', 'max_slots', 'root', 'harnesses', 'session_logs']) {
+      for (const key of ['name', 'tags', 'repositories', 'worktree_dir', 'harnesses', 'inherit']) {
         expect(text(keys)).toContain(key);
       }
       expect(keys.querySelector('a')).toBeNull();
@@ -3493,6 +3443,9 @@ describe('the page of the prompts', () => {
     expect(text(main())).toContain('lacks the role partition-prompt-editor');
     expect(text(main())).toContain('Stored text');
     expect(text(main())).toContain('Version 7 by bob');
+    const cells = [...main().querySelectorAll('app-prompt-table tbody td')].map(text);
+    expect(cells[0]).toBe('In force Stored text');
+    expect(cells[1]).toMatch(/^Last change bob, /);
     expect(main().querySelector('textarea, form')).toBeNull();
     expect(text(main())).not.toContain('Bring back');
   });
@@ -3533,6 +3486,81 @@ describe('the page of the prompts', () => {
     expect(area().value).toBe('no placeholder');
   });
 
+  it('shows a stored text against the built-in one and says that this changed since', async () => {
+    dispatcher.prompts = { ...dispatcher.prompts, prompts: [prompt()] };
+    await render('prompts');
+    const show = async (more: Partial<ReadPrompt>) => {
+      dispatcher.prompts = {
+        ...dispatcher.prompts,
+        prompts: [{ ...prompt(), default: 'Built in {item}\nsecond', ...more }],
+      };
+      await press('implement', main());
+      return text(main().querySelector('app-prompt-built-in')!);
+    };
+
+    const changed = await show({ default_changed: true });
+    expect(changed).toContain('The built-in text changed after this text was stored');
+    expect(changed).toContain('Removed: Built in {item}');
+    expect(changed).toContain('Added: Stored {item}');
+    expect(text(main().querySelector('table')!)).toContain('the built-in text changed since');
+    expect(await show({ default_changed: false })).not.toContain('changed');
+    expect(await show({})).toContain('not known whether that changed since');
+    expect(await show({ default_changed: false, default: stored })).toContain(
+      'The stored text is the built-in one.',
+    );
+    expect(await show({ source: 'default', texts: [], otherwise: undefined })).toBe('');
+  });
+
+  it('lists what the flow adds by its name and changes it like a role', async () => {
+    const plain = { source: 'default' as const, otherwise: undefined, versions: [], revision: 0 };
+    dispatcher.prompts = {
+      ...dispatcher.prompts,
+      may_change: true,
+      prompts: [
+        { ...prompt(), role: 'review' },
+        {
+          ...prompt(),
+          ...plain,
+          role: 'evidence',
+          part: { roles: ['review'], when: 'every session' },
+          placeholders: [],
+          fields: ['evidence', 'met'],
+        },
+        {
+          ...prompt(),
+          ...plain,
+          role: 'conflict',
+          part: { roles: ['fix'], when: 'only a conflict', replaces: 'fix', yields: true },
+        },
+      ],
+    };
+    await render('prompts');
+    const [roles, added] = [...main().querySelectorAll('table')].map(text);
+    expect(roles).not.toContain('evidence');
+    expect(added).toContain('review: every session');
+    expect(added).toContain('The text of fix');
+
+    await press('conflict', main());
+    expect(text(main())).toContain('Used in place of the prompt of fix: only a conflict.');
+    expect(text(main())).toContain('Not used now: fix has a text of its own');
+
+    await press('review', main());
+    const texts = main().querySelector('ul[aria-label="Texts the flow adds to this role"]')!;
+    expect(text(texts)).toContain('evidence');
+    expect(text(texts)).not.toContain('conflict');
+    await press('evidence', texts);
+    expect(text(main())).toContain('Added to the prompt of review: every session.');
+    expect(text(main())).toContain('name these fields of the result');
+    area().value = 'Give "evidence" with "met".';
+    area().dispatchEvent(new Event('input'));
+    await settle();
+    await press('Save prompt', main());
+    await press('Change', dialog()!);
+    expect(posts()).toEqual([
+      { role: 'evidence', revision: 0, text: 'Give "evidence" with "met".' },
+    ]);
+  });
+
   it('removes the stored text and brings a former version back', async () => {
     await open_(true);
     expect(look('Remove stored prompt', main())).toEqual(['danger', 'outlined']);
@@ -3551,7 +3579,7 @@ describe('the page of the prompts', () => {
 });
 
 describe('the models of the workers', () => {
-  const harnesses = [{ harness: 'claude', models: ['opus', 'sonnet'], efforts: ['low', 'high'] }];
+  const harnesses = [{ harness: 'claude', efforts: ['low', 'high'] }];
   const models = () => form('Models of alice / mac');
   const start = async (more: Partial<ReadWorker> = {}, path = mac) => {
     dispatcher.snapshot = state(10, {
@@ -3568,6 +3596,7 @@ describe('the models of the workers', () => {
     });
     await render(path);
   };
+  const field = (id: string) => document.getElementById(id)!.closest('hx-field')!;
   const options = async (id: string) => {
     Element.prototype.scrollIntoView ??= () => undefined;
     document.getElementById(id)!.click();
@@ -3594,10 +3623,11 @@ describe('the models of the workers', () => {
 
   afterEach(tearDown);
 
-  it('offers only the models and efforts the worker named', async () => {
+  it('offers the efforts the worker named and names what is built in', async () => {
     await start();
 
-    expect(await options('model-claude-standard')).toEqual(['opus', 'sonnet']);
+    expect(text(field('model-claude-fast'))).toContain('In force: haiku, built in');
+    expect(text(field('effort-claude-fast'))).toContain('In force: low, built in');
     expect(await options('effort-claude-standard')).toEqual(['low', 'high']);
     expect(text(models())).toContain('In force: effort high, from the defaults for all workers');
   });
@@ -3605,7 +3635,7 @@ describe('the models of the workers', () => {
   it('asks before it changes them and keeps the other settings', async () => {
     await start();
 
-    await pick('model-claude-standard', 'sonnet', () => settle());
+    await type(document.getElementById('model-claude-standard') as HTMLInputElement, ' sonnet ');
     await press('Change models', models());
 
     expect(text(dialog()!)).toContain('claude, tier standard: model sonnet');
@@ -3656,11 +3686,11 @@ describe('the models of the workers', () => {
     expect(text(main())).toContain('The worker refused: not in models.');
   });
 
-  it('says that a worker without models takes none', async () => {
+  it('says that a worker that names no harness takes none', async () => {
     dispatcher.settings = [];
     await start({ harnesses: undefined });
 
-    expect(text(main())).toContain('no models, so the settings change neither model nor effort');
+    expect(text(main())).toContain('names no harness whose model and effort the settings change');
     expect(document.getElementById('model-claude-strong')).toBeNull();
   });
 
@@ -3675,46 +3705,27 @@ describe('the models of the workers', () => {
       },
     ];
     await start();
-    const field = () => document.getElementById('model-claude-standard')!.closest('hx-field')!;
-    expect(text(field())).toContain('Overridden, instead of what worker.yaml says (worker.yaml)');
+    expect(text(field('model-claude-standard'))).toContain(
+      'Overridden, instead of sonnet (built in',
+    );
 
-    await press('Reset', field());
+    await press('Reset', field('model-claude-standard'));
     await press('Change models', models());
     await press('Change', dialog()!);
 
     expect(posts()[0].value).toEqual({ slots: 3 });
   });
 
-  it('offers nothing for a value set that the worker offers no model for', async () => {
+  it('offers no effort for a harness the worker does not name', async () => {
     await start({ harnesses: undefined });
 
     expect(await options('effort-claude-strong')).toEqual([]);
   });
 
-  it('offers the models of every worker for the defaults', async () => {
+  it('offers the efforts of every worker for the defaults', async () => {
     await start({}, 'all-workers');
 
-    expect(await options('model-claude-standard')).toEqual(['opus', 'sonnet']);
+    expect(await options('effort-claude-standard')).toEqual(['low', 'high']);
     expect(text(form('Models of all workers'))).toContain('Default for all workers: high');
-  });
-});
-
-describe('the revert of a red base on the repository page', () => {
-  it('saves its minutes, and switching it off takes them along', () => {
-    const stored = {
-      ...newRepository('main', 'alice'),
-      red_base_revert: true,
-      red_base_revert_after: 90,
-    };
-    const draft = repositoryDraft(stored);
-    const changes = (edit: Partial<typeof draft>) =>
-      sectionChanges('disturbances', stored, { ...draft, ...edit });
-
-    expect(changes({})).toEqual({});
-    expect(changes({ revertAfter: '30' })).toEqual({ red_base_revert_after: 30 });
-    expect(changes({ red_base_revert: false })).toEqual({
-      red_base_revert: false,
-      red_base_revert_after: null,
-    });
   });
 });

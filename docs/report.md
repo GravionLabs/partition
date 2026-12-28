@@ -10,7 +10,7 @@ On `server`, with `PARTITION_DATABASE_URL` set. It only reads, so it can run at 
 partition report --since 2026-12-22 --until 2026-12-22T18:00 --repo acme/website
 ```
 
-A time is a day or a minute in UTC, or RFC 3339 with an offset. Without `--until` the period ends now, without `--repo` it has every repository. The default is Markdown for a finding of the [research log](research-log/); `--format json` gives the data.
+A time is a day or a minute in UTC, or RFC 3339 with an offset. Without `--until` the period ends now, without `--repo` it has every repository. The [items of replay runs](replay.md#compare-two-runs) are in none of its figures, sessions and costs; the [daily cost limit](queue.md) still counts their sessions. The default is Markdown for a finding of the [research log](research-log/); `--format json` gives the data.
 
 - **Idle time.** The figure **Idle, everything waiting** is how long the [instance was idle](watching.md#idle-instance) in the period, and in how many idle times. An idle time counts from the start of its quiet time, is cut to the period and, without an end, lasts to the end of the period. It is of the instance: neither `--repo` nor the rights of a reader change it. In JSON it is `idle`, with `times` and `seconds`.
 - **Red bases.** A table names each repository whose base was red in the period: how often, also a red that began before it, how long, and whether it is red at the end. The time runs from when the reader saw it turn red to when it saw it green ([github-app.md](github-app.md#the-base)). No table means no base was seen red; in JSON it is `bases`.
@@ -39,14 +39,30 @@ A time is a day or a minute in UTC, or RFC 3339 with an offset. Without `--until
 - **Sessions** count in the period they started in. A review round is a review that ended with a verdict. A conflict is one the dispatcher found before a review or at a merge. Conflicts per merged item are those in the period of the items merged in it, divided by their number (`conflicts_per_merged_item`).
 - **Conflicting files.** A table names the at most 20 files with the most conflicts: the file, its repository, the number of sessions whose [result names it](protocol.md#files-that-conflicted) and the number of items these belong to, the most sessions first, then the most items. It counts the results of the period that succeeded, of sessions of items and also of tasks, such as those that resolve a [conflicting release pull request](flow.md#a-conflicting-release-pull-request); a task counts as an item here. A session of a worker of an older version names no file, so the table can miss conflicts the column Conflicts counts, and no table means none was named. In JSON it is `conflict_files`, one entry per file with `repo`, `path`, `sessions` and `items`.
 - **Repair sessions** are part of the sessions, and their cost is part of the cost. One gave the item back when the item went on after it instead of going to a person.
-- **Taken back in the period** (`reverted`) counts the items whose merge was taken back, by a person or [by the dispatcher](flow.md#the-revert-of-a-red-base).
+- **Taken back in the period** (`reverted`) counts the items whose merge a person took back.
 - **Self-released repairs** are the [repairs of a red base the dispatcher released](flow.md#the-dispatcher-releases-the-repair) in the period (`self_released_repairs`), without those proposed or withdrawn, and how long their bases were red in the period (`self_released_repairs_red_seconds`). Merged and taken back (`self_released_repairs_merged`, `self_released_repairs_taken_back`) count those merged or taken back in the period, also of repairs released before it.
-- **Merged with a permission** counts those of the items partition merged that changed protected paths only the [permission of an admin](flow.md#the-permission-for-one-issue) covered (`merged_by_permission`). In JSON such an item names them in `allowed_paths`.
 - **Merged by hand** is an item partition did not merge itself, also one that was handed over before.
 - **Closed** is a handed-over item whose issue was closed; its handovers count as before. A merge a person made of its pull request counts as merged by hand, whether it came before or after the close.
 - **Workers.** Busy is the time of all sessions together, active the time from the first to the last. Busy by active is the average number of sessions at a time. The slots are those of the last registration, not those of the period.
 - **Cost** is what the harness reported. A session that was stopped or lost, or ran before the worker reported it, is counted as unknown, never as free, so the sum is a lower bound.
 - **Double takes** are two leases of one item at the same time. The store rules them out; the report checks it.
+
+### Complexity
+
+`partition report` ends with the section **Complexity**: whether partition gets more complicated. Its two columns are the period and the one of the same length right before it, with `--compare` the two periods of the comparison. The dashboard and [`GET /v1/report`](read.md#report-of-a-period) do not have it.
+
+| Figure | What it is | Field in JSON |
+| :-- | :-- | :-- |
+| Flows, task kinds and flow versions with an item in 30 days | Of those the binary has, the share with an item that had an event in the 30 days before the end of the period. An item counts for the flow and version it is on when the report is made. With `--repo` only its items count. | `flows`, `task_kinds`, `flow_versions`, each with `used`, `of` and `use_not_visible` |
+| Handovers by code per merged item | The handovers of the period with a code, divided by the items merged in it, by partition or by hand; in brackets the number of handovers. `unknown` without a merged item. | `handovers_by_code`: `code`, `count`, `per_merged_item` |
+| Items of the repository of partition among all | The items, tasks and releases with an event in the period: those of the repository partition is developed in among those of every repository, also with `--repo`. | `own_items`, `all_items` |
+| Release success rate, median time from accepted to merged, conflicts per merged item | As in the rest of the report. | `release_success_rate`, `median_lead_seconds`, `conflicts_per_merged_item` |
+
+A flow, task kind or version without such an item is listed as **use not visible**, never as unused: that no event names it does not say that nobody needs it. The same holds in every period for what records no event: the commands that only read (`config check`, `db pending`, `health`, `help`, `item show`, `mcp`, `refine show`, `release status`, `repo check`, `replay check`, `replay show`, `report`, `settings repo show`, `settings show`, `status`, `task show`, `version`, `worker kept list`) and the pages of the web app. A command that reads only in one form, such as `priority` without arguments or `issue ready --check`, leaves no event in that form either, and is not in the list.
+
+In JSON it is `complexity`, with `before` and `period`, each with `since`, `until` and the fields above, and `use_not_visible`, the parts that record no event.
+
+The size of partition is not in the report. A test, `scripts/complexity`, holds the lines of code without tests (`lines-go`, `lines-web`), the words of `docs/` without the research log (`words-docs`), the keys of `partition.yaml` and `worker.yaml` (`settings`) and the words of each prompt (`prompt-words/<name>`) to `numbers.txt`. A pull request that goes above a number says why in a file of `scripts/complexity/raises/`; lowering a number needs no reason.
 
 ### Rates
 
@@ -154,6 +170,22 @@ The earlier period is shown as *Before*, the later one as *After*, whichever opt
 - **Unknown** is a figure without data in a period, never 0: all of them when the period has no event and no session, those per merged item when nothing was merged. The difference is then unknown too (`null` in JSON).
 - With fewer than 10 merged items in a period the report says that the figures say little (`says_little`). It does not judge whether a difference is chance.
 - Faults can still be added to a period later, so the *After* period looks better than it is.
+
+### Compare two replays
+
+```sh
+partition report --replay cheap-review --compare-replay strong-review
+```
+
+It shows two ended runs of one [replay set](replay.md) beside each other: the run of `--replay` first, that of `--compare-replay` second, and the difference is the second less the first. Of each run it takes the items from its start to now.
+
+- **Issues of the set.** How many were merged, handed over and not finished, by the step each was on when the run ended. *Not finished* is every other one: not started, still on a step, or closed without a merge. Also why the run ended. A run that is `stopped`, by its limit or else, is marked as **incomplete**.
+- **Figures.** Those of [`--by flow` and `--by model`](#by-flow-version-or-model), with the differences; `--by` shows one of the two. A figure that is not known is `unknown` (`null` in JSON), never 0, and so is its difference. A cost is the sum of the known ones, and says for how many sessions that is.
+- **Refused.** A run that is still running, runs of different sets, and runs of a set whose repository, issues or commits changed in between; the message names the difference.
+- **Other flags.** `--since`, `--until`, `--compare`, `--compare-until`, `--repo` and `--findings` are of a period and are refused.
+- **Chance.** A set has few issues, so a difference can be chance. The report does not judge it.
+
+In JSON it has `set`, `repo`, `run` and `compared_run`, each with `run`, `state`, `reason` of a stopped one, `incomplete`, `merged_issues`, `handed_over_issues`, `not_finished_issues`, `flows` and `models`, and `difference` with `flows` and `models`.
 
 ### The figure of a proposal
 

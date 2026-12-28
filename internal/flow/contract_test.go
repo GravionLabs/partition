@@ -23,7 +23,7 @@ type contract struct {
 	Events []flow.Event `json:"events"`
 }
 
-// sequence is one entry of sequences.json: an item and the events that
+// sequence is one entry of a file sequences*.json: an item and the events that
 // follow, each with the decision it gives.
 type sequence struct {
 	Name string    `json:"name"`
@@ -72,7 +72,15 @@ func loadSuite(t *testing.T, f flow.Flow) suite {
 	s := suite{dir: filepath.Join(fixtures, f.Name()+"-v"+strconv.Itoa(f.Version()))}
 	readJSON(t, filepath.Join(s.dir, "policy.json"), &s.policy)
 	readJSON(t, filepath.Join(s.dir, "contract.json"), &s.contract)
-	readJSON(t, filepath.Join(s.dir, "sequences.json"), &s.sequences)
+	files, err := filepath.Glob(filepath.Join(s.dir, "sequences*.json"))
+	if err != nil || len(files) == 0 {
+		t.Fatalf("%s has no sequences: %v", s.dir, err)
+	}
+	for _, file := range files {
+		var some []sequence
+		readJSON(t, file, &some)
+		s.sequences = append(s.sequences, some...)
+	}
 	raw, err := os.ReadFile(filepath.Join(s.dir, "policy.json"))
 	if err != nil {
 		t.Fatal(err)

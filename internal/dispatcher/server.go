@@ -104,11 +104,6 @@ type Options struct {
 	// RepositoryCheck is what GET /v1/github/repository-check is made of; nil
 	// without a GitHub App.
 	RepositoryCheck *RepositoryCheckSource
-	// Installation reads the installation of the GitHub App on a repository,
-	// see github.Client.Installation; nil without a GitHub App, and code
-	// scanning issues and secret scanning alerts are then switched on for no
-	// repository.
-	Installation func(ctx context.Context, repo string) (github.Installation, error)
 	// WorkerListener is how a worker reaches this dispatcher, for the steps of
 	// a new worker; without it no worker is added on the web listener.
 	WorkerListener WorkerListener
@@ -184,7 +179,6 @@ type Server struct {
 	// without a GitHub App.
 	openReader     OpenIssueReader
 	openLists      openLists
-	installation   func(context.Context, string) (github.Installation, error)
 	listReachable  func(context.Context) (protocol.ReachableRepositories, error)
 	reachable      reachableList
 	workerListener WorkerListener
@@ -237,7 +231,6 @@ func New(opts Options) (*Server, error) {
 
 		issueWrites:    opts.Issues,
 		openReader:     opts.OpenIssues,
-		installation:   opts.Installation,
 		listReachable:  opts.ReachableRepositories,
 		workerListener: opts.WorkerListener,
 		checkSource:    opts.RepositoryCheck,
@@ -598,7 +591,7 @@ func (s *Server) RunExpiry(ctx context.Context) {
 // RecordWaits judges the queue at the server's clock and records why its jobs
 // wait (store.RecordWaits).
 func (s *Server) RecordWaits(ctx context.Context) error {
-	return s.store.RecordWaits(ctx, inWorkOf(s.repositories()), s.now())
+	return s.store.RecordWaits(ctx, inWorkOf(s.repositories(), s.flows), s.now())
 }
 
 // runWaits records why jobs wait until ctx ends, also when nobody reads the
@@ -851,7 +844,7 @@ func (s *Server) register(w http.ResponseWriter, r *http.Request) {
 	// The name in the message is informational: the worker is the token's.
 	err = s.store.RegisterWorker(r.Context(), id.WorkerID, store.Registration{
 		Tags: req.Tags, Harnesses: req.Harnesses, Slots: req.Slots, Version: req.Version,
-		Revision: req.Revision, MaxSlots: req.MaxSlots, Refused: req.Refused,
+		Revision: req.Revision, Refused: req.Refused,
 		KeptWorktrees: req.KeptWorktrees, KeptBytes: req.KeptBytes, Kept: keptLeases(req.Kept), Preconditions: req.Preconditions,
 	})
 	if errors.Is(err, store.ErrRevokedToken) {

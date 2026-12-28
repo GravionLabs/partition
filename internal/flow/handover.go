@@ -17,7 +17,7 @@ const (
 	CodeBudgetUsed = "budget_used"
 	// CodeConflictBudgetUsed: the sessions that solve conflicts are used.
 	CodeConflictBudgetUsed = "conflict_budget_used"
-	// CodeSessionFailed: a session failed, twice in a row from default v4 on.
+	// CodeSessionFailed: a session failed, on default twice in a row.
 	CodeSessionFailed = "session_failed"
 	// CodeSessionsCancelled: too many sessions in a row were cancelled.
 	CodeSessionsCancelled = "sessions_cancelled"
@@ -25,8 +25,6 @@ const (
 	CodeResultUnusable = "result_unusable"
 	// CodeCriteriaUnproven: two approvals did not show that every criterion is met.
 	CodeCriteriaUnproven = "criteria_unproven"
-	// CodeNoReproduction: two implement sessions named no reproduction of the bug.
-	CodeNoReproduction = "no_reproduction"
 	// CodeNothingFixed: two fix sessions in a row left the head a review asked
 	// to change.
 	CodeNothingFixed = "nothing_fixed"
@@ -44,10 +42,6 @@ const (
 	CodeWithdrawn = "withdrawn"
 	// CodeTakenOver: a person took the item over.
 	CodeTakenOver = "taken_over"
-	// CodeReviewOff: review is off, so a person decides on the merge.
-	CodeReviewOff = "review_off"
-	// CodeSwitchedOff: a session or a merge the flow needs is switched off with the review.
-	CodeSwitchedOff = "switched_off"
 	// CodePersonMerges: the flow leaves the merge to a person.
 	CodePersonMerges = "person_merges"
 	// CodeStateUnreadable: the state of the item cannot be read.
@@ -81,7 +75,6 @@ var HandoverCodes = []string{
 	CodeSessionsCancelled,
 	CodeResultUnusable,
 	CodeCriteriaUnproven,
-	CodeNoReproduction,
 	CodeNothingFixed,
 	CodeRepairEscalated,
 	CodeChecksTimeout,
@@ -90,8 +83,6 @@ var HandoverCodes = []string{
 	CodePullClosed,
 	CodeWithdrawn,
 	CodeTakenOver,
-	CodeReviewOff,
-	CodeSwitchedOff,
 	CodePersonMerges,
 	CodeStateUnreadable,
 	CodeNoPrompt,

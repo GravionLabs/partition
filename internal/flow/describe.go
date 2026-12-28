@@ -6,8 +6,7 @@ package flow
 
 // Describer is implemented by a flow that describes its steps and the
 // transitions between them; every flow of Builtin does. A version of a flow
-// has a method of its own, as an embedded one would describe the version
-// before.
+// that embeds another one has a method of its own, or it would describe that one.
 type Describer interface {
 	// Describe returns the description. It is pure: every call returns the same
 	// steps and transitions in the same order, which the caller may change.
@@ -48,8 +47,6 @@ type Step struct {
 	// OtherRoles are roles whose session an item may get in this step instead
 	// of that of Role.
 	OtherRoles []string `json:"other_roles,omitempty"`
-	// Optional says that a policy may switch the step off.
-	Optional bool `json:"optional,omitempty"`
 }
 
 // AnyStep as Transition.From stands for every step but the one the transition
@@ -89,190 +86,85 @@ func trouble(from, to, cause string) Transition {
 var (
 	stepHandover = Step{Name: StepHandover, Kind: StepKindPerson}
 	stepClosed   = Step{Name: StepClosed, Kind: StepKindEnd}
-	// handoverClosed is made by the dispatcher, for every flow and version.
+	// handoverClosed is made by the dispatcher, for every flow.
 	handoverClosed = trouble(StepHandover, StepClosed, "the issue was closed")
 )
 
-// Describe implements Describer.
-func (f Default) Describe() Description { return describeDefault(f.Version()) }
+// Causes of transitions of the default flow that a version before words otherwise
+// or does not have.
+const (
+	causeLeftRed    = "the session for red checks pushed no commit: the approval still counts and the checks are read again"
+	causeNotStarted = "GitHub did not start a check of the head"
+)
 
 // Describe implements Describer.
-func (f DefaultV2) Describe() Description { return describeDefault(f.Version()) }
-
-// Describe implements Describer.
-func (f DefaultV3) Describe() Description { return describeDefault(f.Version()) }
-
-// Describe implements Describer.
-func (f DefaultV4) Describe() Description { return describeDefault(f.Version()) }
-
-// Describe implements Describer.
-func (f DefaultV5) Describe() Description { return describeDefault(f.Version()) }
-
-// Describe implements Describer.
-func (f DefaultV6) Describe() Description { return describeDefault(f.Version()) }
-
-// Describe implements Describer.
-func (f DefaultV7) Describe() Description { return describeDefault(f.Version()) }
-
-// Describe implements Describer.
-func (f DefaultV8) Describe() Description { return describeDefault(f.Version()) }
-
-// Describe implements Describer.
-func (f DefaultV9) Describe() Description { return describeDefault(f.Version()) }
-
-// Describe implements Describer.
-func (f DefaultV10) Describe() Description { return describeDefault(f.Version()) }
-
-// Describe implements Describer.
-func (f DefaultV11) Describe() Description { return describeDefault(f.Version()) }
-
-// Describe implements Describer.
-func (f DefaultV12) Describe() Description { return describeDefault(f.Version()) }
-
-// Describe implements Describer.
-func (f DefaultV13) Describe() Description { return describeDefault(f.Version()) }
-
-// Describe implements Describer.
-func (f DefaultV14) Describe() Description { return describeDefault(f.Version()) }
-
-// Describe implements Describer.
-func (f DefaultV15) Describe() Description { return describeDefault(f.Version()) }
-
-// Describe implements Describer.
-func (f DefaultV16) Describe() Description { return describeDefault(f.Version()) }
-
-// Describe implements Describer.
-func (f DefaultV17) Describe() Description { return describeDefault(f.Version()) }
-
-// Describe implements Describer.
-func (f DefaultV18) Describe() Description { return describeDefault(f.Version()) }
-
-// describeDefault describes every version of the default flow, as decideDefault
-// decides for them.
-func describeDefault(version int) Description {
-	steps := []Step{
-		{Name: StepNew, Kind: StepKindStart},
-		{Name: StepImplement, Kind: StepKindSession, Role: RoleImplement},
-		{Name: StepReview, Kind: StepKindSession, Role: RoleReview, Optional: true},
-		{Name: StepFix, Kind: StepKindSession, Role: RoleFix},
-	}
-	if version >= 5 {
-		steps = append(steps, Step{Name: StepRepair, Kind: StepKindSession, Role: RoleRepair, Optional: true})
-	}
-	steps = append(steps,
-		Step{Name: StepChecks, Kind: StepKindWait},
-		Step{Name: StepMerge, Kind: StepKindMerge},
-		stepHandover,
-		Step{Name: StepMerged, Kind: StepKindEnd},
-		stepClosed,
+func (Default) Describe() Description {
+	const (
+		personMerged = "a person merged the pull request"
+		again        = "accepted again while a merge was in flight"
 	)
-
-	const personMerged = "a person merged the pull request"
-	fixAfterReview := "the review asked for changes"
-	if version >= 2 {
-		fixAfterReview += " or the pull request conflicts with its base"
-	}
-	sentBackAtMerge := "a check failed or the pull request conflicts with its base"
-	if version >= 12 {
-		sentBackAtMerge = "a check failed, the pull request conflicts with its base or lacks pictures its policy needs"
-	}
-	fixed := "the session pushed a commit"
-	if version >= 15 {
-		fixed += ", or for the first time in a row changed nothing"
-	}
-	reviewedAgain := "the pull request has a new head"
-	if version >= 13 {
-		reviewedAgain += ", or its approval does not name every picture"
-	}
 	t := []Transition{
 		mainWay(StepNew, StepImplement, "the item is accepted"),
 		mainWay(StepImplement, StepReview, "the session opened a pull request"),
-		way(StepImplement, StepChecks, "the session opened a pull request and review is off"),
 		mainWay(StepReview, StepMerge, "the review approved the head"),
-		way(StepReview, StepFix, fixAfterReview),
-		way(StepFix, StepReview, fixed),
-		way(StepChecks, StepHandover, "the checks ended or timed out; a person decides on the merge"),
+		way(StepReview, StepFix, "the review asked for changes or the pull request conflicts with its base"),
+		way(StepFix, StepReview, "the session pushed a commit, or for the first time in a row changed nothing"),
 		mainWay(StepMerge, StepMerged, "the pull request is merged"),
 		trouble(StepReview, StepMerged, personMerged),
 		trouble(StepFix, StepMerged, personMerged),
-		trouble(StepChecks, StepMerged, personMerged),
-		trouble(StepMerge, StepReview, reviewedAgain),
-		trouble(StepMerge, StepFix, sentBackAtMerge),
+		trouble(StepMerge, StepReview, "the pull request has a new head"),
+		trouble(StepMerge, StepFix, "a check failed or the pull request conflicts with its base"),
 		trouble(AnyStep, StepHandover, "the flow cannot go on, or the item is taken back"),
 		handoverClosed,
-	}
-	if version >= 5 {
-		t = append(t,
-			trouble(StepImplement, StepRepair, "two sessions in a row failed"),
-			trouble(StepReview, StepRepair, "two sessions in a row failed or the conflict budget is used"),
-			trouble(StepFix, StepRepair, "two sessions in a row failed or the conflict budget is used"),
-			trouble(StepMerge, StepRepair, "the base is red, the merge failed, the checks did not finish or the conflict budget is used"),
-			trouble(StepRepair, StepImplement, "the repair session says go on and there is no pull request, or no reproduction was named yet"),
-			trouble(StepRepair, StepReview, "the item goes on with a head no review approved"),
-			trouble(StepRepair, StepFix, "the item goes on with the fix it stopped at"),
-			trouble(StepRepair, StepMerge, "the item goes on with the approved head"),
-			trouble(StepRepair, StepMerged, personMerged),
-		)
-	}
-	// A closed item is of the kind end, so the handover from every step does not
-	// cover it.
-	if version < 3 {
-		t = append(t,
-			trouble(StepClosed, StepImplement, "the issue was accepted again"),
-			trouble(StepClosed, StepHandover, "the issue was accepted again and cannot be started"),
-		)
-	} else {
-		t = append(t, trouble(StepClosed, StepHandover, "the issue was accepted again and review is off or the item cannot go on"))
-		// A person gives a handed-over item back; a closed one is accepted again.
-		for _, from := range []string{StepHandover, StepClosed} {
-			cause := "the item is given back or accepted again"
-			if from == StepClosed {
-				cause = "the issue was accepted again"
-			}
-			t = append(t,
-				trouble(from, StepImplement, cause+" and has no pull request"),
-				trouble(from, StepReview, cause+" and has a pull request"),
-				trouble(from, StepChecks, cause+" and review is off"),
-				trouble(from, StepMerged, personMerged),
-			)
-		}
-	}
-	if version >= 4 {
-		const again = "accepted again while a merge was in flight"
-		t = append(t,
-			trouble(StepMerge, StepImplement, again+", the pull request closed"),
-			trouble(StepMerge, StepChecks, again+", review is off"),
-		)
-	}
-	if version >= 10 {
-		// With a policy that asks for a reproduction: the one way that stays in
-		// its step, and the pull request the step then already has.
-		t = append(t,
-			trouble(StepImplement, StepImplement, "the result names no reproduction of the bug: one more session is told what is missing"),
-			trouble(StepImplement, StepMerged, personMerged),
-		)
-	}
-	t = append(t, laterWays(version)...)
-	return Description{Steps: steps, Transitions: t}
-}
 
-// laterWays are the ways versions from v14 on add around a handover and a fix.
-func laterWays(version int) []Transition {
-	var t []Transition
-	if version >= 14 {
-		cause := "an admin allows the protected paths that kept the approved head from being merged"
-		if version >= 18 {
-			cause += ", or the item is given back after GitHub did not start a check: the approval still counts"
+		trouble(StepImplement, StepRepair, "two sessions in a row failed"),
+		trouble(StepReview, StepRepair, "two sessions in a row failed or the conflict budget is used"),
+		trouble(StepFix, StepRepair, "two sessions in a row failed or the conflict budget is used"),
+		trouble(StepMerge, StepRepair, "the base is red, the merge failed, the checks did not finish or the conflict budget is used"),
+		trouble(StepRepair, StepImplement, "the repair session says go on and there is no pull request"),
+		trouble(StepRepair, StepReview, "the item goes on with a head no review approved"),
+		trouble(StepRepair, StepFix, "the item goes on with the fix it stopped at"),
+		trouble(StepRepair, StepMerge, "the item goes on with the approved head"),
+		trouble(StepRepair, StepMerged, personMerged),
+
+		// A closed item is of the kind end, so the handover from every step does
+		// not cover it.
+		trouble(StepClosed, StepHandover, "the issue was accepted again and the item cannot go on"),
+	}
+	// A person gives a handed-over item back; a closed one is accepted again.
+	for _, from := range []string{StepHandover, StepClosed} {
+		cause := "the item is given back or accepted again"
+		if from == StepClosed {
+			cause = "the issue was accepted again"
 		}
-		t = append(t, trouble(StepHandover, StepMerge, cause))
+		t = append(t,
+			trouble(from, StepImplement, cause+" and has no pull request"),
+			trouble(from, StepReview, cause+" and has a pull request"),
+			trouble(from, StepMerged, personMerged),
+		)
 	}
-	if version >= 15 {
-		t = append(t, trouble(StepFix, StepHandover, "two fix sessions in a row changed nothing after a review asked for changes"))
+	t = append(t,
+		trouble(StepMerge, StepImplement, again+", the pull request closed"),
+		trouble(StepImplement, StepMerged, personMerged),
+		trouble(StepHandover, StepMerge, "the item is given back after GitHub did not start a check: the approval still counts"),
+		trouble(StepFix, StepHandover, "two fix sessions in a row changed nothing after a review asked for changes"),
+		trouble(StepFix, StepMerge, causeLeftRed),
+		trouble(StepMerge, StepHandover, causeNotStarted+", or its checks are red again after a fix session without a new commit"),
+	)
+	return Description{
+		Steps: []Step{
+			{Name: StepNew, Kind: StepKindStart},
+			{Name: StepImplement, Kind: StepKindSession, Role: RoleImplement},
+			{Name: StepReview, Kind: StepKindSession, Role: RoleReview},
+			{Name: StepFix, Kind: StepKindSession, Role: RoleFix},
+			{Name: StepRepair, Kind: StepKindSession, Role: RoleRepair},
+			{Name: StepMerge, Kind: StepKindMerge},
+			stepHandover,
+			{Name: StepMerged, Kind: StepKindEnd},
+			stepClosed,
+		},
+		Transitions: t,
 	}
-	if version >= 18 {
-		t = append(t, trouble(StepMerge, StepHandover, "GitHub did not start a check of the head"))
-	}
-	return t
 }
 
 // Describe implements Describer.

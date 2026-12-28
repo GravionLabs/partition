@@ -176,7 +176,7 @@ func TestRepositoryCommands(t *testing.T) {
 	ran(t, 0, []string{"settings", "labels", "--accept", "go", "--by", "alice"}, "Set accept_label")
 	ran(t, 0, []string{"settings", "labels"}, "accept label: go")
 	ran(t, 1, []string{"settings", "labels", "--skip", "GO", "--by", "alice"}, "also a skip label")
-	ran(t, 0, []string{"settings", "labels"}, "skip labels: interactive, needs-decision")
+	ran(t, 0, []string{"settings", "labels"}, "skip labels: interactive, needs-decision, needs-refinement")
 	ran(t, 0, []string{"settings", "labels", "--inherit", "accept-label", "--by", "alice"}, "Set accept_label")
 	ran(t, 0, []string{"settings", "labels", "--inherit", "skip-labels", "--by", "alice"}, "Nothing changed")
 
@@ -274,7 +274,7 @@ func TestTheRhythmsOfObserveAndLearn(t *testing.T) {
 func TestConfigCheckWarnsOfANameTheStoreDoesNotHold(t *testing.T) {
 	database(t)
 	path := filepath.Join(t.TempDir(), "partition.yaml")
-	content := exchangeConfig + "repositories: {o/gone: {release: {faults: propose}}}\n"
+	content := exchangeConfig + "repositories: {o/gone: {required_checks_only: true}}\n"
 	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -283,7 +283,7 @@ func TestConfigCheckWarnsOfANameTheStoreDoesNotHold(t *testing.T) {
 
 // The dispatcher warns of the name and serves all the same.
 func TestDispatcherWarnsOfANameTheStoreDoesNotHold(t *testing.T) {
-	d := startDispatcher(t, "repositories: {o/gone: {release: {faults: propose}}}\n")
+	d := startDispatcher(t, "repositories: {o/gone: {required_checks_only: true}}\n")
 	d.serves(1)
 	d.says("level=WARN", "names o/gone, which the store does not hold")
 	d.stop()
@@ -292,7 +292,7 @@ func TestDispatcherWarnsOfANameTheStoreDoesNotHold(t *testing.T) {
 func TestRemovingARepository(t *testing.T) {
 	database(t)
 	path := filepath.Join(t.TempDir(), "partition.yaml")
-	content := exchangeConfig + "repositories: {o/r: {release: {faults: propose}}}\n"
+	content := exchangeConfig + "repositories: {o/r: {required_checks_only: true}}\n"
 	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -461,20 +461,6 @@ func TestWhomTheItemsOfARepositoryBelongTo(t *testing.T) {
 	set(1, "not releaser or repository", "nobody")
 	set(0, "Changed", "releaser")
 	ran(t, 0, []string{"settings", "repo", "show"}, `"item_user":"releaser"`)
-}
-
-func TestTheRevertOfARedBaseOfARepository(t *testing.T) {
-	database(t)
-	ran(t, 0, []string{"settings", "repo", "add", "o/r", "--base", "main", "--user", "alice", "--by", "alice"}, "switched off")
-	set := func(code int, want string, flags ...string) {
-		t.Helper()
-		ran(t, code, append([]string{"settings", "repo", "set", "o/r", "--by", "alice"}, flags...), want)
-	}
-	set(1, "has no effect without red_base_revert: true", "--red-base-revert-after", "90")
-	set(0, "", "--red-base-revert", "--red-base-revert-after", "90")
-	ran(t, 0, []string{"settings", "repo", "show", "o/r"}, `"red_base_revert_after":90`)
-	// Switching it off takes its time limit along.
-	set(0, "", "--red-base-revert=false")
 }
 
 func TestTheBreakdownIssuesOfARepository(t *testing.T) {

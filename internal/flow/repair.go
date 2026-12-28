@@ -8,7 +8,7 @@ import (
 	"time"
 )
 
-// Events of the claims of DefaultV5 and of its repair sessions.
+// Events of the claims of the default flow and of its repair sessions.
 const (
 	// EventClaimed and EventClaimRefused are the answers to a claim action;
 	// their payload is a Claim. They are appended in the transaction of the
@@ -56,35 +56,6 @@ const (
 	maxDiagnosis = 4000
 )
 
-// DefaultV5 is the flow "default" v5. It decides like v4, except that a repair
-// session looks at a technical disturbance before a person does: red checks on
-// a red base, a session that failed twice, a merge call that failed for good,
-// checks that never finished and a used conflict budget. It gives the item back
-// to where it stopped, or hands it over with its diagnosis. It approves no code:
-// what it pushed is reviewed.
-//
-// The step repair is optional; with it off v5 decides like v4.
-type DefaultV5 struct{ DefaultV4 }
-
-// Version implements Flow.
-func (DefaultV5) Version() int { return 5 }
-
-// Roles implements Flow.
-func (f DefaultV5) Roles() []string { return append(f.DefaultV4.Roles(), RoleRepair) }
-
-// OptionalSteps implements OptionalSteps.
-func (f DefaultV5) OptionalSteps() []string { return append(f.DefaultV4.OptionalSteps(), StepRepair) }
-
-// Subscribes implements Flow.
-func (f DefaultV5) Subscribes() []string {
-	return append(f.DefaultV4.Subscribes(), EventClaimed, EventClaimRefused)
-}
-
-// Decide implements Flow.
-func (f DefaultV5) Decide(item Item, ev Event, policy Policy) Decision {
-	return decideDefault(f.Version(), item, ev, policy)
-}
-
 // repairState is the disturbance a repair session looks at.
 type repairState struct {
 	Cause string `json:"cause"`
@@ -119,10 +90,13 @@ func repairCode(cause string) string {
 	return CodeStateUnreadable
 }
 
-// mayRepair says whether a repair session for the cause may start.
+// mayRepair says whether a repair session for the cause may start. It looks at a
+// technical disturbance before a person does: red checks on a red base, a session
+// that failed twice, a merge call that failed for good, checks that never finished
+// and a used conflict budget. It gives the item back to where it stopped, or hands
+// it over with its diagnosis. It approves no code: what it pushed is reviewed.
 func (d *decider) mayRepair(cause string) bool {
-	return d.version >= 5 && !d.reviewOff() && !slices.Contains(d.policy.StepsOff, StepRepair) &&
-		strings.TrimSpace(d.policy.Prompt(RoleRepair)) != "" &&
+	return strings.TrimSpace(d.policy.Prompt(RoleRepair)) != "" &&
 		d.st.RepairSessions < MaxRepairs && !slices.Contains(d.st.Repaired, cause)
 }
 
@@ -210,7 +184,7 @@ func (d *decider) disturbance() string {
 // instead, as without a repair, and the next item may look at the base.
 func (d *decider) unrepaired(how string) Decision {
 	rep := d.st.Repair
-	if rep.Cause != causeBase || d.reviewOff() {
+	if rep.Cause != causeBase {
 		return d.handover(repairCode(rep.Cause), rep.Reason+"; "+how)
 	}
 	d.st.Job, d.st.Repair, d.st.Cancelled = nil, nil, 0
@@ -229,15 +203,24 @@ func (d *decider) unrepaired(how string) Decision {
 // a new one.
 func (d *decider) repairLost() Decision {
 	const lost = "the lease of its repair session was lost"
-	if d.reviewOff() || d.st.RepairSessions >= MaxRepairs {
+	if d.st.RepairSessions >= MaxRepairs {
 		return d.unrepaired(lost)
 	}
 	return d.repairSession()
 }
 
-// repaired follows the verdict of a repair session. An approval says go on, and
-// nothing about the code: a head no review approved is reviewed.
+// repaired follows the result of a repair session: its verdict, and the faults
+// it reported, which hold nothing up.
 func (d *decider) repaired(r sessionResult, summary string) Decision {
+	report := d.reported(r.Faults)
+	dec := d.repairVerdict(r, summary)
+	dec.Actions = append(dec.Actions, report...)
+	return dec
+}
+
+// repairVerdict follows the verdict of a repair session. An approval says go
+// on, and nothing about the code: a head no review approved is reviewed.
+func (d *decider) repairVerdict(r sessionResult, summary string) Decision {
 	rep := d.st.Repair
 	if rep == nil {
 		return d.handover(CodeRepairUnexpected, "the repair session answers no disturbance")
@@ -277,11 +260,6 @@ func (d *decider) repaired(r sessionResult, summary string) Decision {
 
 // goOn returns the item to where it stopped.
 func (d *decider) goOn(rep *repairState, commit string) Decision {
-	// An implement session that still has to name its reproduction runs again:
-	// its pull request is no reason to go on to the review.
-	if d.st.Unreproduced != "" && rep.Stopped != nil && rep.Stopped.Role == RoleImplement {
-		return d.session(StepImplement, *rep.Stopped)
-	}
 	if d.st.Pull == 0 && !d.adoptOpened() {
 		// Only an implement session stops without a pull request.
 		if rep.Stopped == nil {

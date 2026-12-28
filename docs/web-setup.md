@@ -155,7 +155,7 @@ docker compose -f deploy/compose.keycloak.yaml exec keycloak rm -f /opt/keycloak
 
 ### Second factor
 
-Every account of the realm signs in with its password and then a **one-time password** (TOTP: six digits that change every 30 seconds), from an authenticator app on a phone or from a password manager. An account that has none is asked at its next sign-in to set it up: scan the code of the page and enter the first number. It is not locked out. From then on every sign-in asks for one, in the web app, on the account page and with [`partition login`](watching.md#sign-in-at-the-command-line); a session that is signed in asks for nothing until it ends.
+Every account of the realm signs in with its password and then a **one-time password** (TOTP: six digits that change every 30 seconds), from an authenticator app on a phone or from a password manager. An account that has none is asked at its next sign-in to set it up: scan the code of the page and enter the first number. It is not locked out. From then on every sign-in asks for one, in the web app and on the account page; a session that is signed in asks for nothing until it ends.
 
 The flow `partition browser` of the realm does this. The administrator of the realm `master`, who uses `kcadm.sh`, is not part of it ([security](security.md#sign-in)).
 
@@ -172,7 +172,7 @@ It first saves the database of Keycloak as `keycloak-<time>-<random>.dump`, mode
 
 It sets the sign-in of the realm to `partition browser`, so a sign-in flow you chose yourself is no longer used. In that flow it switches off the step of Keycloak that asked for a second factor only of accounts that had one: a security key or recovery codes are not asked for, and an account that used only those sets up a one-time password.
 
-A session from before stays signed in without a second factor. To have everyone sign in again at once, also `partition login`: `kc create logout-all -r partition`.
+A session from before stays signed in without a second factor. To have everyone sign in again at once: `kc create logout-all -r partition`.
 
 #### A lost device
 
@@ -361,7 +361,6 @@ web:
   issuer: https://<server name>:8445/realms/partition
   audience: partition-dispatcher
   client_id: partition-web
-  cli_client_id: partition-cli
   keys_url: https://<server name>:8445/realms/partition/protocol/openid-connect/certs
   ca_file: ca.crt
   roles_claim: realm_access.roles

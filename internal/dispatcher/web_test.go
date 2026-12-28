@@ -14,6 +14,7 @@ import (
 // The embedded files, with the app when the binary has it and with the
 // stand-in when not.
 func TestWebHandlerServesTheEmbeddedFiles(t *testing.T) {
+	t.Parallel()
 	s, err := New(Options{Store: &store.Store{}})
 	if err != nil {
 		t.Fatal(err)
@@ -55,6 +56,7 @@ func TestWebHandlerServesTheEmbeddedFiles(t *testing.T) {
 
 // The worker listener does not serve the app (ADR 0007).
 func TestWorkerListenerHasNoWebApp(t *testing.T) {
+	t.Parallel()
 	s, err := New(Options{Store: &store.Store{}})
 	if err != nil {
 		t.Fatal(err)

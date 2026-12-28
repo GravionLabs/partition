@@ -109,7 +109,8 @@ type ConflictResult struct {
 }
 
 // ConflictResults returns those of the issues and tasks of a repository since a
-// time, in order. The repository is compared without case.
+// time, in order, without those of replay runs. The repository is compared
+// without case.
 func (s *Store) ConflictResults(ctx context.Context, repo string, since time.Time) ([]ConflictResult, error) {
 	ctx, cancel := s.bound(ctx)
 	defer cancel()
@@ -118,6 +119,7 @@ func (s *Store) ConflictResults(ctx context.Context, repo string, since time.Tim
 		FROM events
 		WHERE source = $1 AND type = $2 AND lower(item_repo) = lower($3) AND created_at >= $4
 			AND payload->'result' ? 'conflict_files'
+			AND `+withoutReplays(false, "events.item_repo", "events.item_number", "events.item_kind")+`
 		ORDER BY position`, SourceDispatcher, EventJobResult, repo, utc(since))
 	if err != nil {
 		return nil, fmt.Errorf("store: conflict results: %w", err)

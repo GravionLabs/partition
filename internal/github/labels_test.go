@@ -48,7 +48,7 @@ func TestTheAcceptAndSkipLabelsDecideTheAcceptance(t *testing.T) {
 }
 
 func TestTheDefaultLabelsSkip(t *testing.T) {
-	for _, skip := range []string{"interactive", "needs-decision"} {
+	for _, skip := range []string{"interactive", "needs-decision", "Needs-Refinement"} {
 		f := newFake(t)
 		f.ready(body7, skip)
 		f.pulls()
@@ -81,6 +81,21 @@ func TestTheLabelsWithdrawAnAcceptance(t *testing.T) {
 			reconcile(t, s)
 			f.set("/issues/7", issueJSON(7, "open", body7, labels...))
 			f.set(autoList, []m{})
+			reconcile(t, s)
+			equal(t, log.keys(), accepted(hash7), withdrawn(hash7))
+		})
+	}
+}
+
+func TestADefaultSkipLabelTakesAnAcceptanceBack(t *testing.T) {
+	for _, skip := range []string{"interactive", "needs-decision", "needs-refinement"} {
+		t.Run(skip, func(t *testing.T) {
+			f := newFake(t)
+			f.labeled("ready")
+			f.set("/issues?state=open&labels=ready&per_page=100", []m{issueJSON(7, "open", body7, "ready")})
+			s, log := newSource(t, f)
+			reconcile(t, s)
+			f.set("/issues/7", issueJSON(7, "open", body7, "ready", skip))
 			reconcile(t, s)
 			equal(t, log.keys(), accepted(hash7), withdrawn(hash7))
 		})

@@ -685,7 +685,7 @@ func TestOnlyFreeSlotsArePulled(t *testing.T) {
 
 func TestAFailedCleanupIsTriedAgainAtTheNextStart(t *testing.T) {
 	f := newFixture(t)
-	tree, err := f.worker.repos.prepare(context.Background(), job("ok"), f.worker.inForce().places)
+	tree, err := f.worker.repos.prepare(context.Background(), job("ok"), f.worker.config.places())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -703,7 +703,7 @@ func TestAFailedCleanupIsTriedAgainAtTheNextStart(t *testing.T) {
 		t.Errorf("result: %+v", r)
 	}
 	git(t, f.clone, "worktree", "unlock", tree.Path)
-	f.worker.repos.sweep(context.Background(), f.worker.inForce().places)
+	f.worker.repos.sweep(context.Background(), f.worker.config.places())
 	if exists(tree.Path) || exists(tree.Path+markerSuffix) {
 		t.Error("not cleaned up")
 	}
@@ -750,7 +750,7 @@ func TestConfig(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if example.Slots != 2 || example.Harnesses[0].Command != "claude" || time.Duration(example.TimeLimit) != time.Hour {
+	if example.Slots != 1 || example.Harnesses[0].Command != "claude" || time.Duration(example.TimeLimit) != time.Hour {
 		t.Errorf("%+v", example)
 	}
 	if strings.HasPrefix(example.Repositories, "~") {
@@ -761,13 +761,13 @@ func TestConfig(t *testing.T) {
 		t.Fatal(err)
 	}
 	for name, change := range map[string][2]string{
-		"unknown field": {"slots:", "slot:"},
-		"no slots":      {"slots: 2", "slots: 0"},
+		"unknown field": {"tags:", "tag:"},
+		"no slots":      {"tags:", "slots: 0\ntags:"},
 		"placeholders":  {"{owner}/{repo}", "x"},
 		"fingerprint":   {"sha256:0", "sha1:0"},
 		"other harness": {"harness: claude", "harness: other"},
 		"two accounts":  {"[personal]", "[personal, work]"},
-		"duration":      {"time_limit: 1h", "time_limit: -1h"},
+		"duration":      {"tags:", "time_limit: -1h\ntags:"},
 	} {
 		path := filepath.Join(t.TempDir(), "worker.yaml")
 		if err := os.WriteFile(path, []byte(strings.Replace(string(valid), change[0], change[1], 1)), 0o600); err != nil {
@@ -802,18 +802,21 @@ func TestLimitMessages(t *testing.T) {
 }
 
 func TestConfigRefusesTwoEfforts(t *testing.T) {
-	valid, err := os.ReadFile("../../deploy/worker.example.yaml")
-	if err != nil {
-		t.Fatal(err)
-	}
+	const valid = `harnesses:
+  - harness: claude
+    accounts: [personal]
+    args: [--permission-mode, auto]
+    tiers:
+      fast:
+        effort: low
+      standard:
+        effort: medium
+      strong:
+        effort: high
+`
 	const harnessArgs = "args: [--permission-mode, auto]"
 	load := func(changes ...string) (Config, error) {
-		path := filepath.Join(t.TempDir(), "worker.yaml")
-		text := strings.NewReplacer(changes...).Replace(string(valid))
-		if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
-			t.Fatal(err)
-		}
-		return LoadConfig(path)
+		return loadFile(t, strings.NewReplacer(changes...).Replace(valid))
 	}
 	c, err := load()
 	if err != nil || c.Harnesses[0].Tiers["standard"].Effort != "medium" {
@@ -824,7 +827,7 @@ func TestConfigRefusesTwoEfforts(t *testing.T) {
 		changes []string
 	}{
 		"args of the tier":    {"strong", []string{"effort: high", "effort: high\n        args: [--effort, low]"}},
-		"args of the harness": {"standard", []string{harnessArgs, "args: [--effort, low]"}},
+		"args of the harness": {"fast", []string{harnessArgs, "args: [--effort, low]"}},
 		"value in one":        {"strong", []string{"effort: high", "effort: high\n        args: [--effort=low]"}},
 	} {
 		_, err := load(test.changes...)
@@ -833,7 +836,7 @@ func TestConfigRefusesTwoEfforts(t *testing.T) {
 		}
 	}
 	// Without the key the argument stays allowed.
-	if _, err := load("effort: medium", "args: [--effort, low]", "effort: high", "args: [--effort=max]"); err != nil {
+	if _, err := load("effort: low", "args: [--effort, low]", "effort: medium", "args: [--effort, medium]", "effort: high", "args: [--effort=max]"); err != nil {
 		t.Error(err)
 	}
 }

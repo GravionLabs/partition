@@ -36,8 +36,8 @@ func withLimits(t *testing.T, limits map[string]protocol.FlowLimits) *File {
 func TestTheLimitsOfTheStoreAreInThePolicyOfARoute(t *testing.T) {
 	all := protocol.FlowLimits{
 		Budget: number(7), ConflictBudget: number(2), ChecksTimeoutMinutes: number(30), BaseTimeoutMinutes: number(40),
-		RepeatReview: text("changes"), Reproduction: text("required"), Pictures: []string{"web/"},
-		Roles: map[string]protocol.FlowRole{"review": {Tier: "strong"}},
+		RepeatReview: text("changes"),
+		Roles:        map[string]protocol.FlowRole{"review": {Tier: "strong"}},
 	}
 	f := withLimits(t, map[string]protocol.FlowLimits{"standard": all})
 	_, _, p, err := f.Route("acme/shop", nil)
@@ -45,7 +45,7 @@ func TestTheLimitsOfTheStoreAreInThePolicyOfARoute(t *testing.T) {
 		t.Fatal(err)
 	}
 	if p.Budget != 7 || p.ConflictBudget != 2 || p.ChecksTimeoutMinutes != 30 || p.BaseTimeoutMinutes != 40 ||
-		p.RepeatReview != "changes" || p.Reproduction != "required" || !slices.Equal(p.Pictures, []string{"web/"}) ||
+		p.RepeatReview != "changes" ||
 		p.Roles["review"].Tier != "strong" {
 		t.Errorf("policy %+v", p)
 	}
@@ -58,22 +58,22 @@ func TestTheLimitsOfTheStoreAreInThePolicyOfARoute(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, _, p, err = g.Route("acme/shop", nil)
-	if err != nil || p.Budget != flow.DefaultPolicy("", "").Budget || p.Roles != nil || p.Pictures != nil {
+	if err != nil || p.Budget != flow.DefaultPolicy("", "").Budget || p.Roles != nil || p.RepeatReview != "" {
 		t.Errorf("without limits %+v, %v", p, err)
 	}
 }
 
 func TestALimitAFlowDoesNotKnowHasNoEffect(t *testing.T) {
 	f := withLimits(t, map[string]protocol.FlowLimits{
-		"sketch": {Budget: number(2), Reproduction: text("required"), Roles: map[string]protocol.FlowRole{"review": {Tier: "x"}}},
+		"sketch": {Budget: number(2), RepeatReview: text("changes"), Roles: map[string]protocol.FlowRole{"review": {Tier: "x"}}},
 		"gone":   {Budget: number(2)},
 	})
 	_, _, p, err := f.Route("acme/draft", nil)
-	if err != nil || p.Budget != 2 || p.Reproduction != "" || p.Roles != nil {
+	if err != nil || p.Budget != 2 || p.RepeatReview != "" || p.Roles != nil {
 		t.Errorf("policy %+v, %v", p, err)
 	}
 	warnings := strings.Join(f.UnknownNames(), "\n")
-	for _, want := range []string{"does not name gone", "flows.sketch.reproduction", "flows.sketch.roles.review.tier"} {
+	for _, want := range []string{"does not name gone", "flows.sketch.repeat_review", "flows.sketch.roles.review.tier"} {
 		if !strings.Contains(warnings, want) {
 			t.Errorf("no %q in %q", want, warnings)
 		}
@@ -95,12 +95,9 @@ func TestCheckFlowLimits(t *testing.T) {
 		{"standard", protocol.FlowLimits{ChecksTimeoutMinutes: number(10081)}, "flows.standard.checks_timeout_minutes: 10081"},
 		{"standard", protocol.FlowLimits{BaseTimeoutMinutes: number(-1)}, "flows.standard.base_timeout_minutes: -1"},
 		{"standard", protocol.FlowLimits{RepeatReview: text("full")}, "flows.standard.repeat_review"},
-		{"standard", protocol.FlowLimits{Reproduction: text("")}, "flows.standard.reproduction"},
-		{"standard", protocol.FlowLimits{Pictures: []string{}}, "flows.standard.pictures: names no path"},
-		{"standard", protocol.FlowLimits{Pictures: []string{"/web"}}, "flows.standard.pictures[0]"},
 		{"standard", tier("nobody", "x"), "flows.standard.roles.nobody.tier"},
 		{"standard", tier("review", ""), "flows.standard.roles.review.tier"},
-		{"sketch", protocol.FlowLimits{Pictures: []string{"web/"}}, "flows.sketch.pictures: flow draft does not know it"},
+		{"sketch", protocol.FlowLimits{RepeatReview: text("changes")}, "flows.sketch.repeat_review: flow draft does not know it"},
 		// A policy the file does not name has the checks of the values only.
 		{"other", tier("nobody", "x"), "no flow has a role"},
 		{"other", protocol.FlowLimits{Budget: number(0)}, "flows.other.budget"},
@@ -110,7 +107,7 @@ func TestCheckFlowLimits(t *testing.T) {
 			t.Errorf("%s %+v: err = %v, want %q", tt.policy, tt.limits, err, tt.want)
 		}
 	}
-	if err := f.CheckFlowLimits("other", protocol.FlowLimits{Pictures: []string{"web/"}}); err != nil {
+	if err := f.CheckFlowLimits("other", protocol.FlowLimits{RepeatReview: text("changes")}); err != nil {
 		t.Error(err)
 	}
 }
@@ -126,8 +123,6 @@ func TestALimitInTheFileIsAMovedKey(t *testing.T) {
     checks_timeout_minutes: 4
     base_timeout_minutes: 5
     repeat_review: changes
-    reproduction: required
-    pictures: [web/]
     roles:
       review: {tier: strong, harness: codex}
 routes: [{policy: standard}]
@@ -145,7 +140,7 @@ routes: [{policy: standard}]
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := LimitValues(f.FlowLimits()["standard"]); !slices.Equal(f.MovedKeys(), keys) || len(got) != 8 || got["budget"] != "2" || got["roles.review.tier"] != "strong" {
+	if got := LimitValues(f.FlowLimits()["standard"]); !slices.Equal(f.MovedKeys(), keys) || len(got) != 6 || got["budget"] != "2" || got["roles.review.tier"] != "strong" {
 		t.Errorf("moved %q, limits %v", f.MovedKeys(), got)
 	}
 }

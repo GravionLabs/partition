@@ -1,10 +1,11 @@
 package worker
 
-// The model and effort of a tier that the dispatcher sends (docs/worker.md):
-// the worker takes a value only when its file allows it.
+// The model and effort of a tier (docs/worker.md): those of the store, for one
+// release those worker.yaml still sets, else the built-in ones of the harness.
 
 import (
 	"cmp"
+	"iter"
 	"maps"
 	"slices"
 
@@ -12,13 +13,9 @@ import (
 	"github.com/GravionLabs/partition/internal/protocol"
 )
 
-const (
-	// maxAllowedModels bounds the models of one harness.
-	maxAllowedModels = 64
-	// maxTierRefusals keeps the refused settings within what a registration
-	// takes (register.schema.json).
-	maxTierRefusals = 16
-)
+// maxTierRefusals keeps the refused settings within what a registration takes
+// (register.schema.json).
+const maxTierRefusals = 16
 
 // decideTiers takes each sent model and effort on its own. A refused one keeps
 // the value before.
@@ -62,14 +59,8 @@ func (w *Worker) decideTiers(sent map[string]map[string]protocol.TierValues, bef
 // of a harness; empty takes one, also one that is not set.
 func (w *Worker) tierReasons(name, tier string, v protocol.TierValues) (model, effort string) {
 	h, ok := w.harness(name)
-	reason := ""
-	switch {
-	case !ok:
-		reason = "worker.yaml has no such harness"
-	case len(h.Models) == 0:
-		reason = "worker.yaml sets no models for this harness"
-	}
-	if reason != "" {
+	if !ok {
+		const reason = "worker.yaml has no such harness"
 		if v.Model != "" {
 			model = reason
 		}
@@ -82,8 +73,8 @@ func (w *Worker) tierReasons(name, tier string, v protocol.TierValues) (model, e
 	fixedModel, fixedEffort := agent.fixes(h, tier)
 	switch {
 	case v.Model == "":
-	case !slices.Contains(h.Models, v.Model):
-		model = "the model is not in models of worker.yaml"
+	case !config.CheckModel(v.Model):
+		model = "the model is not one plain name"
 	case fixedModel:
 		model = "args of worker.yaml name the model"
 	}
@@ -105,36 +96,38 @@ func cut(s string, limit int) string {
 	return s
 }
 
-// tune returns h with the models and efforts of in. h is not changed: a session
-// keeps what was in force at its start.
-func (in inForce) tune(h Harness) Harness {
-	values := in.tiers[h.Harness]
-	if len(values) == 0 {
-		return h
-	}
-	tiers := maps.Clone(h.Tiers)
-	if tiers == nil {
-		tiers = map[string]Tier{}
-	}
-	for name, v := range values {
-		tier := tiers[name]
-		tier.Model, tier.Effort = cmp.Or(v.Model, tier.Model), cmp.Or(v.Effort, tier.Effort)
-		tiers[name] = tier
+// tune returns h with the models and efforts of in and, for a tier without a
+// model, the built-in one. The built-in effort goes with the built-in model. h is
+// not changed: a session keeps what was in force at its start.
+func (w *Worker) tune(h Harness, in inForce) Harness {
+	agent := w.agents[h.Harness]
+	builtIn, values := agent.tiers(), in.tiers[h.Harness]
+	tiers := map[string]Tier{}
+	for _, names := range []iter.Seq[string]{maps.Keys(builtIn), maps.Keys(h.Tiers), maps.Keys(values)} {
+		for name := range names {
+			tier, v := h.Tiers[name], values[name]
+			tier.Model, tier.Effort = cmp.Or(v.Model, tier.Model), cmp.Or(v.Effort, tier.Effort)
+			// What the arguments name is not named a second time.
+			fixedModel, fixedEffort := agent.fixes(h, name)
+			if tier.Model == "" && !fixedModel {
+				tier.Model = builtIn[name].Model
+				if !fixedEffort {
+					tier.Effort = cmp.Or(tier.Effort, builtIn[name].Effort)
+				}
+			}
+			tiers[name] = tier
+		}
 	}
 	h.Tiers = tiers
 	return h
 }
 
-// announced is what a registration says about a harness. Only one with models
-// names what the store may set.
-func (w *Worker) announced(h Harness) protocol.Harness {
-	out := protocol.Harness{Harness: h.Harness, Accounts: h.Accounts}
-	_, out.NoTools = w.agents[h.Harness].(toollessAgent)
-	if len(h.Models) == 0 {
-		return out
-	}
-	out.Models, out.Efforts = h.Models, w.agents[h.Harness].efforts()
-	for _, name := range slices.Sorted(maps.Keys(h.Tiers)) {
+// announced is what a registration says about a harness: the tiers it has with
+// in and the efforts the store may choose from.
+func (w *Worker) announced(h Harness, in inForce) protocol.Harness {
+	agent := w.agents[h.Harness]
+	out := protocol.Harness{Harness: h.Harness, Accounts: h.Accounts, Efforts: agent.efforts()}
+	for _, name := range slices.Sorted(maps.Keys(w.tune(h, in).Tiers)) {
 		if config.CheckName(name, config.MaxTierNameLength) {
 			out.Tiers = append(out.Tiers, name)
 		}

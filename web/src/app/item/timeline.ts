@@ -16,6 +16,10 @@ export interface Session {
   time: string;
   role: string;
   worker: string;
+  /** The tier it ran on; absent when its event does not say. */
+  tier?: string;
+  /** The tier the accepted text of the issue asked for; absent when no event says. */
+  issueTier?: string;
   outcome: Outcome;
   /** The result came after the lease had ended and was not taken. */
   refused: boolean;
@@ -319,6 +323,7 @@ export function timeline(events: ReadEvent[], findings?: ReadFindings): Entry[] 
   /** The entry that the next event of a transition is folded into. */
   let open: { note: Note; rank: number; last: number; handedOver: boolean } | undefined;
   let step = '';
+  let issueTier: string | undefined;
   const reviews = reviewsOf(findings);
 
   const person = mergedByPerson(events);
@@ -372,6 +377,8 @@ export function timeline(events: ReadEvent[], findings?: ReadFindings): Entry[] 
       step = text(data['to']);
     } else if (event.type === 'item.reverted') {
       step = '';
+    } else if (event.type === 'item.accepted') {
+      issueTier = text(data['tier']) || undefined;
     }
     if (dropped) {
       end(dropped, event, 'cancelled');
@@ -409,6 +416,8 @@ export function timeline(events: ReadEvent[], findings?: ReadFindings): Entry[] 
         session.worker = text(data['worker']) || session.worker;
         session.time = event.time;
         session.step = step;
+        session.tier = text(data['tier']) || undefined;
+        session.issueTier = issueTier;
         break;
       case 'job.result': {
         const outcome = text(data['outcome']);

@@ -127,27 +127,21 @@ func (i Inherit) split(environ []string) (taken, held []string) {
 	return taken, slices.Compact(held)
 }
 
-// toolless are the variables a session without tools takes over: those of every
-// session without the logins of GitHub and git, and without the switches of
-// Claude Code, which are settings of the machine. The login of the harness and
-// the choice of its provider stay.
-func (i Inherit) toolless(environ []string) []string {
-	taken, _ := i.split(environ)
-	return slices.DeleteFunc(taken, func(entry string) bool {
-		name, _, _ := strings.Cut(entry, "=")
-		upper := strings.ToUpper(name)
-		switch {
-		case strings.HasPrefix(upper, "CLAUDE_CODE_"):
-			return !slices.Contains(keptSwitches, upper)
-		case strings.HasPrefix(upper, "GH_"), strings.HasPrefix(upper, "GITHUB_"):
-			return true
-		}
-		return upper == "SSH_AUTH_SOCK"
-	})
+// environment is the whole environment of the session of a coding agent. It
+// stands here, beside what decides which variables a session gets, as this file
+// is a protected path (ADR 0009).
+func (h harnessRun) environment() []string {
+	env, _ := h.inherit.split(os.Environ())
+	env = append(env, "PARTITION_RESULT="+h.resultFile, "AGENT_EVENTS_DIR="+h.eventsDir, "PARTITION_TIER="+h.session.Tier)
+	// The last value of a name counts, so these go over the inherited ones.
+	env = append(env, h.git...)
+	if h.mark != "" {
+		marks := append(marksIn(os.Environ()), h.mark)
+		env = append(env, markVariable+"="+strings.Join(marks, ","))
+	}
+	// Last: it goes over the inherited logins and the git settings above.
+	return h.token.apply(env)
 }
-
-// keptSwitches are the CLAUDE_CODE_ variables that say how the harness logs in.
-var keptSwitches = []string{"CLAUDE_CODE_OAUTH_TOKEN", "CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX", "CLAUDE_CODE_USE_FOUNDRY"}
 
 // HeldBack are the variables of the environment of the worker that no session
 // gets. It holds names only.

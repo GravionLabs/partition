@@ -11,9 +11,6 @@ states:
   - id: review
     name: review
     position: { x: 720, y: 160 }
-  - id: checks
-    name: checks
-    position: { x: 20, y: 1040 }
   - id: merge
     name: merge
     position: { x: 1420, y: 900 }
@@ -23,9 +20,6 @@ states:
   - id: merged
     name: merged
     position: { x: 920, y: 1220 }
-  - id: handover
-    name: handover
-    position: { x: 20, y: 1220 }
   - id: repair
     name: repair
     position: { x: 520, y: 660 }
@@ -37,18 +31,10 @@ transitions:
     from: start
     to: implement
     trigger: accepted, no open blocker
-  - id: implement-implement
-    from: implement
-    to: implement
-    trigger: no reproduction named
   - id: implement-review
     from: implement
     to: review
     trigger: pull request opened
-  - id: implement-checks
-    from: implement
-    to: checks
-    trigger: pull request opened, review is off
   - id: review-merge
     from: review
     to: merge
@@ -61,6 +47,10 @@ transitions:
     from: fix
     to: review
     trigger: new commits
+  - id: fix-merge
+    from: fix
+    to: merge
+    trigger: red check, no new commit
   - id: merge-review
     from: merge
     to: review
@@ -77,14 +67,6 @@ transitions:
     from: merge
     to: implement
     trigger: accepted again, pull request closed
-  - id: merge-checks
-    from: merge
-    to: checks
-    trigger: accepted again, review is off
-  - id: checks-handover
-    from: checks
-    to: handover
-    trigger: checks ended or timed out
   - id: implement-repair
     from: implement
     to: repair
@@ -127,10 +109,6 @@ transitions:
     trigger: a person merged it
   - id: fix-merged
     from: fix
-    to: merged
-    trigger: a person merged it
-  - id: checks-merged
-    from: checks
     to: merged
     trigger: a person merged it
   - id: repair-merged

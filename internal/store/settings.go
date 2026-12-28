@@ -49,6 +49,8 @@ type Setting struct {
 	Scope SettingScope
 	Name  string
 	Value json.RawMessage
+	// builtIn is settingPayload.BuiltIn of the change that writes it.
+	builtIn string
 }
 
 // SettingCheck says whether a change may be made. old is the current value, nil
@@ -66,7 +68,10 @@ type settingPayload struct {
 	Old json.RawMessage `json:"old,omitempty"`
 	New json.RawMessage `json:"new"`
 	// Removed says that the setting was taken out of the store; New is null.
-	Removed bool   `json:"removed,omitempty"`
+	Removed bool `json:"removed,omitempty"`
+	// BuiltIn is, of a stored prompt, the digest of the built-in text it was
+	// stored over.
+	BuiltIn string `json:"built_in,omitempty"`
 	By      string `json:"by"`
 }
 
@@ -301,7 +306,7 @@ func lockSettings(ctx context.Context, tx Tx, by string) error {
 
 // setSettingTx is SetSetting under lockSettings.
 func (s *Store) setSettingTx(ctx context.Context, tx Tx, set Setting, by string, check SettingCheck) (changed bool, err error) {
-	p := settingPayload{Repo: set.Scope.Repo, User: set.Scope.User, Worker: set.Scope.Worker, Name: set.Name, New: set.Value, By: by}
+	p := settingPayload{Repo: set.Scope.Repo, User: set.Scope.User, Worker: set.Scope.Worker, Name: set.Name, New: set.Value, BuiltIn: set.builtIn, By: by}
 	// A repository keeps one spelling, that of any of its settings.
 	if set.Scope.Repo != "" {
 		// Also that of one that was removed: its items are named with it.

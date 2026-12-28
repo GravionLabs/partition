@@ -7,6 +7,8 @@ export type ReadValue = string | number | boolean | null | (string | number | bo
 export type ReadEventData = {
   number?: ReadValue;
   role?: ReadValue;
+  /** Of a lease the tier the session runs on, of an acceptance the one the issue asks for. */
+  tier?: ReadValue;
   required_tags?: ReadValue;
   waiting?: ReadValue;
   pull?: ReadValue;

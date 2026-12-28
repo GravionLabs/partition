@@ -4,7 +4,6 @@ import (
 	"maps"
 	"slices"
 	"strings"
-	"time"
 
 	"github.com/GravionLabs/partition/internal/config"
 	"github.com/GravionLabs/partition/internal/flow"
@@ -35,17 +34,9 @@ type ReactorRepositories interface {
 	RedBaseRepositories() []string
 	// RedBaseRepairs is that of *config.File.
 	RedBaseRepairs(repo string) bool
-	// RedBaseRevert and RedBaseRevertRepositories are those of *config.File.
-	RedBaseRevert(repo string) (time.Duration, bool)
-	RedBaseRevertRepositories() []string
 	// Base is the base branch of a repository.
 	Base(repo string) string
 	DependencyRepositories() []string
-	// CodeScanningRepositories and CodeScanning are those of *config.File.
-	CodeScanningRepositories() []string
-	CodeScanning(repo string) (config.CodeScanning, bool)
-	// SecretScanningRepositories is that of *config.File.
-	SecretScanningRepositories() []string
 	ProposalRepositories() []string
 	// BreakdownIssues is that of *config.File.
 	BreakdownIssues(repo string) bool
@@ -102,8 +93,6 @@ type ReadRepositories interface {
 	Refinement(repo string) (config.Refinement, bool)
 	// Rhythms are those of a kind of task, as of ReactorRepositories.
 	Rhythms(kind string) []config.RepoRhythm
-	// SecretScanningRepositories is that of *config.File.
-	SecretScanningRepositories() []string
 }
 
 // fixedReactor are the repositories of ReactorOptions, which do not change.
@@ -158,14 +147,6 @@ func (f fixedReactor) Labels(string) config.Labels {
 func (f fixedReactor) DependencyRepositories() []string {
 	return f.r.dependencyRepos
 }
-func (f fixedReactor) CodeScanningRepositories() []string {
-	return slices.Sorted(maps.Keys(f.r.codeScanningRepos))
-}
-func (f fixedReactor) CodeScanning(repo string) (config.CodeScanning, bool) {
-	c, ok := f.r.codeScanningRepos[repo]
-	return c.WithDefaults(), ok
-}
-func (f fixedReactor) SecretScanningRepositories() []string { return f.r.secretRepos }
 func (f fixedReactor) Base(repo string) string {
 	if f.r.dependencyBase == nil {
 		return ""
@@ -176,13 +157,6 @@ func (f fixedReactor) Repositories() []string        { return f.r.learnRepos }
 func (f fixedReactor) RedBaseRepositories() []string { return f.r.redBaseRepos }
 func (f fixedReactor) RedBaseRepairs(repo string) bool {
 	return slices.Contains(f.r.redRepairRepos, repo)
-}
-func (f fixedReactor) RedBaseRevert(repo string) (time.Duration, bool) {
-	after, ok := f.r.redRevertRepos[repo]
-	return after, ok
-}
-func (f fixedReactor) RedBaseRevertRepositories() []string {
-	return slices.Sorted(maps.Keys(f.r.redRevertRepos))
 }
 func (f fixedReactor) ProposalRepositories() []string { return f.r.proposalRepos }
 func (f fixedReactor) BreakdownLabel(string) string   { return "" }
@@ -212,9 +186,6 @@ func (f *fixedRead) Users() map[string]string        { return f.users }
 func (f *fixedRead) OpenItemsLimits() map[string]int { return nil }
 func (f *fixedRead) Accepted() []string              { return slices.Sorted(maps.Keys(f.users)) }
 func (f *fixedRead) ReleaseRepositories() []string   { return f.releases }
-
-// SecretScanningRepositories are none: Options set none.
-func (f *fixedRead) SecretScanningRepositories() []string { return nil }
 
 // Rhythms are none: Options set none.
 func (f *fixedRead) Rhythms(string) []config.RepoRhythm { return nil }

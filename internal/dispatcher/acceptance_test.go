@@ -1,11 +1,13 @@
 package dispatcher
 
 import (
+	"bytes"
 	"encoding/json"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"strconv"
 	"strings"
 	"testing"
@@ -39,6 +41,7 @@ func (e *reactEnv) mergedBy(number, pull int, commit string) {
 }
 
 func TestMergedItemsAreThoseMergedSinceAndNotTakenBack(t *testing.T) {
+	t.Parallel()
 	e := newReactEnv(t, ReactorOptions{})
 	e.accepted(1, "old")
 	e.mergedBy(1, 11, strings.Repeat("1", 40))
@@ -80,7 +83,7 @@ func TestMergedItemsAreThoseMergedSinceAndNotTakenBack(t *testing.T) {
 // file, as claude does.
 const acceptanceHarness = `#!/bin/sh
 cat > "$TRACE"
-echo '{"verdict":"changes","commit":"` + headA + `","findings":[{"text":"the button does nothing, see #31"}]}' > "$PARTITION_RESULT"
+echo '{"verdict":"changes","commit":"` + headA + `","findings":[{"text":"the button does nothing, see #31"}],"items":[{"item":2,"criteria":[{"criterion":1,"result":"fails","done":"Pressed the button, see #31."}]}],"main_path":{"result":"untried","done":"No browser."}}' > "$PARTITION_RESULT"
 `
 
 func (e *reactEnv) scripted(job *store.ClaimedJob) (prompt string) {
@@ -114,6 +117,7 @@ func (e *reactEnv) scriptedBy(job *store.ClaimedJob, harness string) (prompt str
 }
 
 func TestAnAcceptanceTriesWhatWasMergedAndTheNextStartsThere(t *testing.T) {
+	t.Parallel()
 	e := newReactEnv(t, ReactorOptions{TaskPolicy: configured}, "browser")
 	now := e.clock.Now()
 	if since, err := AcceptanceSince(e.ctx, e.store, repo, now); err != nil || !since.Equal(now.Add(-AcceptanceSpan)) {
@@ -147,12 +151,17 @@ func TestAnAcceptanceTriesWhatWasMergedAndTheNextStartsThere(t *testing.T) {
 			t.Errorf("the prompt lacks %q:\n%s", part, prompt)
 		}
 	}
-	if strings.Contains(prompt, "{") {
+	if regexp.MustCompile(`\{[a-z]+\}`).MatchString(prompt) {
 		t.Errorf("a placeholder is left:\n%s", prompt)
 	}
 	e.react()
 	if got := e.task(ref); got.Step != flow.StepDone {
 		t.Errorf("step %s, %q", got.Step, e.reason(ref))
+	}
+	var shown bytes.Buffer
+	if err := ShowTask(e.ctx, e.store, ref, &shown); err != nil ||
+		!strings.Contains(shown.String(), "#2, criterion 1: fails: Pressed the button, see #31.\nMain path: untried: No browser.\n") {
+		t.Errorf("%v: %s", err, shown.String())
 	}
 	if n := e.count(`SELECT count(*) FROM events WHERE type = 'tracker.write' AND item_kind = 'task'`); n != 0 {
 		t.Errorf("%d writes by the dispatcher", n)
@@ -165,6 +174,7 @@ func TestAnAcceptanceTriesWhatWasMergedAndTheNextStartsThere(t *testing.T) {
 }
 
 func TestAnAcceptanceThatFailedDoesNotMoveThePoint(t *testing.T) {
+	t.Parallel()
 	e := newReactEnv(t, ReactorOptions{TaskPolicy: configured})
 	if _, _, err := StartTask(e.ctx, e.store, flow.Builtin(), TaskRequest{Kind: flow.KindAcceptance, Repo: repo}); err != nil {
 		t.Fatal(err)

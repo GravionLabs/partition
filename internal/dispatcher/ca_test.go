@@ -109,6 +109,7 @@ func forge(t *testing.T, caPEM, caKeyPEM []byte, name string, now time.Time) (ce
 }
 
 func TestAClientThatTrustsTheCAConnectsByItsNameOnly(t *testing.T) {
+	t.Parallel()
 	now := time.Now()
 	for _, tc := range []struct {
 		host   string
@@ -148,6 +149,7 @@ func TestAClientThatTrustsTheCAConnectsByItsNameOnly(t *testing.T) {
 }
 
 func TestTheCAAndItsCertificates(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2030, 1, 2, 10, 0, 0, 0, time.UTC)
 	caPEM, caKeyPEM, err := GenerateCA("Server.LAN", now)
 	if err != nil {
@@ -196,6 +198,7 @@ func TestTheCAAndItsCertificates(t *testing.T) {
 }
 
 func TestRenewingKeepsTheCAAndNeverOverwrites(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	path := func(name string) string { return filepath.Join(dir, name) }
 	read := func(name string) []byte {

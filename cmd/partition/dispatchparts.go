@@ -122,7 +122,7 @@ func openRepositories(ctx context.Context, s *store.Store, settings *config.File
 	if err := repos.Current().CheckUsers(ctx, s.UserExists); err != nil {
 		return nil, err
 	}
-	for _, warning := range repos.Current().UnknownNames() {
+	for _, warning := range append(repos.Current().UnknownNames(), settings.PromptKeys()...) {
 		logger.Warn("config " + path + ": " + warning)
 	}
 	if err := dispatcher.RecordBackupCommand(ctx, s, settings.Backup != nil); err != nil {
@@ -152,6 +152,9 @@ func newSource(gh *githubSettings, s *store.Store, repos *dispatcher.StoredRepos
 		if err := source.UsePinax(github.Pinax{Dir: gh.pinaxDir}); err != nil {
 			return nil, err
 		}
+	}
+	if gh.deliveries != 0 {
+		source.UseDeliveries(gh.deliveries)
 	}
 	return source, nil
 }
@@ -204,11 +207,11 @@ func newDispatchReactor(gh *githubSettings, source *github.Source, s *dispatchSt
 		opts.Closed = source.Wake
 		opts.Tracker, opts.CodeHost, opts.Trains = gh.client, gh.client, gh.client
 		opts.Issues, opts.Plans, opts.Proposals = gh.client, gh.client, gh.client
-		opts.Dependencies, opts.CodeScanning, opts.SecretScanning = gh.client, gh.client, gh.client
+		opts.Dependencies = gh.client
 		opts.Releases, opts.Sync, opts.Onboard = gh.client, gh.client, gh.client
 		opts.Marks, opts.Refine, opts.Refinements = gh.client, gh.client, gh.client
 		opts.Breakdowns = gh.client
-		opts.RedRepairs, opts.RedRevertHost, opts.Replays = gh.client, gh.client, gh.client
+		opts.RedRepairs, opts.Replays = gh.client, gh.client
 		opts.Rhythms, opts.Writes = gh.client, gh.client
 	}
 	return dispatcher.NewReactor(opts)
@@ -225,6 +228,6 @@ func loadWeb(c config.Web) (*dispatcher.WebOptions, error) {
 	}
 	return &dispatcher.WebOptions{
 		Verifier: verifier, Issuer: c.Issuer, IssuerOrigin: c.Origin(), ClientID: c.ClientID,
-		CLIClientID: c.CLIClientID, DocsURL: c.DocsURL, LogViewerURL: c.LogViewerURL, PromptEditorRole: c.PromptEditorRole,
+		DocsURL: c.DocsURL, LogViewerURL: c.LogViewerURL, PromptEditorRole: c.PromptEditorRole,
 	}, nil
 }

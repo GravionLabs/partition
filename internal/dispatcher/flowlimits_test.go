@@ -14,6 +14,7 @@ import (
 // A change of a limit holds without a restart for items accepted after it, and
 // an item in work keeps the policy of its acceptance.
 func TestAChangedLimitHoldsForItemsAcceptedAfterIt(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, Options{})
 	e.token("owner", "mac", repo)
 	path := filepath.Join(t.TempDir(), "partition.yaml")

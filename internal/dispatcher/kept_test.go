@@ -125,6 +125,7 @@ func (w *cacheWorld) set(hold chan struct{}, err error) {
 }
 
 func TestAnOlderAnswerIsGivenAtOnceWhileOneNewIsWorkedOut(t *testing.T) {
+	t.Parallel()
 	w := newCacheWorld(t)
 	w.want("1")
 	w.advance(totalsKept - time.Second)
@@ -149,6 +150,7 @@ func TestAnOlderAnswerIsGivenAtOnceWhileOneNewIsWorkedOut(t *testing.T) {
 }
 
 func TestARequestWaitsWithoutAnAnswerOrWithOneThatIsTooOld(t *testing.T) {
+	t.Parallel()
 	w := newCacheWorld(t)
 	for i, data := range []string{"1", "2"} {
 		if i > 0 {
@@ -186,6 +188,7 @@ func TestARequestWaitsWithoutAnAnswerOrWithOneThatIsTooOld(t *testing.T) {
 }
 
 func TestAFailedReadBesideAnAnswerIsLoggedAndTriedAgain(t *testing.T) {
+	t.Parallel()
 	w := newCacheWorld(t)
 	w.want("1")
 	w.advance(totalsKept)
@@ -206,6 +209,7 @@ func TestAFailedReadBesideAnAnswerIsLoggedAndTriedAgain(t *testing.T) {
 }
 
 func TestAnswersThatAreTooOldAreRemoved(t *testing.T) {
+	t.Parallel()
 	w := newCacheWorld(t)
 	w.want("1")
 	w.advance(totalsStale)
@@ -263,7 +267,7 @@ func (w *reportWorld) together(release chan struct{}, requests [][2]string) []st
 	}
 	// Between keeping its place and joining the read a request does nothing
 	// that waits.
-	time.Sleep(100 * time.Millisecond)
+	time.Sleep(500 * time.Millisecond)
 	close(release)
 	wg.Wait()
 	return bodies
@@ -272,6 +276,7 @@ func (w *reportWorld) together(release chan struct{}, requests [][2]string) []st
 // The five requests of a load of the dashboard read the log once per period,
 // and give what each of them gives with a read of its own.
 func TestALoadOfTheDashboardReadsTheLogOncePerPeriod(t *testing.T) {
+	t.Parallel()
 	w := newReportWorld(t)
 	w.accept(ownMerged)
 	w.session("owner", ownMerged, "implement", 1.5, `{}`)
@@ -315,6 +320,7 @@ func TestALoadOfTheDashboardReadsTheLogOncePerPeriod(t *testing.T) {
 type changedRepositories struct{ ReadRepositories }
 
 func TestNeitherAReadNorAnAnswerIsGivenToAnother(t *testing.T) {
+	t.Parallel()
 	w := newReportWorld(t)
 	for _, ref := range []store.ItemRef{ownMerged, ownHandedOver} {
 		w.accept(ref)
@@ -368,6 +374,7 @@ func TestNeitherAReadNorAnAnswerIsGivenToAnother(t *testing.T) {
 
 // A period that ends later counts a base that is still red up to the read.
 func TestAStillRedBaseCountsUpToTheRead(t *testing.T) {
+	t.Parallel()
 	w := newReportWorld(t)
 	red := w.clock.Now()
 	w.add(nil, events.SourceGitHub, events.BaseRed, `{"repo":"`+repo+`"}`)

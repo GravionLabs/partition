@@ -31,6 +31,7 @@ import (
 )
 
 func TestTheControlRoomInABrowser(t *testing.T) {
+	t.Parallel()
 	if !web.Built() {
 		t.Skip("the binary holds no web app: npm run build in web/")
 	}
@@ -55,7 +56,7 @@ func TestTheControlRoomInABrowser(t *testing.T) {
 	put := func(ref store.ItemRef, step, title, reason string) {
 		err := e.store.InTx(e.ctx, func(ctx context.Context, tx store.Tx) error {
 			if err := e.store.PutItem(ctx, tx, store.Item{
-				Ref: ref, Owner: "owner", FlowName: "default", FlowVersion: 1, Step: step,
+				Ref: ref, Owner: "owner", FlowName: "default", FlowVersion: latestDefault, Step: step,
 			}); err != nil {
 				return err
 			}
@@ -269,7 +270,7 @@ func TestTheControlRoomInABrowser(t *testing.T) {
 	inStep := func(step string) {
 		if err := e.store.InTx(e.ctx, func(ctx context.Context, tx store.Tx) error {
 			if err := e.store.PutItem(ctx, tx, store.Item{
-				Ref: taken, Owner: "owner", FlowName: "default", FlowVersion: 7, Step: step,
+				Ref: taken, Owner: "owner", FlowName: "default", FlowVersion: latestDefault, Step: step,
 				State: json.RawMessage(`{"pull":7}`),
 			}); err != nil {
 				return err
@@ -889,17 +890,17 @@ func TestTheControlRoomInABrowser(t *testing.T) {
 		&& location.pathname === '/settings/workers'`, 10*time.Second)
 	policy("on the workers")
 
-	// The admin changes a path of a worker and is told what follows, then sees
-	// all workers and their defaults.
+	// The admin changes the time limit of a worker, then sees all workers
+	// and their defaults.
 	size(1440, 900)
 	b.Call("Page.navigate", map[string]any{"url": app.URL + "/settings/workers/owner/mac/schedule"})
 	form = `document.querySelector('form[aria-label="Settings of owner / mac"]')`
 	b.Until("the settings of the worker", form+` !== null`, 30*time.Second)
-	typeIn("repositories", "src/{owner}/{repo}")
+	typeIn("time_limit", "2h")
 	b.Eval(form + `.querySelector('button[type="submit"]').click()`)
-	b.Until("the question before a path changes", dialogs(1), 5*time.Second)
-	b.Expect("what happens to clones and worktrees is said",
-		`document.querySelector('[role="dialog"] .follows').textContent.includes('Nothing at the old one is moved or deleted')`)
+	b.Until("the question before a setting changes", dialogs(1), 5*time.Second)
+	b.Expect("what changes is said",
+		`document.querySelector('[role="dialog"]').textContent.includes('Time limit: 2h')`)
 	b.Eval(dialogButton("Change") + `.click()`)
 	b.Until("the own value", dialogs(0)+` && `+form+`.textContent.includes('own value of the worker')`, 10*time.Second)
 	// What is shown of this page and of all workers, without a violation of the
@@ -983,6 +984,7 @@ func newBrowserApp(t *testing.T, blocked func() ([]store.BlockedIssue, []string)
 // nothing scrolls sideways, and all of it under the content security policy of the
 // web listener.
 func TestTheItemsInABrowser(t *testing.T) {
+	t.Parallel()
 	if !web.Built() {
 		t.Skip("the binary holds no web app: npm run build in web/")
 	}
@@ -999,7 +1001,7 @@ func TestTheItemsInABrowser(t *testing.T) {
 		if err := e.store.InTx(e.ctx, func(ctx context.Context, tx store.Tx) error {
 			for n := first; n < first+batch; n++ {
 				if err := e.store.PutItem(ctx, tx, store.Item{
-					Ref: store.ItemRef{Repo: repo, Number: n}, Owner: "owner", FlowName: "default", FlowVersion: 1, Step: "merged",
+					Ref: store.ItemRef{Repo: repo, Number: n}, Owner: "owner", FlowName: "default", FlowVersion: latestDefault, Step: "merged",
 				}); err != nil {
 					return err
 				}
@@ -1065,7 +1067,7 @@ func TestTheItemsInABrowser(t *testing.T) {
 	changed := store.ItemRef{Repo: repo, Number: 1980}
 	if err := e.store.InTx(e.ctx, func(ctx context.Context, tx store.Tx) error {
 		if err := e.store.PutItem(ctx, tx, store.Item{
-			Ref: changed, Owner: "owner", FlowName: "default", FlowVersion: 1, Step: "review",
+			Ref: changed, Owner: "owner", FlowName: "default", FlowVersion: latestDefault, Step: "review",
 		}); err != nil {
 			return err
 		}
@@ -1114,6 +1116,7 @@ func TestTheItemsInABrowser(t *testing.T) {
 // filters, at 1440 and 400 px, light and dark, under the content security
 // policy of the web listener.
 func TestTheDashboardInABrowser(t *testing.T) {
+	t.Parallel()
 	if !web.Built() {
 		t.Skip("the binary holds no web app: npm run build in web/")
 	}
@@ -1135,7 +1138,7 @@ func TestTheDashboardInABrowser(t *testing.T) {
 		t.Helper()
 		if err := e.store.InTx(e.ctx, func(ctx context.Context, tx store.Tx) error {
 			return e.store.PutItem(ctx, tx, store.Item{
-				Ref: ref, Owner: "owner", FlowName: "default", FlowVersion: 1, Step: step,
+				Ref: ref, Owner: "owner", FlowName: "default", FlowVersion: latestDefault, Step: step,
 			})
 		}); err != nil {
 			t.Fatal(err)
@@ -1292,6 +1295,7 @@ func newBrowserIssuer(t *testing.T, signer *webauthtest.Issuer, sub string, role
 // navigation that was collapsed before the update to helix-app stays
 // collapsed, and the menu of a narrow window opens and leads to a page.
 func TestTheFrameInABrowser(t *testing.T) {
+	t.Parallel()
 	if !web.Built() {
 		t.Skip("the binary holds no web app: npm run build in web/")
 	}

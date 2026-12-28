@@ -26,6 +26,7 @@ func quietState(now time.Time) protocol.ReadState {
 }
 
 func TestIdleNeedsAWorkerAndSomethingThatWaits(t *testing.T) {
+	t.Parallel()
 	now := start
 	handover := protocol.ReadItem{Repo: repo, Number: 5, Step: flow.StepHandover}
 	for name, c := range map[string]struct {
@@ -78,6 +79,7 @@ func TestIdleNeedsAWorkerAndSomethingThatWaits(t *testing.T) {
 }
 
 func TestIdleKnowsNothingYetRightAfterAStart(t *testing.T) {
+	t.Parallel()
 	state := quietState(start)
 	state.Workers = nil
 	if !judgeIdle(state, start).unknown(state, time.Minute) {
@@ -98,6 +100,7 @@ func TestIdleKnowsNothingYetRightAfterAStart(t *testing.T) {
 }
 
 func TestIdleHoldersAreTheEndsOfTheChains(t *testing.T) {
+	t.Parallel()
 	ref := func(n int) string { return fmt.Sprintf("%s#%d", repo, n) }
 	blocked := func(n int, by ...int) protocol.ReadBlockedIssue {
 		b := protocol.ReadBlockedIssue{Repo: repo, Number: n}
@@ -228,6 +231,7 @@ func (e *idleEnv) session(number int) {
 }
 
 func TestAnIdleTimeBeginsAfterFifteenMinutesAndIsToldOnce(t *testing.T) {
+	t.Parallel()
 	e := newIdleEnv(t)
 	e.look()
 	since := e.clock.Now()
@@ -300,6 +304,7 @@ func TestAnIdleTimeBeginsAfterFifteenMinutesAndIsToldOnce(t *testing.T) {
 }
 
 func TestASessionOrAWaitingJobKeepsTheInstanceFromBeingIdle(t *testing.T) {
+	t.Parallel()
 	e := newIdleEnv(t)
 	e.look()
 	e.enqueue(20)
@@ -320,6 +325,7 @@ func TestASessionOrAWaitingJobKeepsTheInstanceFromBeingIdle(t *testing.T) {
 }
 
 func TestASessionBetweenTwoLooksStartsTheQuarterHourAnew(t *testing.T) {
+	t.Parallel()
 	e := newIdleEnv(t)
 	e.look()
 	e.pass(10 * time.Minute)
@@ -343,6 +349,7 @@ func TestASessionBetweenTwoLooksStartsTheQuarterHourAnew(t *testing.T) {
 }
 
 func TestTheReportShowsTheIdleTime(t *testing.T) {
+	t.Parallel()
 	e := newIdleEnv(t)
 	e.look()
 	since := e.clock.Now()
@@ -361,6 +368,7 @@ func TestTheReportShowsTheIdleTime(t *testing.T) {
 }
 
 func TestAReaderGetsTheHoldersItMaySee(t *testing.T) {
+	t.Parallel()
 	e := newIdleEnv(t)
 	e.token("other", "laptop", "o/theirs")
 	mine, err := e.store.CreateReadToken(e.ctx, "other", false)
@@ -378,6 +386,7 @@ func TestAReaderGetsTheHoldersItMaySee(t *testing.T) {
 }
 
 func TestTheExpiryLooksForAnIdleInstance(t *testing.T) {
+	t.Parallel()
 	e := newIdleEnv(t)
 	e.look()
 	e.clock.Advance(idleAfter)

@@ -400,7 +400,7 @@ func (s *Source) wait(err error, interval time.Duration) time.Duration {
 // repository in between after a Wake, writes the counts every CountsEvery and
 // records the calls in the event log every RecordEvery and at its end. Beside
 // these reads it reads the pull requests of the handed-over items every
-// HandoverEvery, see watchHandovers.
+// HandoverEvery, see watchHandovers, and the delivery log, see UseDeliveries.
 // A read after a Wake leaves the interval as it is, unless it meets a rate
 // limit: then the next reconcile comes at the reset, and none before it. A failed reconcile is logged and the next one
 // runs as usual.
@@ -414,6 +414,9 @@ func (s *Source) Run(ctx context.Context, interval time.Duration) {
 	s.mu.Unlock()
 	var watching sync.WaitGroup
 	watching.Go(func() { s.watchHandovers(ctx) })
+	if s.deliveries != nil {
+		watching.Go(func() { s.watchDeliveries(ctx) })
+	}
 	next := time.NewTimer(0)
 	defer next.Stop()
 	var limit *RateLimitError

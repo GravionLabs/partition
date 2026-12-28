@@ -46,7 +46,7 @@ func holdingValues(stored store.WorkerSettings) (*protocol.SentSettings, error) 
 		// Each on its own: what holds together may not pass, such as shares
 		// of the worker above the slots of the defaults, which the worker
 		// checks.
-		if err := config.CheckWorkerValues(v, set.name == protocol.SettingWorkerDefaults); err != nil {
+		if err := config.CheckWorkerValues(v); err != nil {
 			return nil, fmt.Errorf("setting %s: %w", set.name, err)
 		}
 		out := &sent.WorkerValues
@@ -55,8 +55,6 @@ func holdingValues(stored store.WorkerSettings) (*protocol.SentSettings, error) 
 		out.Lend = cmp.Or(v.Lend, out.Lend)
 		out.TimeLimit = cmp.Or(v.TimeLimit, out.TimeLimit)
 		out.Grace = cmp.Or(v.Grace, out.Grace)
-		out.Repositories = cmp.Or(v.Repositories, out.Repositories)
-		out.WorktreeDir = cmp.Or(v.WorktreeDir, out.WorktreeDir)
 		out.Tiers = mergeTiers(out.Tiers, v.Tiers)
 	}
 	return sent, nil
@@ -78,4 +76,18 @@ func mergeTiers(base, over map[string]map[string]protocol.TierValues) map[string
 		}
 	}
 	return base
+}
+
+// knownWorkerValues is value without the keys that the version before kept in
+// the store and this one does not, the paths; its schema refuses them.
+func knownWorkerValues(value json.RawMessage) json.RawMessage {
+	var v *protocol.WorkerValues
+	if json.Unmarshal(value, &v) != nil {
+		return value
+	}
+	known, err := json.Marshal(v)
+	if err != nil {
+		return value
+	}
+	return known
 }

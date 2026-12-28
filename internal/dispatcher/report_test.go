@@ -50,6 +50,7 @@ func (e *reactEnv) toPublish(security bool) {
 }
 
 func TestAReportIsWrittenAsACommentAndTheIssueClosed(t *testing.T) {
+	t.Parallel()
 	var woken []string
 	opts := reporting()
 	opts.Closed = func(repo string) { woken = append(woken, repo) }
@@ -79,6 +80,7 @@ func TestAReportIsWrittenAsACommentAndTheIssueClosed(t *testing.T) {
 }
 
 func TestAFailedWriteOfAReportIsTriedAgainByTime(t *testing.T) {
+	t.Parallel()
 	e := newReactEnv(t, reporting())
 	e.tracker.Fail(errors.New("GitHub is down"))
 	e.toPublish(false)
@@ -99,6 +101,7 @@ func TestAFailedWriteOfAReportIsTriedAgainByTime(t *testing.T) {
 }
 
 func TestASecurityFlawOfAPublicRepositoryIsNotPublished(t *testing.T) {
+	t.Parallel()
 	e := newReactEnv(t, reporting())
 	e.toPublish(true)
 	e.react()
@@ -120,6 +123,7 @@ func TestASecurityFlawOfAPublicRepositoryIsNotPublished(t *testing.T) {
 }
 
 func TestASecurityFlawOfAPrivateRepositoryIsPublished(t *testing.T) {
+	t.Parallel()
 	e := newReactEnv(t, reporting())
 	e.tracker.Private(repo)
 	e.toPublish(true)
@@ -130,6 +134,7 @@ func TestASecurityFlawOfAPrivateRepositoryIsPublished(t *testing.T) {
 }
 
 func TestAReportWaitsForTheEndOfAPause(t *testing.T) {
+	t.Parallel()
 	e := newReactEnv(t, reporting())
 	e.pause(repo)
 	if err := e.tracker.Accept(e.ctx, ref(7)); err != nil {
@@ -153,6 +158,7 @@ func (rogue) Decide(flow.Item, flow.Event, flow.Policy) flow.Decision {
 }
 
 func TestADecisionOfAReportWithAPullRequestActionIsRefused(t *testing.T) {
+	t.Parallel()
 	registry, err := flow.NewRegistry(rogue{})
 	if err != nil {
 		t.Fatal(err)
@@ -172,6 +178,7 @@ func TestADecisionOfAReportWithAPullRequestActionIsRefused(t *testing.T) {
 }
 
 func TestAnAnsweredReportCannotBeTakenOver(t *testing.T) {
+	t.Parallel()
 	e := newReactEnv(t, reporting())
 	e.toPublish(false)
 	e.react()
@@ -182,17 +189,19 @@ func TestAnAnsweredReportCannotBeTakenOver(t *testing.T) {
 
 // A report that is done holds no files back, and no task may write one.
 func TestADoneReportIsNotInWorkAndATaskWritesNone(t *testing.T) {
+	t.Parallel()
 	if !slices.Contains(InWork().Ended, flow.StepDone) {
 		t.Errorf("ended %v", InWork().Ended)
 	}
 	d := flow.Decision{Actions: []flow.Action{{Kind: flow.ActionPublishReport}}}
-	if err := refuseWrites(store.KindTask, flow.Task{Kind: flow.KindAnswer}, d); err == nil {
+	if err := refuseWrites(store.KindTask, flow.Task{Kind: flow.KindAcceptance}, d); err == nil {
 		t.Error("a task may publish a report")
 	}
 }
 
 // GET /v1/flows names both roles of the session that writes the report.
 func TestTheFlowsNameBothRolesOfAnInvestigation(t *testing.T) {
+	t.Parallel()
 	for _, entry := range readFlows(flow.Builtin()) {
 		if entry.Name != flow.NameReport {
 			continue
@@ -207,6 +216,7 @@ func TestTheFlowsNameBothRolesOfAnInvestigation(t *testing.T) {
 }
 
 func TestTheCostLimitOfTheIssueHandsAReportOver(t *testing.T) {
+	t.Parallel()
 	e := newReactEnv(t, reporting())
 	if err := e.tracker.AcceptLimited(e.ctx, ref(7), 2); err != nil {
 		t.Fatal(err)

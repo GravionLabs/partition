@@ -25,7 +25,7 @@ var samples = map[string]any{
 	"job": 1, "kind": "close", "lease": 1, "limit": 1, "model": "m", "name": "n",
 	"new": 2, "number": 1, "old": 1, "outcome": "done", "output_tokens": 1,
 	"pull": 3, "reason": "r", "removed": true, "repairs": 1, "repo": repo,
-	"at": "2030-01-02T10:00:00Z", "step": "implement", "summary": "s", "to": "merge",
+	"at": "2030-01-02T10:00:00Z", "step": "implement", "summary": "s", "tier": "fast", "to": "merge",
 	"turns": 2, "until": "2030-01-02T11:00:00Z", "user": "owner", "verdict": "approve",
 	"worker": "mac",
 }
@@ -52,6 +52,7 @@ func payloadOf(t *testing.T, f fields) map[string]any {
 }
 
 func TestTheStreamSendsEveryTypeOfTheDispatcherAsItsSchemaSays(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, readOptions())
 	runStream(t, e)
 	e.token("owner", "mac", repo)
@@ -88,6 +89,7 @@ func TestTheStreamSendsEveryTypeOfTheDispatcherAsItsSchemaSays(t *testing.T) {
 
 // The events the store writes, so that the types are those of the dispatcher.
 func TestTheStreamSendsASlotLimitAndARemovedSettingAsItsSchemaSays(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, readOptions())
 	runStream(t, e)
 	e.worker("owner", "mac", 2, repo)
@@ -147,6 +149,7 @@ func fieldPaths(f fields, at string, out map[string]bool) {
 }
 
 func TestTheSchemaOfAStreamEventHasTheFieldsOfTheDataAndNoOther(t *testing.T) {
+	t.Parallel()
 	raw, err := schema.FS.ReadFile("protocol/read-event.schema.json")
 	if err != nil {
 		t.Fatal(err)

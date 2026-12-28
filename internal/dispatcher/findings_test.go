@@ -53,12 +53,13 @@ func (e *env) finish(worker, role, result string) {
 }
 
 func TestTheFindingsOfAnItemAreReadByTheVisibilityOfTheReadSide(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, readOptions())
 	worker := e.worker("owner", "mac", 1, repo)
 	e.token("guest", "laptop", otherRepo)
 	err := e.store.InTx(e.ctx, func(ctx context.Context, tx store.Tx) error {
 		for _, number := range []int{7, 8} {
-			if err := e.store.PutItem(ctx, tx, store.Item{Ref: ref(number), Owner: "owner", FlowName: "default", FlowVersion: 1, Step: "review"}); err != nil {
+			if err := e.store.PutItem(ctx, tx, store.Item{Ref: ref(number), Owner: "owner", FlowName: "default", FlowVersion: latestDefault, Step: "review"}); err != nil {
 				return err
 			}
 		}
@@ -69,7 +70,8 @@ func TestTheFindingsOfAnItemAreReadByTheVisibilityOfTheReadSide(t *testing.T) {
 	}
 	commit := strings.Repeat("a", 40)
 	e.finish(worker, flow.RoleReview, `{"verdict":"changes","commit":"`+commit+`","findings":[{"text":"secret code","path":"a.go","line":3}],`+
-		`"evidence":[{"criterion":"1 it works","met":false,"test":"TestIt","note":"quoted code"},"no entry",{"criterion":"2"}]}`)
+		`"evidence":[{"criterion":"1 it works","met":false,"test":"TestIt","note":"quoted code"},"no entry",{"criterion":"2"}],`+
+		`"notes":[{"text":"rename quoted","path":"b.go"},"no note",{"path":"c.go"}]}`)
 	e.finish(worker, flow.RoleRepair, `{"verdict":"changes","commit":"`+commit+`","findings":[{"text":"a diagnosis"}]}`)
 
 	owner, guest := e.readToken("owner", false), e.readToken("guest", false)
@@ -88,7 +90,8 @@ func TestTheFindingsOfAnItemAreReadByTheVisibilityOfTheReadSide(t *testing.T) {
 	if len(got.Reviews) != 1 || got.Reviews[0].Commit != commit || got.Reviews[0].Verdict != "changes" ||
 		!slices.Equal(got.Reviews[0].Findings, []protocol.Finding{{Text: "secret code", Path: "a.go", Line: 3}}) ||
 		!reflect.DeepEqual(got.Reviews[0].Evidence,
-			[]protocol.Evidence{{Criterion: "1 it works", Test: "TestIt", Note: "quoted code"}}) {
+			[]protocol.Evidence{{Criterion: "1 it works", Test: "TestIt", Note: "quoted code"}}) ||
+		!slices.Equal(got.Reviews[0].Notes, protocol.Notes{{Text: "rename quoted", Path: "b.go"}}) {
 		t.Errorf("%s", body)
 	}
 	if status, body := e.get(path("8"), owner); status != http.StatusOK || !strings.Contains(body, `"reviews":[]`) {
@@ -112,12 +115,13 @@ func TestTheFindingsOfAnItemAreReadByTheVisibilityOfTheReadSide(t *testing.T) {
 		t.Errorf("a worker token: %d", status)
 	}
 
-	// The stream leaves the findings and the evidence out.
+	// The stream leaves the findings, the evidence and the notes out.
 	s := openStream(t, e.ctx, e.http.Client(), e.http.URL, e.readToken("owner", false), 0)
 	list := s.drain()
 	for _, ev := range list {
 		if strings.Contains(string(ev.Data), "secret code") || strings.Contains(string(ev.Data), "findings") ||
-			strings.Contains(string(ev.Data), "quoted code") || strings.Contains(string(ev.Data), "evidence") {
+			strings.Contains(string(ev.Data), "quoted code") || strings.Contains(string(ev.Data), "evidence") ||
+			strings.Contains(string(ev.Data), "rename quoted") || strings.Contains(string(ev.Data), "notes") {
 			t.Errorf("the stream carries %s", ev.Data)
 		}
 	}
@@ -127,6 +131,7 @@ func TestTheFindingsOfAnItemAreReadByTheVisibilityOfTheReadSide(t *testing.T) {
 }
 
 func TestTheStateNamesTheTitleTheTagsAndTheReason(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, readOptions())
 	e.worker("owner", "mac", 1, repo)
 	err := e.store.InTx(e.ctx, func(ctx context.Context, tx store.Tx) error {
@@ -135,7 +140,7 @@ func TestTheStateNamesTheTitleTheTagsAndTheReason(t *testing.T) {
 				Harness: "claude", ResultSchema: protocol.ResultPullRequest}}); err != nil {
 			return err
 		}
-		return e.store.PutItem(ctx, tx, store.Item{Ref: ref(7), Owner: "owner", FlowName: "default", FlowVersion: 1, Step: "implement"})
+		return e.store.PutItem(ctx, tx, store.Item{Ref: ref(7), Owner: "owner", FlowName: "default", FlowVersion: latestDefault, Step: "implement"})
 	})
 	if err != nil {
 		t.Fatal(err)

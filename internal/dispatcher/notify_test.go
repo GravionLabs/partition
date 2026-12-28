@@ -108,6 +108,7 @@ func (e *notifyEnv) handover(number int) {
 }
 
 func TestAHandoverIsToldOnce(t *testing.T) {
+	t.Parallel()
 	e := newNotifyEnv(t)
 	e.handover(7)
 	e.once()
@@ -128,6 +129,7 @@ func TestAHandoverIsToldOnce(t *testing.T) {
 }
 
 func TestOldHandoversAreNotTold(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, Options{})
 	n := &notifyEnv{env: e, sender: &fakeSender{}}
 	n.handover(1) // before the first look
@@ -140,6 +142,7 @@ func TestOldHandoversAreNotTold(t *testing.T) {
 }
 
 func TestMoreThanTenMessagesBecomeOne(t *testing.T) {
+	t.Parallel()
 	e := newNotifyEnv(t)
 	for i := range 25 {
 		e.handover(i + 1)
@@ -168,6 +171,7 @@ func TestMoreThanTenMessagesBecomeOne(t *testing.T) {
 }
 
 func TestAMessageIsTriedForAnHour(t *testing.T) {
+	t.Parallel()
 	e := newNotifyEnv(t)
 	e.sender.down = true
 	e.handover(3)
@@ -189,6 +193,7 @@ func TestAMessageIsTriedForAnHour(t *testing.T) {
 }
 
 func TestAFailedMessageIsSentLater(t *testing.T) {
+	t.Parallel()
 	e := newNotifyEnv(t)
 	e.sender.down = true
 	e.handover(4)
@@ -208,6 +213,7 @@ func (s stuckSender) Send(ctx context.Context, _ notify.Message) error {
 }
 
 func TestAStuckReceiverHoldsNoConnectionAndStops(t *testing.T) {
+	t.Parallel()
 	e := newNotifyEnv(t)
 	sender := stuckSender{entered: make(chan struct{})}
 	n, err := NewNotifier(NotifierOptions{Store: e.store, Sender: sender, Now: e.clock.Now, Every: time.Millisecond})
@@ -232,6 +238,7 @@ func TestAStuckReceiverHoldsNoConnectionAndStops(t *testing.T) {
 }
 
 func TestASilentWorkerAndItsReturn(t *testing.T) {
+	t.Parallel()
 	e := newNotifyEnv(t)
 	busy := e.worker("owner", "busy", 1, repo)
 	e.worker("bob", "idle", 1) // no lease and no job of its user
@@ -261,6 +268,7 @@ func TestASilentWorkerAndItsReturn(t *testing.T) {
 }
 
 func TestASilentWorkerWithALiveLease(t *testing.T) {
+	t.Parallel()
 	e := newNotifyEnv(t)
 	busy := e.worker("owner", "busy", 1, repo)
 	e.enqueue(9)
@@ -270,6 +278,7 @@ func TestASilentWorkerWithALiveLease(t *testing.T) {
 }
 
 func TestNoWorkerIsSilentRightAfterAStart(t *testing.T) {
+	t.Parallel()
 	e := newNotifyEnv(t)
 	e.worker("owner", "w", 1, repo)
 	e.enqueue(10)
@@ -281,6 +290,7 @@ func TestNoWorkerIsSilentRightAfterAStart(t *testing.T) {
 }
 
 func TestASilentWorkerOfAnotherHarnessHasNoJobWaiting(t *testing.T) {
+	t.Parallel()
 	e := newNotifyEnv(t)
 	token := e.token("owner", "other", repo)
 	var resp protocol.RegisterResponse

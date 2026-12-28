@@ -9,6 +9,7 @@ import (
 )
 
 func TestTheStateShowsAUserOnlyTheirOwnBlockedIssues(t *testing.T) {
+	t.Parallel()
 	at := time.Date(2026, 12, 22, 12, 0, 0, 0, time.UTC)
 	blocked := func(of string) store.BlockedIssue {
 		return store.BlockedIssue{Ref: store.ItemRef{Repo: of, Number: 7}, Title: "of " + of,
@@ -52,6 +53,7 @@ func TestTheStateShowsAUserOnlyTheirOwnBlockedIssues(t *testing.T) {
 }
 
 func TestWithoutAReaderEveryRepositoryIsUnread(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, readOptions())
 	e.worker("owner", "owner-box", 1, repo)
 

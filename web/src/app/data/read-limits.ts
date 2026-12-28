@@ -22,7 +22,7 @@ export interface ReadLimitSubject {
 export interface ReadLimitKey {
   /** As `partition settings` names it, such as `roles.review.tier`. */
   key: string;
-  kind: 'number' | 'amount' | 'tier' | 'choice' | 'list' | 'time' | 'zone' | 'text';
+  kind: 'number' | 'amount' | 'tier' | 'choice' | 'time' | 'zone' | 'text';
   /** What holds while the key is not set; empty for nothing. */
   default: string;
   max?: number;

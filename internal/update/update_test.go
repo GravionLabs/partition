@@ -175,7 +175,7 @@ func TestInstallThatCannotKeepChangesNothing(t *testing.T) {
 func TestInstallBeforeSigning(t *testing.T) {
 	t.Parallel()
 	u, release := installed(t)
-	release.Version = "0.14.0"
+	release.Version = "0.16.0"
 	// Without the flag nothing is fetched.
 	_, err := u.Install(context.Background(), release, false)
 	if err == nil || !strings.Contains(err.Error(), "--allow-unsigned") {
@@ -187,7 +187,7 @@ func TestInstallBeforeSigning(t *testing.T) {
 func TestBeforeSigning(t *testing.T) {
 	t.Parallel()
 	for version, want := range map[string]bool{
-		"0.14.0": true, "0.14.9-rc.1": true, "0.15.0-rc.1": false, "0.15.0": false, "1.0.0": false,
+		"0.16.0": true, "0.16.9-rc.1": true, "0.17.0-rc.1": false, "0.17.0": false, "1.0.0": false,
 	} {
 		if got := beforeSigning(version); got != want {
 			t.Errorf("beforeSigning(%s) = %v", version, got)

@@ -24,7 +24,7 @@ func configured(r, kind string) (flow.Policy, error) {
 
 func (e *reactEnv) startTask(repo, cause string) store.ItemRef {
 	e.t.Helper()
-	ref, _, err := StartTask(e.ctx, e.store, flow.Builtin(), TaskRequest{Kind: flow.KindAnswer, Repo: repo, Cause: cause})
+	ref, _, err := StartTask(e.ctx, e.store, flow.Builtin(), TaskRequest{Kind: flow.KindAcceptance, Repo: repo, Cause: cause})
 	if err != nil {
 		e.t.Fatal(err)
 	}
@@ -77,6 +77,7 @@ func (e *reactEnv) noJob() {
 }
 
 func TestATaskRunsOneSessionAndIsDone(t *testing.T) {
+	t.Parallel()
 	e := newReactEnv(t, ReactorOptions{TaskPolicy: configured})
 	ref := e.startTask(repo, "c")
 	if again := e.startTask(repo, "c"); again != ref {
@@ -85,8 +86,11 @@ func TestATaskRunsOneSessionAndIsDone(t *testing.T) {
 	e.react()
 	job := e.take()
 	s := job.Session
-	if job.Item != ref || s.Item != ref.Name() || s.Role != "answer" || s.Ref != "agent/"+ref.Name() || s.Base != "main" ||
-		s.ResultSchema != protocol.ResultVerdict || !strings.Contains(s.Prompt, repo) || strings.Contains(s.Prompt, "{") {
+	// The prompt has braces of its own, in its example of the result.
+	unfilled := slices.ContainsFunc([]string{"{repo}", "{item}", "{base}", "{ref}", "{input}"},
+		func(p string) bool { return strings.Contains(s.Prompt, p) })
+	if job.Item != ref || s.Item != ref.Name() || s.Role != "acceptance" || s.Ref != "agent/"+ref.Name() || s.Base != "main" ||
+		s.ResultSchema != protocol.ResultVerdict || !strings.Contains(s.Prompt, repo) || unfilled {
 		t.Errorf("claimed %+v", job)
 	}
 	if got := e.task(ref); got.Step != flow.StepRunning || got.SessionsUsed != 1 || got.Owner != "owner" || len(got.Policy) == 0 {
@@ -104,6 +108,7 @@ func TestATaskRunsOneSessionAndIsDone(t *testing.T) {
 }
 
 func TestATaskOfARepositoryThatIsNotConfiguredFails(t *testing.T) {
+	t.Parallel()
 	e := newReactEnv(t, ReactorOptions{TaskPolicy: configured})
 	ref := e.startTask("other/repo", "c")
 	e.react()
@@ -115,6 +120,7 @@ func TestATaskOfARepositoryThatIsNotConfiguredFails(t *testing.T) {
 // Lost leases and cancelled sessions run again within their limits; then the
 // task fails, with the reason in the log, and no issue is labeled.
 func TestATaskRunsAgainWithinALimitAndThenFails(t *testing.T) {
+	t.Parallel()
 	e := newReactEnv(t, ReactorOptions{TaskPolicy: configured})
 
 	lost := e.startTask(repo, "lost")
@@ -157,6 +163,7 @@ func TestATaskRunsAgainWithinALimitAndThenFails(t *testing.T) {
 }
 
 func TestATaskNoWorkerHasTakenIsDropped(t *testing.T) {
+	t.Parallel()
 	e := newReactEnv(t, ReactorOptions{TaskPolicy: configured})
 	ref := e.startTask(repo, "c")
 	e.react()
@@ -174,10 +181,11 @@ func TestATaskNoWorkerHasTakenIsDropped(t *testing.T) {
 }
 
 func TestOnlyAKindOfTaskIsStarted(t *testing.T) {
+	t.Parallel()
 	e := newReactEnv(t, ReactorOptions{})
 	for _, kind := range []string{"default", "nothing"} {
 		if _, _, err := StartTask(e.ctx, e.store, flow.Builtin(), TaskRequest{Kind: kind, Repo: repo}); err == nil ||
-			!strings.Contains(err.Error(), "answer") {
+			!strings.Contains(err.Error(), "acceptance") {
 			t.Errorf("%s: %v", kind, err)
 		}
 	}
@@ -197,12 +205,12 @@ func (w writingTask) Decide(flow.Item, flow.Event, flow.Policy) flow.Decision {
 }
 
 func TestADecisionOfATaskThatWritesIsRefused(t *testing.T) {
+	t.Parallel()
 	for _, action := range []flow.Action{
 		{Kind: flow.ActionMerge, Pull: 1, Head: headA, Gates: []string{"checks-green"}, Method: "squash"},
 		{Kind: flow.ActionReadPull, Pull: 1, Head: headA},
 		{Kind: flow.ActionHandover, Reason: "r"},
 		{Kind: flow.ActionResume},
-		{Kind: flow.ActionMirror, Step: "done"},
 		{Kind: writeClose, Pull: 1},
 	} {
 		t.Run(action.Kind, func(t *testing.T) {
@@ -232,9 +240,10 @@ func TestADecisionOfATaskThatWritesIsRefused(t *testing.T) {
 
 // The state lists a task apart from the items, their jobs and their leases.
 func TestTheStateListsTasksApartFromTheItems(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, readOptions())
 	token := e.worker("owner", "mac", 2, repo)
-	ref, _, err := StartTask(e.ctx, e.store, flow.Builtin(), TaskRequest{Kind: flow.KindAnswer, Repo: repo})
+	ref, _, err := StartTask(e.ctx, e.store, flow.Builtin(), TaskRequest{Kind: flow.KindAcceptance, Repo: repo})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -255,7 +264,7 @@ func TestTheStateListsTasksApartFromTheItems(t *testing.T) {
 		t.Fatalf("state %+v", state)
 	}
 	task := state.Tasks[0]
-	if task.Number != ref.Number || task.Kind != "answer" || task.Step != "running" || task.User != "owner" ||
+	if task.Number != ref.Number || task.Kind != "acceptance" || task.Step != "running" || task.User != "owner" ||
 		task.Budget != flow.DefaultTaskBudget || task.Waiting == nil || task.Lease != nil || task.Waiting.Reason == "" {
 		t.Errorf("task %+v", task)
 	}

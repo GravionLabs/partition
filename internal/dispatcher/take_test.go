@@ -101,6 +101,7 @@ func (e *reactEnv) takenOver() {
 }
 
 func TestATakeOverEndsTheRunningSession(t *testing.T) {
+	t.Parallel()
 	e := newReactEnv(t, repairOff())
 	job := e.implementing()
 	e.mustTakeOver()
@@ -137,6 +138,7 @@ func TestATakeOverEndsTheRunningSession(t *testing.T) {
 }
 
 func TestATakeOverDropsAJobNoWorkerHas(t *testing.T) {
+	t.Parallel()
 	e := newReactEnv(t, repairOff())
 	if err := e.tracker.Accept(e.ctx, ref(7)); err != nil {
 		t.Fatal(err)
@@ -149,6 +151,7 @@ func TestATakeOverDropsAJobNoWorkerHas(t *testing.T) {
 // An event that was not decided yet and asks for a session or a merge starts
 // none.
 func TestNothingStartsForAnEventBeforeTheTakeOver(t *testing.T) {
+	t.Parallel()
 	t.Run("a failed session would run again", func(t *testing.T) {
 		e := newReactEnv(t, repairOff())
 		e.fail(e.implementing(), "No.")
@@ -185,6 +188,7 @@ func TestNothingStartsForAnEventBeforeTheTakeOver(t *testing.T) {
 }
 
 func TestATakeOverIsRefusedWhileAMergeIsAskedFor(t *testing.T) {
+	t.Parallel()
 	approved := func(e *reactEnv) {
 		review := e.reviewing()
 		if err := e.host.Checks(e.ctx, repo, 12, events.ConclusionSuccess); err != nil {
@@ -246,6 +250,7 @@ func (h *blockingHost) Merge(ctx context.Context, repo string, number int, head,
 }
 
 func TestATakeOverIsAllOrNothing(t *testing.T) {
+	t.Parallel()
 	e := newReactEnv(t, repairOff())
 	job := e.implementing()
 	before := e.count(`SELECT count(*) FROM events`)
@@ -266,6 +271,7 @@ func TestATakeOverIsAllOrNothing(t *testing.T) {
 }
 
 func TestATakeOverIsRefusedWithAReason(t *testing.T) {
+	t.Parallel()
 	t.Run("no grant and another user's item", func(t *testing.T) {
 		e := newReactEnv(t, repairOff())
 		e.implementing()
@@ -304,19 +310,18 @@ func TestATakeOverIsRefusedWithAReason(t *testing.T) {
 			}
 		}
 	})
-	for name, version := range map[string]int{"default": 6, "draft": 1} {
-		t.Run("a flow without the take-over: "+name, func(t *testing.T) {
-			policy := flow.DefaultPolicy("owner", "main")
-			e := newReactEnv(t, ReactorOptions{Route: func(string, []string) (string, int, flow.Policy, error) {
-				return name, version, policy, nil
-			}})
-			e.implementing()
-			e.takeRefused("owner", "does not know the take-over")
-		})
-	}
+	t.Run("a flow without the take-over", func(t *testing.T) {
+		policy := flow.DefaultPolicy("owner", "main")
+		e := newReactEnv(t, ReactorOptions{Route: func(string, []string) (string, int, flow.Policy, error) {
+			return "draft", 1, policy, nil
+		}})
+		e.implementing()
+		e.takeRefused("owner", "does not know the take-over")
+	})
 }
 
 func TestATakenOverItemIsGivenBack(t *testing.T) {
+	t.Parallel()
 	e := newReactEnv(t, repairOff())
 	e.reviewing()
 	e.mustTakeOver()
@@ -341,6 +346,7 @@ func TestATakenOverItemIsGivenBack(t *testing.T) {
 // A restart that waits, noted for an acceptance before the take-over, does not
 // close the item and start it anew.
 func TestATakeOverEndsAWaitingRestart(t *testing.T) {
+	t.Parallel()
 	for _, running := range []bool{true, false} {
 		name := "a waiting job"
 		if running {
@@ -369,6 +375,7 @@ func TestATakeOverEndsAWaitingRestart(t *testing.T) {
 }
 
 func TestATakeOverIsRefusedWhileTheItemIsAboutToGoOn(t *testing.T) {
+	t.Parallel()
 	t.Run("given back", func(t *testing.T) {
 		e := newReactEnv(t, repairOff())
 		e.implementing()

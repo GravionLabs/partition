@@ -2,8 +2,10 @@ package dispatcher
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -14,31 +16,28 @@ import (
 )
 
 func TestTheTouchesLineCoversProtectedPaths(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name    string
 		files   []string
 		touches []string
 		refused []string
 	}{
-		{"no line", []string{"internal/flow/a.go"}, nil, []string{"internal/flow/a.go"}},
+		{"no line", []string{"deploy/a.yaml"}, nil, []string{"deploy/a.yaml"}},
 		{"the file", []string{"go.mod"}, []string{"go.mod"}, nil},
-		{"a directory", []string{"internal/flow/a.go", "internal/flow/p/x.md"}, []string{"internal/flow/"}, nil},
-		{"a directory without slash", []string{"internal/flow/a.go"}, []string{"internal/flow"}, nil},
-		{"a name that only starts like it", []string{"internal/flowers/a.go"}, []string{"internal/flow"}, []string{"internal/flowers/a.go"}},
-		{"one of two", []string{"internal/flow/a.go", "internal/store/a.go"}, []string{"internal/flow/"}, []string{"internal/store/a.go"}},
+		{"a directory", []string{"deploy/a.yaml", "deploy/keycloak/b.sh"}, []string{"deploy/"}, nil},
+		{"a directory without slash", []string{"deploy/a.yaml"}, []string{"deploy"}, nil},
+		{"a name that only starts like it", []string{"deploy/a.yaml"}, []string{"dep", "deploy/a"}, []string{"deploy/a.yaml"}},
+		{"one of two", []string{"deploy/a.yaml", "internal/update/a.go"}, []string{"deploy/"}, []string{"internal/update/a.go"}},
 		{"the repository as a whole", []string{"go.mod"}, []string{".", "/"}, []string{"go.mod"}},
-		{"open paths", []string{"docs/flow.md", "site/src/content/a.mdx"}, nil, nil},
-		{"the web app and the glossary", []string{"GLOSSARY.md", "web/src/app/item/item.ts", "web/src/index.html"}, nil, nil},
-		{"a closed file of the web app", []string{"web/src/main.ts", "web/src/app/app.ts"}, nil, []string{"web/src/main.ts"}},
-		{"the lists of long files and functions", []string{"scripts/filesize/filesize_test.go", "scripts/filesize/function_test.go"}, nil, nil},
-		{"another file beside the lists", []string{"scripts/filesize/other_test.go", "scripts/changed-paths.json"}, nil, []string{"scripts/filesize/other_test.go", "scripts/changed-paths.json"}},
-		{"what does not build the site", []string{"site/.gitignore", "site/public/social-preview.svg", "site/tests/manual-words.spec.ts"}, nil, nil},
-		{"what builds the site", []string{"site/package.json", "site/astro.config.mjs", "site/pictures.mjs"}, nil, []string{"site/package.json", "site/astro.config.mjs", "site/pictures.mjs"}},
-		{"a test below docs/", []string{"docs/a_test.go"}, nil, []string{"docs/a_test.go"}},
-		{"workflow files", []string{".github/workflows/ci.yml"}, []string{".github/"}, []string{".github/workflows/ci.yml"}},
+		{"open paths", []string{"docs/flow.md", "internal/flow/default.go", "scripts/changed-paths.json", "scripts/filesize/filesize_test.go",
+			"web/src/main.ts", "schema/protocol/a.json", "new/a.go"}, nil, nil},
+		{"a protected file beside open ones", []string{"internal/dispatcher/merge.go", "internal/dispatcher/mergeorder.go"}, nil, []string{"internal/dispatcher/merge.go"}},
+		{"a test in a protected folder", []string{"internal/webauth/webauth_test.go", "web/src/app/auth/session.spec.ts", "deploy/demo_test.go"}, nil, nil},
+		{"workflow files", []string{".github/workflows/ci.yml", ".github/zizmor.yml"}, []string{".github/"}, []string{".github/workflows/ci.yml"}},
 		{"the list", []string{"internal/dispatcher/protected.go"}, []string{"internal/dispatcher/protected.go"}, []string{"internal/dispatcher/protected.go"}},
 		{"the ADRs", []string{"docs/adr/0009-x.md"}, []string{"docs/"}, []string{"docs/adr/0009-x.md"}},
-		{"the gate", []string{"scripts/verify.sh", "scripts/demo.sh"}, []string{"scripts/"}, []string{"scripts/verify.sh"}},
+		{"the gate", []string{"scripts/verify.sh", "scripts/select/main.go"}, []string{"scripts/"}, []string{"scripts/verify.sh"}},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -55,8 +54,91 @@ func TestTheTouchesLineCoversProtectedPaths(t *testing.T) {
 	}
 }
 
-func TestAnOpenedTestFileIsNotTakenAway(t *testing.T) {
-	for _, f := range []string{"scripts/filesize/filesize_test.go", "scripts/filesize/function_test.go", "site/tests/manual-words.spec.ts"} {
+// The paths no session changes without a person, and the folders that hold one,
+// which a proposal warns of.
+func TestProtectedPaths(t *testing.T) {
+	t.Parallel()
+	for name, want := range map[string]struct{ protected, holds bool }{
+		"docs/flow.md": {}, "docs/research-log/": {}, "internal/flow/default.go": {}, "web/src/app/item/": {},
+		"web/src/app/authors.ts": {}, "internal/worker/worker.go": {}, "GLOSSARY.md": {}, "docs/AGENTS.md": {},
+		"docs/adr/0009.md": {true, true}, "docs/adr/": {true, true}, "AGENTS.md": {true, true}, ".claude/settings.json": {true, true},
+		"docs/../scripts/verify.sh": {true, true}, "web/src/app/item/../auth/session.ts": {true, true},
+		// Foreign code in a new folder too.
+		"new/go.mod": {true, true}, "new/package.json": {true, true}, "new/package-lock.json": {true, true},
+		// A test is open, but not where the dispatcher never merges.
+		"internal/update/update_test.go": {}, "web/src/app/auth/oidc-session.spec.ts": {},
+		"docs/adr/a_test.go": {true, true},
+		// A folder that holds a protected path is not one itself.
+		"docs/": {false, true}, "internal/dispatcher/": {false, true}, "web/src/app/": {false, true}, "site/": {false, true}, ".": {false, true},
+	} {
+		if got := protectedPath(name); got != want.protected {
+			t.Errorf("protected(%q) = %v", name, got)
+		}
+		if got := holdsProtected(name, nil); got != want.holds {
+			t.Errorf("holdsProtected(%q) = %v", name, got)
+		}
+	}
+}
+
+// Each file of the list is named in testdata/protected-files.txt, and a test of
+// docs/ looks that it is there: a file that is moved or renamed fails until the
+// list has its new name, instead of becoming open.
+func TestEachFileOfTheListIsNamed(t *testing.T) {
+	t.Parallel()
+	data, err := os.ReadFile("testdata/protected-files.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	named := strings.Fields(string(data))
+	for _, name := range named {
+		if !protectedPath(name) {
+			t.Errorf("%s is open", name)
+		}
+	}
+	for _, p := range protectedPaths {
+		// The repository has no .claude/ yet.
+		if p != ".claude" && !slices.ContainsFunc(named, func(name string) bool { return covered([]string{p}, name) }) {
+			t.Errorf("no file of %s is named", p)
+		}
+	}
+}
+
+// The paths of the 95 handovers for a protected path from 2026-12-25 to 27, as
+// their reasons name them. Of the three reasons that were cut off, 842, 876 and
+// 1116, they are all files of the pull request.
+func TestTheHandoversOfTheListBefore(t *testing.T) {
+	t.Parallel()
+	data, err := os.ReadFile("testdata/protected-handovers.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var handovers []struct {
+		Pull        int
+		Paths, Gone []string
+	}
+	if err := json.Unmarshal(data, &handovers); err != nil {
+		t.Fatal(err)
+	}
+	if len(handovers) != 95 {
+		t.Fatalf("%d handovers", len(handovers))
+	}
+	var left []int
+	for _, h := range handovers {
+		if len(protectedFiles(h.Paths, h.Gone, nil, true, nil)) > 0 {
+			left = append(left, h.Pull)
+		}
+	}
+	// 963 was handed over twice.
+	want := []int{810, 832, 854, 876, 875, 883, 928, 945, 959, 962, 963, 967, 963, 1002, 1018, 1015, 1019, 1022, 1021, 1020, 1023, 1106, 1119}
+	if !slices.Equal(left, want) {
+		t.Errorf("left to a person: %d, want %d", left, want)
+	}
+}
+
+// Of any path a test is not removed or renamed without the line or a person.
+func TestATestFileIsNotTakenAway(t *testing.T) {
+	t.Parallel()
+	for _, f := range []string{"scripts/filesize/filesize_test.go", "internal/webauth/webauth_test.go", "site/tests/manual-words.spec.ts"} {
 		files := []string{f}
 		if got := protectedFiles(files, files, nil, true, nil); !slices.Equal(got, files) {
 			t.Errorf("%s removed: protected %q", f, got)
@@ -68,9 +150,10 @@ func TestAnOpenedTestFileIsNotTakenAway(t *testing.T) {
 }
 
 func TestAReasonNamesTheFirstProtectedPaths(t *testing.T) {
+	t.Parallel()
 	var files []string
 	for i := range maxProtectedNamed + 2 {
-		files = append(files, fmt.Sprintf("internal/%02d.go", i))
+		files = append(files, fmt.Sprintf("deploy/%02d.yaml", i))
 	}
 	why := protectedChanges(12, protectedFiles(append(files, files[0]), nil, nil, true, nil), true)
 	if !strings.Contains(why, events.Code(files[maxProtectedNamed-1])+" and 2 more;") || strings.Contains(why, files[maxProtectedNamed]) {
@@ -81,6 +164,7 @@ func TestAReasonNamesTheFirstProtectedPaths(t *testing.T) {
 // Of an open path a test may be added and changed; taking one away needs the
 // line or a person.
 func TestATestOfAnOpenPathIsNotTakenAway(t *testing.T) {
+	t.Parallel()
 	const spec, moved = "web/src/app/item/item.spec.ts", "web/src/app/item/other.spec.ts"
 	for _, c := range []struct {
 		name                 string
@@ -137,9 +221,10 @@ func (e *reactEnv) approveChangingAndRemoving(touches, gone []string, files ...s
 }
 
 func TestAProtectedPathTheAcceptedTextDoesNotNameIsLeftToAPerson(t *testing.T) {
+	t.Parallel()
 	e := newReactEnv(t, ReactorOptions{CloseIssues: func(string) bool { return true }})
-	e.approveChanging([]string{"internal/flow/"}, "internal/flow/a.go", "internal/store/a.go", "docs/flow.md")
-	want := "the merge was refused: protected_path: " + protectedChanges(12, protectedFiles([]string{"internal/store/a.go"}, nil, nil, true, nil), true)
+	e.approveChanging([]string{"internal/update/"}, "internal/update/a.go", "deploy/a.yaml", "docs/flow.md")
+	want := "the merge was refused: protected_path: " + protectedChanges(12, protectedFiles([]string{"deploy/a.yaml"}, nil, nil, true, nil), true)
 	if got := e.handovers(); e.step() != flow.StepHandover || len(e.host.Merges()) != 0 || !slices.Equal(got, []string{want}) {
 		t.Fatalf("step %s, merges %+v, handovers %q", e.step(), e.host.Merges(), got)
 	}
@@ -152,29 +237,18 @@ func TestAProtectedPathTheAcceptedTextDoesNotNameIsLeftToAPerson(t *testing.T) {
 }
 
 func TestAProtectedPathTheAcceptedTextNamesIsMerged(t *testing.T) {
+	t.Parallel()
 	e := newReactEnv(t, ReactorOptions{})
-	e.approveChanging([]string{"internal/flow/", "go.mod"}, "internal/flow/a.go", "go.mod", "docs/flow.md")
+	e.approveChanging([]string{"internal/update/", "go.mod"}, "internal/update/a.go", "go.mod", "docs/flow.md")
 	if e.step() != flow.StepMerged || len(e.host.Merges()) != 1 {
 		t.Errorf("step %s, merges %+v, handovers %q", e.step(), e.host.Merges(), e.handovers())
 	}
 }
 
-// Items in flight end on their version, which does not know the rule.
-func TestAnItemOfAnEarlierVersionIsMergedAsBefore(t *testing.T) {
-	only, err := flow.NewRegistry(flow.DefaultV11{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	e := newReactEnv(t, ReactorOptions{Flows: only})
-	e.approveChanging(nil, "internal/store/a.go")
-	if e.step() != flow.StepMerged || len(e.host.Merges()) != 1 {
-		t.Errorf("step %s, merges %+v", e.step(), e.host.Merges())
-	}
-}
-
 func TestTheRuleHoldsForThisRepositoryAndMergesNothingItCannotRead(t *testing.T) {
+	t.Parallel()
 	guarded := approvedA
-	guarded.Protected = &flow.ProtectedMerge{Touches: []string{"internal/flow/"}}
+	guarded.Protected = &flow.ProtectedMerge{Touches: []string{"internal/update/"}}
 	cut := "pull request #12 changes 3001 files"
 	cases := []struct {
 		name        string
@@ -187,7 +261,7 @@ func TestTheRuleHoldsForThisRepositoryAndMergesNothingItCannotRead(t *testing.T)
 		{"another repository", stubHost{files: []string{"go.mod"}}, "GravionLabs/sandbox", flow.EventMergeDone, ""},
 		{"an unreadable list", stubHost{filesErr: errors.New("HTTP 502")}, repo, flow.EventMergeFailed, ""},
 		{"a cut-off list", stubHost{filesCut: cut}, repo, flow.EventMergeRefused, flow.RefusedProtectedPath},
-		{"nothing protected", stubHost{files: []string{"internal/flow/a.go"}}, repo, flow.EventMergeDone, ""},
+		{"nothing protected", stubHost{files: []string{"internal/update/a.go"}}, repo, flow.EventMergeDone, ""},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -204,6 +278,7 @@ func TestTheRuleHoldsForThisRepositoryAndMergesNothingItCannotRead(t *testing.T)
 // Another repository has the paths of its configuration and no others, with the
 // rule of the Touches: line; this one has them on top of the list of the binary.
 func TestTheConfigurationProtectsMoreAndNeverLess(t *testing.T) {
+	t.Parallel()
 	const other = "GravionLabs/sandbox"
 	cases := []struct {
 		name, repo             string
@@ -252,6 +327,7 @@ func TestTheConfigurationProtectsMoreAndNeverLess(t *testing.T) {
 // The list of another repository merges nothing it cannot read, and a list the
 // code host cuts off goes to a person.
 func TestAListedPathMergesNothingItCannotRead(t *testing.T) {
+	t.Parallel()
 	m := approvedA
 	m.Protected, m.listed = &flow.ProtectedMerge{}, []string{"secret/"}
 	for want, h := range map[string]stubHost{
@@ -267,6 +343,7 @@ func TestAListedPathMergesNothingItCannotRead(t *testing.T) {
 }
 
 func TestTheReactionLoopReadsTheConfiguredPaths(t *testing.T) {
+	t.Parallel()
 	e := newReactEnv(t, ReactorOptions{ProtectedPaths: func(string) []string { return []string{"docs/security.md"} }})
 	e.approveChanging(nil, "docs/security.md")
 	want := "the merge was refused: protected_path: " + protectedChanges(12, protectedFiles([]string{"docs/security.md"}, nil, nil, true, []string{"docs/security.md"}), true)
@@ -275,12 +352,12 @@ func TestTheReactionLoopReadsTheConfiguredPaths(t *testing.T) {
 	}
 }
 
-// Every product made from a template runs its workflow files, so no Touches:
-// line lets the dispatcher merge a change of one.
-func TestTheTemplatesAreNeverMerged(t *testing.T) {
-	files := []string{"templates/cli/.github/workflows/ci.yml", "templates/embed.go"}
-	touches := []string{"templates/", files[0], files[1], "internal/template/"}
-	if got := protectedFiles(append(files, "internal/template/template.go"), nil, touches, true, nil); !slices.Equal(got, files) {
-		t.Errorf("left to a person: %q, want %q", got, files)
+// A path that leaves this list can be merged by a Touches: line, and one that
+// joins it cannot, so the list is named here.
+func TestWhatIsNeverMerged(t *testing.T) {
+	t.Parallel()
+	want := []string{".github/workflows/", "docs/adr/", "internal/dispatcher/protected.go", "scripts/verify.sh"}
+	if !slices.Equal(neverMergedPaths, want) {
+		t.Errorf("never merged: %q, want %q", neverMergedPaths, want)
 	}
 }

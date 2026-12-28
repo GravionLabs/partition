@@ -11,6 +11,7 @@ import (
 )
 
 func TestOnlyASessionAnEventOfGitHubCausedHasAWait(t *testing.T) {
+	t.Parallel()
 	e := newReactEnv(t, repairOff())
 	_, _, err := e.store.AppendEvent(e.ctx, store.NewEvent{
 		Source: events.SourceGitHub, Key: events.AcceptedKey(repo, 1, "h"), Type: events.ItemAccepted,
@@ -39,6 +40,7 @@ func TestOnlyASessionAnEventOfGitHubCausedHasAWait(t *testing.T) {
 }
 
 func TestAReadingOfTheQuotaWakesNobody(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, Options{})
 	token := e.worker("owner", "mac", 1, repo)
 	e.enqueue(7)

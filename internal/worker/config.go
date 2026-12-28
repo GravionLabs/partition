@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"maps"
+	"math"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -24,21 +25,23 @@ import (
 // Defaults of Config.
 const (
 	DefaultName        = "worker"
+	DefaultSlots       = 1
 	DefaultWorktreeDir = ".worktrees"
 	DefaultTimeLimit   = time.Hour
 	DefaultGrace       = 10 * time.Minute
 )
 
-// Config is the file of partition worker --config. It holds no secret: the
-// token has a file of its own.
+// Config is the file of partition worker --config: what belongs to the machine.
+// What belongs to the operation is in the store (settings.go). It holds no
+// secret: the token has a file of its own.
 type Config struct {
 	// Name is sent with register; it is informational, name a machine by role.
 	Name string `yaml:"name"`
 	// Tags are matched against the needs:<tag> labels of an item.
 	Tags []string `yaml:"tags"`
-	// Slots is how many sessions run at once. The dispatcher may send another
-	// value, as for every key up to WorktreeDir but MaxSlots and Root
-	// (settings.go), and for the model and effort of a tier (tiersettings.go).
+	// Slots is how many sessions run at once. It moved to the store, as did
+	// Shares, Lend, TimeLimit, Grace and the model and effort of a tier: for one
+	// release each holds here as long as the store has no value for it.
 	Slots int `yaml:"slots"`
 	// Shares divides the slots among repositories; without them any job fills
 	// any slot.
@@ -51,11 +54,10 @@ type Config struct {
 	Repositories string `yaml:"repositories"`
 	// WorktreeDir is the worktree directory inside a clone.
 	WorktreeDir string `yaml:"worktree_dir"`
-	// MaxSlots bounds the slots the dispatcher may send; nil sets no bound.
-	MaxSlots *int `yaml:"max_slots"`
-	// Root is the folder below which the paths of the dispatcher must lie;
-	// without it each of them is refused.
-	Root string `yaml:"root"`
+	// MaxSlots and Root bounded the settings of the store. For one release they
+	// are read and do nothing.
+	MaxSlots gone `yaml:"max_slots"`
+	Root     gone `yaml:"root"`
 	// Inherit names the variables a session takes over beyond the default
 	// (environment.go). The dispatcher cannot send it.
 	Inherit Inherit `yaml:"inherit"`
@@ -74,10 +76,17 @@ type Config struct {
 	// sent.
 	SessionLogsExcept []string `yaml:"session_logs_except"`
 
-	// source is the file this came from, keys are those of the settings it
-	// sets.
-	source string
-	keys   map[string]bool
+	// keys are those of the settings of the store that the file sets.
+	keys map[string]bool
+}
+
+// gone is a key that does nothing any more; it says whether the file has it.
+type gone bool
+
+// UnmarshalYAML takes any value.
+func (g *gone) UnmarshalYAML(*yaml.Node) error {
+	*g = true
+	return nil
 }
 
 // Share is how many slots are kept for one repository.
@@ -92,10 +101,11 @@ type Harness struct {
 	Command string `yaml:"command"`
 	// Args are added to every session, for example the permission mode.
 	Args []string `yaml:"args"`
-	// Models are those the settings of the store may choose for a tier; without
-	// them the store changes nothing for this harness.
-	Models []string `yaml:"models"`
-	// Tiers says which model, effort and arguments a tier of a job stands for.
+	// Models bounded the models of the store. For one release it is read and
+	// does nothing.
+	Models gone `yaml:"models"`
+	// Tiers says which arguments a tier of a job adds, and for one release its
+	// model and effort where the store has none.
 	Tiers map[string]Tier `yaml:"tiers"`
 }
 
@@ -127,6 +137,9 @@ func (d *Duration) UnmarshalYAML(node *yaml.Node) error {
 
 var fingerprintPattern = regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)
 
+// noSlots stands for a file without slots, so that slots: 0 is still refused.
+const noSlots = math.MinInt
+
 // LoadConfig reads and checks a worker configuration. An unknown field is
 // refused, so a misspelled setting does not pass silently.
 func LoadConfig(path string) (Config, error) {
@@ -135,7 +148,7 @@ func LoadConfig(path string) (Config, error) {
 		return Config{}, fmt.Errorf("config: %w", err)
 	}
 	defer f.Close()
-	var c Config
+	c := Config{Slots: noSlots}
 	dec := yaml.NewDecoder(f)
 	dec.KnownFields(true)
 	if err := dec.Decode(&c); err != nil && !errors.Is(err, io.EOF) {
@@ -144,19 +157,17 @@ func LoadConfig(path string) (Config, error) {
 	if err := c.complete(); err != nil {
 		return Config{}, fmt.Errorf("config %s: %w", path, err)
 	}
-	// An exchange keeps the arguments, a relative one stays right.
-	if c.source, err = filepath.Abs(path); err != nil {
-		return Config{}, fmt.Errorf("config %s: %w", path, err)
-	}
 	return c, nil
 }
 
 // complete sets the defaults and checks the settings.
 func (c *Config) complete() error {
 	c.keys = map[string]bool{
-		keySlots: c.Slots != 0, keyShares: c.Shares != nil, keyLend: c.Lend != nil,
+		keySlots: c.Slots != noSlots, keyShares: c.Shares != nil, keyLend: c.Lend != nil,
 		keyTimeLimit: c.TimeLimit != 0, keyGrace: c.Grace != 0,
-		keyRepositories: c.Repositories != "", keyWorktreeDir: c.WorktreeDir != "",
+	}
+	if c.Slots == noSlots {
+		c.Slots = DefaultSlots
 	}
 	if c.Name == "" {
 		c.Name = DefaultName
@@ -175,12 +186,6 @@ func (c *Config) complete() error {
 	}
 	if c.Slots < 1 {
 		return errors.New("slots must be at least 1")
-	}
-	if c.MaxSlots != nil && *c.MaxSlots < 1 {
-		return errors.New("max_slots must be at least 1")
-	}
-	if c.MaxSlots != nil && c.Slots > *c.MaxSlots {
-		return errors.New("slots must not be above max_slots")
 	}
 	if err := c.checkShares(); err != nil {
 		return err
@@ -202,19 +207,12 @@ func (c *Config) complete() error {
 	if !filepath.IsLocal(c.WorktreeDir) {
 		return errors.New("worktree_dir must be a path inside the clone")
 	}
-	for _, path := range []*string{&c.Repositories, &c.Root} {
-		rest, ok := strings.CutPrefix(*path, "~/")
-		if !ok {
-			continue
-		}
+	if rest, ok := strings.CutPrefix(c.Repositories, "~/"); ok {
 		home, err := os.UserHomeDir()
 		if err != nil {
 			return err
 		}
-		*path = filepath.Join(home, rest)
-	}
-	if c.Root != "" && !filepath.IsAbs(c.Root) {
-		return errors.New("root must be an absolute path or start with ~/")
+		c.Repositories = filepath.Join(home, rest)
 	}
 	if !filepath.IsAbs(c.Repositories) || !strings.Contains(c.Repositories, "{owner}") || !strings.Contains(c.Repositories, "{repo}") {
 		return errors.New("repositories must be an absolute path or start with ~/ and name {owner} and {repo}")
@@ -249,14 +247,6 @@ func (c *Config) checkHarnesses() error {
 		if h.Command == "" {
 			h.Command = h.Harness
 		}
-		for _, model := range h.Models {
-			if !config.CheckName(model, config.MaxModelLength) {
-				return fmt.Errorf("harness %q: models holds %q, which is no name of a model", h.Harness, model)
-			}
-		}
-		if len(h.Models) > maxAllowedModels {
-			return fmt.Errorf("harness %q: models holds more than %d", h.Harness, maxAllowedModels)
-		}
 		if err := agent.check(*h); err != nil {
 			return err
 		}
@@ -268,7 +258,12 @@ func (c *Config) checkShares() error {
 	if c.Lend != nil && len(c.Shares) == 0 {
 		return errors.New("lend needs shares")
 	}
-	return config.CheckShares(c.Shares, &c.Slots)
+	slots := &c.Slots
+	if !c.keys[keySlots] {
+		// Those of the store are not known here.
+		slots = nil
+	}
+	return config.CheckShares(c.Shares, slots)
 }
 
 // ReadToken reads the worker token. The file must have mode 0600.

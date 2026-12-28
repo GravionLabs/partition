@@ -16,6 +16,7 @@ import (
 // The totals, the trends and the report answer for 90 days. The test names how
 // long each read of such a log takes (go test -v).
 func TestAPeriodOf90DaysIsAnswered(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, readOptions())
 	if err := e.store.CreateUser(e.ctx, "owner"); err != nil {
 		t.Fatal(err)
@@ -25,7 +26,7 @@ func TestAPeriodOf90DaysIsAnswered(t *testing.T) {
 		for n := range perDay {
 			ref := store.ItemRef{Repo: repo, Number: day*perDay + n + 1}
 			if err := e.store.InTx(e.ctx, func(ctx context.Context, tx store.Tx) error {
-				return e.store.PutItem(ctx, tx, store.Item{Ref: ref, FlowName: "default", FlowVersion: 1, Step: flow.StepMerged})
+				return e.store.PutItem(ctx, tx, store.Item{Ref: ref, FlowName: "default", FlowVersion: latestDefault, Step: flow.StepMerged})
 			}); err != nil {
 				t.Fatal(err)
 			}

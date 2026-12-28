@@ -15,7 +15,7 @@ import { Api, SessionEnded, TokenNotRenewed } from '../data/api';
 import { StateStore } from '../data/state.store';
 import { Follower } from '../data/follower';
 import { Me } from '../data/me';
-import type { AllowedPaths, ReadItem } from '../data/read';
+import type { ReadItem } from '../data/read';
 import { needsPerson } from '../room/view';
 
 /** A give-back without an answer after this long is taken as lost. */
@@ -106,7 +106,7 @@ const key = (item: { repo: string; number: number }) => `${item.repo}#${item.num
             sessions.
           </p>
         }
-        @if (asked.pull && again() && keptByPaths(asked)) {
+        @if (asked.pull && keptByPaths(asked)) {
           <p>
             The item will be handed over again while pull request #{{ asked.pull }} changes these
             paths: only a person merges them.
@@ -137,8 +137,6 @@ export class GiveBack {
   readonly sending = signal('');
   protected readonly message = signal('');
   private readonly target = signal<ReadItem | undefined>(undefined);
-  /** Whether no permission for all protected paths holds for the item of the question. */
-  protected readonly again = signal(false);
   protected readonly keptByPaths = keptByPaths;
 
   /** The item of the question, as the state has it now. */
@@ -169,29 +167,6 @@ export class GiveBack {
       this.target.set(item);
       this.message.set('');
       this.open.set(true);
-      this.again.set(false);
-      if (keptByPaths(item)) {
-        void this.readPermission(item);
-      }
-    }
-  }
-
-  private async readPermission(item: ReadItem): Promise<void> {
-    let allowed = false;
-    try {
-      const query = new URLSearchParams({ repo: item.repo, number: String(item.number) });
-      const response = await this.api.get(
-        `/v1/allowed-paths?${query}`,
-        AbortSignal.timeout(giveBackWithin),
-      );
-      // A dispatcher that does not know the read gives no permission either.
-      allowed = response.ok && ((await response.json()) as AllowedPaths).allowed;
-    } catch {
-      // Not known: the question says what holds without the permission.
-    }
-    // Another item may be asked about by now.
-    if (this.target() === item) {
-      this.again.set(!allowed);
     }
   }
 

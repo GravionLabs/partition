@@ -10,13 +10,9 @@ import (
 // no fix session and never asks for a merge.
 //
 // A session that failed or lost its lease runs again within the budget. One
-// its worker stopped runs again without counting, as in DefaultV2, whose
-// priority the sessions have too.
+// its worker stopped runs again without counting, as in Default, whose priority
+// the sessions have too.
 type Draft struct{}
-
-// draftRules is the version of the default flow whose rules for a session the
-// draft flow shares: the priority of a job and what a cancelled session gives.
-const draftRules = 2
 
 // Name implements Flow.
 func (Draft) Name() string { return "draft" }
@@ -35,7 +31,7 @@ func (Draft) Subscribes() []string {
 
 // Decide implements Flow.
 func (Draft) Decide(item Item, ev Event, policy Policy) Decision {
-	d := &decider{version: draftRules, item: item, ev: ev, policy: policy}
+	d := &decider{item: item, ev: ev, policy: policy}
 	if item.Step != StepNew && item.Step != StepImplement {
 		return d.stay()
 	}

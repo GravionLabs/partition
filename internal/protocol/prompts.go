@@ -32,18 +32,30 @@ type Prompts struct {
 	Prompts      []Prompt `json:"prompts"`
 }
 
-// Prompt is the prompt of a role.
+// Prompt is the prompt of a role, or a text a flow adds to one.
 type Prompt struct {
+	// Role is the name of the prompt: that of its role, or of the added text.
 	Role string `json:"role"`
+	// Part says where an added text goes; nil for the prompt of a role.
+	Part *PromptPart `json:"part,omitempty"`
 	// Placeholders are those a stored text must hold.
 	Placeholders []string `json:"placeholders"`
-	Source       string   `json:"source"`
+	// Fields are those of the result a stored text must ask for.
+	Fields []string `json:"fields,omitempty"`
+	Source string   `json:"source"`
 	// Texts are what is in force: the stored text alone, else the files of the
 	// configuration and, where one of its entries names none, the default.
 	Texts []PromptText `json:"texts"`
 	// Otherwise are those that are in force without the stored text, which a
 	// removal brings back; only while one is stored.
 	Otherwise []PromptText `json:"otherwise,omitempty"`
+	// Default is the built-in text of the running version; only when one role
+	// is asked for.
+	Default string `json:"default,omitempty"`
+	// DefaultChanged says whether the built-in text is another than the one the
+	// stored text was stored over; nil without a stored text and when that was
+	// not recorded.
+	DefaultChanged *bool `json:"default_changed,omitempty"`
 	// Revision is that of the last change, zero for a prompt nobody changed.
 	Revision int64      `json:"revision"`
 	By       string     `json:"by,omitempty"`
@@ -51,6 +63,18 @@ type Prompt struct {
 	// Versions are every change, the newest first; only when one role is
 	// asked for.
 	Versions []PromptVersion `json:"versions,omitempty"`
+}
+
+// PromptPart says which sessions get a text that is of no role.
+type PromptPart struct {
+	Roles []string `json:"roles"`
+	When  string   `json:"when"`
+	// Replaces is the role whose prompt the text stands in for; empty for one
+	// that is added to the prompt.
+	Replaces string `json:"replaces,omitempty"`
+	// Yields says that a text of its own of the role Replaces is used and this
+	// one is not, since none is stored here.
+	Yields bool `json:"yields,omitempty"`
 }
 
 // PromptText is one text in force.

@@ -82,8 +82,8 @@ func TestTheDocumentedFindingsAreValid(t *testing.T) {
 	if err := ValidateReadFindings([]byte(example)); err != nil {
 		t.Error(err)
 	}
-	if !strings.Contains(example, `"evidence"`) {
-		t.Error("the example of the findings names no evidence")
+	if !strings.Contains(example, `"evidence"`) || !strings.Contains(example, `"notes"`) {
+		t.Error("the example of the findings names no evidence or no notes")
 	}
 	for name, body := range map[string]string{
 		"an unknown field of evidence": strings.Replace(example, `"criterion"`, `"code": "x", "criterion"`, 1),
@@ -219,7 +219,7 @@ func TestTheDocumentedFlowsAreValid(t *testing.T) {
 		t.Error(err)
 	}
 	// A route has no field beside those named, so none for a prompt or a path.
-	if err := ValidateReadFlows([]byte(strings.Replace(example[1], `"gates": []}`, `"gates": [], "prompt": "x"}`, 1))); err == nil {
+	if err := ValidateReadFlows([]byte(strings.Replace(example[1], `"version": 9}`, `"version": 9, "prompt": "x"}`, 1))); err == nil {
 		t.Error("a route with another field is taken")
 	}
 }

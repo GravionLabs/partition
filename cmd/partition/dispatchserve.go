@@ -110,11 +110,7 @@ func (d *dispatchService) serve(ctx context.Context, resumed bool) (*exchangePla
 	if d.source != nil {
 		gh := d.files.github
 		stopReader = background(ctx, func(ctx context.Context) { d.source.Run(ctx, gh.interval) })
-		ingress := "reader only"
-		if gh.secret != nil {
-			ingress = "webhooks on " + github.WebhookPath + " and the reader"
-		}
-		fmt.Fprintf(d.stdout, "Reading GitHub every %s (%s).\n", gh.interval, ingress)
+		fmt.Fprintf(d.stdout, "Reading GitHub every %s (%s).\n", gh.interval, gh.ingress())
 	}
 	stopReacting := background(ctx, func(ctx context.Context) { d.reactor.Run(ctx) })
 	d.announce(ctx)
@@ -192,7 +188,6 @@ func (d *dispatchService) newServer(resumed bool) (*dispatcher.Server, error) {
 		Repositories:          func() dispatcher.ReadRepositories { return d.repos.Current() },
 		ReachableRepositories: reachableRepositories(gh),
 		OpenIssues:            d.intake.openIssues,
-		Installation:          installations(gh),
 		RepositoryCheck:       repositoryCheckSource(gh, settings),
 		WorkerListener:        workerListener(d.files.pair, d.flags.listen),
 		Reactor:               d.reactor.Loop(),

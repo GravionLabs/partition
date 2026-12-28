@@ -42,6 +42,10 @@ github:
   app_id: 123456
   app_key_file: ~/.config/partition/app.pem
   reconcile: 1m
+  # Changes within seconds, from the delivery log of the app, without an open
+  # port; the webhook of the app has to be active, see "The delivery log" in
+  # docs/github-app.md.
+  # ingress: deliveries
   # Where the reader takes its candidate issues from: rest (default) or pinax,
   # which needs pinax 0.13.0 or newer on PATH (a local read copy of GitHub
   # issues, https://github.com/GravionLabs/pinax).
@@ -61,7 +65,9 @@ github:
 #   issuer: https://server:8445/realms/partition
 #   audience: partition-dispatcher
 #   client_id: partition-web
-#   cli_client_id: partition-cli
+#   # A realm made before may still have the client partition-cli, which only
+#   # `partition login` used. That command is gone, so you may remove the client:
+#   # docs/updating.md#the-sign-in-of-the-command-line.
 #   keys_url: https://server:8445/realms/partition/protocol/openid-connect/certs
 #   # Without it the roots of the system verify keys_url.
 #   ca_file: ~/.config/partition/ca.pem
@@ -91,15 +97,14 @@ github:
 #   partition user grant alice acme/shop
 #   partition settings repo on acme/shop --by alice
 # The labels of the instance, with the defaults ready and
-# interactive,needs-decision:
+# interactive,needs-decision,needs-refinement:
 #   partition settings labels --accept partition:auto --by alice
 # The old names agent:<action> of the labels partition:<action> count too until
 # partition settings repo set <owner/repo> --old-labels-ended ends that.
 # A file that still has repos, github.accept_label or github.skip_labels is
 # refused; take it over with `partition config import`.
 
-# What stays in the file per repository. Without an entry, the issues of the
-# faults of a release are only proposed; releasing them is not built yet.
+# What stays in the file per repository.
 # protected_paths are folders and files whose change the dispatcher merges only
 # when the Touches: line of the issue names them; a person merges the others.
 # required_checks_only makes a merge wait only for the checks the rulesets of the
@@ -108,17 +113,16 @@ github:
 #   acme/shop:
 #     protected_paths: [secret/, Makefile]
 #     required_checks_only: true
-#     release: {faults: propose}
 
 # The tier, budget and cost limits of a kind of task are not in this file but in
 # the store, changed without a restart:
 #   partition settings task project-review --run-cost-usd 25 --by alice
 # A file that still has them, or backup.at, backup.time_zone or
 # backup.warn_after, is refused and taken over with `partition config import`.
-# Only the prompt and harness of a kind stay here:
+# Only the harness of a kind stays here; a prompt is changed in the web app:
 # tasks:
 #   project-review:
-#     prompt: prompts/project-review.md
+#     harness: claude
 
 flows:
   standard:
@@ -133,12 +137,11 @@ flows:
       review:
         harness: claude
     # budget, conflict_budget, checks_timeout_minutes, base_timeout_minutes,
-    # repeat_review, reproduction, pictures and roles.<role>.tier are not keys
-    # of this file: they are in the store, per policy, and a change holds
-    # without a restart for items accepted after it. A key that is not set has
-    # the default of partition. See docs/configuration.md#limits-of-a-flow.
+    # repeat_review and roles.<role>.tier are not keys of this file: they are in
+    # the store, per policy, and a change holds without a restart for items
+    # accepted after it. A key that is not set has the default of partition. See
+    # docs/configuration.md#limits-of-a-flow.
     #   partition settings flow standard --budget 5 --tier review=strong --by alice
-    #   partition settings flow standard --pictures web/ --by alice
     # A file that still has one is refused; take it over with
     # `partition config import`.
   # To try the latest version on one repository: set version above to the one
@@ -146,16 +149,15 @@ flows:
   # and restart; items already started finish on their version.
   # trial:
   #   flow: default
-  # A bug fix shows that its test fails without the fix: add the policy bug and
-  # its route below, then
-  #   partition settings flow bug --reproduction required --by alice
-  # Only for default from v10 on; see docs/flow.md.
+  # A policy of its own for bug fixes: add the policy bug and its route below,
+  # then set its limits, for example
+  #   partition settings flow bug --tier implement=strong --by alice
   # bug:
   #   flow: default
   # The review after a fix that looks only at the findings of the one before and
   # at what changed since: --repeat-review changes. It costs less and can miss a
   # fault the first review overlooked: of 206 full reviews after a fix, 22 found
-  # one elsewhere. Try it on one repository. Only for default from v11 on.
+  # one elsewhere. Try it on one repository. Only for default.
   # narrow:
   #   flow: default
   # A second flow: it opens a pull request and hands it over to a person.

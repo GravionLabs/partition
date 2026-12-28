@@ -32,16 +32,11 @@ type baseState struct {
 	// of GitHub Actions as PullState does.
 	states map[string]int
 	failed []events.FailedCheck
-	// passed are the names of the checks that passed.
-	passed []string
 }
 
 func (b *baseState) add(state, name, link string) {
 	state = strings.ToUpper(state)
 	b.states[state]++
-	if state == "SUCCESS" || state == "NEUTRAL" {
-		b.passed = append(b.passed, name)
-	}
 	if failedBase[state] {
 		b.failed = append(b.failed, events.FailedCheck{Name: name, URL: link})
 	}
@@ -73,28 +68,27 @@ func (c *Client) readBase(ctx context.Context, repo, branch string) (baseState, 
 	if err != nil {
 		return baseState{states: map[string]int{}}, err
 	}
-	return c.readChecks(ctx, repo, head)
-}
-
-// readChecks reads the checks of a commit with REST.
-func (c *Client) readChecks(ctx context.Context, repo, head string) (baseState, error) {
 	state := baseState{head: head, states: map[string]int{}}
-	if err := c.checkRuns(ctx, repo, state.head, state.add); err != nil {
-		return state, err
-	}
-	err := c.pages(ctx, repo, "/commits/{sha}/check-suites", fmt.Sprintf("/commits/%s/check-suites?app_id=%d&per_page=100", state.head, actionsApp),
-		false, func(body []byte) error {
-			var page struct {
-				Suites []actionsSuite `json:"check_suites"`
-			}
-			if err := json.Unmarshal(body, &page); err != nil {
-				return err
-			}
-			actionsSuites{Nodes: page.Suites}.count(state.states)
-			return nil
-		})
+	checks, err := c.checkRuns(ctx, repo, state.head)
 	if err != nil {
 		return state, err
+	}
+	runs, err := c.workflowRuns(ctx, repo, state.head)
+	if err != nil {
+		return state, err
+	}
+	order := orderRuns(runs)
+	checked := map[int64]bool{}
+	for _, r := range checks {
+		checked[r.suite] = true
+		if !order.replaced[r.suite] {
+			state.add(r.state, r.name, r.url)
+		}
+	}
+	for _, r := range countRuns(state.states, runs, order, checked) {
+		if failedBase[r.state()] {
+			state.failed = append(state.failed, events.FailedCheck{Name: r.name, URL: r.url})
+		}
 	}
 	err = c.pages(ctx, repo, "/commits/{sha}/status", "/commits/"+state.head+"/status?per_page=100",
 		false, func(body []byte) error {
@@ -116,54 +110,22 @@ func (c *Client) readChecks(ctx context.Context, repo, head string) (baseState, 
 	return state, err
 }
 
-// actionsApp is the id of the app of GitHub Actions. The suites of other apps say
-// nothing: GitHub makes one for every app that may write checks, and one without
-// check runs stays queued.
-const actionsApp = 15368
-
-// actionsSuite is one check suite of GitHub Actions, that of one run of a workflow.
-type actionsSuite struct {
-	Status     string `json:"status"`
-	Conclusion string `json:"conclusion"`
+// checkResult is one check run of a commit; its state is its conclusion, or its
+// status while it runs.
+type checkResult struct {
+	// suite is the id of its check suite.
+	suite            int64
+	state, name, url string
 }
 
-// unfinished is the state of a run that was not carried out to its end, empty for
-// any other. A run that waits for its concurrency group, or was dropped from it, has
-// no check runs: without this a commit whose other checks passed would be green.
-func (s actionsSuite) unfinished() string {
-	switch status := strings.ToUpper(s.Status); {
-	case status != "COMPLETED":
-		return status
-	case strings.EqualFold(s.Conclusion, "CANCELLED"):
-		return "CANCELLED"
-	}
-	return ""
-}
-
-// actionsSuites are the check suites of a commit in GraphQL, with suitesQuery.
-type actionsSuites struct {
-	Nodes []actionsSuite `json:"nodes"`
-}
-
-// suitesQuery reads the suites of actionsApp.
-const suitesQuery = `checkSuites(first:100,filterBy:{appId:15368}){nodes{status conclusion}}`
-
-// count adds the unfinished runs to the checks of a commit counted by state.
-func (s actionsSuites) count(states map[string]int) {
-	for _, n := range s.Nodes {
-		if state := n.unfinished(); state != "" {
-			states[state]++
-		}
-	}
-}
-
-// checkRuns reads the latest check runs of a commit and hands each to add
-// with its conclusion, or its status while it runs.
-func (c *Client) checkRuns(ctx context.Context, repo, sha string, add func(state, name, link string)) error {
+// checkRuns reads the latest check runs of a commit, also those of a run that a
+// newer one replaced.
+func (c *Client) checkRuns(ctx context.Context, repo, sha string) ([]checkResult, error) {
+	var out []checkResult
 	// filter=latest: after a re-run only the latest attempt counts, as in the
 	// checkRunCountsByState of the merge. filter=all also lists the failed runs
 	// of earlier attempts.
-	return c.pages(ctx, repo, "/commits/{sha}/check-runs", "/commits/"+sha+"/check-runs?filter=latest&per_page=100",
+	err := c.pages(ctx, repo, "/commits/{sha}/check-runs", "/commits/"+sha+"/check-runs?filter=latest&per_page=100",
 		false, func(body []byte) error {
 			var page struct {
 				Runs []struct {
@@ -171,6 +133,9 @@ func (c *Client) checkRuns(ctx context.Context, repo, sha string, add func(state
 					Status     string `json:"status"`
 					Conclusion string `json:"conclusion"`
 					URL        string `json:"html_url"`
+					Suite      struct {
+						ID int64 `json:"id"`
+					} `json:"check_suite"`
 				} `json:"check_runs"`
 			}
 			if err := json.Unmarshal(body, &page); err != nil {
@@ -180,25 +145,35 @@ func (c *Client) checkRuns(ctx context.Context, repo, sha string, add func(state
 				if r.Status != "completed" {
 					r.Conclusion = r.Status
 				}
-				add(r.Conclusion, r.Name, r.URL)
+				out = append(out, checkResult{suite: r.Suite.ID, state: r.Conclusion, name: r.Name, url: r.URL})
 			}
 			return nil
 		})
+	return out, err
 }
 
 // failedChecks names the checks of a head that failed, each name once, at
-// most events.MaxFailedChecks. A cancelled one did not fail.
-func (c *Client) failedChecks(ctx context.Context, repo, head string) ([]events.FailedCheck, error) {
-	var failed []events.FailedCheck
-	err := c.checkRuns(ctx, repo, head, func(state, name, link string) {
-		if !failedBase[strings.ToUpper(state)] || len(failed) == events.MaxFailedChecks ||
-			slices.ContainsFunc(failed, func(f events.FailedCheck) bool { return f.Name == name }) {
-			return
-		}
-		failed = append(failed, events.FailedCheck{Name: name, URL: link})
-	})
+// most events.MaxFailedChecks. A cancelled one did not fail, and one of a run
+// that is replaced in the order does not count.
+func (c *Client) failedChecks(ctx context.Context, repo, head string, order runOrder) ([]events.FailedCheck, error) {
+	checks, err := c.checkRuns(ctx, repo, head)
 	if err != nil {
 		return nil, err
+	}
+	suites := map[int64]bool{}
+	for _, r := range checks {
+		suites[r.suite] = true
+	}
+	for _, r := range order.unchecked(suites) {
+		checks = append(checks, checkResult{suite: r.suite, state: r.state(), name: r.name, url: r.url})
+	}
+	var failed []events.FailedCheck
+	for _, r := range checks {
+		if order.replaced[r.suite] || !failedBase[strings.ToUpper(r.state)] || len(failed) == events.MaxFailedChecks ||
+			slices.ContainsFunc(failed, func(f events.FailedCheck) bool { return f.Name == r.name }) {
+			continue
+		}
+		failed = append(failed, events.FailedCheck{Name: r.name, URL: r.url})
 	}
 	return failed, nil
 }
@@ -213,10 +188,7 @@ type baseCommit struct {
 		} `json:"nodes"`
 	} `json:"parents"`
 	Rollup *struct {
-		Contexts struct {
-			Runs     []stateCount `json:"checkRunCountsByState"`
-			Statuses []stateCount `json:"statusContextCountsByState"`
-		} `json:"contexts"`
+		Contexts rollupContexts `json:"contexts"`
 	} `json:"statusCheckRollup"`
 	Suites actionsSuites `json:"checkSuites"`
 	Pulls  struct {
@@ -239,14 +211,11 @@ type stateCount struct {
 }
 
 func (c baseCommit) conclusion() string {
-	states := map[string]int{}
+	var contexts rollupContexts
 	if c.Rollup != nil {
-		for _, n := range slices.Concat(c.Rollup.Contexts.Runs, c.Rollup.Contexts.Statuses) {
-			states[n.State] += n.Count
-		}
+		contexts = c.Rollup.Contexts
 	}
-	c.Suites.count(states)
-	return baseConclusion(states)
+	return baseConclusion(contexts.states(c.Suites))
 }
 
 // merge names the commit with the pull request that was merged into the branch
@@ -275,7 +244,7 @@ func (c baseCommit) merge(repo, branch string) events.BaseMerge {
 
 const baseHistoryQuery = `query($owner:String!,$name:String!,$oid:GitObjectID!){repository(owner:$owner,name:$name){object(oid:$oid){... on Commit{
 history(first:100){nodes{oid committedDate parents(first:1){nodes{oid}}
-statusCheckRollup{contexts{checkRunCountsByState{state count} statusContextCountsByState{state count}}}
+statusCheckRollup{` + contextsQuery + `}
 ` + suitesQuery + `
 associatedPullRequests(first:10){nodes{number merged body headRefName baseRefName headRepository{nameWithOwner}}}}}}}}}`
 

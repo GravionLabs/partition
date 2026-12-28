@@ -346,15 +346,34 @@ func TestTheShapeOfTheEvidence(t *testing.T) {
 		`[{"criterion":"1","test":"TestA"}]`:                                                  false,
 		`[{"met":true,"test":"TestA"}]`:                                                       false,
 		`"all met"`:                                                                           false,
-		`[{"criterion":"1","met":true,"path":"a.go","pictures":["7/a.png"]}]`:                 true,
-		`[{"criterion":"1","met":true,"path":"a.go","pictures":"7/a.png"}]`:                   false,
 	} {
 		if _, err := check("result-verdict.schema.json#/$defs/evidence", []byte(body)); (err == nil) != valid {
 			t.Errorf("%s: valid %t, error %v", body, valid, err)
 		}
 	}
-	data := marshal(t, []Evidence{{Criterion: "1", Met: true, Test: "TestA", Path: "a.go", Symbol: "A", Note: "n", Pictures: []string{"7/a.png"}}})
+	data := marshal(t, []Evidence{{Criterion: "1", Met: true, Test: "TestA", Path: "a.go", Symbol: "A", Note: "n"}})
 	if _, err := check("result-verdict.schema.json#/$defs/evidence", data); err != nil {
+		t.Errorf("the Go type gives %s: %v", data, err)
+	}
+}
+
+// The shape of the faults is described and not enforced, like the evidence.
+func TestTheShapeOfTheFaults(t *testing.T) {
+	for body, valid := range map[string]bool{
+		`[]`: true,
+		`[{"title":"TestA is flaky","check":"go","run":"https://x/1","error":"timeout","issue":4}]`: true,
+		`[{"check":"go"}]`:               false,
+		`[{"title":"a","issue":"soon"}]`: false,
+	} {
+		if _, err := check("result-verdict.schema.json#/$defs/faults", []byte(body)); (err == nil) != valid {
+			t.Errorf("%s: valid %t, error %v", body, valid, err)
+		}
+		if _, err := check("result-verdict.schema.json", []byte(`{"verdict":"approve","commit":"`+strings.Repeat("a", 40)+`","findings":[],"faults":`+body+`}`)); err != nil {
+			t.Errorf("a verdict with the faults %s is refused: %v", body, err)
+		}
+	}
+	data := marshal(t, []RepairFault{{Title: "a", Check: "b", Run: "c", Error: "d", Issue: 4}})
+	if _, err := check("result-verdict.schema.json#/$defs/faults", data); err != nil {
 		t.Errorf("the Go type gives %s: %v", data, err)
 	}
 }
@@ -403,17 +422,14 @@ func TestPinnedCoreSchema(t *testing.T) {
 	}
 }
 
-// A dispatcher takes a result with and without a reproduction, so it goes on
-// with workers of the version before, and a worker of this one with a
-// dispatcher that does not know the field: no shape of it refuses a result.
-func TestAResultIsNeverRefusedForItsReproduction(t *testing.T) {
+// A session of a worker of the version before may still write a reproduction,
+// which nothing reads any more: no shape of it refuses a result.
+func TestAResultIsNeverRefusedForARemovedField(t *testing.T) {
 	const commit = `"0123456789012345678901234567890123456789"`
 	for name, field := range map[string]string{
 		"none":          "",
 		"a test":        `,"reproduction":{"test":"T","command":"c","failure":"f"}`,
-		"no test":       `,"reproduction":{"no_test":"why"}`,
 		"another shape": `,"reproduction":"T fails"`,
-		"incomplete":    `,"reproduction":{"test":1}`,
 	} {
 		body := []byte(`{"number":1,"head_commit":` + commit + field + `}`)
 		if err := ValidateResult(ResultPullRequest, body); err != nil {
@@ -425,25 +441,6 @@ func TestAResultIsNeverRefusedForItsReproduction(t *testing.T) {
 		if err := Decode(req, &got); err != nil || bytes.Contains(got.Result, []byte("reproduction")) != (field != "") {
 			t.Errorf("%s: %s, %v", name, got.Result, err)
 		}
-	}
-}
-
-func TestTheShapeOfTheReproduction(t *testing.T) {
-	for body, valid := range map[string]bool{
-		`{"test":"T","command":"c","failure":"f"}`: true,
-		`{"no_test":"why"}`:                        true,
-		`{"test":"T","command":"c"}`:               false,
-		`{"no_test":""}`:                           false,
-		`{}`:                                       false,
-		`"T fails"`:                                false,
-	} {
-		if _, err := check("result-pull_request.schema.json#/$defs/reproduction", []byte(body)); (err == nil) != valid {
-			t.Errorf("%s: valid %t, error %v", body, valid, err)
-		}
-	}
-	data := marshal(t, Reproduction{Test: "T", Command: "c", Failure: "f"})
-	if _, err := check("result-pull_request.schema.json#/$defs/reproduction", data); err != nil {
-		t.Errorf("the Go type gives %s: %v", data, err)
 	}
 }
 

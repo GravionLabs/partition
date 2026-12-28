@@ -87,6 +87,7 @@ func (e *reactEnv) wantNoBranches() {
 }
 
 func TestAGreenTrainMergesAllAndDeletesItsBranch(t *testing.T) {
+	t.Parallel()
 	e := newTrainEnv(t, 2)
 	e.boarded(7, 12, headA)
 	e.wantMerged()
@@ -114,6 +115,7 @@ func TestAGreenTrainMergesAllAndDeletesItsBranch(t *testing.T) {
 
 // The report reads the merge requests as the dispatcher writes them.
 func TestTheReportCountsTheMergesOfATrain(t *testing.T) {
+	t.Parallel()
 	e := newTrainEnv(t, 2)
 	e.boarded(7, 12, headA)
 	e.boarded(8, 13, headB)
@@ -136,6 +138,7 @@ func (e *reactEnv) wantMerges(mode string, items int, runs float64) {
 }
 
 func TestATrainThatIsNotFullLeavesAfterItsWait(t *testing.T) {
+	t.Parallel()
 	e := newTrainEnv(t, 3)
 	e.boarded(7, 12, headA)
 	e.settle()
@@ -146,6 +149,7 @@ func TestATrainThatIsNotFullLeavesAfterItsWait(t *testing.T) {
 }
 
 func TestOfTwoThatAreRedTogetherTheSecondIsNotMerged(t *testing.T) {
+	t.Parallel()
 	e := newTrainEnv(t, 2)
 	e.host.TrainRed(headA, headB)
 	e.boarded(7, 12, headA)
@@ -159,6 +163,7 @@ func TestOfTwoThatAreRedTogetherTheSecondIsNotMerged(t *testing.T) {
 }
 
 func TestAFlakyTrainIsRepeatedAndNotSplit(t *testing.T) {
+	t.Parallel()
 	e := newTrainEnv(t, 2)
 	e.host.TrainFlaky(1)
 	e.boarded(7, 12, headA)
@@ -171,6 +176,7 @@ func TestAFlakyTrainIsRepeatedAndNotSplit(t *testing.T) {
 }
 
 func TestAHeadThatConflictsInTheTrainIsLeftOut(t *testing.T) {
+	t.Parallel()
 	e := newTrainEnv(t, 2)
 	e.host.TrainConflict(headB)
 	e.boarded(7, 12, headA)
@@ -187,6 +193,7 @@ func TestAHeadThatConflictsInTheTrainIsLeftOut(t *testing.T) {
 }
 
 func TestAMovedBaseDropsTheTrainAndBuildsItAnew(t *testing.T) {
+	t.Parallel()
 	e := newTrainEnv(t, 2)
 	e.host.TrainRunning(true)
 	e.boarded(7, 12, headA)
@@ -205,6 +212,7 @@ func TestAMovedBaseDropsTheTrainAndBuildsItAnew(t *testing.T) {
 }
 
 func TestATrainLeavesOnABaseThatMovedDuringItsWait(t *testing.T) {
+	t.Parallel()
 	e := newTrainEnv(t, 3)
 	e.boarded(7, 12, headA)
 	e.settle()
@@ -218,6 +226,7 @@ func TestATrainLeavesOnABaseThatMovedDuringItsWait(t *testing.T) {
 }
 
 func TestAChangedHeadDropsTheTrain(t *testing.T) {
+	t.Parallel()
 	e := newTrainEnv(t, 2)
 	e.host.TrainRunning(true)
 	e.boarded(7, 12, headA)
@@ -237,6 +246,7 @@ func TestAChangedHeadDropsTheTrain(t *testing.T) {
 }
 
 func TestAWithdrawnIssueLeavesTheTrain(t *testing.T) {
+	t.Parallel()
 	e := newTrainEnv(t, 2)
 	e.host.TrainRunning(true)
 	e.boarded(7, 12, headA)
@@ -259,6 +269,7 @@ func TestAWithdrawnIssueLeavesTheTrain(t *testing.T) {
 // The checks are green before their event is in: the flow asks for the merge at
 // the approval and again with the event, while the first request is open.
 func TestASecondRequestForAHeadOnTheTrainEndsThePasses(t *testing.T) {
+	t.Parallel()
 	e := newTrainEnv(t, 3)
 	if err := e.tracker.AcceptTouching(e.ctx, ref(7)); err != nil {
 		t.Fatal(err)
@@ -298,6 +309,7 @@ func TestASecondRequestForAHeadOnTheTrainEndsThePasses(t *testing.T) {
 }
 
 func TestAPauseStopsTheTrain(t *testing.T) {
+	t.Parallel()
 	e := newTrainEnv(t, 2)
 	e.host.TrainRunning(true)
 	e.boarded(7, 12, headA)
@@ -317,6 +329,7 @@ func TestAPauseStopsTheTrain(t *testing.T) {
 }
 
 func TestATrainDoesNotLeaveDuringAPause(t *testing.T) {
+	t.Parallel()
 	e := newTrainEnv(t, 2)
 	e.boarded(7, 12, headA)
 	if _, _, err := e.store.Pause(e.ctx, repo, "a test", "owner"); err != nil {
@@ -350,6 +363,7 @@ func (h *movingHost) NeedsPerson(ctx context.Context, repo string, number int, s
 }
 
 func TestABaseThatMovesDuringTheChecksOfAMergeIsNotMergedOn(t *testing.T) {
+	t.Parallel()
 	e := newTrainEnv(t, 1)
 	host := &movingHost{CodeHost: e.host}
 	opts := trainOptions(1)
@@ -398,6 +412,7 @@ func (e *reactEnv) wantRetargetedOff() {
 }
 
 func TestAPullRequestRetargetedOnTheTrainLeavesIt(t *testing.T) {
+	t.Parallel()
 	e := newTrainEnv(t, 2)
 	e.host.TrainRunning(true)
 	e.boarded(7, 12, headA)
@@ -415,6 +430,7 @@ func TestAPullRequestRetargetedOnTheTrainLeavesIt(t *testing.T) {
 }
 
 func TestAPullRequestRetargetedRightBeforeItsMergeIsNotMerged(t *testing.T) {
+	t.Parallel()
 	e := newTrainEnv(t, 1)
 	host := &retargetingHost{CodeHost: e.host}
 	opts := trainOptions(1)
@@ -437,6 +453,7 @@ func TestAPullRequestRetargetedRightBeforeItsMergeIsNotMerged(t *testing.T) {
 
 // On a red base every train is red; that is no failure of the pull request.
 func TestAPullRequestRedAloneOnARedBaseWaitsForTheBase(t *testing.T) {
+	t.Parallel()
 	e := newTrainEnv(t, 1)
 	e.host.TrainRed(headA)
 	e.host.TrainRunning(true)
@@ -458,6 +475,7 @@ func TestAPullRequestRedAloneOnARedBaseWaitsForTheBase(t *testing.T) {
 // The base moves after the checks passed and before the merge: nothing is
 // merged on the commit the train does not name.
 func TestNothingIsMergedOnAnotherBaseThanTheTrainNames(t *testing.T) {
+	t.Parallel()
 	e := newTrainEnv(t, 2)
 	e.host.MoveBaseAsChecksPass(repo)
 	e.boarded(7, 12, headA)
@@ -470,6 +488,7 @@ func TestNothingIsMergedOnAnotherBaseThanTheTrainNames(t *testing.T) {
 }
 
 func TestATreeOfTheBaseOtherThanTheTestedOneIsRecorded(t *testing.T) {
+	t.Parallel()
 	e := newTrainEnv(t, 1)
 	e.host.MergeOtherThanTested()
 	e.boarded(7, 12, headA)
@@ -484,6 +503,7 @@ func TestATreeOfTheBaseOtherThanTheTestedOneIsRecorded(t *testing.T) {
 }
 
 func TestAPullRequestOfATrainThatTouchesAProtectedPathIsNotMerged(t *testing.T) {
+	t.Parallel()
 	e := newTrainEnv(t, 2)
 	var listed []string
 	opts := trainOptions(2)
@@ -498,7 +518,7 @@ func TestAPullRequestOfATrainThatTouchesAProtectedPathIsNotMerged(t *testing.T) 
 	e.boarded(7, 12, headA)
 	e.boarded(8, 13, headB)
 	e.settle()
-	listed = []string{"secret/**"}
+	listed = []string{"secret/"}
 	if err := e.host.SetFiles(repo, 12, "secret/key.txt"); err != nil {
 		t.Fatal(err)
 	}
@@ -511,6 +531,7 @@ func TestAPullRequestOfATrainThatTouchesAProtectedPathIsNotMerged(t *testing.T) 
 
 // With direct the train host is never asked.
 func TestWithDirectNothingIsBuilt(t *testing.T) {
+	t.Parallel()
 	e := newReactEnv(t, ReactorOptions{})
 	e.reactor.trains = e.host
 	e.boarded(7, 12, headA)
@@ -525,6 +546,7 @@ func TestWithDirectNothingIsBuilt(t *testing.T) {
 // A restart after every pass, in each phase of a train, changes nothing: the
 // waiting one, the built and tested one, the split and the merges.
 func TestATrainGoesOnAfterARestartInEveryState(t *testing.T) {
+	t.Parallel()
 	e := newTrainEnv(t, 2)
 	e.host.TrainRed(headA, headB)
 	e.host.TrainRunning(true)
@@ -547,6 +569,7 @@ func TestATrainGoesOnAfterARestartInEveryState(t *testing.T) {
 
 // A build and a merge that fail keep the train in that phase over a restart.
 func TestATrainGoesOnAfterARestartWhileItBuildsAndWhileItMerges(t *testing.T) {
+	t.Parallel()
 	e := newTrainEnv(t, 3)
 	e.boarded(7, 12, headA)
 	e.boarded(8, 13, headB)
@@ -585,6 +608,7 @@ func (e *reactEnv) wantPhase(want string) {
 }
 
 func TestWithoutCIForTrainsNothingIsMerged(t *testing.T) {
+	t.Parallel()
 	e := newTrainEnv(t, 1)
 	e.host.NoTrainCI()
 	e.boarded(7, 12, headA)
@@ -599,6 +623,7 @@ func TestWithoutCIForTrainsNothingIsMerged(t *testing.T) {
 }
 
 func TestATrainChecksEachPullRequestAsASingleMerge(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		name  string
 		block func(e *reactEnv) error

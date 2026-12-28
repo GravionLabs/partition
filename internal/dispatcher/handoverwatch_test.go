@@ -26,6 +26,7 @@ import (
 // handovers, the reader and a webhook see it: the item ends as merged, with one
 // event, and is counted once as merged by hand.
 func TestAMergeByAPersonOfAHandoverIsCountedOnce(t *testing.T) {
+	t.Parallel()
 	e := handedOver(t, 0)
 	pr := object{"number": 12, "state": "open", "body": "Closes #7",
 		"head": object{"sha": headA, "ref": "agent/7-delivery", "repo": object{"full_name": repo}},

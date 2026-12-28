@@ -2,7 +2,6 @@ package flow
 
 import (
 	"fmt"
-	"slices"
 	"strings"
 )
 
@@ -23,8 +22,7 @@ type Facts struct {
 // Gate is a named condition. It returns whether it holds and, when not, why.
 type Gate func(Facts) (ok bool, reason string)
 
-// gates is the registry of the gates; flows and the policy refer to them by
-// name.
+// gates is the registry of the gates; flows refer to them by name.
 var gates = map[string]Gate{
 	GateChecksGreen: func(f Facts) (bool, string) {
 		switch f.Checks {
@@ -46,20 +44,6 @@ var gates = map[string]Gate{
 		return true, ""
 	},
 }
-
-// GateNames returns the names of the registered gates, sorted.
-func GateNames() []string {
-	names := make([]string, 0, len(gates))
-	for name := range gates {
-		names = append(names, name)
-	}
-	slices.Sort(names)
-	return names
-}
-
-// PolicyGates implements PolicyGates: a policy may add every registered gate
-// to the merge of the default flow.
-func (Default) PolicyGates() []string { return GateNames() }
 
 // CheckGates judges the facts by the named gates in order. It returns the
 // reasons of every gate that does not hold; an unknown name is an error.

@@ -86,6 +86,7 @@ func (e *webEnv) settingEvents() int {
 }
 
 func TestTheSettingsAPersonReadsAndChangesFollowTheRoles(t *testing.T) {
+	t.Parallel()
 	e := settingsEnv(t)
 	admin := e.access("owner", "boss")
 	e.changed(admin, changeBody(costName, "", 0, tenUSD))
@@ -167,6 +168,7 @@ func (e *webEnv) revision(token, name, user string) int64 {
 }
 
 func TestAChangeOfASettingGoesThroughTheChecksOfTheCommands(t *testing.T) {
+	t.Parallel()
 	e := settingsEnv(t)
 	admin := e.access("guest", "boss")
 	for name, tc := range map[string]struct{ body, want string }{
@@ -201,6 +203,7 @@ func TestAChangeOfASettingGoesThroughTheChecksOfTheCommands(t *testing.T) {
 }
 
 func TestAChangeFromAnOlderStateOfASettingIsRefused(t *testing.T) {
+	t.Parallel()
 	e := settingsEnv(t)
 	admin := e.access("owner", "boss")
 	conflict := func(body string) protocol.Setting {
@@ -252,6 +255,7 @@ func TestAChangeFromAnOlderStateOfASettingIsRefused(t *testing.T) {
 }
 
 func TestABadChangeOfASettingHasAFixedCode(t *testing.T) {
+	t.Parallel()
 	e := settingsEnv(t)
 	bearer := "Bearer " + e.access("owner", "boss")
 	good := changeBody(costName, "", 0, tenUSD)
@@ -287,6 +291,7 @@ func TestABadChangeOfASettingHasAFixedCode(t *testing.T) {
 }
 
 func TestSettingsTakeTheAccessTokenFromTheHeaderOnly(t *testing.T) {
+	t.Parallel()
 	e := settingsEnv(t)
 	token := e.access("owner", "boss")
 	body := changeBody(costName, "", 0, tenUSD)

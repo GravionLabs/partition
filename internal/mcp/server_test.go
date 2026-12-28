@@ -107,6 +107,7 @@ func TestProtocol(t *testing.T) {
 			t.Errorf("tool: %v", tool)
 		}
 	}
+	// These are all of the tools: none changes anything.
 	if got := strings.Join(names, " "); got != "state workers item figures" {
 		t.Errorf("tools: %s", got)
 	}
@@ -296,6 +297,30 @@ func TestTheStateNamesTheRepositoriesThatCannotBeRead(t *testing.T) {
 	}
 }
 
+func TestTheStateNamesTheReleasePullRequestsNobodyWasToldAbout(t *testing.T) {
+	since := time.Date(2026, 12, 25, 10, 0, 0, 0, time.UTC)
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewEncoder(w).Encode(protocol.ReadState{Version: 1, UntoldReleases: []protocol.ReadUntoldRelease{
+			{Repo: "o/r", Pull: 90, Text: "resolve it", Code: "forbidden", Reason: "GitHub refuses", Since: since},
+			{Repo: "o/other", Pull: 91, Text: "elsewhere", Code: "not_found", Reason: "gone", Since: since},
+		}})
+	}))
+	t.Cleanup(server.Close)
+	answers := session(t, server.URL, pinOf(server), call(1, "state", "{}"), call(2, "state", `{"repo":"O/R"}`))
+	for i, others := range []bool{true, false} {
+		state, isError := result(t, answers[i])
+		for _, part := range []string{`"needs_person":[{`, `"release_pull_request":"o/r#90"`, `"reason":"resolve it"`,
+			`"comment_not_written":"GitHub refuses"`, `"since":"2026-12-25T10:00:00Z"`} {
+			if isError || !strings.Contains(state, part) {
+				t.Errorf("call %d: no %s in %s", i+1, part, state)
+			}
+		}
+		if strings.Contains(state, "o/other") != others {
+			t.Errorf("call %d: %s", i+1, state)
+		}
+	}
+}
+
 func TestTheStateSaysSinceWhenTheInstanceIsIdle(t *testing.T) {
 	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewEncoder(w).Encode(protocol.ReadState{Version: 1, Idle: &protocol.ReadIdle{
@@ -320,7 +345,7 @@ func TestTheStateSaysSinceWhenTheInstanceIsIdle(t *testing.T) {
 func TestTheStateLeavesOutAFailedTaskThatAsksNothing(t *testing.T) {
 	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		task := func(n int) protocol.ReadTask {
-			return protocol.ReadTask{Repo: "o/r", Number: n, Kind: "answer", Step: "failed"}
+			return protocol.ReadTask{Repo: "o/r", Number: n, Kind: "acceptance", Step: "failed"}
 		}
 		overtaken, dismissed, settled := task(1), task(2), task(3)
 		overtaken.OvertakenBy, dismissed.DismissedBy, settled.Settled = 4, "alice", protocol.SettledPullMerged

@@ -58,3 +58,45 @@ func TestTheReleaseAttestsWhatUpdateChecks(t *testing.T) {
 		t.Errorf("steps = %v", order)
 	}
 }
+
+// A cache can be written by another run, so what it holds would be signed too.
+func TestWhatIsSignedIsBuiltWithoutACache(t *testing.T) {
+	t.Parallel()
+	for _, name := range []string{"release.yml", "candidate.yml"} {
+		data, err := os.ReadFile("../../.github/workflows/" + name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var workflow struct {
+			Jobs map[string]struct {
+				Steps []struct {
+					Uses string
+					With map[string]any
+				}
+			}
+		}
+		if err := yaml.Unmarshal(data, &workflow); err != nil {
+			t.Fatal(err)
+		}
+		found := 0
+		for job, j := range workflow.Jobs {
+			for _, step := range j.Steps {
+				action, _, _ := strings.Cut(step.Uses, "@")
+				option := map[string]string{"actions/setup-go": "cache", "actions/setup-node": "package-manager-cache"}[action]
+				if strings.HasPrefix(action, "actions/cache") {
+					t.Errorf("%s: job %s uses %s", name, job, action)
+				}
+				if option == "" {
+					continue
+				}
+				found++
+				if step.With[option] != false {
+					t.Errorf("%s: job %s: %s without %s: false", name, job, action, option)
+				}
+			}
+		}
+		if found == 0 {
+			t.Errorf("%s sets up no toolchain", name)
+		}
+	}
+}

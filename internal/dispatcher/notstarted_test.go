@@ -29,6 +29,7 @@ func redBeforeMerge(t *testing.T, opts ReactorOptions, jobsErr error, checks ...
 // The sequence of the issue: the review approves, the merge is refused for a
 // red check, and GitHub never started that check.
 func TestAJobGitHubDidNotStartIsHandedOverAndMergedAfterAGiveBack(t *testing.T) {
+	t.Parallel()
 	e := redBeforeMerge(t, ReactorOptions{}, nil, flow.NotStartedCheck{Name: "test", Message: unpaid})
 	e.none()
 	got := e.handovers()
@@ -56,6 +57,7 @@ func TestAJobGitHubDidNotStartIsHandedOverAndMergedAfterAGiveBack(t *testing.T) 
 }
 
 func TestJobsThatCannotBeReadLeaveTheFixAndAreLogged(t *testing.T) {
+	t.Parallel()
 	var log bytes.Buffer
 	e := redBeforeMerge(t, ReactorOptions{Logger: slog.New(slog.NewTextHandler(&log, nil))}, errors.New("no answer"))
 	if fix := e.take(); e.step() != flow.StepFix || fix.Session.Role != flow.RoleFix || len(e.handovers()) != 0 {
@@ -68,6 +70,7 @@ func TestJobsThatCannotBeReadLeaveTheFixAndAreLogged(t *testing.T) {
 
 // Only a merge refused for a red check reads the jobs.
 func TestTheJobsAreReadOnlyForARedCheck(t *testing.T) {
+	t.Parallel()
 	const head = headA
 	red := events.PullState{State: events.StateOpen, Head: head, Checks: events.ConclusionFailure, FailedChecks: []string{"test"}}
 	green, pending, conflicting, moved := red, red, red, red

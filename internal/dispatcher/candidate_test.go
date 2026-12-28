@@ -92,6 +92,7 @@ func reportOf(items, faults string) string {
 }
 
 func TestTheTestOfACandidateGetsItAndCountsWhatIsMissingAsUntried(t *testing.T) {
+	t.Parallel()
 	e := tried(t)
 	item, st := e.release()
 	if item.Step != flow.StepTesting || st.Task == 0 || e.tasks() != 1 {
@@ -130,6 +131,7 @@ func TestTheTestOfACandidateGetsItAndCountsWhatIsMissingAsUntried(t *testing.T) 
 }
 
 func TestAReportWithAFaultMovesTheReleaseToFixing(t *testing.T) {
+	t.Parallel()
 	e := tried(t)
 	e.session(e.take(), reportOf(`{"item":7,"criteria":[{"criterion":2,"result":"fails","done":"pressed it"}]}`,
 		`{"title":"prints nothing","steps":"press it","expected":"done","observed":"nothing","item":7,"criterion":2}`))
@@ -139,6 +141,7 @@ func TestAReportWithAFaultMovesTheReleaseToFixing(t *testing.T) {
 }
 
 func TestATestThatFailsTwiceAsksAPersonAndContinueTestsAgain(t *testing.T) {
+	t.Parallel()
 	e := tried(t)
 	if _, err := ContinueRelease(e.ctx, e.store, repo); err == nil {
 		t.Error("a release that asks nobody went on")
@@ -171,6 +174,7 @@ func TestATestThatFailsTwiceAsksAPersonAndContinueTestsAgain(t *testing.T) {
 }
 
 func TestStoppingAReleaseTakesBackTheTestNobodyHas(t *testing.T) {
+	t.Parallel()
 	e := tried(t)
 	e.stop()
 	e.react()
@@ -184,6 +188,7 @@ func TestStoppingAReleaseTakesBackTheTestNobodyHas(t *testing.T) {
 }
 
 func TestAnIssueThatCannotBeReadDelaysTheTest(t *testing.T) {
+	t.Parallel()
 	e := building(t)
 	e.react()
 	e.host.SetCandidate(flow.Candidate{Commit: commitA, Tag: "candidate/1.4.0"})
@@ -203,12 +208,13 @@ func TestAnIssueThatCannotBeReadDelaysTheTest(t *testing.T) {
 }
 
 func TestWithoutATestThereIsNoTask(t *testing.T) {
+	t.Parallel()
 	opts := releaseOptions()
 	policy := opts.ReleasePolicy
 	opts.ReleasePolicy = func(r string) (flow.Policy, error) {
 		p, err := policy(r)
 		if err == nil {
-			p.Release = &flow.ReleaseSettings{Faults: "propose"}
+			p.Release = &flow.ReleaseSettings{}
 		}
 		return p, err
 	}
@@ -224,6 +230,7 @@ func TestWithoutATestThereIsNoTask(t *testing.T) {
 }
 
 func TestTheCriteriaOfAnIssue(t *testing.T) {
+	t.Parallel()
 	got := acceptanceCriteria("### Acceptance Criteria:\r\n* one\r\nnot part\r\n  nor this\r\n2) two\r\n# Next\r\n- three")
 	if want := []string{"one", "two"}; !reflect.DeepEqual(got, want) {
 		t.Errorf("%q, want %q", got, want)
@@ -241,6 +248,7 @@ func TestTheCriteriaOfAnIssue(t *testing.T) {
 // is given stays: it reads code fences and HTML comments as before, cleans each
 // criterion and joins its lines.
 func TestTheCriteriaOfACandidateStayAsTheyWere(t *testing.T) {
+	t.Parallel()
 	got := acceptanceCriteria("## Acceptance criteria\n- [x] a\u202e  b\n  ```\n  c\n  ```\n<!--\n- hidden\n-->\n")
 	if want := []string{"a b ``` c ```", "hidden"}; !reflect.DeepEqual(got, want) {
 		t.Errorf("%q, want %q", got, want)
@@ -251,6 +259,7 @@ func TestTheCriteriaOfACandidateStayAsTheyWere(t *testing.T) {
 }
 
 func TestTheInputOfAFurtherCandidateNamesWhatChangedAndTheFaults(t *testing.T) {
+	t.Parallel()
 	st := flow.ReleaseState{
 		Commit: commitB, Items: []int{7, 8}, Earlier: 1, Previous: &flow.Candidate{Commit: commitA}, PreviousItems: []int{7},
 		Faults: []flow.FaultIssue{{Issue: 20, Title: "stops", Item: 7, Criterion: 1}, {Issue: 21, Title: "slow", SetAside: true}},

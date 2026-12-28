@@ -19,16 +19,24 @@ import (
 
 const replayCheckUsage = "partition replay check [--config <file>] <set>"
 
-// replayCommand runs partition replay start, and partition replay check, which
-// says whether a replay set can be delivered again. The check reads and writes
+// replayCommand runs partition replay start, show and stop, and partition
+// replay check, which says whether a replay set can be delivered again. The check reads and writes
 // nothing (docs/replay.md).
 func replayCommand(args []string, stdout, stderr io.Writer) int {
 	usageError := func() int {
-		fmt.Fprintln(stderr, "partition: usage: "+replayCheckUsage+"\n       "+replayStartUsage)
+		fmt.Fprintln(stderr, "partition: usage: "+strings.Join([]string{
+			replayCheckUsage, replayStartUsage, replayShowUsage, replayStopUsage}, "\n       "))
 		return 2
 	}
-	if len(args) > 0 && args[0] == "start" {
-		return replayStart(args[1:], stdout, stderr)
+	if len(args) > 0 {
+		switch args[0] {
+		case "start":
+			return replayStart(args[1:], stdout, stderr)
+		case "show":
+			return replayShow(args[1:], stdout, stderr)
+		case "stop":
+			return replayStop(args[1:], stdout, stderr)
+		}
 	}
 	if len(args) == 0 || args[0] != "check" {
 		return usageError()

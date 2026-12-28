@@ -118,8 +118,8 @@ func TestAFaultWithoutRoomInTheBudgetFailsTheBreakdown(t *testing.T) {
 func TestABreakdownThatDoesNotFitFailsTheTaskWithTheReason(t *testing.T) {
 	r := newBreakdownRun(t, 0)
 	r.start()
-	d := r.result(strings.Replace(brokenDown, `\nSize: S`, "", 1))
-	if d.Step != flow.StepFailed || len(d.Jobs) != 0 || !strings.Contains(r.reason(d), "lacks a `Size:` line") {
+	d := r.result(strings.Replace(brokenDown, `\nLevel: low`, "", 1))
+	if d.Step != flow.StepFailed || len(d.Jobs) != 0 || !strings.Contains(r.reason(d), "lacks a `Level:` line") {
 		t.Fatalf("decision %+v %s", d, r.reason(d))
 	}
 	// So does a worker that refused it, with what it says.
@@ -133,7 +133,7 @@ func TestABreakdownThatDoesNotFitFailsTheTaskWithTheReason(t *testing.T) {
 
 func TestABreakdownWritesNothing(t *testing.T) {
 	only := flow.Restricted(flow.Breakdown{})
-	for _, action := range []string{flow.ActionMerge, flow.ActionHandover, flow.ActionMirror, flow.ActionPublishReport,
+	for _, action := range []string{flow.ActionMerge, flow.ActionHandover, flow.ActionPublishReport,
 		flow.ActionWriteFaults, flow.ActionOpenRelease, flow.ActionMergeRelease, flow.ActionCloseRelease, flow.ActionStartRun, flow.ActionClaim} {
 		if only.Allows(action) {
 			t.Errorf("%s is allowed", action)

@@ -19,25 +19,6 @@ type BaseMoved struct {
 	BaseRef string `json:"base_ref,omitempty"`
 }
 
-// DefaultV16 is the flow "default" v16. It decides like v15, except that an
-// approved head that waits for its checks is read again when the base moves: a
-// conflict goes to the session that solves it at once. Without a conflict, or
-// while the code host does not know, the item waits as before.
-type DefaultV16 struct{ DefaultV15 }
-
-// Version implements Flow.
-func (DefaultV16) Version() int { return 16 }
-
-// Subscribes implements Flow.
-func (f DefaultV16) Subscribes() []string {
-	return append(f.DefaultV15.Subscribes(), EventBaseMoved)
-}
-
-// Decide implements Flow.
-func (f DefaultV16) Decide(item Item, ev Event, policy Policy) Decision {
-	return decideDefault(f.Version(), item, ev, policy)
-}
-
 // mergeEvent follows the events of the merge step that are neither an outcome
 // of the merge nor a timer: the move of the base, the answer to the read after
 // it, and those of the pull request.
@@ -55,14 +36,15 @@ func (d *decider) mergeEvent() Decision {
 // and no read is in flight, and the wait has not ended.
 func (d *decider) awaitsChecks() bool {
 	return d.st.Request == 0 && d.st.Read == 0 && d.st.Approved != "" && d.st.Checks == "" &&
-		!d.st.Deadline.IsZero() && !d.st.Expired && !d.reviewOff()
+		!d.st.Deadline.IsZero() && !d.st.Expired
 }
 
 // baseMoved asks whether the approved head, waiting for its checks, conflicts
-// with the base now.
+// with the base now: a conflict goes to the session that solves it at once.
+// Without one, or while the code host does not know, the item waits as before.
 func (d *decider) baseMoved() Decision {
 	var p BaseMoved
-	if d.version < 16 || d.ev.Source != SourceDispatcher || json.Unmarshal(d.ev.Payload, &p) != nil || !d.awaitsChecks() {
+	if d.ev.Source != SourceDispatcher || json.Unmarshal(d.ev.Payload, &p) != nil || !d.awaitsChecks() {
 		return d.stay()
 	}
 	d.st.Read = d.ev.Position
@@ -74,7 +56,7 @@ func (d *decider) baseMoved() Decision {
 // stays.
 func (d *decider) mergeRead() Decision {
 	var r PullRead
-	if d.version < 16 || json.Unmarshal(d.ev.Payload, &r) != nil || d.ev.Source != SourceDispatcher ||
+	if json.Unmarshal(d.ev.Payload, &r) != nil || d.ev.Source != SourceDispatcher ||
 		d.st.Read == 0 || r.Request != d.st.Read || r.Pull != d.st.Pull {
 		return d.stay()
 	}

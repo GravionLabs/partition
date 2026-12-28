@@ -56,23 +56,17 @@ const answer: ReadFlows = {
       policy: 'careful',
       flow: 'default',
       version: 1,
-      steps_off: ['review', 'repair'],
-      gates: ['checks-green'],
     },
     {
       label: 'docs',
       policy: 'docs',
       flow: 'draft',
       version: 1,
-      steps_off: [],
-      gates: [],
     },
     {
       policy: 'standard',
       flow: 'default',
       version: 2,
-      steps_off: [],
-      gates: [],
     },
     {
       repo: 'acme/app',
@@ -80,8 +74,6 @@ const answer: ReadFlows = {
       policy: 'fast',
       flow: 'default',
       version: 2,
-      steps_off: [],
-      gates: [],
     },
   ],
 };
@@ -239,13 +231,12 @@ describe('the pages of the flows', () => {
     expect(TestBed.inject(Router).url).toBe('/flows/default/1?repo=acme%2Fshop');
   });
 
-  it('says the steps, roles and transitions as text and marks what may be switched off', async () => {
+  it('says the steps, roles and transitions as text', async () => {
     await render('/flows/default/1');
 
     const step = (name: string) => clean(element.querySelector(`[data-step="${name}"]`)!);
     expect(shownSteps()).toEqual(defaultFlow.steps.map((s) => s.name));
-    expect(step('review')).toBe('review · a session of the role review A policy may switch it off');
-    expect(step('repair')).toContain('A policy may switch it off');
+    expect(step('review')).toBe('review · a session of the role review');
     expect(step('fix')).toBe('fix · a session of the role fix');
     const ways = [...part('transitions').querySelectorAll('li')].map(clean);
     expect(ways).toHaveLength(defaultFlow.transitions.length);
@@ -255,11 +246,6 @@ describe('the pages of the flows', () => {
     const disturbances = defaultFlow.transitions.filter((t) => t.disturbance);
     expect(clean(folded)).toContain(`Disturbances (${disturbances.length})`);
     expect(folded.querySelectorAll('li')).toHaveLength(disturbances.length);
-    const optional = drawn()
-      .nodes()
-      .filter((n) => n.optional)
-      .map((n) => n.id);
-    expect(optional).toEqual(['review', 'repair']);
   });
 
   it('tells the kind of each step by color, icon and word, and shows no state', async () => {
@@ -270,7 +256,6 @@ describe('the pages of the flows', () => {
     for (const [id, tone, kind, icon] of [
       ['new', 'neutral', 'start', 'pi-play'],
       ['implement', 'blue', 'session', 'pi-code'],
-      ['checks', 'amber', 'wait', 'pi-hourglass'],
       ['merge', 'violet', 'merge', 'pi-code-branch'],
       ['handover', 'orange', 'person', 'pi-user'],
       ['merged', 'teal', 'end', 'pi-flag'],
@@ -281,7 +266,6 @@ describe('the pages of the flows', () => {
     }
     expect(node('new').getAttribute('data-shape')).toBe('start');
     expect(node('merged').getAttribute('data-shape')).toBe('end');
-    expect(clean(node('review'))).toContain('optional');
 
     // Neither seen nor said to a screen reader.
     const graph = element.querySelector('app-flow-page hx-flow')!;
@@ -325,14 +309,14 @@ describe('the pages of the flows', () => {
     expect(nodes()).toHaveLength(defaultFlow.steps.length);
   });
 
-  it('names the routes to the flow with policy, steps off and gates', async () => {
+  it('names the routes to the flow with their policy', async () => {
     await render('/flows/default');
 
     const routes = [...part('routes').querySelectorAll('.route')].map(linesOf);
     expect(routes).toEqual([
-      'Repository acme/shop | Policy careful · new items start on version 1 | Steps switched off: review, repair | Additional gates: checks-green',
-      'Default route: every other issue | Policy standard · new items start on version 2 | Steps switched off: none | Additional gates: none',
-      'acme/app, label fast | Policy fast · new items start on version 2 | Steps switched off: none | Additional gates: none',
+      'Repository acme/shop | Policy careful · new items start on version 1',
+      'Default route: every other issue | Policy standard · new items start on version 2',
+      'acme/app, label fast | Policy fast · new items start on version 2',
     ]);
     expect(part('routes').querySelector('a')!.getAttribute('href')).toBe('/flows/default/1');
   });
@@ -482,8 +466,6 @@ describe('the panel of a flow', () => {
       'a session',
       'Roles',
       'review',
-      'A policy may switch it off',
-      'Yes',
     ]);
     expect(waysOf('in')).toEqual([
       'implement → review implement to review',
@@ -498,10 +480,10 @@ describe('the panel of a flow', () => {
     expect(lists()).toBe(false);
   });
 
-  it('says that a step has no role and no way in, and may not be switched off', async () => {
+  it('says that a step has no role and no way in', async () => {
     await render('/flows/default/1?step=new');
 
-    expect(facts('step').slice(2)).toEqual(['Roles', 'none', 'A policy may switch it off', 'No']);
+    expect(facts('step').slice(2)).toEqual(['Roles', 'none']);
     expect(linesOf(one('[data-part="in"]'))).toBe('Ways in | None.');
   });
 
@@ -739,7 +721,7 @@ describe('the panel of a flow', () => {
   it('opens the way from every step for a line that stands for it alone', async () => {
     await render('/flows/default/1');
 
-    // The optional step repair is aside: its way to handover is drawn.
+    // The step repair is off the normal way: its way to handover is drawn.
     await click(line('repair', 'handover'));
 
     expect(router().url).toBe('/flows/default/1?from=repair&to=handover');
@@ -752,16 +734,28 @@ describe('the panel of a flow', () => {
   });
 
   it('shows each cause of a line, also the one from every step', async () => {
+    dispatcher.flows = {
+      ...answer,
+      flows: [
+        entry('default', {
+          ...defaultFlow,
+          transitions: [
+            { from: 'repair', to: 'handover', cause: 'a person decides', disturbance: true },
+            ...defaultFlow.transitions,
+          ],
+        }),
+      ],
+    };
     await render('/flows/default/1');
 
-    await click(line('checks', 'handover'));
+    await click(line('repair', 'handover'));
 
-    expect(clean(heading())).toBe('checks → handover');
+    expect(clean(heading())).toBe('repair → handover');
     expect(causes()).toEqual([
-      'Cause checks to handover Disturbance No',
+      'Cause a person decides Disturbance Yes',
       'From every step Cause * to handover Disturbance Yes',
     ]);
-    expect(marks()).toEqual(['checks to handover']);
+    expect(marks()).toEqual(['repair to handover']);
   });
 
   it.each([
@@ -862,7 +856,7 @@ describe('the drawing of a flow', () => {
   const ways = (all?: boolean) =>
     graph(defaultFlow, all).connections.map((c) => `${c.from}>${c.to}`);
 
-  it('has the normal way and the optional steps with their ways', () => {
+  it('has the normal way and the sessions off it with their ways', () => {
     expect(ids()).toContain('repair');
     expect(ids()).not.toContain('closed');
     expect(ways()).toContain('fix>repair');

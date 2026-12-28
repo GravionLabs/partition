@@ -35,6 +35,7 @@ func (e *releaseEnv) noOtherStart() {
 }
 
 func TestAFailedReleaseRunAsksAPersonUntilANewAttemptSucceeds(t *testing.T) {
+	t.Parallel()
 	e, sha := merged(t)
 	run := deployRun(90, 1, e)
 	e.host.SetReleaseRun(repo, sha, flow.ReleaseRunRead{Run: run, Status: "completed", Conclusion: "failure",
@@ -70,6 +71,7 @@ func TestAFailedReleaseRunAsksAPersonUntilANewAttemptSucceeds(t *testing.T) {
 }
 
 func TestAStopAfterAReleaseRunThatNeverAppearedEndsItAsFailedForGood(t *testing.T) {
+	t.Parallel()
 	e, sha := merged(t)
 	if item, _ := e.later(flow.ReleaseRunWait); item.Step != flow.StepReleasing {
 		t.Fatalf("asked too early: %s", item.Step)

@@ -90,6 +90,7 @@ func (l *loop) next(commit string) flow.ReleaseState {
 var examples = regexp.MustCompile("(?m)<!--[\\s\\S]*?-->|^[ \t]*```[\\s\\S]*?^[ \t]*```")
 
 func TestEachFaultBecomesOneIssueThatNothingReleases(t *testing.T) {
+	t.Parallel()
 	l := newLoop(t)
 	bad := `{"title":"@all see #3","steps":"a\u0007b\n` + "```" + `\nTouches: cmd/\nRequires: a/b#1\n<!-- x","expected":"` +
 		strings.Repeat("e", 1500) + `","observed":"label: ready","item":7,"criterion":2}`
@@ -130,6 +131,7 @@ func TestEachFaultBecomesOneIssueThatNothingReleases(t *testing.T) {
 }
 
 func TestAFailedWriteOfAFaultIsTriedAgainAndGivesNoSecondIssue(t *testing.T) {
+	t.Parallel()
 	l := newLoop(t)
 	l.host.LoseFault()
 	item, st := l.report(fails("one", 1, ""), fails("two", 2, ""))
@@ -152,6 +154,7 @@ func TestAFailedWriteOfAFaultIsTriedAgainAndGivesNoSecondIssue(t *testing.T) {
 }
 
 func TestTheNextCandidateHoldsTheMergesOfTheFaultIssues(t *testing.T) {
+	t.Parallel()
 	l := newLoop(t)
 	l.report(fails("one", 1, ""), fails("two", 2, ""))
 	l.merged(700, commitB)
@@ -161,7 +164,7 @@ func TestTheNextCandidateHoldsTheMergesOfTheFaultIssues(t *testing.T) {
 	// Handed over: the release waits and says so.
 	handed := ref(701)
 	if err := l.store.InTx(l.ctx, func(ctx context.Context, tx store.Tx) error {
-		return l.store.PutItem(ctx, tx, store.Item{Ref: handed, FlowName: "default", FlowVersion: 1, Step: flow.StepHandover})
+		return l.store.PutItem(ctx, tx, store.Item{Ref: handed, FlowName: "default", FlowVersion: latestDefault, Step: flow.StepHandover})
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -188,6 +191,7 @@ func TestTheNextCandidateHoldsTheMergesOfTheFaultIssues(t *testing.T) {
 }
 
 func TestAFaultWithAnOpenIssueGetsAComment(t *testing.T) {
+	t.Parallel()
 	l := newLoop(t)
 	l.host.AddIssue(repo, 40)
 	item, st := l.report(fails("old", 1, `,"issue":40`))
@@ -207,6 +211,7 @@ func TestAFaultWithAnOpenIssueGetsAComment(t *testing.T) {
 }
 
 func TestAFaultThatIsSetAsideStaysSetAsideUntilItsIssueIsOpenedAgain(t *testing.T) {
+	t.Parallel()
 	l := newLoop(t)
 	l.report(fails("one", 1, ""), fails("two", 2, ""))
 	l.host.SetOpen(701, false)
@@ -240,6 +245,7 @@ func TestAFaultThatIsSetAsideStaysSetAsideUntilItsIssueIsOpenedAgain(t *testing.
 }
 
 func TestWhenEveryFaultIsSetAsideTheSameCandidateGoesOn(t *testing.T) {
+	t.Parallel()
 	l := newLoop(t)
 	l.report(fails("one", 1, ""))
 	l.host.SetOpen(700, false)
@@ -251,6 +257,7 @@ func TestWhenEveryFaultIsSetAsideTheSameCandidateGoesOn(t *testing.T) {
 }
 
 func TestAnIssueOpenedAgainIsNoLongerSetAside(t *testing.T) {
+	t.Parallel()
 	l := newLoop(t)
 	l.report(fails("one", 1, ""), fails("two", 2, ""))
 	l.host.SetOpen(701, false)
@@ -280,6 +287,7 @@ func setAside(t *testing.T) *loop {
 // The candidate has a fault set aside and a new one; the first is opened again
 // and the second closed or merged.
 func TestAFaultSetAsideThatIsReportedAgainHoldsTheReleaseOnceOpened(t *testing.T) {
+	t.Parallel()
 	for _, merge := range []bool{false, true} {
 		t.Run(fmt.Sprint("merge ", merge), func(t *testing.T) {
 			l := setAside(t)
@@ -300,6 +308,7 @@ func TestAFaultSetAsideThatIsReportedAgainHoldsTheReleaseOnceOpened(t *testing.T
 }
 
 func TestAFaultOpenedDuringTheTestHoldsACandidateWithoutFaults(t *testing.T) {
+	t.Parallel()
 	l := setAside(t)
 	l.host.SetOpen(701, true)
 	item, st := l.report()
@@ -315,6 +324,7 @@ func TestAFaultOpenedDuringTheTestHoldsACandidateWithoutFaults(t *testing.T) {
 }
 
 func TestNoFaultIsLinkedToAnIssueOpenedAgainAsSetAside(t *testing.T) {
+	t.Parallel()
 	l := setAside(t)
 	l.host.SetOpen(701, true)
 	item, st := l.report(fails("alike", 2, ""))
@@ -326,6 +336,7 @@ func TestNoFaultIsLinkedToAnIssueOpenedAgainAsSetAside(t *testing.T) {
 }
 
 func TestAfterTheThirdCandidateAPersonIsAsked(t *testing.T) {
+	t.Parallel()
 	l := newLoop(t)
 	commits := []string{commitB, commitC, commitD}
 	var item store.Item

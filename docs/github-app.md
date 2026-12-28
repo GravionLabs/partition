@@ -1,6 +1,6 @@
 # GitHub as an event source
 
-`partition dispatch` is the only process of partition that reads GitHub for work, package [`internal/github`](../internal/github/). It reads with installation tokens of a GitHub App of your own ([create one](#create-your-app)). Its only writes are the handover of an item, its end, the merge of an approved commit, where configured the close of its issue, the comment of a [report](flow.md#the-report-flow) with the close of its issue, the start of the candidate workflow of a [release](flow.md#releases), the branch, pull request and merge of its candidate the issues and comments of its [faults](flow.md#faults-and-the-loop), the issues and comments about [flaky checks](#flaky-checks), [dependency updates](#dependency-updates) and [dependency alerts](#dependency-alerts), the issues of [proposals](#proposals) and the comments on those of [patterns](flow.md#patterns), the removal of [the plan label](#the-plan-label), the [ready mark and accept label of a recorded release](#a-mark-of-the-app) and the comment on a [conflicting release pull request](flow.md#a-conflicting-release-pull-request) ([flow.md](flow.md)). Your own login is never used by it. Terms: [ready mark](../GLOSSARY.md#ready-mark), [accept label](../GLOSSARY.md#accept-label), [proposal](../GLOSSARY.md#proposal). Every label, line and mark in one place, for the author of an issue: [What partition reads from an issue](issues.md).
+`partition dispatch` is the only process of partition that reads GitHub for work, package [`internal/github`](../internal/github/). It reads with installation tokens of a GitHub App of your own ([create one](#create-your-app)). Its only writes are the handover of an item, its end, the merge of an approved commit, where configured the close of its issue, the comment of a [report](flow.md#the-report-flow) with the close of its issue, the start of the candidate workflow of a [release](flow.md#releases), the branch, pull request and merge of its candidate the issues and comments of its [faults](flow.md#faults-and-the-loop) and of those of [repair sessions](flow.md#repair-sessions), the issues and comments about [flaky checks](#flaky-checks) and [dependency alerts](#dependency-alerts), the issues of [proposals](#proposals) and the comments on those of [patterns](flow.md#patterns), the removal of [the plan label](#the-plan-label), the [ready mark and accept label of a recorded release](#a-mark-of-the-app) and the comment on a [conflicting release pull request](flow.md#a-conflicting-release-pull-request) ([flow.md](flow.md)). Your own login is never used by it. Terms: [ready mark](../GLOSSARY.md#ready-mark), [accept label](../GLOSSARY.md#accept-label), [proposal](../GLOSSARY.md#proposal). Every label, line and mark in one place, for the author of an issue: [What partition reads from an issue](issues.md).
 
 ## Create your app
 
@@ -29,24 +29,20 @@ partition has no app of its own and no default: each instance uses the app of th
 
 | Setting | Value |
 | :-- | :-- |
-| Repository permissions, read | Metadata, Contents, Issues, Pull requests, Checks, Actions, Commit statuses; Dependabot alerts, for the [issue of dependency alerts](#dependency-alerts); Code scanning alerts, for the [issue of code scanning alerts](#code-scanning-alerts); Secret scanning alerts, for the [notice of secret scanning alerts](#secret-scanning-alerts) |
-| Repository permissions, write | Issues, for the handover, the close, the reports, the comment on a release pull request whose conflict a person has to resolve, the issues of flaky checks, of red dependency updates, of dependency alerts and of code scanning alerts, the proposals, the sub-issues of a breakdown with their links, and the faults of releases, and the [close of a released milestone](#requires); Contents and Pull requests, for the merges, the [deletion of the branch of a merged pull request](#the-branch-of-a-merged-pull-request) and the release pull request; Actions, only with a [`--candidate-workflow`](configuration.md#releases), to start it, or with [`merge: train`](flow.md#merge-train), to start failed runs of a train once more ([Merge train](#merge-train)) |
+| Repository permissions, read | Metadata, Contents, Issues, Pull requests, Checks, Actions, Commit statuses; Dependabot alerts, for the [issue of dependency alerts](#dependency-alerts) |
+| Repository permissions, write | Issues, for the handover, the close, the reports, the issues of flaky checks and of dependency alerts, the proposals, the sub-issues of a breakdown with their links, and the faults of releases and repair sessions, and the [close of a released milestone](#requires); Contents and Pull requests, for the merges, the [deletion of the branch of a merged pull request](#the-branch-of-a-merged-pull-request) and the release pull request; Pull requests alone, for the [comment on a release pull request](#the-comment-on-a-release-pull-request) whose conflict a person has to resolve; Actions, only with a [`--candidate-workflow`](configuration.md#releases), to start it, or with [`merge: train`](flow.md#merge-train), to start failed runs of a train once more ([Merge train](#merge-train)) |
 | Subscribed events | Issues, Issue comment, Pull request, Check suite, Check run |
-| Webhook URL | `https://<public host>/webhooks/github`, only once an ingress is open (ADR 0004) |
+| Webhook URL | `https://192.0.2.1/webhooks` for the [delivery log](#the-delivery-log); `https://<public host>/webhooks/github` for a dispatcher GitHub can reach; none with the reader alone |
 | Webhook content type | `application/json` |
-| Webhook secret | the content of `github.webhook_secret_file` |
+| Webhook secret | the content of `github.webhook_secret_file`; none with the delivery log |
 
 The app must be installed on every configured repository and on every repository a `Requires:` line names.
 
-A token is limited to one repository and to read permissions, and is replaced 10 minutes before it expires. The handover and the close use a second token of the repository that may write issues and nothing else, the merge a third that may write contents and pull requests and nothing else, which also [deletes the branch of a merged pull request](#the-branch-of-a-merged-pull-request); a [release](flow.md#the-release-pull-request-and-the-approval) creates and deletes its branch, opens, comments on and closes its pull request and merges it with that third one. The start of a candidate workflow and, with [`merge: train`](flow.md#merge-train), the second start of the failed runs of a [train](#merge-train) use a fourth that may write Actions and nothing else; no other token gets that right. GitHub would also let its holder cancel, rerun and disable workflows. [`partition repo check`](#check-a-repository) alone mints one that may write contents and nothing else, to read the merge settings; it writes nothing with it.
+A token is limited to one repository and to read permissions, and is replaced 10 minutes before it expires. The handover and the close use a second token of the repository that may write issues and nothing else, the merge a third that may write contents and pull requests and nothing else, which also [deletes the branch of a merged pull request](#the-branch-of-a-merged-pull-request); a [release](flow.md#the-release-pull-request-and-the-approval) creates and deletes its branch, opens, comments on and closes its pull request and merges it with that third one. The [comment on a release pull request](#the-comment-on-a-release-pull-request) that needs a person uses one that may write pull requests and nothing else. The start of a candidate workflow and, with [`merge: train`](flow.md#merge-train), the second start of the failed runs of a [train](#merge-train) use another that may write Actions and nothing else; no other token gets that right. GitHub would also let its holder cancel, rerun and disable workflows. [`partition repo check`](#check-a-repository) alone mints one that may write contents and nothing else, to read the merge settings; it writes nothing with it.
 
 **Actions: write** is new with releases. Add it under **Permissions** of the app and accept the request on the installation. Until then a release with a `--candidate-workflow` waits in `building`, and `partition release status` says that the app needs the permission Actions: write.
 
 **Dependabot alerts: read** is new with the [issue of dependency alerts](#dependency-alerts). Add it under **Permissions** of the app and accept the request on the installation. Until then, and where Dependabot alerts are disabled for a repository, no such issue is written, the log says once per start what is missing, and everything else goes on.
-
-**Code scanning alerts: read** (`security_events` in the API) is needed for the [issue of code scanning alerts](#code-scanning-alerts). Add it under **Permissions** of the app and accept the request on the installation. Without it the setting is refused. When it is taken away later, no such issue is written, the log says once per start what is missing, and everything else goes on.
-
-**Secret scanning alerts: read** (`secret_scanning_alerts` in the API) is needed for the [secret scanning alerts](#secret-scanning-alerts). Add it under **Permissions** of the app and accept the request on the installation. Without it the setting is refused. When it is taken away later, the alerts are not read, the log says once per start what is missing, and everything else goes on.
 
 `PARTITION_GITHUB_APP_ID` and `PARTITION_GITHUB_APP_KEY_FILE` come before `github.app_id` and `github.app_key_file`, each on its own. A key file that others can read is refused. No error and no log line shows the key.
 
@@ -117,9 +113,11 @@ The repositories read and their labels are in the store ([configuration.md](conf
 | `github.app_config` | a file shared with another tool that names both, instead of the two keys |
 | `github.session_app_id`, `github.session_app_key_file` | [the session app](#the-session-app) and its key file, mode 0600; both or neither |
 | `github.webhook_secret_file` | a file with mode 0600. Without it the dispatcher runs reader-only and serves no webhook endpoint |
+| `github.ingress` | `reader`, or `deliveries` for the [delivery log](#the-delivery-log); not together with `github.webhook_secret_file` |
+| `github.deliveries_every` | the interval of the reads of that log, default 10 seconds |
 | `github.reconcile` | the interval of the reader, default 5 minutes; set it lower in reader-only operation. `--reconcile` overrides it |
 | `settings labels --accept`, `settings repo set --accept-label` | the accept label of the instance, default `ready`, and of one repository, which overrides it |
-| `settings labels --skip`, `settings repo set --skip-labels` | the skip labels of the instance, default `interactive` and `needs-decision`, and of one repository, which replaces them |
+| `settings labels --skip`, `settings repo set --skip-labels` | the skip labels of the instance, default `interactive`, `needs-decision` and `needs-refinement`, and of one repository, which replaces them |
 | `settings repo set --plan-issues`, `--plan-label` | switch [the plan label](#the-plan-label) on for a repository, and name it, default `partition:plan` |
 | `settings repo set --breakdown-issues`, `--breakdown-label` | switch [the breakdown label](#the-breakdown-label) on for a repository, and name it, default `partition:breakdown` |
 
@@ -134,7 +132,7 @@ The types, their keys, payloads and when each is written are in the [reference o
 - **Releaser.** `item.accepted` names who released the text and whom the item [belongs to](items.md#whom-an-item-belongs-to): the author of the [ready mark](#the-ready-mark) that counts, or for a [mark of the app](#a-mark-of-the-app) the `by` of the newest record of a release of the text that did not end. A record still waiting to be written counts before an older mark. A failed read accepts nothing.
 - **Required tags** of an item's jobs are its `needs:<tag>` labels, in `required_tags` of `item.accepted`.
 - **Labels** of `item.accepted` are all labels of the issue at acceptance, in `labels`; a route with `label` in [configuration.md](configuration.md) matches on them.
-- **Kinds of work.** An issue its [kind](issues.md#labels-that-choose-a-kind-of-work) refuses gets no `item.accepted`: two labels of which one is `flow:research` or `flow:review`; `flow:risky`, `flow:research` or `flow:review` without a route; a research or review issue without a `Cost limit: <amount> USD` line that parses. partition comments once per text and reason, with a first line `<!-- partition: refused <hash> -->`, and reads the issue again at the next change. An acceptance that stands for the text is not judged again, and an item that was taken keeps its kind, so only a report is refused for a changed text without the line.
+- **Kinds of work.** An issue its [kind](issues.md#labels-that-choose-a-kind-of-work) refuses gets no `item.accepted`: two labels of which one is `flow:research` or `flow:review`; `flow:research` or `flow:review` without a route; a research or review issue without a `Cost limit: <amount> USD` line that parses. partition comments once per text and reason, with a first line `<!-- partition: refused <hash> -->`, and reads the issue again at the next change. An acceptance that stands for the text is not judged again, and an item that was taken keeps its kind, so only a report is refused for a changed text without the line.
 - **Cost limit** is `cost_limit_usd` of `item.accepted`: the amount of the line `Cost limit: <amount> USD`, read like `Requires:`. Absent without a line that parses.
 - **Waiting** is `waiting` of `item.accepted`: how many open issues of the same repository wait for the item, directly or through others, each counted once. It orders new items in the queue ([flow.md](flow.md)). It is counted once, right before the acceptance, with conditional reads of `/issues/{n}/dependencies/blocking`: none for an issue that blocks nothing, which the issue itself says, else one per issue on the way that blocks others, at most 20. Beyond that, and when a read fails, it is the number seen until then. It is not counted again, so it may be old: issues closed, opened or linked later do not change it. An event without it stays valid and counts as none.
 - **Paths** are `paths` of `item.accepted`: the files of the lines `Touches:` of the issue, separated by commas. The line is read like `Requires:`, not in a code fence or an HTML comment. A leading `./`, backticks and spaces do not matter, a text in brackets after a path is dropped, and an entry with a space in it is no path. The line is a plan, not a promise; it orders new items in the queue ([flow.md](flow.md)). An event without it stays valid and has no overlap with any item.
@@ -144,7 +142,7 @@ The types, their keys, payloads and when each is written are in the [reference o
 - **A close** is read for every item that is not merged or closed, also after its acceptance was withdrawn: by the webhook `issues` (`closed`), and by the reader, which lists the open issues of the repository once per read and reads those of the items that are not in the list. So the first read after a start finds the issues closed before. A reopened and closed issue gives a new event; without the webhook the reader sees that only when it read the issue as open in between.
 - The same text can be accepted again after a withdrawal, for example when the accept label is set again or a closed issue is opened again. The position of the withdrawal in the log makes the key a new one, and both paths find the same position.
 - What a withdrawal and a new acceptance do to an item is up to its flow ([flow.md](flow.md)).
-- Checks are check suites; a commit status alone gives no `checks.completed`. `PullState` returns both.
+- Checks are check suites; a commit status alone gives no `checks.completed`. `PullState` returns both. Of several runs [the newest counts](#which-run-of-a-workflow-counts).
 - **Only the required checks.** With [`required_checks_only`](configuration.md#merges-that-wait-only-for-the-required-checks) the `checks.completed` with `success` of the pull request of an item comes once the [required checks](#the-required-checks) have passed and no other has failed, not before and without waiting for the rest. One that fails later gives a `checks.completed` with `failure` besides. The source asks once a check suite has completed and none failed, one GraphQL query each time until the log has the success.
 - **The author** of a pull request is in `author` and `author_type` (`Bot` or `User`) of its events. An event without them stays valid.
 - **Failed checks** of `checks.completed` with `failure` are in `failed_checks`: `name` and `url` of the check runs of the head that failed, each name once, at most 20. A cancelled one did not fail. The names are read only for a failed head, with `GET /repos/{repo}/commits/{sha}/check-runs?filter=latest`. A read that fails leaves the field out and does not hold the event back. An event without the field stays valid; the key is the same with and without it, so the names are those of the first time the head was seen red.
@@ -154,7 +152,7 @@ The types, their keys, payloads and when each is written are in the [reference o
 
 partition finds again what it wrote by a mark: its issues and comments, and the removal of [the plan label](#the-plan-label). Anybody can write a mark, another GitHub App too, so a text counts only when the app of the dispatcher wrote it: GitHub names that app in `performed_via_github_app`, by its App ID or client ID. Where GitHub names no app, the login of the app's bot, `<slug>[bot]`, decides; the dispatcher reads the slug with `GET /app`, once per start and only then. A failed read is an error, so nothing is written a second time. A text of another app or bot counts like that of a person without rights, and texts partition wrote with its app before this rule count as before.
 
-Three things are a person's and not the app's (but for the [merge the dispatcher takes back itself](#a-merge-that-is-taken-back)), since `partition` writes them with their login: the [ready mark of `partition issue ready`](#the-ready-mark), the [revert and the comment on its issue](#taking-a-merge-back), and the withdrawal of a release.
+Three things are a person's and not the app's, since `partition` writes them with their login: the [ready mark of `partition issue ready`](#the-ready-mark), the [revert and the comment on its issue](#taking-a-merge-back), and the withdrawal of a release.
 
 ## The plan label
 
@@ -197,7 +195,7 @@ The comments of an open collecting issue of a run that is not closed are read at
 
 A check that failed and later passed on the same commit is flaky. The log shows it when the head turns green after it was red: for each check of `failed_checks` one `check.flaky`, once per check and commit, with `repo`, `check`, `url`, `commit`, `pull`, `item` and `failed_at`. It is an event of the repository, not of an item, so it wakes no flow, and no flow decides differently because of it.
 
-**What is not found.** A head turns from red to green only when somebody runs its checks again: the flow answers a red head with a fix session, which pushes a new one. So partition finds what a person or a repair session ran again, not every flaky test. It also finds none when:
+**What is not found.** A head turns from red to green only when somebody runs its checks again or a newer run of the same workflow passes: the flow answers a red head with a fix session, which pushes a new one. So partition finds what ran again, not every flaky test, and also a check that passed after an edit of the description. It also finds none when:
 
 - the check passed on another commit, or was cancelled rather than failed;
 - the head stayed red because another check still failed;
@@ -218,22 +216,6 @@ With `--flaky-issues` on for a repository ([configuration.md](configuration.md))
 
 The record of what was told is the event `check.flaky_reported` of the source `dispatcher`. The calls are `GET /repos/{repo}/issues?state=open` and, for an open one, its comments, only when there is a case to tell.
 
-## Dependency updates
-
-A pull request of a bot that updates dependencies belongs to no item. With `--dependency-issues` on for a repository ([configuration.md](configuration.md)), the dispatcher writes one issue for it when the checks of its head completed with a failure. It counts when its author is a bot, its branch is in the same repository and starts with `renovate/` or `dependabot/`, and its base is the `base` of the repository. A green one gives no issue: a person merges it.
-
-The issue has the label `dependencies` and nothing that marks it as ready: a person reads it and marks it as ready. It names the pull request, its head and the failed checks with their runs, asks for the updates on a branch and pull request of their own, not on the branch of the bot, and has the files of the pull request in a `Touches:` line.
-
-- The title of the pull request, names of checks and files are data: set as code, without control and invisible characters and without a way to open an HTML comment. A title or name is cut to 200 characters and a URL longer than 500 is left out. At most 50 files are named; one with a space, a comma or a backtick is counted instead.
-- While the [base](#the-base) is red no issue is written; it follows when the base is green and the head is still red. A repository that is switched off gets no new issue.
-- One pull request gets one issue, also after it was closed. The first line of its body is a mark, `<!-- partition:dependency pull=<n> head=<commit> -->`, by which a stop between the write and its record makes no second one; only an issue of [partition's app](#what-counts-as-a-text-of-partition) counts. The body is never edited.
-- While the issue is open, a new red head gives a comment, and one comment says when the pull request is merged, closed or green. There is at most one comment a day; news that has to wait is told when the day is over, as it holds then. A closed issue gets none.
-- A failed write is tried again after 1 minute, doubling up to 1 hour. Switching the setting on also writes the issues of the updates that are open and red. Switching it off ends the comments too.
-
-A head the log saw before the author was recorded is checked by reading the pull request before the issue is written.
-
-The record of what was told is the event `dependency.reported` of the source `dispatcher`, with `repo`, `pull`, `head`, `issue` and `news`: `due` right before an issue is created, `red`, `green`, `merged` or `closed` for what was told, `none` when there was no issue to tell, and `not_one` for a pull request that is no update of a bot. The calls, only when there is something to tell, are `GET /repos/{repo}/pulls/{n}`, `GET /repos/{repo}/issues?state=all&since=…` and `GET /repos/{repo}/pulls/{n}/files` before an issue, `GET /repos/{repo}/issues/{n}` and its comments before a comment, `POST /repos/{repo}/issues` and `POST` of a comment. The writes use the token that writes issues.
-
 ## Dependency alerts
 
 With the same `--dependency-issues` the dispatcher also reads the open [Dependabot alerts](https://docs.github.com/en/code-security/dependabot/dependabot-alerts/about-dependabot-alerts) of the repository, at most once an hour and only while the repository is switched on. An alert is due 7 days after it was created and only when a fixed version exists; until then the update bot has its turn. The due alerts that no issue names get **one** issue, since their fixes change the same lock files. While such an issue is open no second one is written; alerts that come later wait for the next.
@@ -241,35 +223,11 @@ With the same `--dependency-issues` the dispatcher also reads the open [Dependab
 The issue has the label `dependencies` and nothing that marks it as ready: a person marks it as ready. It names per package the vulnerable ranges, the first fixed version, the severity, the manifest and the advisories, and has the manifests in its `Touches:` line. Its criteria: the lock file of the `base` has no version in a reported range, the repository's own minimum age of releases is kept, and an override names its reason and when it can go. Alerts describe the default branch only, so the issue asks to look at the `base` first: an alert stays open after its fix is merged there, until the next release. It may stand in a public repository: it names published advisories of packages of a lock file.
 
 - The first line of the body is a mark, `<!-- partition:dependency-alerts numbers=<n>,… -->`, that names the alerts. An alert that an issue of [partition's app](#what-counts-as-a-text-of-partition) names, open or closed, is not told again. The body is never edited, and the issue gets no comment.
-- Names, ranges, versions and paths are data, written as those of a [dependency update](#dependency-updates). An advisory is linked only by a well-formed GHSA id.
+- Names, ranges, versions and paths are data: set as code, without control and invisible characters and without a way to open an HTML comment; a name is cut to 200 characters. A path with a space, a comma or a backtick is counted in the `Touches:` line instead of named, and that line names at most 50 files. An advisory is linked only by a well-formed GHSA id.
 - A body holds only so many alerts: those that do not fit are counted in it and wait for the next issue.
 - A failed read or write is tried again with the next read, an hour later.
 
 The log has the events `dependency.alerts_read`, with `repo` and `at`, before each read, and `dependency.alerts_reported`, with `repo`, `issue` and `alerts`, for what an issue names; both of the source `dispatcher`. The calls are `GET /repos/{repo}/dependabot/alerts?state=open`, and only when an alert is due that the log names no issue for, `GET /repos/{repo}/issues?state=open`, `GET /repos/{repo}/issues?state=all&since=…` and `POST /repos/{repo}/issues`.
-
-## Code scanning alerts
-
-With `--code-scanning-issues` on for a repository ( [configuration.md](configuration.md)) the dispatcher reads the open [code scanning alerts](https://docs.github.com/en/code-security/code-scanning/managing-code-scanning-alerts/about-code-scanning-alerts) of the default branch, at most once an hour and only while the repository is switched on. An alert is due when its severity is at least the configured one (default `high`) and it was created at least the configured number of days ago (default 7). The severity is the security severity of the alert; an alert without one counts as `high` for a rule of severity `error`, `medium` for `warning` and `low` for `note`. The due alerts that no issue counts get **one** issue. While such an issue is open no second one is written; alerts that come later wait for the next.
-
-The issue has the label of the setting (default `security`) and nothing that marks it as ready: a person marks it as ready. A security flaw goes into no public issue, as with a [report](flow.md#the-report-flow):
-
-- Unless GitHub says that the repository is private, the issue holds only the count of the alerts, their severities and a link to the alerts tab: no rule, no file, no line. Without that answer nothing is written.
-- In a private repository it also names each alert with its link, rule, file and line, and has the files in a `Touches:` line. The issue stays as it is when the repository is made public later: look at it, and at the others, before that.
-
-The first line of the body is a mark, `<!-- partition:code-scanning batch=<time> -->`, which names no alert; by it an issue written right before a stop is found again. Only an issue of [partition's app](#what-counts-as-a-text-of-partition) counts. The body is never edited, and the issue gets no comment. An alert that an issue counts is not told again, also after the issue was closed or the alert reopened. A failed read or write is tried again with the next read, an hour later. partition neither fixes nor closes an alert.
-
-The log has the events `code_scanning.read`, with `repo` and `at`, before each read, `code_scanning.due`, with `repo`, `batch`, `alerts` and `at`, before an issue is written, and `code_scanning.reported`, with `issue` besides, once it is; all of the source `dispatcher`, with numbers of alerts and nothing that says where one is. The calls per read are `GET /repos/{repo}/code-scanning/alerts?state=open`, conditional, one per page of 100; only when an alert is due that no issue counts, `GET /repos/{repo}/issues?state=open` and, while a batch has no issue on record, `GET /repos/{repo}/issues?state=all&since=…`; and only for an issue to write, `GET /repos/{repo}`, for whether it is private, and `POST /repos/{repo}/issues`. The write uses the token that writes issues. Switching the setting on also calls `GET /repos/{repo}/installation`, for the permission.
-
-## Secret scanning alerts
-
-With `--secret-scanning-alerts` on for a repository (the setting `secret_scanning`, [configuration.md](configuration.md)) the dispatcher reads the open [secret scanning alerts](https://docs.github.com/en/code-security/secret-scanning/introduction/about-secret-scanning) of the repository, at most once an hour and only while the repository is switched on. A security flaw goes to no public place: **no issue is written**, in a public and in a private repository. Instead
-
-- the [notifier](configuration.md#notifications) sends one message when a read finds alerts that the read before did not have, also an alert that was resolved and then reopened. The message names the repository and links its list of alerts, which GitHub shows only to those who may see it. It holds no secret, no type, no place and no number of an alert. Without `notify.url_file` nothing is sent, and an alert found then is not told later,
-- the [state](read.md#secret-scanning-alerts) counts the open alerts of the repository.
-
-The alerts are those GitHub lists by default; [generic patterns](https://docs.github.com/en/code-security/secret-scanning/introduction/supported-secret-scanning-patterns), which its API lists only when they are named, are not read. GitHub is asked to leave the secrets out of its answer (`hide_secret=true`), and of what it answers only the numbers of the alerts are kept. A failed read is tried again with the next one, an hour later, and leaves the count as it was; so do a missing permission and secret scanning that is not enabled. partition neither fixes nor closes an alert.
-
-The log has the events `secret_scanning.read`, with `repo` and `at`, before each read, and `secret_scanning.open`, with `repo`, `at`, `alerts` (the numbers of the open ones) and `new`, when they changed; both of the source `dispatcher`. The call is `GET /repos/{repo}/secret-scanning/alerts?state=open`, conditional, one per page of 100. Switching the setting on also calls `GET /repos/{repo}/installation`, for the permission.
 
 ## Proposals
 
@@ -304,9 +262,27 @@ Calls per read and repository, on top of the list of open pull requests the read
 
 With unmoved heads and a known answer the ref answers 304 and no query is asked, so it costs no quota.
 
-## Faults of releases
+### The comment on a release pull request
+
+When a release pull request [needs a person](flow.md#a-conflicting-release-pull-request), the dispatcher says so in a comment on it. GitHub writes a comment on a pull request through the path of an issue (`POST /repos/{repo}/issues/{n}/comments`), but answers a token that may write issues only with 403 "Resource not accessible by integration". So this comment has a token of its own that asks for **Pull requests: write** and nothing else. The app has that permission for the merges, so nothing is to be added to it. Every other comment of the app goes to an issue, with the token that writes issues, except the one that says why a [release pull request](#release-pull-requests) of partition is closed, which has the token of the merge.
+
+Before the comment the dispatcher asks whether the pull request is open (`GET /repos/{repo}/pulls/{n}`). How an owed comment ends:
+
+| Case | What happens |
+| :-- | :-- |
+| written | `release.sync_commented` |
+| the pull request is closed or merged | nothing is written: `release.sync_comment_dropped` with the `code` `closed` |
+| 403 that is no rate limit, or the installation does not grant the permission | given up: the same event with `forbidden` |
+| 404 or 410 | given up: the same event with `not_found` |
+| a rate limit, which GitHub answers with 403 or 429, and every other failure | tried again with a growing wait, at most an hour |
+
+A comment that is given up is not tried again, also not after a restart or once the permission is there. The [state](read.md#release-pull-requests-nobody-was-told-about) shows it with what needs a person.
+
+## Faults of releases and repairs
 
 For a [release](flow.md#faults-and-the-loop) the dispatcher writes each fault as an issue of the app with the label `bug` and no label that makes it ready, or as a comment on the open issue that has it. The first line of the body or comment is a mark, `<!-- partition:fault release=<n> fault=<candidate>/<number> -->`. Only a text of [partition's app](#what-counts-as-a-text-of-partition) with the mark in its first line counts.
+
+The faults a [repair session](flow.md#repair-sessions) reports are written the same way, with the mark `<!-- partition:fault item=<n> fault=<position of the event>/<number> -->`. The number 0 is that of the comment on the item that names the faults over the limit.
 
 The calls are `GET /repos/{repo}/issues?state=all&since=…` before a write, `GET /repos/{repo}/issues/{n}` for the known fault issues, `POST /repos/{repo}/issues`, and the comments of an issue (`GET` and `POST`). They use the token that writes issues.
 
@@ -358,8 +334,10 @@ Both forms of the command, with and without `--check`, also name what the text o
 
 - a list below a heading `Acceptance criteria`, the one the [test of a release candidate](flow.md#the-test-of-a-candidate) reads;
 - a `Touches:` line that names a path;
-- a line `Level: low`, `medium` or `high`;
-- a line `Size: S`, `M` or `L`.
+- a `Tests:` line that says what tests the change;
+- a line `Level: low`, `medium` or `high`, the risk.
+
+`Size: S`, `M` or `L` and `Tier: fast`, `standard` or `strong` are voluntary.
 
 These are rules of form ([what partition reads from an issue](issues.md#lines)): a part that stands only in a code fence or an HTML comment counts as missing. They are warnings, not reasons: what is accepted or marked and the exit status stay the same, and without `--check` they are shown before the question, with `--yes` too. An issue for the [report flow](flow.md#the-report-flow) or for a [plan](flow.md#planning-an-issue) needs none of these parts; the command does not know the routes, so it cannot leave them out. They cost no further request.
 
@@ -388,10 +366,6 @@ The dispatcher first records the release, `issue.released` with the issue, the h
 
 Repair what is small with a new issue; take back a change that is wrong as a whole, or when the base has to be good again at once.
 
-### A merge that is taken back
-
-With [`--red-base-revert`](flow.md#the-revert-of-a-red-base) the dispatcher takes a merge back itself, with the GitHub App. The app needs **Contents: write** and **Pull requests: write**, which it has for the merges, and no new permission: it opens the revert with `revertPullRequest` and merges it with the same token, as it merges every pull request, so rulesets and required checks hold for it. It reads the checks of the commits of the base as it reads those of its head. A revert it finds again must have been opened by the app: a pull request of anybody else that carries its mark is never merged.
-
 ## The base
 
 The reader records when the `base` of a repository turns red or green. Red and green are those of the merge, one function of the checks counted by state ([the code host](#the-code-host)); a head that is neither, as with cancelled or running checks, writes nothing and does not end a red base. The events belong to the repository, not to an item (the number 0 in the key), and only a change of the state is written, so reading again or restarting adds none. `partition report` counts them ([report.md](report.md#report)), and with `--red-base-issues` a red base starts a [task](flow.md#a-red-base-leads-to-a-bug-issue). Webhooks do not read the base.
@@ -414,7 +388,7 @@ Calls per read and repository:
 | :-- | :-- | :-- |
 | `GET /repos/{repo}/git/ref/heads/{branch}` | every read | REST, conditional |
 | `GET /repos/{repo}/commits/{sha}/check-runs?filter=latest`, one per 100 check runs | every read | REST, conditional |
-| `GET /repos/{repo}/commits/{sha}/check-suites?app_id=15368`, those of GitHub Actions, one per 100 | every read | REST, conditional |
+| `GET /repos/{repo}/actions/runs?head_sha={sha}`, the runs of the workflows, one per 100 | every read | REST, conditional |
 | `GET /repos/{repo}/commits/{sha}/status`, one per 100 statuses | every read | REST, conditional |
 | GraphQL `baseHistory`, one query | only when the base turns red | GraphQL |
 
@@ -439,9 +413,37 @@ An unchanged list answers with 304, which costs no quota. In the counts it is pa
 
 ## The two paths
 
-- **Webhook** `POST /webhooks/github`: the `X-Hub-Signature-256` HMAC is checked first; a wrong or missing one is 401. An item and checks are read again from the API, a pull request event is taken from the payload. A failed read or append is 500. GitHub does not resend a failed delivery by itself; the reader makes up for it.
+The reader always runs. Beside it changes can arrive as webhooks, posted or read from the [delivery log](#the-delivery-log).
+
+- **Webhook** `POST /webhooks/github`: the `X-Hub-Signature-256` HMAC is checked first; a wrong or missing one is 401. An item, a pull request and checks are read again from the API. A failed read or append is 500. GitHub does not resend a failed delivery by itself; the reader makes up for it.
 - **Reader**: once at start and every interval it lists the open issues with the accept label of each repository and the open pull requests, and with [the plan label](#the-plan-label) on those with that label, with `--breakdown-issues` those with [the breakdown label](#the-breakdown-label), reads the issues that have a [priority](queue.md#priority-of-an-issue) and the open blockers of the high ones, at most 100 issues, looks again at accepted items and open pull requests the lists no longer hold, and reads the check suites of each open head, [the conflicts of release pull requests](#conflicts-of-release-pull-requests), [the base](#the-base) and [the bug issues](#bug-issues). After a close by the dispatcher it reads that repository at once, see [the close](#the-close). Every read is conditional (ETag per route and token); a 304 costs no quota and uses the cached answer.
   Beside these rounds it looks after the **handed-over items** on an interval of its own. A person merges their pull requests, and without webhooks a whole round may pass before the merge is found. So at start and every 15 seconds the reader reads the pull request of each item in the step `handover` (`GET /repos/{repo}/pulls/{n}`) and records a merge as `pull_request.merged`, a close without a merge as `pull_request.closed`. A merge by a person is so seen within 15 seconds, however long a round takes. The number of the pull request is that of the state of the item, else of its last `pull_request.*` event; one the log holds as merged or closed is not read, so without a handed-over item with an open pull request nothing is read. The reads are conditional, so one without a change costs no quota. The events and their keys are those of the other paths, so a merge that several of them see is one event. During a rate limit none of these reads is made until its reset.
+
+### The delivery log
+
+With `github.ingress: deliveries` changes arrive within seconds although GitHub cannot reach the dispatcher ([ADR 0004](adr/0004-events-dispatcher-workers-and-jobs.md)). GitHub keeps every delivery of the webhook of the app with its payload, also when the URL never answers. The dispatcher reads this log and handles each new delivery as a posted webhook, so the events and their keys are the same.
+
+Set it up in the settings of the app:
+
+1. Under **Webhook**, switch **Active** on and set the URL to `https://192.0.2.1/webhooks`. GitHub posts every payload, those of private repositories too, to this URL. The address is reserved for documentation and leads to nobody; never enter a host that is not yours. A webhook secret is not needed.
+2. Under **Permissions & events**, subscribe to the events of the [settings of the app](#settings-of-the-app).
+3. In `partition.yaml`:
+
+   ```yaml
+   github:
+     ingress: deliveries
+   ```
+
+How it works:
+
+- Every 10 seconds (`github.deliveries_every`) it asks `GET /app/hook/deliveries` with the token of the app itself. When nothing is new, the answer is a 304. The payload is read, one call each, only for an event and a repository the dispatcher uses. The repository has only its number in the list, so one payload of a repository the dispatcher does not use is read once per start.
+- A delivery only says where to look: the issue, the pull request or the checks are read again, so an old delivery changes nothing. One that fails is tried again at each read and holds up no other one. After 10 minutes the dispatcher leaves it to the reader and logs `a delivery is left to the reader`.
+- No position is stored. A start begins with a round of the reader and with the deliveries since 2 minutes before it; one that was handled before adds no event. After a gap of more than 1,000 deliveries the older ones are left to the reader too.
+- A rate limit of the log holds back only the log, until its reset.
+- The reader goes on as before. A change that is in no delivery, such as a check on a pull request of a fork, becomes an event with its next round.
+- An empty log is logged once, `the delivery log is empty`: then the webhook of the app is not active or has no events.
+
+The calls are counted as `GET /app/hook/deliveries` and `GET /app/hook/deliveries/{id}` with the token `app:deliveries`; the events are counted as `webhook`. To go back, remove the key.
 
 ### The candidates from pinax
 
@@ -462,7 +464,7 @@ Once an hour, and when it stops, it also appends the calls since the last such r
 
 ## The handover
 
-`Handover(item, reason)` adds the label `agent:handover` to the issue and one comment with the reason. A label added twice changes nothing, so a retry after a failed comment adds no second label. `Mark(item)` adds the label alone, without a comment. `Resume(item)` removes the label when a person gives the item back, the item ends because its issue is closed or it [waits only for blockers](handover.md#when-the-item-only-waits-for-a-blocker) after its release; one that is gone already is no error. `Mirror` writes nothing: an issue has no status.
+`Handover(item, reason)` adds the label `agent:handover` to the issue and one comment with the reason. A label added twice changes nothing, so a retry after a failed comment adds no second label. `Mark(item)` adds the label alone, without a comment. `Resume(item)` removes the label when a person gives the item back, the item ends because its issue is closed or it [waits only for blockers](handover.md#when-the-item-only-waits-for-a-blocker) after its release; one that is gone already is no error.
 
 ## The close
 
@@ -514,11 +516,22 @@ git never deletes a local branch by itself. `scripts/prune-branches.sh` does it 
 
 ## The code host
 
-`CarriesPictures(repo, pr)` keeps the branch of the [pictures](flow.md#pictures-of-a-change) out of a merge. It reads `GET /repos/{repo}/git/ref/heads/partition/pictures` and ends there without the branch. Else it compares the branch with the head (`GET /repos/{repo}/compare/{sha}...{head}`); a common commit that `compare` of the base does not hold refuses the merge. It then reads the files of the pull request and, when one adds or changes a picture, the tree of the branch.
+`CarriesPictures(repo, pr)` keeps the [branch of the pictures](flow.md#the-branch-of-the-pictures) out of a merge. It reads `GET /repos/{repo}/git/ref/heads/partition/pictures` and ends there without the branch. Else it compares the branch with the head (`GET /repos/{repo}/compare/{sha}...{head}`); a common commit that `compare` of the base does not hold refuses the merge. It then reads the files of the pull request and, when one adds or changes a picture, the tree of the branch.
 
-`MissingPictures(repo, pr)` serves the [pictures of a change](flow.md#pictures-of-a-change): `GET /repos/{repo}/pulls/{n}/files`, held to the head like the read for workflow files, and, only when a named path changed, `GET /repos/{repo}/pulls/{n}` for the description, whose links it holds against the pictures the approval names. More files than GitHub lists count as a change of the paths.
 
 `PullState(repo, pr)` returns state, head commit, mergeable state, the number of changed files, the check runs and commit statuses of the head and the checks of the base, counted by state, in one GraphQL query, and in the same query the names of the failed checks of the head and of the base: a check that failed, not one that was cancelled, each name once. It fails when the checks of the head are more than 100 or belong to another commit than the head. `PullFacts` turns it into the facts the merge judges: the checks of the head are `success` when there are some and every one has finished with `SUCCESS`, `NEUTRAL` or `SKIPPED`, `failure` as soon as one has finished otherwise, also cancelled, and empty while one runs or none has started.
+
+### Which run of a workflow counts
+
+A workflow can run more than once for one commit, for example on `opened` and again on `edited`. Of the runs of one workflow with the same event and commit only the newest counts, the one with the highest run number. This holds for `checks.completed` and its `failed_checks`, for `checks-green`, for the base and for the commits of a release:
+
+- A newer run that has not ended is waited for. One that ended without passing before it had a check, such as with `startup_failure`, counts as a check with the name of the workflow.
+- A newer run whose jobs were all skipped counts too, so give a job that must pass no `if:` that skips it on such an event.
+- A run started again keeps its number.
+- Two workflows never replace each other, also with jobs of the same name, nor do two events of one workflow, such as `push` and `pull_request`: they can test different code.
+- A check of another app and a commit status always count.
+
+The check suites of REST do not name their workflow. So the source also reads `GET /repos/{repo}/actions/runs?head_sha={sha}`, conditionally, when a head has more than one suite of GitHub Actions and one has not passed; `NotStartedChecks` does when the checks come from more than one run. This needs **Actions: read**. With more than 100 runs for a commit the queries leave out none, and of a base with more than 100 checks those beyond still count.
 
 ### Jobs GitHub did not start
 
@@ -532,13 +545,13 @@ For an item of a repository with [`required_checks_only`](configuration.md#merge
 
 The checks of the base are judged by what they show about its code, not by GitHub's combined state, which is `FAILURE` for a cancelled check too:
 
-- `failure` with at least one check that is `FAILURE`, `TIMED_OUT`, `STARTUP_FAILURE`, `ACTION_REQUIRED` or, for a commit status, `ERROR`. A failure counts even when another run of the same name, repeated or in parallel, passed or was cancelled: one run that failed shows a fault, if only a flaky test.
+- `failure` with at least one check that is `FAILURE`, `TIMED_OUT`, `STARTUP_FAILURE`, `ACTION_REQUIRED` or, for a commit status, `ERROR`. A failure counts even when another run of the same name, repeated or in parallel, passed or was cancelled: one run that failed shows a fault, if only a flaky test. Only a run that [a newer one](#which-run-of-a-workflow-counts) replaced does not.
 - `success` when at least one is `SUCCESS` or `NEUTRAL` and the others are too or are `SKIPPED`.
 - Empty, so unknown, otherwise: a check that is `CANCELLED`, `STALE` or still runs shows nothing, and neither do skipped checks alone.
 
 A run of a workflow of GitHub Actions counts beside its checks (its check suite; those of other apps do not): one that has not ended is a check that still runs, one that was cancelled a cancelled check. A run that waits for its concurrency group, or that a newer one dropped from it, has no checks of its own, and without this a commit whose other workflows passed would be green although its tests never ran.
 
-The counts cover all checks of the base, also more than 100. The names come from the first 100: of a base with more, no name is read, and `default` then [decides without them](flow.md#the-default-flow).
+The counts of the base go beyond 100 checks. The names come from the first 100: of a base with more, no name is read, and `default` then [decides without them](flow.md#the-default-flow).
 
 ## Merge train
 
