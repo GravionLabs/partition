@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/GravionLabs/partition/internal/protocol"
 	"github.com/jackc/pgx/v5"
 )
 
@@ -26,6 +27,34 @@ func (w InWork) limited(repo string) bool {
 	return ok && w.Accepted != ""
 }
 
+// openItemsBound returns which bound of the items in work keeps a new one from
+// its start, a protocol.OpenItems code, given the steps of those in work; empty
+// when it may start. An item at the step merging only waits for its merge and
+// takes no place of the limit, so that all together are at most twice the
+// limit. While the base is red nothing is merged and each takes a place.
+func openItemsBound(limit int, steps []string, merging string, baseRed bool) string {
+	places := 0
+	for _, step := range steps {
+		if baseRed || merging == "" || step != merging {
+			places++
+		}
+	}
+	switch {
+	case places >= limit:
+		return protocol.OpenItemsPlaces
+	case len(steps) >= 2*limit:
+		return protocol.OpenItemsAll
+	}
+	return ""
+}
+
+// hold says what keeps an item from its first session: a pause of new items,
+// else the bound of the items in work, a protocol.OpenItems code.
+type hold struct {
+	paused bool
+	bound  string
+}
+
 // dropAboveLimit takes the jobs a limit of open items holds back out of the
 // candidates of a claim. When there may be one, claims run one at a time until
 // the transaction ends, so that two that happen together do not pass the limit.
@@ -44,14 +73,17 @@ func dropAboveLimit(ctx context.Context, tx pgx.Tx, work InWork, candidates []*c
 	if err != nil {
 		return nil, err
 	}
-	return slices.DeleteFunc(candidates, func(c *candidate) bool { return held[c.item] }), nil
+	return slices.DeleteFunc(candidates, func(c *candidate) bool {
+		_, ok := held[c.item]
+		return ok
+	}), nil
 }
 
-// aboveLimitTx returns which of the items the limit of open items of their
-// repository or a pause of new items keeps from their first session: issues no
-// session was ever started of, in a repository that is paused so or has as many
-// items in work as its limit or more. An item that was started goes on.
-func aboveLimitTx(ctx context.Context, tx pgx.Tx, work InWork, items []ItemRef) (map[ItemRef]bool, error) {
+// aboveLimitTx returns what keeps items from their first session, by the items
+// that are held: issues no session was ever started of, in a repository with a
+// pause of new items or at a bound of its items in work, see openItemsBound. An
+// item that was started goes on.
+func aboveLimitTx(ctx context.Context, tx pgx.Tx, work InWork, items []ItemRef) (map[ItemRef]hold, error) {
 	var repos []string
 	var numbers []int
 	for _, item := range items {
@@ -59,7 +91,7 @@ func aboveLimitTx(ctx context.Context, tx pgx.Tx, work InWork, items []ItemRef) 
 			repos, numbers = append(repos, item.Repo), append(numbers, item.Number)
 		}
 	}
-	held := map[ItemRef]bool{}
+	held := map[ItemRef]hold{}
 	if len(repos) == 0 {
 		return held, nil
 	}
@@ -80,7 +112,7 @@ func aboveLimitTx(ctx context.Context, tx pgx.Tx, work InWork, items []ItemRef) 
 	fresh = slices.DeleteFunc(fresh, func(item ItemRef) bool {
 		_, paused := work.pauses.CoveringNewItems(item.Repo)
 		if paused {
-			held[item] = true
+			held[item] = hold{paused: true}
 		}
 		return paused
 	})
@@ -88,17 +120,25 @@ func aboveLimitTx(ctx context.Context, tx pgx.Tx, work InWork, items []ItemRef) 
 		return held, nil
 	}
 	slices.Sort(repos)
-	open, err := itemsInWorkTx(ctx, tx, work, slices.Compact(repos), false)
+	repos = slices.Compact(repos)
+	open, err := itemsInWorkTx(ctx, tx, work, repos, false)
 	if err != nil {
 		return nil, err
 	}
-	count := map[string]int{}
+	steps := map[string][]string{}
 	for _, w := range open {
-		count[strings.ToLower(w.item.Repo)]++
+		repo := strings.ToLower(w.item.Repo)
+		steps[repo] = append(steps[repo], w.step)
+	}
+	phases, err := redPhasesTx(ctx, tx, repos)
+	if err != nil {
+		return nil, err
 	}
 	for _, item := range fresh {
 		repo := strings.ToLower(item.Repo)
-		held[item] = count[repo] >= work.Limits[repo]
+		if bound := openItemsBound(work.Limits[repo], steps[repo], work.Merging, phases[item.Repo] != ""); bound != "" {
+			held[item] = hold{bound: bound}
+		}
 	}
 	return held, nil
 }

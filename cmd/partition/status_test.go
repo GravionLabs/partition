@@ -452,9 +452,13 @@ func TestStatusWordsTheReasonsOfARight(t *testing.T) {
 		protocol.WaitNotGranted:     "the repository is not granted to its user (not_granted)",
 		protocol.WaitNoFreeSlot:     "no_free_slot",
 	} {
-		if got := waitText(reason); got != want {
+		if got := waitText(reason, ""); got != want {
 			t.Errorf("%s: %q, want %q", reason, got, want)
 		}
+	}
+	want := "its repository has twice as many items in work as its limit, with those that wait for their merge (open_items_limit)"
+	if got := waitText(protocol.WaitOpenItemsLimit, protocol.OpenItemsAll); got != want {
+		t.Errorf("at twice the limit: %q, want %q", got, want)
 	}
 }
 

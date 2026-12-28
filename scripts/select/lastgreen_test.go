@@ -140,7 +140,7 @@ func TestTheThirdOfThreePushesChecksTheSecond(t *testing.T) {
 	// which no other run can get, as theirs start with ci-refs/.
 	const pushes = "github.event_name == 'push' && !inputs.full && github.ref == 'refs/heads/release/next'"
 	want := "${{ " + pushes + " && 'ci-push-release-next' || format('ci-{0}-{1}-{2}', github.ref, inputs.ref, " +
-		"github.event_name == 'push' && !inputs.full && github.sha || '') }}"
+		"github.event_name == 'push' && !inputs.full && github.sha || github.event.action == 'labeled' && 'labeled' || '') }}"
 	if w.Concurrency.Group != want {
 		t.Errorf("the group is %q, want %q", w.Concurrency.Group, want)
 	}

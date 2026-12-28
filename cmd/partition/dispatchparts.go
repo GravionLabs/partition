@@ -223,6 +223,7 @@ func newDispatchReactor(gh *githubSettings, source *github.Source, s *dispatchSt
 	if gh != nil {
 		opts.Closed = source.Wake
 		opts.Tracker, opts.CodeHost, opts.Trains = gh.client, gh.client, gh.client
+		opts.Gate = gh.client
 		opts.Issues, opts.Plans, opts.Proposals = gh.client, gh.client, gh.client
 		opts.Dependencies = gh.client
 		opts.Releases, opts.Sync, opts.Onboard = gh.client, gh.client, gh.client

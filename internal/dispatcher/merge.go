@@ -69,21 +69,9 @@ func (r *Reactor) closeMerged(ctx context.Context, tx store.Tx, before store.Ite
 	if merged.BaseRef != "" && policy.Base != "" && merged.BaseRef != policy.Base {
 		return nil
 	}
-	if before.Step != flow.StepHandover && len(before.State) > 0 {
-		var st struct {
-			Pull   int `json:"pull"`
-			Opened *struct {
-				Pull int `json:"pull"`
-			} `json:"opened"`
-		}
-		if err := json.Unmarshal(before.State, &st); err != nil {
-			return fmt.Errorf("the state of %s: %w", before.Ref, err)
-		}
-		if st.Pull == 0 && st.Opened != nil {
-			st.Pull = st.Opened.Pull
-		}
-		if st.Pull != 0 && st.Pull != merged.Pull {
-			return nil
+	if before.Step != flow.StepHandover {
+		if pull, err := pullOf(before); err != nil || pull != 0 && pull != merged.Pull {
+			return err
 		}
 	}
 	// The clean-up of a replay run closes its issues as not planned, so none
@@ -210,6 +198,12 @@ type mergeRequest struct {
 	// refused, when set, is told why the merge did not get on the train of its
 	// base.
 	refused func(base, reason string)
+	// trainRun is the run of CI that was green for the merge train this merge is
+	// out of, empty for any other merge.
+	trainRun string
+	// awaits, when set, notes that the merge waits for the whole gate, and
+	// reports false once it waited too long.
+	awaits func() bool
 }
 
 // withdrawnSince reports whether the issue of an item was taken back after the
@@ -261,6 +255,7 @@ func (r *Reactor) guarded(held store.Held, ref store.ItemRef, m pendingMerge) pe
 	m.replay = func(ctx context.Context) (branch string, marked bool, err error) {
 		return r.replayBranch(ctx, held, ref)
 	}
+	m.awaits = func() bool { return r.waitForGate(m.key) }
 	m.listed = r.repositories().ProtectedPaths(ref.Repo)
 	// The merge of a task, the solution of a conflict of a release, waits
 	// for every check.
@@ -381,6 +376,13 @@ func (r *Reactor) merge(ctx context.Context, ref store.ItemRef, m mergeRequest) 
 			return flow.EventMergeFailed, o
 		}
 	}
+	switch waits, err := r.awaitGate(ctx, ref.Repo, state, m); {
+	case err != nil:
+		o.Error = err.Error()
+		return flow.EventMergeFailed, o
+	case waits:
+		return "", o
+	}
 	if typ, decided := r.judgeMerge(ctx, ref.Repo, state, m, &o); decided {
 		return typ, o
 	}
@@ -426,6 +428,10 @@ func (r *Reactor) merge(ctx context.Context, ref store.ItemRef, m mergeRequest) 
 	}
 	if typ, decided := r.askLast(ctx, ref.Repo, state, m, &o); decided {
 		return typ, o
+	}
+	if err := r.verify(ctx, ref.Repo, state, m); err != nil {
+		o.Error = err.Error()
+		return flow.EventMergeFailed, o
 	}
 	commit, err := r.host.Merge(ctx, ref.Repo, m.Pull, m.Head, m.Method)
 	if err == nil {

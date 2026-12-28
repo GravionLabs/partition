@@ -2137,6 +2137,18 @@ describe('the values of a repository', () => {
     });
   });
 
+  it('says which items count against the limit of items in work', () => {
+    const limited = (limit: number | null) =>
+      describeRepository({ ...newRepository('main', 'alice'), open_items_limit: limit }).filter(
+        (line) => line.includes('new item'),
+      );
+    expect(limited(5)).toEqual([
+      'No new item is started with 5 in work. One that only waits for its merge does not count, unless the base is red; with those, at most 10 are in work',
+    ]);
+    expect(limited(0)).toEqual(['No new item is started']);
+    expect(limited(null)).toEqual([]);
+  });
+
   it('sets, shows and removes the check after a release', () => {
     const release = {
       candidate_workflow: '',
