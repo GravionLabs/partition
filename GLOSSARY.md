@@ -554,7 +554,7 @@ _Avoid_: stage, step (of a flow)
 
 ### Details
 
-The details are what the cards of the dashboard say beyond name, value, change, small chart and link: what a figure counts, its reasons, kinds and parts; one switch shows them on all cards ([how](docs/web-app.md#the-dashboard)).
+The details are what the cards of the dashboard say beyond name, value, change, small chart and link: what a figure counts, its reasons, kinds and parts, and for a time the change of the period against the days before; one switch shows them on all cards ([how](docs/web-app.md#the-dashboard)).
 
 Names: command line none; protocol none; labels none; web app "Details", the switch in the header of the dashboard.
 

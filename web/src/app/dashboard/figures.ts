@@ -1,4 +1,5 @@
 import type { ReadTotals, ReadTrends } from '../data/read';
+import { percent } from '../room/format';
 
 /** The lengths of a period in days; the first one is the default. */
 export const periods = [7, 30, 90] as const;
@@ -24,6 +25,12 @@ export type Tone = 'better' | 'worse';
 
 type Merged = Pick<ReadTotals, 'merged' | 'merged_by_hand'>;
 
+/** Whether both have enough merged items for a change between them to be judged. */
+function enough(merged: Merged, other: Merged): boolean {
+  const items = (m: Merged) => m.merged + m.merged_by_hand;
+  return items(merged) >= fewMerged && items(other) >= fewMerged;
+}
+
 /**
  * The sentence of a change between periods of which one says too little to judge, in place of
  * Better, Worse or Changed, and without an arrow; none where both say enough.
@@ -35,8 +42,7 @@ export function tooFew(
   then: string,
   past: string,
 ): string | undefined {
-  const items = (m: Merged) => m.merged + m.merged_by_hand;
-  return items(merged) >= fewMerged && items(mergedBefore) >= fewMerged
+  return enough(merged, mergedBefore)
     ? undefined
     : `Too few items to compare: ${now} now, ${then} in ${past}.`;
 }
@@ -61,6 +67,51 @@ export function judge(value: number, then: number, better: Better, colored = fal
   const word = (way === 'up') === (better === 'higher') ? 'Better' : 'Worse';
   const tone: Tone | undefined = colored ? (word === 'Better' ? 'better' : 'worse') : undefined;
   return { way, word, tone };
+}
+
+/** The day of the browser that holds `now`, as the trends name a day. */
+export function localDay(now: number): string {
+  const at = new Date(now);
+  const two = (n: number) => String(n).padStart(2, '0');
+  return `${at.getFullYear()}-${two(at.getMonth() + 1)}-${two(at.getDate())}`;
+}
+
+/**
+ * A time of today against the median of the chosen period, named `period`; a shorter time is
+ * better. `days` are those of the figures, which may have been read before `today` began: the
+ * value of the day before is then not one of today.
+ */
+export function againstToday(
+  days: (Merged & { day: string; value: number | null })[],
+  today: string,
+  of: Merged & { value: number | null },
+  text: (value: number) => string,
+  period: string,
+): { value: string; change: string; way?: Way; tone?: Tone } {
+  const day = days.find((d) => d.day === today);
+  const now = day?.value ?? null;
+  if (!day || now === null) {
+    return { value: 'No data', change: 'No change to show: no data for today.' };
+  }
+  const value = text(now);
+  const then = of.value;
+  if (then === null) {
+    return { value, change: `No change to show: no data for the ${period}.` };
+  }
+  // What reads the same is not called better or worse.
+  if (value === text(then)) {
+    return { value, change: `Neither better nor worse: the same as over ${period}.` };
+  }
+  if (little(now, then)) {
+    return { value, change: `Little change against ${period}.` };
+  }
+  if (!enough(day, of)) {
+    return { value, change: 'Too few items to compare.' };
+  }
+  const { way, word, tone } = judge(now, then, 'lower', true);
+  // Of 0 there is no percentage.
+  const by = then === 0 ? '' : ` ${percent(Math.abs(now - then) / then)}`;
+  return { value, way, tone, change: `${word}: ${way}${by} against ${period}.` };
 }
 
 /**

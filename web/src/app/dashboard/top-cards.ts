@@ -9,6 +9,7 @@ import { span } from '../room/time';
 import { splits, timeNames } from '../room/times';
 import { ChangeLine } from './change-line';
 import {
+  againstToday,
   type Better,
   courseText,
   judge,
@@ -34,8 +35,13 @@ export interface Figures {
 
 interface Card {
   label: FigureName;
+  /** Of a time, the median of today; of any other figure, that of the period. */
   value: string;
-  /** The 85th percentile of a time, beside the median that is the value. */
+  /** The median of the period of a time, under that of today. */
+  period?: { name: string; value: string };
+  /** The change of the period of a time against as many days before. */
+  earlier?: { change: string; way?: Way; tone?: Tone };
+  /** The 85th percentile of the period of a time. */
   percentile?: string;
   /** The most frequent reasons of the wait, once the report is read. */
   reasons?: string[];
@@ -58,12 +64,14 @@ interface Page {
   items: ReadReport['items'] | null;
   /** The report of the period; null while it is not read. */
   report: ReadReport | null;
+  /** The current day of the browser. */
+  today: string;
 }
 
 /** The cards of the merged and handed over items, the times and the known cost. */
 export function topCards(figures: Figures, page: Page): Card[] {
   const { totals, before, range } = figures;
-  const { items, repo, days: length, report } = page;
+  const { items, repo, days: length, report, today } = page;
   const past = `the ${number(length)} days before`;
   const dates = figures.trends.days.map((d) => shortDay(d.day));
   const compare = (
@@ -143,11 +151,29 @@ export function topCards(figures: Figures, page: Page): Card[] {
       undefined,
       "median per day",
     );
+    const name = `${number(length)} days`;
+    const now = againstToday(
+      figures.trends.days.map((d) => ({ ...d, value: d[median] ?? null })),
+      today,
+      { ...totals, value: noData(totals) ? null : (totals[median] ?? null) },
+      text,
+      name,
+    );
     // A dispatcher of an older release sends none.
     const slow = totals[high] ?? null;
-    return out.value === "No data" || slow === null
-      ? out
-      : { ...out, percentile: `Median; 85th percentile: ${text(slow)}.` };
+    return {
+      ...out,
+      value: now.value,
+      change: now.change,
+      way: now.way,
+      tone: now.tone,
+      period: { name, value: out.value },
+      earlier: { change: out.change, way: out.way, tone: out.tone },
+      percentile:
+        out.value === "No data" || slow === null
+          ? undefined
+          : `Median; 85th percentile of ${name}: ${text(slow)}.`,
+    };
   };
   const cost = card(
     "Known cost",
@@ -164,7 +190,7 @@ export function topCards(figures: Figures, page: Page): Card[] {
   }
   const wait = () => {
     const out = time(timeNames.wait, "median_waited_for_start_seconds", "p85_waited_for_start_seconds");
-    return report && out.value !== "No data" ? { ...out, reasons: waitReasons(report) } : out;
+    return report && out.period?.value !== "No data" ? { ...out, reasons: waitReasons(report) } : out;
   };
   const { sessions, sessions_with_cost: known } = before.cost;
   // A cost compared with a lower bound says so.
@@ -203,12 +229,22 @@ export function topCards(figures: Figures, page: Page): Card[] {
       grid-template-columns: repeat(auto-fit, minmax(min(14rem, 100%), 1fr));
     }
     .change,
+    .period,
+    .earlier,
     .percentile,
     .bound,
     .reasons {
       margin: var(--h-space-3) 0 0;
       font-size: var(--h-font-size-sm);
       overflow-wrap: anywhere;
+    }
+    .today {
+      margin: 0;
+      font-size: var(--h-font-size-sm);
+      color: var(--h-text-muted-color);
+    }
+    .period {
+      margin-top: var(--h-space-1);
     }
     .reasons {
       margin-top: var(--h-space-2);
@@ -233,12 +269,22 @@ export function topCards(figures: Figures, page: Page): Card[] {
     @for (card of cards(); track card.label) {
       <hx-stat-card [label]="card.label" [value]="card.value">
         <app-figure-help inCard [name]="card.label" />
-        @if (details() && card.percentile) {
-          <p class="percentile">{{ card.percentile }}</p>
+        @if (card.period; as period) {
+          <p class="today">Today</p>
+          <p class="period">{{ period.name }}: {{ period.value }}</p>
         }
         <p class="change">
           <app-change-line [change]="card.change" [way]="card.way" [tone]="card.tone" />
         </p>
+        @if (details() && card.earlier; as earlier) {
+          <p class="earlier">
+            {{ card.period?.name }}:
+            <app-change-line [change]="earlier.change" [way]="earlier.way" [tone]="earlier.tone" />
+          </p>
+        }
+        @if (details() && card.percentile) {
+          <p class="percentile">{{ card.percentile }}</p>
+        }
         @if (card.lowerBound) {
           <p class="bound">Lower bound.</p>
         }
