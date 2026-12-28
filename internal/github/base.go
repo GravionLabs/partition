@@ -69,6 +69,11 @@ func (c *Client) readBase(ctx context.Context, repo, branch string) (baseState, 
 		return baseState{states: map[string]int{}}, err
 	}
 	state := baseState{head: head, states: map[string]int{}}
+	steps, err := c.untested(ctx, repo)
+	if err != nil {
+		return state, err
+	}
+	noteStep(state.states, steps, head)
 	checks, err := c.checkRuns(ctx, repo, state.head)
 	if err != nil {
 		return state, err
@@ -210,12 +215,15 @@ type stateCount struct {
 	Count int    `json:"count"`
 }
 
-func (c baseCommit) conclusion() string {
+// conclusion judges the commit by its checks; steps are those of untested.
+func (c baseCommit) conclusion(steps map[string]bool) string {
 	var contexts rollupContexts
 	if c.Rollup != nil {
 		contexts = c.Rollup.Contexts
 	}
-	return baseConclusion(contexts.states(c.Suites))
+	states := contexts.states(c.Suites)
+	noteStep(states, steps, c.OID)
+	return baseConclusion(states)
 }
 
 // merge names the commit with the pull request that was merged into the branch
@@ -273,6 +281,10 @@ func (c *Client) sinceGreen(ctx context.Context, repo, branch, head string) (str
 	if data.Repository.Object == nil {
 		return "", nil, fmt.Errorf("github: history of %s at %s: %w", repo, head, ErrNotFound)
 	}
+	steps, err := c.untested(ctx, repo)
+	if err != nil {
+		return "", nil, err
+	}
 	commits := map[string]baseCommit{}
 	for _, n := range data.Repository.Object.History.Nodes {
 		commits[n.OID] = n
@@ -285,7 +297,7 @@ func (c *Client) sinceGreen(ctx context.Context, repo, branch, head string) (str
 		if !ok {
 			break
 		}
-		if n.OID != head && n.conclusion() == events.ConclusionSuccess {
+		if n.OID != head && n.conclusion(steps) == events.ConclusionSuccess {
 			green = n.OID
 			break
 		}

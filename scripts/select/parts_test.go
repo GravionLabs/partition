@@ -295,20 +295,30 @@ func TestTheCheckVerifyIsGreenOnlyForGreenParts(t *testing.T) {
 	if gate.Strategy.FailFast == nil || *gate.Strategy.FailFast || gate.Strategy.Matrix.Part == "" {
 		t.Errorf("the parts: %+v", gate.Strategy)
 	}
-	if needs, ok := verify.Needs.([]any); !ok || !slices.Equal(needs, []any{"select", "gate"}) || verify.If != "${{ !cancelled() || github.event_name != 'push' || github.ref != 'refs/heads/release/next' }}" || len(verify.Steps) != 1 {
+	if needs, ok := verify.Needs.([]any); !ok || !slices.Equal(needs, []any{"select", "gate"}) || verify.If != "${{ (!cancelled() && needs.select.outputs.train != 'step') || github.event_name != 'push' || github.ref != 'refs/heads/release/next' }}" || len(verify.Steps) != 1 {
 		t.Fatalf("verify: needs %v, if %q, %d steps", verify.Needs, verify.If, len(verify.Steps))
 	}
 	step := verify.Steps[0]
-	if step.Env["SELECT"] != "${{ needs.select.result }}" || step.Env["GATE"] != "${{ needs.gate.result }}" || step.Shell != "bash" {
+	if step.Env["SELECT"] != "${{ needs.select.result }}" || step.Env["GATE"] != "${{ needs.gate.result }}" || step.Shell != "bash" ||
+		step.Env["TRAIN"] != "${{ needs.select.outputs.train }}" || step.Env["RUN"] != "${{ needs.select.outputs.train_run }}" {
 		t.Errorf("verify: %v, shell %q", step.Env, step.Shell)
 	}
 	results := []string{"success", "failure", "cancelled", "skipped", ""}
 	for _, selection := range results {
 		for _, parts := range results {
-			cmd := exec.Command("bash", "-eo", "pipefail", "-c", step.Run)
-			cmd.Env = append(os.Environ(), "SELECT="+selection, "GATE="+parts)
-			if out, err := cmd.CombinedOutput(); (err == nil) != (selection == "success" && parts == "success") {
-				t.Errorf("selection %q, parts %q: %v: %s", selection, parts, err, out)
+			for _, train := range []string{"", "tested", "step"} {
+				const run = "https://github.com/owner/name/actions/runs/7"
+				cmd := exec.Command("bash", "-eo", "pipefail", "-c", step.Run)
+				cmd.Env = append(os.Environ(), "SELECT="+selection, "GATE="+parts, "TRAIN="+train, "RUN="+run)
+				// The parts of a tree that a green train tested do not start.
+				spared := train == "tested" && parts == "skipped"
+				out, err := cmd.CombinedOutput()
+				if (err == nil) != (selection == "success" && (parts == "success" || spared)) {
+					t.Errorf("selection %q, parts %q, train %q: %v: %s", selection, parts, train, err, out)
+				}
+				if err == nil && spared && !strings.Contains(string(out), run) {
+					t.Errorf("the output does not name the run of the train: %s", out)
+				}
 			}
 		}
 	}
