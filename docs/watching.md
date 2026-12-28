@@ -16,7 +16,7 @@ The token is shown once; a new one replaces the older one, and `partition token 
 partition status --dispatcher https://<server name>:8443 --token-file alice.read-token --fingerprint sha256:<64 hex>
 ```
 
-The URL and the fingerprint are those of the workers ([step 2](running.md#2-certificate-on-server)). It prints the version of the dispatcher, the [last good backup](updating.md#back-up-the-database) and then these sections, in this order:
+The URL and the fingerprint are those of the workers ([step 2](running.md#2-certificate-on-server)). It prints the version of the dispatcher, the [last good backup](updating.md#back-up-the-database), after an [update of every machine](updating.md#update-every-machine-with-one-command) the wanted version with the workers that lack it and why, and then these sections, in this order:
 
 - **Paused:** the [pauses](queue.md#pause), with since when, who asked and the reason. Only while something is paused.
 - **Holding up:** only while the instance is [idle](#idle-instance), below a line that says since when: the items that hold up released issues, those that hold up the most first, each with its reason (`handed over`, `not released` or `merged but still open`) and how many issues it holds up.

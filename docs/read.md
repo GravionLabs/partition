@@ -79,6 +79,10 @@ The state names the version of the dispatcher (`dispatcher_version`) and of each
 
 The event log has them too, so figures can be read against versions: `dispatcher.started` with the `version` at a start of a dispatcher, and again when the repositories a release can start for change ([store.md](store.md#guarantees)), and `worker.version` with `user`, `worker` and `version` whenever a worker registers with another version than before, empty when it no longer names one. Both are events without an item, so the stream sends them to a reader with `--all` only.
 
+### The wanted version
+
+`update` of the state is the [update of every machine](updating.md#update-every-machine-with-one-command) a person started last: the `version`, `by` and `since`, `stopped`, which is true when no further worker is asked until the command is run again, and `lacking`, the reader's workers without the version, each with `user`, `name` and the `reason` as a sentence. It is left out before the first one, and by a dispatcher of an older release.
+
 ## Settings of the workers
 
 Each worker of the state has `follows_settings`: whether it named, at its last registration, the revision of the [settings](configuration.md#settings-of-the-workers) it applies. A worker of an older version of partition does not follow settings: it is `false`, and the worker has none of the fields below. A follower has `settings_revision`, the applied one, `settings_current`, whether that is the one that holds now, and, when it refused some, `refused_settings`, a list of `key` and `reason`. `harnesses` has the harnesses whose [model and effort](worker.md#model-and-effort) the settings choose, each with `harness`, `tiers` and `efforts` as the last registration named them; a worker of the release before is listed there only with a harness for which its file has `models`. `slots`, `used` and `free` are those of its registration, whatever the store says. A dispatcher of an older version of partition sends none of these fields.
@@ -860,6 +864,8 @@ A dot names a field of an object, or of each object of a list. Events of the sou
 | `dispatch.unpaused` | `repo`, `by` |
 | `worker.slots_limited` | `user`, `worker`, `limit`, `until`, `by` |
 | `worker.slots_unlimited`, `worker.added`, `worker.token_replaced`, `worker.removed` | `user`, `worker`, `by` |
+| `update.requested` | `version`, `by` |
+| `update.stopped` | `version`, `user`, `worker`, `reason` |
 | `setting.changed` | `repo`, `user`, `worker`, `name`, `old`, `new`, `removed`, `by` |
 | `priority.changed` | `repo`, `number`, `old`, `new`, `by`, `reason` |
 

@@ -253,6 +253,10 @@ type Registration struct {
 	// Preconditions are the checks of the machine; none when the worker did
 	// not report them.
 	Preconditions []protocol.Precondition
+	// FollowsVersion is nil for a worker that does not know a wanted version;
+	// RefusedVersion is the one it was asked for last and is not.
+	FollowsVersion *bool
+	RefusedVersion *protocol.RefusedVersion
 }
 
 // KeptLease is the job and lease of the session that left a kept worktree.
@@ -324,13 +328,14 @@ func (s *Store) RegisterWorker(ctx context.Context, workerID int64, reg Registra
 			UPDATE workers w SET tags = $2, harnesses = $3, slots = $4, last_seen = $5, version = $6,
 				applied_settings = $7, max_slots = NULL, refused_settings = $8,
 				kept_worktrees = $9, kept_bytes = $10, kept_leases = $11, preconditions = $12,
+				follows_version = $13, refused_version = $14,
 				version_changes = w.version_changes + (old.version <> $6)::integer
 			FROM (SELECT id, version FROM workers WHERE id = $1 FOR UPDATE) old, users u
 			WHERE w.id = old.id AND u.id = w.user_id AND w.revoked_at IS NULL
 			RETURNING old.version, w.version_changes, u.name, w.name`,
 			workerID, tags, raw, reg.Slots, utc(s.now()), reg.Version,
 			reg.Revision, refused, keptWorktrees, keptBytes, keptLeases,
-			preconditions).Scan(&before, &change, &user, &name)
+			preconditions, reg.FollowsVersion, reg.RefusedVersion).Scan(&before, &change, &user, &name)
 		if err != nil || before == reg.Version {
 			return err
 		}

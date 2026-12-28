@@ -119,6 +119,35 @@ func TestARefusedVersionIsLookedAtAgainAfterAWhileAndAnotherOneAtOnce(t *testing
 	waitFor(t, "no refusal", func() bool { return f.dispatcher.lastRegistration().RefusedVersion == nil })
 }
 
+// A person starts the update again: the dispatcher asked for nothing meanwhile
+// and forgot the refusal, so the worker tries at once and says the same again.
+func TestAVersionThatIsAskedForAnewIsTriedAtOnce(t *testing.T) {
+	f := newFixture(t)
+	f.dispatcher.wanted = "1.2.0"
+	var seen tries
+	runFollowing(t, f, Follow{Allowed: true, Try: func(_ context.Context, v string) error { seen.add(v); return errors.New("refused") }})
+	refusals := func() (n int) {
+		f.dispatcher.snapshot(func() {
+			for _, r := range f.dispatcher.registrations {
+				if r.RefusedVersion != nil {
+					n++
+				}
+			}
+		})
+		return n
+	}
+	pulls := func() (n int) { f.dispatcher.snapshot(func() { n = len(f.dispatcher.pulls) }); return n }
+	waitFor(t, "first refusal", func() bool { return refusals() == 1 })
+	f.dispatcher.snapshot(func() { f.dispatcher.wanted = "" })
+	before := pulls()
+	waitFor(t, "answers that ask for nothing", func() bool { return pulls() > before+2 })
+	f.dispatcher.snapshot(func() { f.dispatcher.wanted = "1.2.0" })
+	waitFor(t, "second refusal", func() bool { return refusals() == 2 })
+	if got := seen.all(); len(got) != 2 {
+		t.Errorf("tried %v", got)
+	}
+}
+
 func TestTheRefusalPassesAfterTheInterval(t *testing.T) {
 	f := newFixture(t)
 	f.worker.timing.follow = time.Millisecond

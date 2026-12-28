@@ -844,7 +844,7 @@ func (s *Server) register(w http.ResponseWriter, r *http.Request) {
 	// The name in the message is informational: the worker is the token's.
 	err = s.store.RegisterWorker(r.Context(), id.WorkerID, store.Registration{
 		Tags: req.Tags, Harnesses: req.Harnesses, Slots: req.Slots, Version: req.Version,
-		Revision: req.Revision, Refused: req.Refused,
+		Revision: req.Revision, Refused: req.Refused, FollowsVersion: req.FollowsVersion, RefusedVersion: req.RefusedVersion,
 		KeptWorktrees: req.KeptWorktrees, KeptBytes: req.KeptBytes, Kept: keptLeases(req.Kept), Preconditions: req.Preconditions,
 	})
 	if errors.Is(err, store.ErrRevokedToken) {
@@ -857,7 +857,7 @@ func (s *Server) register(w http.ResponseWriter, r *http.Request) {
 	}
 	rec.set(func(r *record) { r.outcome = "accepted" })
 	s.reply(w, r, http.StatusOK, &protocol.RegisterResponse{Header: header, Accepted: true, User: id.User, Worker: id.Worker,
-		Settings: s.workerSettings(r, id)})
+		Settings: s.workerSettings(r, id), WantedVersion: s.wantedVersion(r, id)})
 }
 
 // leaseRef parses the lease of a message; an id this server never issued is
@@ -904,7 +904,7 @@ func (s *Server) heartbeat(w http.ResponseWriter, r *http.Request, id store.Iden
 	lost := func() {
 		rec.set(func(r *record) { r.outcome = "lease_lost" })
 		s.reply(w, r, http.StatusOK, &protocol.HeartbeatResponse{Header: header, Status: protocol.StatusLeaseLost,
-			Settings: s.workerSettings(r, id)})
+			Settings: s.workerSettings(r, id), WantedVersion: s.wantedVersion(r, id)})
 	}
 	ref, ok := leaseRef(req.Lease)
 	if !ok {
@@ -923,7 +923,7 @@ func (s *Server) heartbeat(w http.ResponseWriter, r *http.Request, id store.Iden
 	}
 	rec.set(func(r *record) { r.outcome = "ok" })
 	s.reply(w, r, http.StatusOK, &protocol.HeartbeatResponse{Header: header, Status: protocol.StatusOK, LeaseExpiresAt: &expires,
-		Settings: s.workerSettings(r, id)})
+		Settings: s.workerSettings(r, id), WantedVersion: s.wantedVersion(r, id)})
 }
 
 func (s *Server) events(w http.ResponseWriter, r *http.Request, id store.Identity) {

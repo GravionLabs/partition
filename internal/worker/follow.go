@@ -34,6 +34,9 @@ type wanted struct {
 	// of the exchange that said so, see Worker.asking.
 	version string
 	answer  uint64
+	// anew says that the dispatcher asked for another version, or for none,
+	// before it asked for this one: a refusal does not hold it back.
+	anew    bool
 	refused *protocol.RefusedVersion
 	signal  chan struct{}
 }
@@ -47,6 +50,7 @@ func (w *wanted) ask(answer uint64, version string) {
 	if answer < w.answer {
 		return
 	}
+	w.anew = w.anew || version != w.version
 	w.answer, w.version = answer, version
 	if version != "" {
 		signalOn(w.signal)
@@ -57,6 +61,18 @@ func (w *wanted) current() string {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	return w.version
+}
+
+// take returns the version that is asked for and whether it is asked for anew
+// since the last call.
+func (w *wanted) take() (version string, anew bool) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	version, anew = w.version, w.anew
+	if version != "" {
+		w.anew = false
+	}
+	return version, anew
 }
 
 func (w *wanted) refusal() *protocol.RefusedVersion {
@@ -101,8 +117,9 @@ func (w *Worker) followVersions(ctx context.Context) {
 			w.tellRefused(protocol.NewRefusedVersion(version, reason))
 		}
 	}
-	// A version that was refused is looked at again only after a while: most
-	// reasons stay, and one such as a missing network goes.
+	// A version that was refused is looked at again only after a while, or when
+	// a person has it asked for again: most reasons stay, and one such as a
+	// missing network goes.
 	var refused string
 	var again time.Time
 	for {
@@ -111,8 +128,8 @@ func (w *Worker) followVersions(ctx context.Context) {
 			return
 		case <-w.wanted.signal:
 		}
-		version := w.wanted.current()
-		if version == "" || version == refused && time.Now().Before(again) {
+		version, anew := w.wanted.take()
+		if version == "" || version == refused && !anew && time.Now().Before(again) {
 			continue
 		}
 		err := w.versions.Try(ctx, version)
@@ -130,8 +147,10 @@ func (w *Worker) followVersions(ctx context.Context) {
 	}
 }
 
+// tellRefused has the registration say what came of an attempt, also the same
+// again: the dispatcher forgets it when it asks anew.
 func (w *Worker) tellRefused(refused *protocol.RefusedVersion) {
-	if w.wanted.refuse(refused) {
+	if w.wanted.refuse(refused) || refused != nil {
 		signalOn(w.settings.changed)
 	}
 }
