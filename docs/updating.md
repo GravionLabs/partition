@@ -52,12 +52,12 @@ Exceptions:
 
 ### Items on a version that goes
 
-partition keeps at most two versions of a flow, for now three of `default`, so an update can drop the version an open item is on ([what happens to it](flow.md#registry-and-versions)). Of `default` only v17, v18 and v19 are left. Before you update, list the open items on a version that goes:
+partition keeps at most two versions of a flow, so an update can drop the version an open item is on ([what happens to it](flow.md#registry-and-versions)). Of `default` only v18 and v19 are left. Before you update, list the open items on a version that goes:
 
 ```sh
 docker compose --file deploy/compose.yaml exec -T postgres psql -U partition partition -c "
   SELECT repo, number, flow_name, flow_version, step FROM items
-  WHERE kind = 'issue' AND flow_name = 'default' AND flow_version < 17
+  WHERE kind = 'issue' AND flow_name = 'default' AND flow_version < 18
     AND step NOT IN ('new', 'merged', 'closed')
   ORDER BY repo, number"
 ```
@@ -162,7 +162,11 @@ It takes one pid file, that of the dispatcher: a worker is asked by the dispatch
 | A worker does not report the version within 15 minutes | the update stops there. The time during which a session runs that began before is not counted, nor is the time the dispatcher was down |
 | The dispatcher is stopped or started again | the update goes on where it stood; the dispatcher asks only while it has the wanted version itself |
 
-After a stop no further worker is asked, and those that have the version keep it. Look at the reason, then run the same command again: it leaves the dispatcher alone, which has the version, and asks each worker that lacks it once more. A worker whose new version [did not come up](worker.md#when-a-version-does-not-come-up) refuses that version again; update it by hand first, or take `follow_version` out of its file and have it read the file (`partition restart --pid-file worker.pid`), so that it is passed over. While an update goes on, the same command changes nothing, and one with a newer version takes its place.
+After a stop no further worker is asked, and those that have the version keep it. Look at the reason, then run the same command again, or start it in the web app: it leaves the dispatcher alone, which has the version, and asks each worker that lacks it once more. A worker whose new version [did not come up](worker.md#when-a-version-does-not-come-up) refuses that version again; update it by hand first, or take `follow_version` out of its file and have it read the file (`partition restart --pid-file worker.pid`), so that it is passed over. While an update goes on, the same command changes nothing, and one with a newer version takes its place.
+
+### Update the workers in the web app
+
+Once the dispatcher has the new version, by `partition update --restart dispatcher.pid` or by hand, `partition-admin` can start step 3 on the page **Workers** with [**Update the workers**](web-app.md#update-the-workers), without a shell on `server`. It asks for the version the dispatcher runs and for no other, and everything above holds for it: the order, the stop and which workers are passed over. The dispatcher itself is not updated there.
 
 ## The signature of a release
 

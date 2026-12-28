@@ -85,7 +85,7 @@ var demoPages = []demoPage{
 	{"releases", "/releases", `document.querySelector('app-releases-page .command') !== null`, false},
 	{"flows", "/flows", `document.querySelector('app-flows-page a') !== null`, false},
 	{"flowPage", "/flows/default", `document.querySelector('app-flow-page hx-flow [data-node-id]') !== null`, false},
-	{"flowPage", "/flows/default/17", `document.querySelector('app-flow-page hx-flow [data-node-id]') !== null`, false},
+	{"flowPage", "/flows/default/18", `document.querySelector('app-flow-page hx-flow [data-node-id]') !== null`, false},
 	// The properties of a step and of a transition, in the panel.
 	{"flowPage", "/flows/default?step=review", `document.querySelector('app-flow-page [data-part="step"] [data-part="out"] a') !== null`, false},
 	{"flowPage", "/flows/default?from=*&to=handover", `document.querySelector('app-flow-page [data-part="transition"]') !== null`, false},
@@ -157,8 +157,9 @@ func TestEveryRouteOfTheAppIsChecked(t *testing.T) {
 // dispatcher that holds the demo.
 type demoBrowser struct {
 	*browsertest.Browser
-	t   *testing.T
-	url string
+	t     *testing.T
+	url   string
+	store *store.Store
 }
 
 func newDemoBrowser(t *testing.T) *demoBrowser {
@@ -219,6 +220,8 @@ func newDemoBrowser(t *testing.T) *demoBrowser {
 	}
 	server, err := dispatcher.New(dispatcher.Options{
 		Store:          s,
+		Version:        demo.Version,
+		Releases:       dispatcher.NewReleases(demo.FindRelease),
 		Repositories:   func() dispatcher.ReadRepositories { return repositories.Current() },
 		RepoUsers:      map[string]string{demo.Shop: demo.User, demo.Mobile: demo.User},
 		ReleaseRepos:   []string{demo.Shop, demo.Mobile},
@@ -234,7 +237,7 @@ func newDemoBrowser(t *testing.T) *demoBrowser {
 	app := httptest.NewTLSServer(server.WebHandler())
 	t.Cleanup(app.Close)
 
-	b := &demoBrowser{Browser: browsertest.Start(t, chrome), t: t, url: app.URL}
+	b := &demoBrowser{Browser: browsertest.Start(t, chrome), t: t, url: app.URL, store: s}
 	b.viewport(1280)
 	return b
 }

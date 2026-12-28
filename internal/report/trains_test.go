@@ -22,6 +22,7 @@ func TestBuildTrainsCountsOnlyThePeriod(t *testing.T) {
 		ev(4, events.TrainPassed, `{"repo":"o/r","pulls":[2],"flaky":true}`),
 		ev(5, events.TrainFailed, `{"repo":"o/r","pulls":[3]}`),
 		ev(6, events.TrainFailed, `{"repo":"o/r","pulls":[3]}`),
+		ev(6, events.TrainFailed, `{"repo":"o/r","pulls":[5],"known_from":1}`),
 		ev(7, events.TrainFailed, `{"repo":"o/r","mismatch":true}`),
 		ev(8, events.TrainPassed, `{"repo":"o/r","pulls":[4]}`),
 		ev(9, events.TrainMerged, `{"repo":"o/r"}`),
@@ -29,7 +30,7 @@ func TestBuildTrainsCountsOnlyThePeriod(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.Trains != 2 || got.Repeats != 4 || got.Splits != 1 || got.PullsAtFault != 1 ||
+	if got.Trains != 2 || got.Repeats != 4 || got.Splits != 1 || got.PullsAtFault != 2 ||
 		time.Duration(*got.MedianWait) != 2*time.Minute {
 		t.Errorf("figures %+v, wait %v", got, time.Duration(*got.MedianWait))
 	}
@@ -39,7 +40,7 @@ func TestBuildTrainsCountsOnlyThePeriod(t *testing.T) {
 	}
 	var b strings.Builder
 	Report{Trains: got}.trainsMarkdown(&b)
-	if !strings.Contains(b.String(), "| 2 | 4 | 1 | 1 |") {
+	if !strings.Contains(b.String(), "| 2 | 4 | 1 | 2 |") {
 		t.Errorf("markdown %q", b.String())
 	}
 	b.Reset()

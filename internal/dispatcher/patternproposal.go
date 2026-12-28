@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/GravionLabs/partition/internal/config"
 	"github.com/GravionLabs/partition/internal/events"
@@ -18,11 +19,27 @@ var patternNames = map[string]string{
 	patternRed: "a red base after green checks", patternIdle: "the idle instance",
 }
 
-// writePattern writes the one issue of the observation of a pattern.
-func (r *Reactor) writePattern(ctx context.Context, repo string, p pendingEntry, existing []events.ProposalIssue,
-	log proposalLog) (*events.ProposalIssue, error) {
-	key := keyProposal + repo + "/" + p.id
-	record := proposalRecord{Repo: repo, Entry: p.id, At: r.now().UTC()}
+// patternProposals are the proposals of the observations of patterns.
+type patternProposals struct {
+	store     evidenceStore
+	writer    proposalWriter
+	protected func(repo string) []string
+	now       func() time.Time
+}
+
+// write writes the one issue of the observation of a pattern, or records why
+// there is none. It returns the issue it created.
+func (w patternProposals) write(ctx context.Context, repo string, p pendingEntry, existing []events.ProposalIssue) (*events.ProposalIssue, error) {
+	measure, err := readMeasure(ctx, w.store, p)
+	if err != nil {
+		return nil, err
+	}
+	return w.writer.carryOut(ctx, planPattern(repo, p, measure, existing, w.now().UTC(), w.protected(repo)))
+}
+
+// planPattern decides what becomes of the observation of a pattern at now.
+func planPattern(repo string, p pendingEntry, measure *proposalMeasure, existing []events.ProposalIssue, now time.Time, protected []string) proposalPlan {
+	record := proposalRecord{Repo: repo, Entry: p.id, At: now}
 	var files []string
 	for _, n := range p.pattern {
 		record.Fingerprints = append(record.Fingerprints, n.fingerprint())
@@ -37,34 +54,16 @@ func (r *Reactor) writePattern(ctx context.Context, repo string, p pendingEntry,
 		switch {
 		case e.Mark.Entry == p.id:
 			// Written before a stop cut off its record.
-			record.Issue, record.Fingerprints = e.Number, e.Mark.Fingerprints
-			var err error
-			if record.Measure, err = r.measureOf(ctx, p); err != nil {
-				return nil, err
-			}
-			return nil, r.recordProposal(ctx, events.ProposalWritten, key, record)
+			record.Issue, record.Fingerprints, record.Measure = e.Number, e.Mark.Fingerprints, measure
+			return proposalPlan{record: record}
 		case (e.Open || e.Declined()) && slices.ContainsFunc(e.Mark.Fingerprints, func(f string) bool {
 			return slices.Contains(record.Fingerprints, f)
 		}):
-			record.Issue, record.Reason = e.Number, "a proposal of this pattern is open or declined"
-			return nil, r.recordProposal(ctx, EventProposalSkipped, key, record)
+			return skippedEntry(record, "a proposal of this pattern is open or declined", e.Number)
 		}
 	}
-	mark := events.ProposalMark{Entry: p.id, Fingerprints: record.Fingerprints}
-	var err error
-	if record.Measure, err = r.measureOf(ctx, p); err != nil {
-		return nil, err
-	}
-	number, err := r.proposer.CreateProposal(ctx, repo, patternIssue(mark, p, files, r.repositories().ProtectedPaths(repo)...))
-	if err != nil {
-		return nil, &proposalTrackerError{err}
-	}
-	record.Issue = number
-	r.log.Info("proposal written", "repo", repo, "entry", p.id, "issue", number)
-	if err := r.recordProposal(ctx, events.ProposalWritten, key, record); err != nil {
-		return nil, err
-	}
-	return &events.ProposalIssue{Number: number, Open: true, Mark: mark}, nil
+	record.Measure = measure
+	return plannedIssue(record, patternIssue(record.mark(), p, files, protected...))
 }
 
 // patternIssue writes the issue of a pattern: its figures from the log, the

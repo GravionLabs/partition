@@ -1,0 +1,8 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://gravionlabs.github.io/partition/schema/protocol/update-workers.schema.json",
+  "title": "update-workers request",
+  "description": "It holds nothing: the version is that of the running dispatcher.",
+  "type": "object",
+  "additionalProperties": false
+}

@@ -72,11 +72,12 @@ func (c *Client) createRef(ctx context.Context, repo, branch, sha string) error 
 
 // BuildTrain merges the heads one after the other onto the commit base and
 // puts the branch at the result. A head GitHub answers 409 for conflicts and is
-// left out, by its index.
-func (c *Client) BuildTrain(ctx context.Context, repo, branch, base string, heads []string) (result string, conflicts []int, err error) {
+// left out, by its index. A result whose tree is one of known gets no branch, so
+// that no CI starts for it.
+func (c *Client) BuildTrain(ctx context.Context, repo, branch, base string, heads, known []string) (out events.TrainBuild, err error) {
 	build := trainBuildPrefix + strings.TrimPrefix(branch, train.BranchPrefix)
 	if err := c.createRef(ctx, repo, build, base); err != nil {
-		return "", nil, err
+		return out, err
 	}
 	// Deleted on every way out: a later build may have another number, so
 	// nothing would replace it.
@@ -85,7 +86,8 @@ func (c *Client) BuildTrain(ctx context.Context, repo, branch, base string, head
 			err = errors.Join(err, failed)
 		}
 	}()
-	at := base
+	at, tree := base, ""
+	var conflicts []int
 	for i, head := range heads {
 		a, err := c.writeRepo(ctx, scopeMerge, http.MethodPost, repo, "/merges", "/merges",
 			map[string]string{"base": build, "head": head, "commit_message": "Merge " + head + " into " + branch})
@@ -95,27 +97,40 @@ func (c *Client) BuildTrain(ctx context.Context, repo, branch, base string, head
 			conflicts = append(conflicts, i)
 			continue
 		case err != nil:
-			return "", nil, err
+			return out, err
 		}
 		// 204, no content: the head is merged already.
 		if len(a.body) == 0 {
 			continue
 		}
 		var merged struct {
-			SHA string `json:"sha"`
+			SHA    string `json:"sha"`
+			Commit struct {
+				Tree struct {
+					SHA string `json:"sha"`
+				} `json:"tree"`
+			} `json:"commit"`
 		}
 		if err := json.Unmarshal(a.body, &merged); err != nil || !commit.MatchString(merged.SHA) {
-			return "", nil, fmt.Errorf("github: the merge of %s into %s made no commit", head, build)
+			return out, fmt.Errorf("github: the merge of %s into %s made no commit", head, build)
 		}
-		at = merged.SHA
+		at, tree = merged.SHA, merged.Commit.Tree.SHA
 	}
-	if len(conflicts) < len(heads) {
+	if len(conflicts) == len(heads) {
+		return events.TrainBuild{Conflicts: conflicts}, nil
+	}
+	if tree == "" {
+		// Every head was merged already, so no answer named the tree.
+		if tree, err = c.CommitTree(ctx, repo, at); err != nil {
+			return out, err
+		}
+	}
+	if !slices.Contains(known, tree) {
 		if err := c.createRef(ctx, repo, branch, at); err != nil {
-			return "", nil, err
+			return out, err
 		}
-		result = at
 	}
-	return result, conflicts, nil
+	return events.TrainBuild{Commit: at, Tree: tree, Conflicts: conflicts}, nil
 }
 
 // DeleteTrainBranch deletes the branch of a train. It deletes no other branch.

@@ -620,12 +620,11 @@ type ReadState struct {
 	Version  int       `json:"version"`
 	Position int64     `json:"position"`
 	ReadAt   time.Time `json:"read_at"`
-	// DispatcherVersion is empty when the dispatcher names none.
-	DispatcherVersion string           `json:"dispatcher_version,omitempty"`
-	Workers           []ReadWorker     `json:"workers"`
-	Items             []ReadItem       `json:"items"`
-	WaitingJobs       []ReadWaitingJob `json:"waiting_jobs"`
-	Leases            []ReadLease      `json:"leases"`
+	ReadVersions
+	Workers     []ReadWorker     `json:"workers"`
+	Items       []ReadItem       `json:"items"`
+	WaitingJobs []ReadWaitingJob `json:"waiting_jobs"`
+	Leases      []ReadLease      `json:"leases"`
 	// BlockedIssues are no items. UnreadRepos were not read yet, so what
 	// waits in them is unknown. A dispatcher of an older release sends neither.
 	BlockedIssues []ReadBlockedIssue `json:"blocked_issues,omitzero"`
@@ -666,8 +665,6 @@ type ReadState struct {
 	// breakdown label starts nothing; left out without one, also by a
 	// dispatcher of an older release.
 	RefusedBreakdowns []ReadRefusedBreakdown `json:"refused_breakdowns,omitempty"`
-	// Update is nil before the first update of the instance.
-	Update *ReadUpdate `json:"update,omitempty"`
 }
 
 // Why no task of a rhythm starts.

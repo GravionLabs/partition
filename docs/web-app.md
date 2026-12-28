@@ -556,7 +556,7 @@ It answers **Who does the work?**
 **Workers** in the navigation shows one card per worker, side by side across the page, one below the other in a narrow window. A card has:
 
 - one tag for the health of the worker. The first that applies counts: **Silent** (not heard for two minutes), **At its limit** (an account of it is), **Other version** ([than the dispatcher](read.md#versions)), else **Live**.
-- its user, tags, last heartbeat and version; a worker that names no version has **Version unknown**, and a version that differs from that of the dispatcher is said to, whatever the tag is.
+- its user, tags, last heartbeat and version; a worker that names no version has **Version unknown**. Beside it stands whether that is the version of the dispatcher and, if not, why, as [`partition status`](watching.md#read-the-state) says it.
 - its slots as a bar, filled when in use, outlined when free and dashed when held back, with the three numbers. A [limit](queue.md#limit-the-slots-of-a-worker) is named with who decides it, the schedule or a limit set by hand, and until when.
 - how many [worktrees of stopped sessions](worker.md#kept-branches) it keeps and the size of their files, as **2 kept worktrees, 1.4 GB on disk**; only while it keeps any. Below it each of them with its item, which opens the [page of the item](#the-page-of-an-item), and its `<job>-<lease>`; the item of a task or release is named without a link, and one you may not see or the dispatcher does not know as **Item unknown**. One whose item is merged, or ended with its issue closed, has the tag **Safe to remove: merged** or **Safe to remove: issue closed** ([read.md](read.md#kept-worktrees)). The list is not narrowed by the repository filter.
 - each account at its limit, with the time it is free again.
@@ -566,7 +566,13 @@ It answers **Who does the work?**
 
 The repository filter narrows the sessions and tasks only; slots stay whole, and the card says how many of them are used outside the filter.
 
-![The page of the workers of the demo: a card for each of two workers with its health, slots, kept worktrees, sessions and task, and the link to its settings.](https://gravionlabs.github.io/partition/pictures/workers-light.png)
+#### Update the workers
+
+Above the cards, **Version** shows the version of the dispatcher and, when there is one, the [newer release](read.md#the-newest-release) of partition; when that cannot be read, it says so. Below stands the update of the workers that goes on or ended last: **Running**, **Waiting** (the dispatcher has another version, so it asks nobody), **Stopped** or **Done**, with the wanted version, who started it and when, whose turn it is and why it stopped. After an update that stopped was started again, the one before stays named with its reason. You see a worker and its reason only when you may see that worker.
+
+`partition-admin` has the button **Update the workers** when a worker that [follows](worker.md#follow-the-version-of-the-dispatcher) lacks the version of the dispatcher and no update goes on. It asks first: the dialog names the version, the workers that will be asked and those that will not, each with the reason. After a stop the same button starts it again. It does what [`partition update --workers`](updating.md#update-every-machine-with-one-command) does for the workers, takes no version from you and leaves the dispatcher as it is. A dispatcher that is a build of its own offers none, and one whose release is withdrawn refuses with the reason ([read.md](read.md#start-the-update-of-the-workers)).
+
+![The page of the workers of the demo: the version with an update that goes on, and below it a card for each of two workers with its health, slots, kept worktrees, sessions and task, and the link to its settings.](https://gravionlabs.github.io/partition/pictures/workers-light.png)
 
 The same page [in the dark theme](https://gravionlabs.github.io/partition/pictures/workers-dark.png), and at 400 px [light](https://gravionlabs.github.io/partition/pictures/workers-narrow-light.png) and [dark](https://gravionlabs.github.io/partition/pictures/workers-narrow-dark.png).
 

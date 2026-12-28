@@ -156,7 +156,7 @@ Source `dispatcher`, of no item; written while a [merge train](flow.md#merge-tra
 | :-- | :-- | :-- | :-- | :-- | :-- |
 | `train.created` | `dispatcher` | `<repo>#0/<base>/<train>/train.created` | `repo`, `base`, `train`, `pulls`, `commit`; when the build starts a departure also `waited`, the seconds each of the `pulls` waited for it | the reactor, after a build | report |
 | `train.passed` | `dispatcher` | `<repo>#0/<base>/<train>/train.passed` | as `train.created`, with `flaky` and the `checks` that failed first when the checks passed only when repeated | the reactor | report |
-| `train.failed` | `dispatcher` | `<repo>#0/<base>/<train>/train.failed` | `repo`, `base`, `train`, `pulls` and `checks` of checks that failed twice; `commit` and `mismatch` when the base does not have the tested tree | the reactor | report |
+| `train.failed` | `dispatcher` | `<repo>#0/<base>/<train>/train.failed` | `repo`, `base`, `train`, `pulls` and `checks` of checks that failed twice, with `known_from`, the earlier train, when they were not run because the same tree had failed twice there; `commit` and `mismatch` when the base does not have the tested tree | the reactor | report |
 | `train.merged` | `dispatcher` | `<repo>#0/<base>/<train>/train.merged` | `repo`, `base`, `train`, `commit`, `pulls` (absent in events from before the report read them) | the reactor, when all of a build is merged and the base has the tested tree | report |
 
 ## Releases
@@ -287,7 +287,8 @@ Source `dispatcher`, events of no item.
 | `user.enabled` | `dispatcher` | as `user.grant_revoked` | `user`, `by` | [`partition user enable`](running.md#take-a-right-away) | the store, for the key of the next one |
 | `user.github_linked` | `dispatcher` | `github_login/<login>/<position of the event of a GitHub login before>` | `user`, `login`, `by` | [`partition user link-github`](running.md#github-logins-of-a-user) | the store, for the key of the next one |
 | `user.github_unlinked` | `dispatcher` | as `user.github_linked` | as `user.github_linked` | [`partition user unlink-github`](running.md#github-logins-of-a-user) | the store, for the key of the next one |
-| `update.requested` | `dispatcher` | `update.requested/<update id>` | `version`, `by` | [`partition update --workers`](updating.md#update-every-machine-with-one-command), unless that update goes on already | nothing, it is only shown; it wakes the reactor |
+| `update.requested` | `dispatcher` | `update.requested/<update id>` | `version`, `by`, `via` | [`partition update --workers`](updating.md#update-every-machine-with-one-command) and [`POST /v1/update-workers`](read.md#start-the-update-of-the-workers), unless that update goes on already | nothing, it is only shown; it wakes the reactor |
+| `update.asked` | `dispatcher` | `update.asked/<update id>/<worker id>/<time>` | `version`, `user`, `worker` | the reactor, when a worker gets its turn | nothing, it is only shown |
 | `update.stopped` | `dispatcher` | `update.stopped/<update id>` | `version`, `user`, `worker`, `reason` | the reactor, when a worker does not take the version or does not report it in time | nothing, it is only shown |
 | `worker.version` | `dispatcher` | `worker_version/<worker id>/<count>` | `user`, `worker`, `worker_id`, `version` | the store, when a worker registers with another version | nothing, it is only shown |
 | `worker.added` | `dispatcher` | `worker/<worker id>/<position>` | `user`, `worker`, `worker_id`, `by`, `via` | [`POST /v1/workers`](read.md#add-and-remove-workers) of the web listener | the store, for the key of the next one |

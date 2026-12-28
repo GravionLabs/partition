@@ -15,12 +15,27 @@
   "properties": {
     "update": {
       "type": "object",
-      "required": ["version", "by", "since", "stopped", "lacking"],
+      "required": ["version", "by", "since", "state", "stopped", "lacking"],
       "properties": {
         "version": { "$ref": "common.schema.json#/$defs/version" },
         "by": { "$ref": "common.schema.json#/$defs/name" },
         "since": { "$ref": "common.schema.json#/$defs/timestamp" },
+        "state": { "enum": ["goes_on", "stopped", "done", "held"] },
         "stopped": { "type": "boolean" },
+        "turn": { "$ref": "#/$defs/worker_ref" },
+        "reason": { "type": "string", "minLength": 1 },
+        "before": {
+          "type": "object",
+          "required": ["version", "by", "since"],
+          "properties": {
+            "version": { "$ref": "common.schema.json#/$defs/version" },
+            "by": { "$ref": "common.schema.json#/$defs/name" },
+            "since": { "$ref": "common.schema.json#/$defs/timestamp" },
+            "turn": { "$ref": "#/$defs/worker_ref" },
+            "reason": { "type": "string", "minLength": 1 }
+          },
+          "additionalProperties": false
+        },
         "lacking": {
           "type": "array",
           "items": {
@@ -30,6 +45,40 @@
               "user": { "$ref": "common.schema.json#/$defs/name" },
               "name": { "$ref": "common.schema.json#/$defs/name" },
               "reason": { "type": "string", "minLength": 1 }
+            },
+            "additionalProperties": false
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "newest_release": {
+      "type": "object",
+      "required": ["newer", "unread", "read_at"],
+      "properties": {
+        "version": { "$ref": "common.schema.json#/$defs/version" },
+        "newer": { "type": "boolean" },
+        "unread": { "type": "boolean" },
+        "read_at": { "$ref": "common.schema.json#/$defs/timestamp" }
+      },
+      "additionalProperties": false
+    },
+    "workers_update": {
+      "type": "object",
+      "required": ["offered", "lacking"],
+      "properties": {
+        "offered": { "type": "boolean" },
+        "refused": { "type": "string", "minLength": 1 },
+        "lacking": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["user", "name", "reason", "asked"],
+            "properties": {
+              "user": { "$ref": "common.schema.json#/$defs/name" },
+              "name": { "$ref": "common.schema.json#/$defs/name" },
+              "reason": { "type": "string", "minLength": 1 },
+              "asked": { "type": "boolean" }
             },
             "additionalProperties": false
           }
@@ -869,5 +918,16 @@
       }
     }
   },
-  "additionalProperties": false
+  "additionalProperties": false,
+  "$defs": {
+    "worker_ref": {
+      "type": "object",
+      "required": ["user", "name"],
+      "properties": {
+        "user": { "$ref": "common.schema.json#/$defs/name" },
+        "name": { "$ref": "common.schema.json#/$defs/name" }
+      },
+      "additionalProperties": false
+    }
+  }
 }

@@ -10,12 +10,14 @@ import { RouterLink } from '@angular/router';
 import { HxCard, HxEmptyState, HxTag } from '@gravionlabs/helix-ui';
 import { isAdmin, Me } from '../data/me';
 import type { ReadLease, ReadTask, ReadWorker } from '../data/read';
+import type { ReadVersions } from '../data/read-instance';
 import { StateStore } from '../data/state.store';
 import { limitLine, slotCount } from '../settings/slots';
 import { Ago } from './ago';
 import { bytes, number } from './format';
 import { GitHubLink } from './github-link';
 import { workerPage } from './needs';
+import { versionLine } from './update-rules';
 import { health, itemPage } from './view';
 
 type Slot = 'used' | 'free' | 'held';
@@ -114,8 +116,8 @@ type Slot = 'used' | 'free' | 'held';
               </p>
               <p class="muted">
                 Version {{ w.version || 'unknown' }}
-                @if (w.version_differs) {
-                  , which differs from the version of the dispatcher
+                @if (version(w, versions()); as line) {
+                  · {{ line }}
                 }
               </p>
               <div class="slots" aria-hidden="true">
@@ -236,7 +238,9 @@ export class WorkerCards {
   protected readonly count = slotCount;
   protected readonly limit = limitLine;
   protected readonly settings = workerPage;
+  protected readonly version = versionLine;
   readonly workers = input.required<ReadWorker[]>();
+  readonly versions = input.required<ReadVersions>();
   readonly now = input.required<number>();
   /** The sessions of the items, of all workers. */
   readonly sessions = input.required<ReadLease[]>();
