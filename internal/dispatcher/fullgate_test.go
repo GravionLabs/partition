@@ -44,9 +44,9 @@ func gateReactor(t *testing.T, step string) (*Reactor, *fake.CodeHost, *logBuffe
 func (r *Reactor) mergeLight(t *testing.T, change func(*mergeRequest)) (string, flow.MergeOutcome) {
 	t.Helper()
 	m := approvedA
-	m.awaits = func() bool { return r.waitForGate("merge") }
+	m.awaits = func() bool { return r.fullGate().wait("merge") }
 	change(&m)
-	return r.merge(t.Context(), ref(7), m)
+	return r.merger().merge(t.Context(), ref(7), m)
 }
 
 func byTrain(m *mergeRequest) { m.Train = &flow.TrainRules{} }
@@ -157,12 +157,12 @@ func TestADirectMergeWaitsForTheGateOfCI(t *testing.T) {
 	if strings.Contains(log.String(), "Commit statuses") {
 		t.Errorf("the log: %s", log)
 	}
-	if !r.gateStillWaits("merge") {
+	if !r.fullGate().stillWaits("merge") {
 		t.Error("the merge is read again at once")
 	}
 	clock := &fakeClock{now: start.Add(fullGateRead)}
 	r.now = clock.Now
-	if r.gateStillWaits("merge") {
+	if r.fullGate().stillWaits("merge") {
 		t.Error("the merge is not read again")
 	}
 	if typ, _ := r.mergeLight(t, direct); typ != "" {
@@ -394,14 +394,14 @@ func TestTheWaitForTheGateEnds(t *testing.T) {
 	clock := &fakeClock{now: start}
 	r.now = clock.Now
 	reads := 0
-	for r.waitForGate("a") {
+	for r.fullGate().wait("a") {
 		reads++
 		clock.Advance(fullGateRead)
 	}
 	if waited := clock.Now().Sub(start); waited != fullGateLimit || reads != int(fullGateLimit/fullGateRead) {
 		t.Errorf("it waited %s with %d reads", waited, reads)
 	}
-	if clock.Advance(time.Minute); !r.waitForGate("a") || !r.waitForGate("b") {
+	if clock.Advance(time.Minute); !r.fullGate().wait("a") || !r.fullGate().wait("b") {
 		t.Error("another wait does not start anew")
 	}
 }

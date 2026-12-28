@@ -106,12 +106,12 @@ func TestFilesThatCannotBeReadMergeNothingAndAreReadAgain(t *testing.T) {
 func TestTheMergeAsksWhetherAPersonHasToDoIt(t *testing.T) {
 	t.Parallel()
 	host := &stubHost{reads: []events.PullState{open(headA, "success")}, person: changesCI}
-	typ, o := (&Reactor{host: host}).merge(context.Background(), ref(7), approvedA)
+	typ, o := merger{host: host}.merge(context.Background(), ref(7), approvedA)
 	if typ != flow.EventMergeRefused || o.Reason != flow.RefusedWorkflowFiles || o.Error != changesCI || len(host.merged) != 0 {
 		t.Errorf("merge = %s %+v, merged %q", typ, o, host.merged)
 	}
 	host = &stubHost{reads: []events.PullState{open(headA, "success")}, personErr: errors.New("HTTP 502")}
-	typ, o = (&Reactor{host: host}).merge(context.Background(), ref(7), approvedA)
+	typ, o = merger{host: host}.merge(context.Background(), ref(7), approvedA)
 	if typ != flow.EventMergeFailed || o.Error != "HTTP 502" || len(host.merged) != 0 {
 		t.Errorf("merge = %s %+v, merged %q", typ, o, host.merged)
 	}

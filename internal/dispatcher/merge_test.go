@@ -127,7 +127,7 @@ func TestTheMergeJudgesTheGatesByOneReadRightBeforeIt(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			host := &stubHost{reads: []events.PullState{c.state}}
-			r := &Reactor{host: host}
+			r := merger{host: host}
 			typ, o := r.merge(context.Background(), store.ItemRef{Repo: repo, Number: 7}, approvedA)
 			if typ != c.typ || o.Reason != c.reason || o.BaseChecks != c.base || o.Request != 9 || o.Pull != 12 || o.Head != c.state.Head {
 				t.Errorf("merge = %s %+v; want %s %q", typ, o, c.typ, c.reason)
@@ -160,17 +160,25 @@ func TestAPullRequestIsReadAgainUntilTheAnswerIsForItsHead(t *testing.T) {
 	stale, unknown, clean := open(headA, ""), open(headB, ""), open(headB, "")
 	stale.Mergeable, unknown.Mergeable = events.Conflicting, events.Unknown
 	host := &stubHost{reads: []events.PullState{stale, unknown, clean}}
-	r := &Reactor{host: host, pause: time.Millisecond}
+	r := merger{host: host, pause: time.Millisecond}
 	got := r.readPull(context.Background(), store.ItemRef{Repo: repo, Number: 7}, readRequest{Request: 9, Pull: 12, Head: headB})
 	if got != (flow.PullRead{Request: 9, Pull: 12, Head: headB}) || host.read != 3 {
 		t.Errorf("answer %+v after %d reads", got, host.read)
 	}
 
 	host = &stubHost{reads: []events.PullState{stale, stale, stale}}
-	got = (&Reactor{host: host, pause: time.Millisecond}).readPull(context.Background(), store.ItemRef{Repo: repo, Number: 7},
+	got = merger{host: host, pause: time.Millisecond}.readPull(context.Background(), store.ItemRef{Repo: repo, Number: 7},
 		readRequest{Request: 9, Pull: 12, Head: headB})
 	if got.Head != headA || got.Error == "" || host.read != conflictReads {
 		t.Errorf("answer %+v after %d reads, want an error", got, host.read)
+	}
+
+	// GitHub never knows: the answer says so and names no conflict.
+	host = &stubHost{reads: []events.PullState{unknown, unknown, unknown}}
+	got = merger{host: host, pause: time.Millisecond}.readPull(context.Background(), store.ItemRef{Repo: repo, Number: 7},
+		readRequest{Request: 9, Pull: 12, Head: headB})
+	if got.Head != headB || got.Conflict || got.Error == "" || host.read != conflictReads {
+		t.Errorf("answer %+v after %d reads, want an error and no conflict", got, host.read)
 	}
 }
 
@@ -179,7 +187,7 @@ func TestAMergeWithoutChecksAsksAgainForAConflict(t *testing.T) {
 	unknown, conflicting := open(headA, ""), open(headA, "")
 	unknown.Mergeable, conflicting.Mergeable = events.Unknown, events.Conflicting
 	host := &stubHost{reads: []events.PullState{unknown, conflicting}}
-	typ, o := (&Reactor{host: host, pause: time.Millisecond}).merge(context.Background(), store.ItemRef{Repo: repo, Number: 7}, approvedA)
+	typ, o := merger{host: host, pause: time.Millisecond}.merge(context.Background(), store.ItemRef{Repo: repo, Number: 7}, approvedA)
 	if typ != flow.EventMergeRefused || o.Reason != flow.RefusedConflict || host.read != 2 {
 		t.Errorf("merge = %s %+v after %d reads", typ, o, host.read)
 	}
@@ -194,14 +202,14 @@ func TestAFailedMergeCallIsCheckedWithASecondRead(t *testing.T) {
 	// GitHub merged although the call failed: recorded as done, not tried
 	// again.
 	host := &stubHost{reads: []events.PullState{open(headA, "success"), mergedLate}, mergeErr: timeout}
-	typ, o := (&Reactor{host: host}).merge(context.Background(), store.ItemRef{Repo: repo, Number: 7}, approvedA)
+	typ, o := merger{host: host}.merge(context.Background(), store.ItemRef{Repo: repo, Number: 7}, approvedA)
 	if typ != flow.EventMergeDone || o.Error != "" || len(host.merged) != 1 || host.read != 2 {
 		t.Errorf("merge = %s %+v after %d merges and %d reads", typ, o, len(host.merged), host.read)
 	}
 
 	// GitHub did not merge: recorded as failed with the error.
 	host = &stubHost{reads: []events.PullState{open(headA, "success")}, mergeErr: timeout}
-	typ, o = (&Reactor{host: host}).merge(context.Background(), store.ItemRef{Repo: repo, Number: 7}, approvedA)
+	typ, o = merger{host: host}.merge(context.Background(), store.ItemRef{Repo: repo, Number: 7}, approvedA)
 	if typ != flow.EventMergeFailed || o.Error != timeout.Error() || len(host.merged) != 1 || host.read != 2 {
 		t.Errorf("merge = %s %+v after %d merges and %d reads", typ, o, len(host.merged), host.read)
 	}
@@ -209,7 +217,7 @@ func TestAFailedMergeCallIsCheckedWithASecondRead(t *testing.T) {
 	// The head moved meanwhile: GitHub refused the sha; the second read says
 	// why.
 	host = &stubHost{reads: []events.PullState{open(headA, "success"), open(headB, "")}, mergeErr: errors.New("HTTP 409")}
-	typ, o = (&Reactor{host: host}).merge(context.Background(), store.ItemRef{Repo: repo, Number: 7}, approvedA)
+	typ, o = merger{host: host}.merge(context.Background(), store.ItemRef{Repo: repo, Number: 7}, approvedA)
 	if typ != flow.EventMergeRefused || o.Reason != flow.RefusedHeadChanged || o.Head != headB || o.Error != "HTTP 409" {
 		t.Errorf("merge = %s %+v", typ, o)
 	}
@@ -218,11 +226,11 @@ func TestAFailedMergeCallIsCheckedWithASecondRead(t *testing.T) {
 func TestAMergeWithoutAReadOrACodeHostFails(t *testing.T) {
 	t.Parallel()
 	host := &stubHost{readErr: errors.New("github: rate limit of GravionLabs/graphql")}
-	typ, o := (&Reactor{host: host}).merge(context.Background(), store.ItemRef{Repo: repo, Number: 7}, approvedA)
+	typ, o := merger{host: host}.merge(context.Background(), store.ItemRef{Repo: repo, Number: 7}, approvedA)
 	if typ != flow.EventMergeFailed || o.Error != host.readErr.Error() || len(host.merged) != 0 {
 		t.Errorf("merge = %s %+v after %d merges", typ, o, len(host.merged))
 	}
-	typ, o = (&Reactor{}).merge(context.Background(), store.ItemRef{Repo: repo, Number: 7}, approvedA)
+	typ, o = merger{}.merge(context.Background(), store.ItemRef{Repo: repo, Number: 7}, approvedA)
 	if typ != flow.EventMergeFailed || o.Error != "no code host is configured" {
 		t.Errorf("merge = %s %+v", typ, o)
 	}
@@ -233,7 +241,7 @@ func TestAMergeOnlyChecksTheGatesItNames(t *testing.T) {
 	only := approvedA
 	only.Gates = []string{flow.GateApprovedCommit}
 	host := &stubHost{reads: []events.PullState{open(headA, "")}}
-	if typ, o := (&Reactor{host: host}).merge(context.Background(), store.ItemRef{Repo: repo, Number: 7}, only); typ != flow.EventMergeDone {
+	if typ, o := (merger{host: host}).merge(context.Background(), store.ItemRef{Repo: repo, Number: 7}, only); typ != flow.EventMergeDone {
 		t.Errorf("merge = %s %+v", typ, o)
 	}
 }
@@ -243,12 +251,12 @@ func TestNothingOfTheBranchOfThePicturesIsMerged(t *testing.T) {
 	t.Parallel()
 	read := []events.PullState{open(headA, "success")}
 	host := &stubHost{reads: read, carries: "it carries the branch"}
-	typ, o := (&Reactor{host: host}).merge(context.Background(), ref(7), approvedA)
+	typ, o := merger{host: host}.merge(context.Background(), ref(7), approvedA)
 	if typ != flow.EventMergeRefused || o.Reason != flow.RefusedPicturesBranch || o.Error != "it carries the branch" || len(host.merged) != 0 {
 		t.Errorf("merge = %s %+v, merged %q", typ, o, host.merged)
 	}
 	host = &stubHost{reads: read, carriesErr: errors.New("HTTP 502")}
-	typ, o = (&Reactor{host: host}).merge(context.Background(), ref(7), approvedA)
+	typ, o = merger{host: host}.merge(context.Background(), ref(7), approvedA)
 	if typ != flow.EventMergeFailed || o.Error != "HTTP 502" || len(host.merged) != 0 {
 		t.Errorf("merge = %s %+v, merged %q", typ, o, host.merged)
 	}

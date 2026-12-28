@@ -91,7 +91,7 @@ func TestADraftIsRefusedBeforeItsConflictAndChecks(t *testing.T) {
 	state := open(headA, events.ConclusionFailure)
 	state.Draft, state.Mergeable = true, events.Conflicting
 	host := &stubHost{reads: []events.PullState{state}}
-	typ, o := (&Reactor{host: host}).merge(context.Background(), ref(7), approvedA)
+	typ, o := merger{host: host}.merge(context.Background(), ref(7), approvedA)
 	if typ != flow.EventMergeRefused || o.Reason != flow.RefusedDraft || len(host.merged) != 0 {
 		t.Errorf("merge = %s %+v, merged %q", typ, o, host.merged)
 	}
@@ -103,7 +103,7 @@ func TestADraftFoundAfterAFailedMergeCallIsRefused(t *testing.T) {
 	draft := open(headA, "success")
 	draft.Draft = true
 	host := &stubHost{reads: []events.PullState{open(headA, "success"), draft}, mergeErr: errors.New("HTTP 405")}
-	typ, o := (&Reactor{host: host}).merge(context.Background(), ref(7), approvedA)
+	typ, o := merger{host: host}.merge(context.Background(), ref(7), approvedA)
 	if typ != flow.EventMergeRefused || o.Reason != flow.RefusedDraft || len(host.merged) != 1 {
 		t.Errorf("merge = %s %+v, merged %q", typ, o, host.merged)
 	}

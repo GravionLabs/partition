@@ -6,11 +6,9 @@ package dispatcher
 import (
 	"context"
 	"fmt"
-	"slices"
 	"time"
 
 	"github.com/GravionLabs/partition/internal/store"
-	"github.com/GravionLabs/partition/internal/train"
 )
 
 // trainNote is why a pull request is on no train: what the train said last
@@ -50,31 +48,28 @@ func (d *trainData) note(pull int, head string, number int, reason string, at ti
 }
 
 // noteRefused keeps why a merge request did not get on a train.
-func (r *Reactor) noteRefused(ctx context.Context, repo string, m mergeRequest, base, reason string) error {
-	r.trainMu.Lock()
-	defer r.trainMu.Unlock()
-	trains, err := r.loadTrains(ctx)
+func (r trainDriver) noteRefused(ctx context.Context, repo string, m mergeRequest, base, reason string) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	trains, err := r.load(ctx)
 	if err != nil {
 		return err
 	}
-	d := &trainData{repo: repo, State: train.State{Base: base}}
-	if i := slices.IndexFunc(trains, func(t *trainData) bool { return t.repo == repo && t.State.Base == base }); i >= 0 {
-		d = trains[i]
-	}
+	d := trainOf(trains, repo, base)
 	d.note(m.Pull, m.Head, 0, reason, r.now())
-	return r.saveTrain(ctx, d)
+	return r.save(ctx, d)
 }
 
 // boardAll lets on the merges of an item that passed their checks, and notes
 // why the others did not get on. It is called outside the hold of the item.
-func (r *Reactor) boardAll(ctx context.Context, ref store.ItemRef, boarding, refused []boarder) error {
+func (r trainDriver) boardAll(ctx context.Context, ref store.ItemRef, boarding, refused []boarder) error {
 	for _, b := range refused {
 		if err := r.noteRefused(ctx, ref.Repo, b.m.mergeRequest, b.base, b.reason); err != nil {
 			return fmt.Errorf("noting why #%d is on no train: %w", b.m.Pull, err)
 		}
 	}
 	for _, b := range boarding {
-		if err := r.boardTrain(ctx, ref, b.m, b.base); err != nil {
+		if err := r.board(ctx, ref, b.m, b.base); err != nil {
 			return fmt.Errorf("boarding #%d: %w", b.m.Pull, err)
 		}
 	}

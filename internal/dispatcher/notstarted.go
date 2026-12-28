@@ -9,7 +9,7 @@ import (
 // readNotStarted adds to the outcome of a merge refused for a red check the
 // checks the code host did not start; no other outcome costs a read. A failed
 // read is logged and leaves them out, so the flow decides as without them.
-func (r *Reactor) readNotStarted(ctx context.Context, repo string, o *flow.MergeOutcome) {
+func (r merger) readNotStarted(ctx context.Context, repo string, o *flow.MergeOutcome) {
 	if o.Reason != flow.RefusedChecksFailed || len(o.FailedChecks) == 0 {
 		return
 	}
