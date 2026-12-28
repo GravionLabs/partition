@@ -218,6 +218,74 @@ func TestTheTimelineStandsBesideTheDiagram(t *testing.T) {
 	}
 }
 
+// A session of the timeline is closed at first and opens by keyboard, an event
+// is one line, and closed and open the page passes the accessibility check and
+// nothing scrolls sideways, at 400 px and in the narrowest panel. It needs what
+// browser_demo_test.go needs.
+func TestASessionOfTheTimelineOpensItsDetails(t *testing.T) {
+	t.Parallel()
+	axe := browsertest.Axe(t, "../../web")
+	b := newDemoBrowser(t)
+	item := demoPage{path: "/items/acme/mobile/44", ready: itemReady}
+	const (
+		review  = `[...document.querySelectorAll('app-item details.session')].find((d) => d.closest('li').textContent.includes('Review on'))`
+		openAll = `document.querySelectorAll('app-item [data-entry] details').forEach((d) => d.open = true)`
+		fits    = `[document.documentElement, document.querySelector('.layout-main')].every((n) => n.scrollWidth <= n.clientWidth)`
+	)
+	check := func(at string) {
+		t.Helper()
+		b.Expect("nothing sideways, "+at, fits)
+		// The review is in the picture.
+		b.Eval(review + `.closest('li').scrollIntoView({ block: 'start' })`)
+		b.Screenshot("item-timeline-" + strings.ReplaceAll(at, " ", "-") + ".png")
+		for _, f := range b.Accessibility(axe, axeOff) {
+			text, _ := json.MarshalIndent(f, "", "  ")
+			t.Errorf("%s: %s", at, text)
+		}
+	}
+	for _, theme := range []string{"light", "dark"} {
+		b.media(theme, "reduce")
+		for _, width := range []int{1440, 400} {
+			b.Call("Emulation.setDeviceMetricsOverride", map[string]any{
+				"width": width, "height": 1600, "deviceScaleFactor": 1, "mobile": false,
+			})
+			b.open(item, theme)
+			b.Expect("every session is closed", `!document.querySelector('app-item [data-entry] details[open]')`)
+			if width == 1440 {
+				b.Expect("an event is one line", `[...document.querySelectorAll('app-item li.event')].some((li) =>
+					li.querySelector('.text').getBoundingClientRect().top < li.querySelector('.when').getBoundingClientRect().bottom)`)
+			}
+			check(fmt.Sprintf("closed %d %s", width, theme))
+			b.Eval(review + `.querySelector('summary').focus()`)
+			key(b, "Enter", "Enter", "\r", 13)
+			b.Until("opened by Enter", review+`.open`, 10*time.Second)
+			key(b, " ", "Space", " ", 32)
+			b.Until("closed by Space", `!`+review+`.open`, 10*time.Second)
+			b.Eval(openAll)
+			check(fmt.Sprintf("open %d %s", width, theme))
+		}
+	}
+	// The panel at its least width, with everything open.
+	b.viewport(1440)
+	b.Eval(`localStorage.setItem('partition.item.timeline-panel', JSON.stringify({open: true, width: 1}))`)
+	b.open(demoPage{path: item.path, ready: itemReady + ` && document.querySelectorAll('app-item [role="tab"]').length === 2`}, "dark")
+	b.Eval(`document.querySelectorAll('app-item [role="tab"]')[1].click()`)
+	b.Until("the panel", `document.querySelector('app-item section.panel') !== null`, 10*time.Second)
+	b.Eval(openAll)
+	b.Expect("nothing sideways in the narrowest panel", `(() => {
+		const panel = document.querySelector('app-item section.panel');
+		return panel.getBoundingClientRect().width <= 330 && panel.scrollWidth <= panel.clientWidth;
+	})()`)
+	b.Screenshot("item-timeline-panel.png")
+}
+
+// key presses a key with its character, which makes a control act on it.
+func key(b *demoBrowser, name, code, text string, number int) {
+	for _, kind := range []string{"keyDown", "keyUp"} {
+		b.Call("Input.dispatchKeyEvent", map[string]any{"type": kind, "key": name, "code": code, "windowsVirtualKeyCode": number, "text": text})
+	}
+}
+
 // panelChecks are what the test above asks of the panel.
 const panelChecks = `(() => {
 	window.panel = () => document.querySelector('app-item section.panel');

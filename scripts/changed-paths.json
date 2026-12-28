@@ -127,6 +127,7 @@
      "TestTheAccountOfAUserWhoIsSwitchedOffReadsAndChangesNothing",
      "TestTheControlRoomInABrowser",
      "TestTheDashboardInABrowser",
+     "TestASessionOfTheTimelineOpensItsDetails",
      "TestTheDiagramFillsTheItemPage",
      "TestTheFiguresOfTheDashboardFitAWideWindow",
      "TestTheFlowGraphsPassTheAccessibilityCheckInForcedColors",

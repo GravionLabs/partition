@@ -1,10 +1,18 @@
-import { ChangeDetectionStrategy, Component, input } from "@angular/core";
+import { NgTemplateOutlet } from "@angular/common";
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  input,
+} from "@angular/core";
 import { HxTag, type HxTagSeverity } from "@gravionlabs/helix-ui";
-import { dollars, number } from "../room/format";
+import type { ReadEvidence } from "../data/read";
+import { number } from "../room/format";
 import { Prose } from "../room/reason";
-import { span } from "../room/time";
+import { timeOfDay } from "../room/time";
 import { itemText } from "./item-text";
 import { commitUrl, fileUrl, type ReviewFinding } from "./review";
+import { closedLine, hasDetails, unmetFirst, workLine } from "./session-facts";
 import type { ModelTokens, Session } from "./timeline";
 
 /** An outcome as its tag shows it: the table of states of docs/STYLEGUIDE.md. */
@@ -36,14 +44,13 @@ const tags = {
   approve: { severity: "success", icon: "pi pi-thumbs-up", value: "Approved" },
 } satisfies Record<string, Tag>;
 
-/** The tier of a session, with the one the issue asked for when that is known. */
-const tier = ({ tier, issueTier }: Session): string =>
-  `tier ${tier}${issueTier ? ` (issue: ${issueTier})` : ""}`;
-
-/** What the timeline says of one session: its outcome, figures, summary and review. */
+/**
+ * What the timeline says of one session: closed its outcome, one line of figures and its summary;
+ * behind Details its review and what it worked with.
+ */
 @Component({
   selector: "app-session-details",
-  imports: [HxTag, Prose],
+  imports: [HxTag, NgTemplateOutlet, Prose],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [
     itemText,
@@ -65,6 +72,9 @@ const tier = ({ tier, issueTier }: Session): string =>
         margin: var(--h-space-2) 0 var(--h-space-1);
         font-size: var(--h-font-size-md);
       }
+      summary {
+        cursor: pointer;
+      }
       .findings li,
       .criteria li,
       .notes li {
@@ -83,118 +93,144 @@ const tier = ({ tier, issueTier }: Session): string =>
         />
       }
     </p>
-    @if (facts(session()); as facts) {
-      <p class="more">{{ facts }}</p>
-    }
-    @if (session().models.length) {
-      <ul class="more models" aria-label="Models">
-        @for (model of session().models; track $index) {
-          <li>{{ tokens(model) }}</li>
-        }
-      </ul>
+    @if (line(); as line) {
+      <p class="more line">{{ line }}</p>
     }
     @if (session().summary) {
       <p><app-prose [text]="session().summary" /></p>
     }
-    @if (session().review; as review) {
-      <p class="more">
-        Reviewed commit
-        @if (commit(review.commit); as href) {
-          <a [href]="href" target="_blank" rel="noopener noreferrer"
-            ><code>{{ review.commit.slice(0, 7) }}</code></a
-          >
-        } @else {
-          <code>{{ review.commit.slice(0, 7) }}</code>
-        }
-      </p>
-    }
-    @if (session().findings.length) {
-      <ul class="findings">
-        @for (finding of session().findings; track $index) {
-          <li>
-            @if (finding.kind) {
-              <hx-tag
-                class="kind"
-                severity="secondary"
-                [value]="finding.kind"
-              />
-            }
-            @if (finding.repeated) {
-              <hx-tag
-                class="repeated"
-                severity="warn"
-                icon="pi pi-replay"
-                value="Repeated"
-              />
-            }
-            {{ finding.text }}
-            @if (finding.path) {
-              @if (file(session(), finding); as href) {
-                <a [href]="href" target="_blank" rel="noopener noreferrer"
-                  ><code>{{ place(finding) }}</code></a
-                >
-              } @else {
-                <code>{{ place(finding) }}</code>
-              }
-            }
-          </li>
-        }
-      </ul>
-    }
-    @if (session().review; as review) {
-      <h4>Criteria</h4>
-      @if (review.evidence.length) {
-        <ul class="criteria">
-          @for (shown of review.evidence; track $index) {
-            <li>
-              <hx-tag
-                [severity]="shown.met ? 'success' : 'danger'"
-                [icon]="shown.met ? 'pi pi-check' : 'pi pi-times'"
-                [value]="shown.met ? 'Met' : 'Not met'"
-              />
-              {{ shown.criterion }}
-              @if (shown.test) {
-                <div class="more">Test: <code>{{ shown.test }}</code></div>
-              }
-              @if (shown.path || shown.symbol) {
-                <div class="more">
-                  In:{{ " " }}<code>{{ shown.path }}</code
-                  >{{ " " }}<code>{{ shown.symbol }}</code>
-                </div>
-              }
-              @if (shown.note) {
-                <div class="more">{{ shown.note }}</div>
-              }
-            </li>
-          }
-        </ul>
-      } @else {
-        <p class="more">This review gave no evidence for the criteria.</p>
-      }
-      @if (review.notes.length) {
-        <h4>Notes</h4>
-        <p class="more">These do not block the merge.</p>
-        <ul class="notes">
-          @for (note of review.notes; track $index) {
-            <li>
-              {{ note.text }}
-              @if (note.path) {
-                @if (file(session(), note); as href) {
-                  <a [href]="href" target="_blank" rel="noopener noreferrer"
-                    ><code>{{ note.path }}</code></a
-                  >
-                } @else {
-                  <code>{{ note.path }}</code>
+    @if (details()) {
+      <details class="session">
+        <summary class="more" [attr.aria-label]="detailsName()">Details</summary>
+        @if (session().findings.length) {
+          <ul class="findings">
+            @for (finding of session().findings; track $index) {
+              <li>
+                @if (finding.kind) {
+                  <hx-tag
+                    class="kind"
+                    severity="secondary"
+                    [value]="finding.kind"
+                  />
                 }
+                @if (finding.repeated) {
+                  <hx-tag
+                    class="repeated"
+                    severity="warn"
+                    icon="pi pi-replay"
+                    value="Repeated"
+                  />
+                }
+                {{ finding.text }}
+                @if (finding.path) {
+                  @if (file(session(), finding); as href) {
+                    <a [href]="href" target="_blank" rel="noopener noreferrer"
+                      ><code>{{ place(finding) }}</code></a
+                    >
+                  } @else {
+                    <code>{{ place(finding) }}</code>
+                  }
+                }
+              </li>
+            }
+          </ul>
+        }
+        @if (session().review; as review) {
+          <h4>Criteria</h4>
+          @if (review.evidence.length) {
+            <ul class="criteria">
+              @for (shown of criteria(); track $index) {
+                <li>
+                  @if (shown.met && evidenced(shown)) {
+                    <details>
+                      <summary>
+                        <hx-tag severity="success" icon="pi pi-check" value="Met" />
+                        {{ shown.criterion }}
+                      </summary>
+                      <ng-container
+                        *ngTemplateOutlet="proof; context: { $implicit: shown }"
+                      />
+                    </details>
+                  } @else {
+                    <hx-tag
+                      [severity]="shown.met ? 'success' : 'danger'"
+                      [icon]="shown.met ? 'pi pi-check' : 'pi pi-times'"
+                      [value]="shown.met ? 'Met' : 'Not met'"
+                    />
+                    {{ shown.criterion }}
+                    <ng-container
+                      *ngTemplateOutlet="proof; context: { $implicit: shown }"
+                    />
+                  }
+                </li>
               }
-            </li>
+            </ul>
+          } @else {
+            <p class="more">This review gave no evidence for the criteria.</p>
           }
-        </ul>
+          @if (review.notes.length) {
+            <h4>Notes</h4>
+            <p class="more">These do not block the merge.</p>
+            <ul class="notes">
+              @for (note of review.notes; track $index) {
+                <li>
+                  {{ note.text }}
+                  @if (note.path) {
+                    @if (file(session(), note); as href) {
+                      <a [href]="href" target="_blank" rel="noopener noreferrer"
+                        ><code>{{ note.path }}</code></a
+                      >
+                    } @else {
+                      <code>{{ note.path }}</code>
+                    }
+                  }
+                </li>
+              }
+            </ul>
+          }
+          <p class="more">
+            Reviewed commit
+            @if (commit(review.commit); as href) {
+              <a [href]="href" target="_blank" rel="noopener noreferrer"
+                ><code>{{ review.commit.slice(0, 7) }}</code></a
+              >
+            } @else {
+              <code>{{ review.commit.slice(0, 7) }}</code>
+            }
+          </p>
+        }
+        @if (work(); as work) {
+          <p class="more">{{ work }}</p>
+        }
+        @if (session().models.length) {
+          <ul class="more models" aria-label="Models">
+            @for (model of session().models; track $index) {
+              <li>{{ tokens(model) }}</li>
+            }
+          </ul>
+        }
+        @if (session().refused) {
+          <p class="more">The result came too late and was not taken.</p>
+        }
+        @for (other of session().others; track $index) {
+          <p class="more">{{ other }}</p>
+        }
+      </details>
+    }
+    <ng-template #proof let-shown>
+      @if (shown.test) {
+        <div class="more">Test: <code>{{ shown.test }}</code></div>
       }
-    }
-    @for (other of session().others; track $index) {
-      <p class="more">{{ other }}</p>
-    }
+      @if (shown.path || shown.symbol) {
+        <div class="more">
+          In:{{ " " }}<code>{{ shown.path }}</code
+          >{{ " " }}<code>{{ shown.symbol }}</code>
+        </div>
+      }
+      @if (shown.note) {
+        <div class="more">{{ shown.note }}</div>
+      }
+    </ng-template>
   `,
 })
 export class SessionDetails {
@@ -202,6 +238,25 @@ export class SessionDetails {
   /** The repository the commit and the files of a review are in. */
   readonly repo = input.required<string>();
   readonly now = input.required<number>();
+
+  protected readonly line = computed(() =>
+    closedLine(this.session(), this.now()),
+  );
+  protected readonly details = computed(() => hasDetails(this.session()));
+  protected readonly work = computed(() => workLine(this.session()));
+  protected readonly criteria = computed(() =>
+    unmetFirst(this.session().review?.evidence ?? []),
+  );
+
+  protected detailsName(): string {
+    const session = this.session();
+    const at = timeOfDay(Date.parse(session.time));
+    return `Details of ${this.title(session)} at ${at}`;
+  }
+
+  protected evidenced({ test, path, symbol, note }: ReadEvidence): boolean {
+    return !!(test || path || symbol || note);
+  }
 
   protected commit(commit: string): string | undefined {
     return commitUrl(this.repo(), commit);
@@ -235,27 +290,5 @@ export class SessionDetails {
     const known = (n: number | undefined) =>
       n === undefined ? "unknown" : number(n);
     return `${model}: tokens in ${known(inputTokens)}, out ${known(outputTokens)}`;
-  }
-
-  protected facts(session: Session): string {
-    const count = session.findings.length;
-    const running = session.outcome === "running";
-    const start = Date.parse(session.time);
-    return [
-      session.tier && tier(session),
-      running && `running for ${span(start, Math.max(start, this.now()))}`,
-      session.durationMs !== undefined && span(0, session.durationMs),
-      session.costUsd !== undefined && dollars(session.costUsd),
-      !running && session.costUsd === undefined && "cost unknown",
-      session.turns !== undefined &&
-        `${number(session.turns)} ${session.turns === 1 ? "turn" : "turns"}`,
-      count && `${number(count)} ${count === 1 ? "finding" : "findings"}`,
-      session.pull && `pull request #${session.pull}`,
-      session.tools &&
-        `${number(session.tools)} tool ${session.tools === 1 ? "call" : "calls"}, last ${session.lastTool}`,
-      session.refused && "the result came too late and was not taken",
-    ]
-      .filter(Boolean)
-      .join(" · ");
   }
 }
