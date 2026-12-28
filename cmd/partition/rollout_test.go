@@ -40,7 +40,7 @@ func release(t *testing.T, v string, build func(path string), attest func(archiv
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer file.Close()
+	defer func() { _ = file.Close() }()
 	sum := sha256.New()
 	if _, err := io.Copy(sum, file); err != nil {
 		t.Fatal(err)
