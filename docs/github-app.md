@@ -559,7 +559,7 @@ The counts of the base go beyond 100 checks. The names come from the first 100: 
 For a policy with [`merge: train`](flow.md#merge-train) the dispatcher writes the branches of trains. **Contents: write**, which the app has for the merges, covers them; **Actions: write** is needed to start a failed run of a train once more. Add it under **Permissions** of the app and accept the request on the installation; without it a train with red checks waits, and the log says what is missing. The calls:
 
 - `GET /repos/{repo}/contents/.github/workflows` and each workflow, whether one runs on a push to `partition/train/**`, at most every 10 minutes per base;
-- a build: `DELETE` and `POST /repos/{repo}/git/refs` for `partition/train-build/<base>/<number>`, one `POST /repos/{repo}/merges` per head (409 is a conflict), the same two for `partition/train/<base>/<number>`, so CI runs once per train, and the deletion of the first branch, also when the build fails;
+- a build: `DELETE` and `POST /repos/{repo}/git/refs` for `partition/train-build/<base>/<number>`, one `POST /repos/{repo}/merges` per head (409 is a conflict), the same two for `partition/train/<base>/<number>`, so CI runs once per train (left out for a [tree that failed twice already](flow.md#merge-train)), `GET /repos/{repo}/git/commits/{sha}` for the tree when the base holds every head already, and the deletion of the first branch, also when the build fails;
 - the checks: `GET /repos/{repo}/actions/runs?head_sha=…&branch=…&event=push` at each sweep, and `POST /repos/{repo}/actions/runs/{run}/rerun-failed-jobs`;
 - the end: `GET /repos/{repo}/git/commits/{sha}` for the two trees and `DELETE` of the branch of the train.
 

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math/rand/v2"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -23,6 +24,7 @@ type host struct {
 	green [][]string          // the trees with a green run
 	heads map[int]int         // the number of the head of a pull request
 	open  map[int]bool
+	twice map[string]bool // the trees whose checks failed twice
 	bad   map[string]bool // heads that fail the checks by themselves
 	pair  map[string]bool // heads that fail the checks only together with another of these
 	no    map[string]bool // heads the host refuses to merge
@@ -43,7 +45,7 @@ func newHost(t *testing.T, seed uint64, codes map[train.Code]int) *host {
 	return &host{
 		t: t, rnd: rnd, now: time.Date(2030, 1, 2, 8, 0, 0, 0, time.UTC), codes: codes,
 		base: "base0", trees: map[string][]string{"base0": nil},
-		heads: map[int]int{}, open: map[int]bool{}, bad: map[string]bool{}, pair: map[string]bool{}, no: map[string]bool{},
+		twice: map[string]bool{}, heads: map[int]int{}, open: map[int]bool{}, bad: map[string]bool{}, pair: map[string]bool{}, no: map[string]bool{},
 		state: train.State{Base: "main", Head: "base0", Size: 1 + rnd.IntN(4), WaitSeconds: int64(rnd.IntN(600))},
 	}
 }
@@ -53,6 +55,11 @@ func (h *host) commit(holds []string) string {
 	id := fmt.Sprintf("c%d", h.n)
 	h.trees[id] = holds
 	return id
+}
+
+// tree names what a commit holds, in whatever order it came in.
+func (h *host) tree(commit string) string {
+	return strings.Join(slices.Sorted(slices.Values(h.trees[commit])), " ")
 }
 
 func (h *host) head(pull int) string { return fmt.Sprintf("p%d@%d", pull, h.heads[pull]) }
@@ -122,6 +129,7 @@ func (h *host) carryOut() {
 		ev := train.Event{Kind: train.EventBuilt, Train: d.Train, Conflicts: conflicts}
 		if len(conflicts) < len(d.Cars) {
 			ev.Commit = h.commit(holds)
+			ev.Tree = h.tree(ev.Commit)
 		}
 		h.happens(ev)
 	case train.DecisionCheck:
@@ -137,6 +145,9 @@ func (h *host) carryOut() {
 		ev := train.Event{Kind: train.EventChecked, Train: d.Train, Commit: d.Commit, Attempt: d.Attempt, Green: !red}
 		if red {
 			ev.Failed = []string{"verify"}
+			if d.Attempt == 2 {
+				h.twice[h.tree(d.Commit)] = true
+			}
 		} else {
 			h.green = append(h.green, holds)
 		}
@@ -213,6 +224,10 @@ func (h *host) tell(ev train.Event) {
 				t.Fatalf("train %d is closed while train %d runs", d.Train, h.running)
 			}
 			h.running = 0
+		case train.DecisionKnown:
+			if !h.twice[h.tree(d.Commit)] {
+				t.Fatalf("the tree %q never failed twice: %s", h.tree(d.Commit), encode(t, d))
+			}
 		case train.DecisionWait:
 			h.wake = d.At
 		}
