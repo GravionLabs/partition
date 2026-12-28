@@ -620,7 +620,7 @@ An item with a pull request that merges through a train has `train` when it is i
 | `number` | the train it is on or left |
 | `state` | as above, of the train it is on or waits for; absent when it is on none |
 | `reason` | why it waits, or why it is on none, in the words of the train: left out (a conflict, failed checks, a changed head, a withdrawal), a base that changed, a refused merge, no CI for trains, or merged |
-| `ci_url` | the run of CI of that train, a failed one if it has one |
+| `ci_url` | the run of CI of that train, a failed one if it has one; of a train that was not tested because its [tree had failed](flow.md#merge-train), that of the earlier train |
 
 A train keeps the reasons of the newest 200 pull requests of its base. The events `train.*` belong to no item, so only a token with `--all` gets them on the stream; the others see a change with the next read of the state.
 

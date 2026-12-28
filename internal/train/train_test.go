@@ -26,6 +26,7 @@ const fixtures = "../../testdata/train"
 var cases = []string{
 	"green", "flaky", "red-one-of-two", "red-one-of-three", "two-at-fault", "conflict", "moved-base",
 	"changed-head", "withdrawn", "leaves-by-wait", "all-left-out", "merge-under-way", "merge-refused",
+	"known-tree", "known-tree-of-several",
 }
 
 type fixture struct {
