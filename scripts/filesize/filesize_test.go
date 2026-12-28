@@ -1,6 +1,6 @@
 // Package filesize_test keeps the Go files and functions of the repository and
 // the TypeScript files of the web app from growing into ones that hold
-// everything.
+// everything. Those above a limit have an entry each in longer/.
 package filesize_test
 
 import (
@@ -23,67 +23,48 @@ type kind struct {
 	limit int
 	// split says what to move out of a new file above the limit.
 	split string
-	// longer are the files above the limit with their lines. The list only
-	// shrinks: no file is added and no number is raised.
-	longer map[string]int
+	// list is the folder of the entries of the files above the limit.
+	list string
 }
 
 var goFiles = kind{
+	list:    "go",
 	pattern: "*.go",
 	test:    "_test.go",
 	limit:   800,
 	split:   "move a responsibility to a file of its own",
-	longer: map[string]int{
-		"internal/dispatcher/proposal.go": 1078,
-		"internal/dispatcher/server.go":   1017,
-		"internal/fake/fake.go":           1113,
-		"internal/flow/default.go":        1709,
-		"internal/github/tracker.go":      814,
-		"internal/protocol/read.go":       1362,
-		"internal/report/report.go":       805,
-		"internal/store/jobs.go":          808,
-		"internal/store/read.go":          886,
-	},
 }
 
 var webFiles = kind{
+	list:    "web",
 	pattern: "web/src/*.ts", // the * of git also covers folders
 	test:    ".spec.ts",
 	limit:   500,
 	split:   "move the template and styles of a part into a component of its own, then rules without Angular into a file with a test",
-	longer: map[string]int{
-		"web/src/app/dashboard/dashboard-page.ts": 550,
-		"web/src/app/data/read.ts":                633,
-		"web/src/app/room/view.ts":                625,
-		"web/src/app/settings/settings-page.ts":   1059,
-		"web/src/testing/dispatcher.ts":           635,
-	},
 }
 
-// faults compares the lines of the files with the limit and the list of k.
-func (k kind) faults(files map[string]int) []string {
-	limit, listed := k.limit, k.longer
+// faults compares the lines of the files with the limit and the entries of k,
+// by their place.
+func (k kind) faults(files, listed map[string]int) []string {
+	limit := k.limit
 	var out []string
+	used := map[string]bool{}
 	for _, file := range slices.Sorted(maps.Keys(files)) {
-		lines := files[file]
-		was, ok := listed[file]
+		lines, entry := files[file], place(k.list, file)
+		was, ok := listed[entry]
+		used[entry] = true
 		switch {
 		case !ok && lines > limit:
 			out = append(out, fmt.Sprintf("%s has %d lines, more than %d: %s", file, lines, limit, k.split))
 		case ok && lines > was:
-			out = append(out, fmt.Sprintf("%s grew from %d to %d lines: put what is new in a file of its own, the number is not raised", file, was, lines))
+			out = append(out, fmt.Sprintf("%s grew from %d to %d lines: put what is new in a file of its own, the number in %s is not raised", file, was, lines, entry))
 		case ok && lines <= limit:
-			out = append(out, fmt.Sprintf("%s has %d lines, at most %d: take it out of the list", file, lines, limit))
+			out = append(out, fmt.Sprintf("%s has %d lines, at most %d: delete its entry %s", file, lines, limit, entry))
 		case ok && lines < was:
-			out = append(out, fmt.Sprintf("%s shrank from %d to %d lines: lower its number in the list", file, was, lines))
+			out = append(out, fmt.Sprintf("%s shrank from %d to %d lines: lower the number in %s", file, was, lines, entry))
 		}
 	}
-	for _, file := range slices.Sorted(maps.Keys(listed)) {
-		if _, ok := files[file]; !ok {
-			out = append(out, fmt.Sprintf("%s is gone: take it out of the list", file))
-		}
-	}
-	return out
+	return append(out, gone(listed, used)...)
 }
 
 func TestGoFilesHaveAtMostTheLimitOfLines(t *testing.T) {
@@ -104,7 +85,11 @@ func check(t *testing.T, k kind) {
 	if len(files) == 0 {
 		t.Fatalf("git names no file %s", k.pattern)
 	}
-	for _, fault := range k.faults(files) {
+	listed, err := entries(root, k.list)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, fault := range k.faults(files, listed) {
 		t.Errorf("%s (scripts/filesize/filesize_test.go)", fault)
 	}
 }
@@ -154,13 +139,7 @@ func TestTheFilesThatAreCounted(t *testing.T) {
 		"a.go", "a_test.go", "web/src/main.ts", "web/src/app/deep/a.ts", "web/src/app/a.spec.ts",
 		"web/src/app/a.html", "web/e2e.ts", "site/src/a.ts",
 	} {
-		file := filepath.Join(root, name)
-		if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(file, []byte("1\n2\n"), 0o644); err != nil {
-			t.Fatal(err)
-		}
+		writeFile(t, root, name, "1\n2\n")
 	}
 	if out, err := exec.Command("git", "init", "-q", root).CombinedOutput(); err != nil {
 		t.Fatalf("git init: %v: %s", err, out)
@@ -202,17 +181,19 @@ func TestFaults(t *testing.T) {
 				append([]string{fmt.Sprintf("a has %d lines, more than %d: ", limit+1, limit)}, of.split...)},
 			{"listed as it is", map[string]int{"a": long}, map[string]int{"a": long}, nil},
 			{"a listed file that grew", map[string]int{"a": longer}, map[string]int{"a": long},
-				[]string{fmt.Sprintf("a grew from %d to %d lines", long, longer), "the number is not raised"}},
-			{"a listed file that shrank", map[string]int{"a": shorter}, map[string]int{"a": long}, []string{"lower its number"}},
-			{"a listed file at the limit", map[string]int{"a": limit}, map[string]int{"a": long}, []string{"take it out of the list"}},
-			{"a listed file that is gone", nil, map[string]int{"a": long}, []string{"a is gone"}},
+				[]string{fmt.Sprintf("a grew from %d to %d lines", long, longer), "the number in " + place(of.k.list, "a") + " is not raised"}},
+			{"a listed file that shrank", map[string]int{"a": shorter}, map[string]int{"a": long}, []string{"lower the number in " + place(of.k.list, "a")}},
+			{"a listed file at the limit", map[string]int{"a": limit}, map[string]int{"a": long}, []string{"delete its entry " + place(of.k.list, "a")}},
+			{"a listed file that is gone", nil, map[string]int{"a": long}, []string{place(of.k.list, "a") + " is the entry of nothing", "delete it"}},
 		}
 		for _, tt := range tests {
 			t.Run(of.name+", "+tt.name, func(t *testing.T) {
 				t.Parallel()
-				k := of.k
-				k.longer = tt.listed
-				got := k.faults(tt.files)
+				listed := map[string]int{}
+				for name, lines := range tt.listed {
+					listed[place(of.k.list, name)] = lines
+				}
+				got := of.k.faults(tt.files, listed)
 				if len(got) != min(len(tt.want), 1) {
 					t.Fatalf("faults = %q, want %q", got, tt.want)
 				}
