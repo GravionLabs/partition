@@ -76,7 +76,9 @@ func (r *Reactor) act(ctx context.Context, ref store.ItemRef, after int64, write
 	// A train is changed only outside the hold of an item: the driver of the
 	// trains holds items while it holds its own lock.
 	var boarding, refused []boarder
+	merging, order := r.merger(), r.mergeOrder()
 	err := r.store.HoldItem(ctx, ref, func(ctx context.Context, held store.Held) error {
+		facts := r.itemReads(held)
 		var writes []write
 		var merges []pendingMerge
 		var reads []pendingRead
@@ -122,13 +124,15 @@ func (r *Reactor) act(ctx context.Context, ref store.ItemRef, after int64, write
 			return err
 		}
 		writes = r.dueWrites(ref, writes, writesDue, closeDue)
-		merges, err = r.onTrain(ctx, ref, merges)
+		merges, err = r.trainDriver().without(ctx, ref, merges)
 		if err != nil {
 			return err
 		}
 		// A merge that waits for another one is no work of this pass, or the
 		// passes of the item would not end.
-		merges, first, err := r.dueMerges(ctx, held, ref, merges)
+		merges, first, err := order.due(ctx, ref, merges, func(ctx context.Context, position int64) (bool, error) {
+			return merging.withdrawnSince(ctx, facts, ref, position)
+		})
 		if err != nil {
 			return err
 		}
@@ -143,41 +147,11 @@ func (r *Reactor) act(ctx context.Context, ref store.ItemRef, after int64, write
 				return r.appendTx(ctx, tx, ref, typ, key, data)
 			})
 		}
-		for _, m := range merges {
-			m := r.guarded(held, ref, m)
-			var behind *store.ConflictedItem
-			m.waits = func(ctx context.Context, facts events.PullState) bool {
-				behind = r.waitsFor(ctx, m.key, ref.Repo, m.Pull, facts, first)
-				return behind != nil
-			}
-			if m.Train != nil {
-				m.board = func(base string) { boarding = append(boarding, boarder{m: m, base: base}) }
-				m.refused = func(base, reason string) { refused = append(refused, boarder{m, base, reason}) }
-			}
-			typ, outcome := r.merge(ctx, ref, m.mergeRequest)
-			if behind != nil && typ == "" {
-				r.log.Info("merge waits", "item", ref.String(), "pull", m.Pull, "behind", behind.Item.String())
-				if err := record(events.MergeWaits, keyMergeWaits+m.key+"/"+behind.Item.String(), mergeWaits{
-					Request: m.Request, Pull: m.Pull, Head: m.Head, Behind: behind.Item.String(),
-				}); err != nil {
-					return fmt.Errorf("recording the wait of #%d: %w", m.Pull, err)
-				}
-			}
-			if typ == "" {
-				// It waits or is paused meanwhile: the request stays open.
-				continue
-			}
-			prefix := map[string]string{
-				flow.EventMergeDone: keyMergeDone, flow.EventMergeRefused: keyMergeRefused, flow.EventMergeFailed: keyMergeFailed,
-			}[typ]
-			r.log.Info("merge", "item", ref.String(), "pull", m.Pull, "head", m.Head, "outcome", typ,
-				"reason", outcome.Reason, "error", outcome.Error)
-			if err := record(typ, prefix+m.key, outcome); err != nil {
-				return fmt.Errorf("recording the merge of #%d: %w", m.Pull, err)
-			}
+		if boarding, refused, err = r.actMerges(ctx, ref, facts, merges, first, record); err != nil {
+			return err
 		}
 		for _, q := range reads {
-			answer := r.readPull(ctx, ref, q.readRequest)
+			answer := merging.readPull(ctx, ref, q.readRequest)
 			if err := ctx.Err(); err != nil {
 				// A stop is no answer: the request stays open and is done
 				// again after the restart.
@@ -333,7 +307,45 @@ func (r *Reactor) act(ctx context.Context, ref store.ItemRef, after int64, write
 	if err != nil {
 		return ran, err
 	}
-	return ran, r.boardAll(ctx, ref, boarding, refused)
+	return ran, r.trainDriver().boardAll(ctx, ref, boarding, refused)
+}
+
+// actMerges does the merges of an item and records their outcomes. It returns
+// those that get on a train instead, and those whose base gets none.
+func (r *Reactor) actMerges(ctx context.Context, ref store.ItemRef, facts itemReads, merges []pendingMerge, first []store.ConflictedItem,
+	record func(typ, key string, payload any) error) (boarding, refused []boarder, err error) {
+	merging, order := r.merger(), r.mergeOrder()
+	for _, m := range merges {
+		m := merging.guarded(facts, ref, m)
+		var behind *store.ConflictedItem
+		m.waits = func(ctx context.Context, state events.PullState) bool {
+			behind = order.waitsFor(ctx, m.key, ref.Repo, m.Pull, state, first)
+			return behind != nil
+		}
+		if m.Train != nil {
+			m.board = func(base string) { boarding = append(boarding, boarder{m: m, base: base}) }
+			m.refused = func(base, reason string) { refused = append(refused, boarder{m, base, reason}) }
+		}
+		typ, outcome := merging.merge(ctx, ref, m.mergeRequest)
+		if behind != nil && typ == "" {
+			r.log.Info("merge waits", "item", ref.String(), "pull", m.Pull, "behind", behind.Item.String())
+			if err := record(events.MergeWaits, keyMergeWaits+m.key+"/"+behind.Item.String(), mergeWaits{
+				Request: m.Request, Pull: m.Pull, Head: m.Head, Behind: behind.Item.String(),
+			}); err != nil {
+				return boarding, refused, fmt.Errorf("recording the wait of #%d: %w", m.Pull, err)
+			}
+		}
+		if typ == "" {
+			// It waits or is paused meanwhile: the request stays open.
+			continue
+		}
+		r.log.Info("merge", "item", ref.String(), "pull", m.Pull, "head", m.Head, "outcome", typ,
+			"reason", outcome.Reason, "error", outcome.Error)
+		if err := record(typ, mergeOutcomeKey(typ, m.key), outcome); err != nil {
+			return boarding, refused, fmt.Errorf("recording the merge of #%d: %w", m.Pull, err)
+		}
+	}
+	return boarding, refused, nil
 }
 
 // deleteBranch deletes the branch of a merged pull request, unless the setting
