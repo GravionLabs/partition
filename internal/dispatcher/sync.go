@@ -19,6 +19,7 @@ import (
 
 	"github.com/GravionLabs/partition/internal/events"
 	"github.com/GravionLabs/partition/internal/flow"
+	"github.com/GravionLabs/partition/internal/github"
 	"github.com/GravionLabs/partition/internal/store"
 )
 
@@ -46,7 +47,8 @@ const (
 // SyncHost is what the sync of releases asks of the code host.
 type SyncHost interface {
 	// CommentRelease writes a comment that starts with mark on the pull
-	// request, unless one does already.
+	// request, unless one does already. An error that is github.ErrForbidden or
+	// github.ErrNotFound says that a repeat changes nothing.
 	CommentRelease(ctx context.Context, repo string, pull int, mark, body string) error
 	// Contains reports whether head contains the commit.
 	Contains(ctx context.Context, repo, commit, head string) (bool, error)
@@ -356,8 +358,8 @@ func (r *Reactor) stopSync(ctx context.Context, key string, s syncStopped) error
 	return err
 }
 
-// commentSyncs writes the comments that are owed. One that fails is tried again
-// after a wait.
+// commentSyncs settles the comments that are owed. A call that fails is tried
+// again after a wait.
 func (r *Reactor) commentSyncs(ctx context.Context) error {
 	stops, err := r.store.RepoEventsSince(ctx, store.SourceDispatcher, events.SyncStopped, time.Time{})
 	if err != nil {
@@ -381,22 +383,59 @@ func (r *Reactor) commentSyncs(ctx context.Context) error {
 		if _, set := r.pin(ctx); !set.Accepting(s.Repo) {
 			continue
 		}
-		err := errNoCodeHost
-		if r.syncHost != nil {
-			err = r.syncHost.CommentRelease(ctx, s.Repo, s.Pull, "<!-- partition: "+ev.Key+" -->", syncComment(s))
-		}
+		dropped, err := r.commentSync(ctx, ev.Key, s)
 		r.syncTried(done, err)
 		if err != nil {
 			failed = errors.Join(failed, fmt.Errorf("the comment on %s#%d: %w", s.Repo, s.Pull, err))
 			continue
 		}
-		if _, _, err := r.store.AppendEvent(context.WithoutCancel(ctx), store.NewEvent{
-			Source: store.SourceDispatcher, Key: done, Type: EventSyncCommented,
-		}); err != nil {
+		if err := r.settleComment(ctx, done, s, dropped); err != nil {
 			return errors.Join(failed, err)
 		}
 	}
 	return failed
+}
+
+// commentSync writes the comment about the stop with the key, unless its pull
+// request is closed or merged. It returns the events.Dropped… code of one that
+// is not written and never will be, and an error only for a call to repeat.
+func (r *Reactor) commentSync(ctx context.Context, key string, s syncStopped) (dropped string, err error) {
+	if r.syncHost == nil {
+		return "", errNoCodeHost
+	}
+	open, err := r.syncHost.PullOpen(ctx, s.Repo, s.Pull)
+	if err == nil && !open {
+		return events.DroppedClosed, nil
+	}
+	if err == nil {
+		err = r.syncHost.CommentRelease(ctx, s.Repo, s.Pull, "<!-- partition: "+key+" -->", syncComment(s))
+	}
+	switch {
+	case errors.Is(err, github.ErrForbidden):
+		dropped = events.DroppedForbidden
+	case errors.Is(err, github.ErrNotFound):
+		dropped = events.DroppedNotFound
+	default:
+		return "", err
+	}
+	r.log.Error("the comment on a release pull request is given up, a person has to look at it",
+		"repo", s.Repo, "pull", s.Pull, "code", dropped, "error", err)
+	return dropped, nil
+}
+
+// settleComment records that the comment of a stop is written, or with the code
+// dropped that it is not and why. Both have the key done, so it is owed no more.
+func (r *Reactor) settleComment(ctx context.Context, done string, s syncStopped, dropped string) error {
+	ev := store.NewEvent{Source: store.SourceDispatcher, Key: done, Type: EventSyncCommented}
+	if dropped != "" {
+		data, err := json.Marshal(events.CommentDropped{Repo: s.Repo, Pull: s.Pull, Code: dropped, Text: syncComment(s)})
+		if err != nil {
+			return err
+		}
+		ev.Type, ev.Payload = events.SyncCommentDropped, data
+	}
+	_, _, err := r.store.AppendEvent(context.WithoutCancel(ctx), ev)
+	return err
 }
 
 func syncComment(s syncStopped) string {

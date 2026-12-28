@@ -639,33 +639,6 @@ const (
 	UnreadableReadFailed        = "read_failed"
 )
 
-// The reasons an item holds up released issues of an idle instance.
-const (
-	HolderHandedOver  = "handed_over"
-	HolderNotReleased = "not_released"
-	HolderMergedOpen  = "merged_open"
-)
-
-// ReadIdle is the idle time of the instance that has not ended.
-type ReadIdle struct {
-	Since time.Time `json:"since"`
-	// Holders are the items that hold up released issues, those that hold up
-	// the most first.
-	Holders []ReadIdleHolder `json:"holders"`
-}
-
-// ReadIdleHolder is an item that waits for a person, or a blocker.
-type ReadIdleHolder struct {
-	Repo   string `json:"repo"`
-	Number int    `json:"number"`
-	// Title is empty when the dispatcher does not know it.
-	Title  string `json:"title,omitempty"`
-	Reason string `json:"reason"`
-	// Holds is the number of released issues it holds up, over any number of
-	// steps; 0 for a handed-over item nothing else waits for.
-	Holds int `json:"holds"`
-}
-
 // ReadState is the answer of GET /v1/state.
 type ReadState struct {
 	Version  int       `json:"version"`
@@ -703,6 +676,10 @@ type ReadState struct {
 	// RedBases are the reader's repositories whose base branch is red. A
 	// dispatcher of an older release sends none.
 	RedBases []ReadRedBase `json:"red_bases,omitzero"`
+	// UntoldReleases are the release pull requests of the reader's repositories
+	// that need a person whom partition could not tell; left out without one,
+	// also by a dispatcher of an older release.
+	UntoldReleases []ReadUntoldRelease `json:"untold_releases,omitempty"`
 	// SecretAlerts count the open secret scanning alerts of the reader's
 	// repositories; absent without one.
 	SecretAlerts []ReadSecretAlerts `json:"secret_alerts,omitzero"`

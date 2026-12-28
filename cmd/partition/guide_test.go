@@ -142,6 +142,7 @@ func TestTheGuideListsTheSectionsOfStatus(t *testing.T) {
 		BlockedIssues:     []protocol.ReadBlockedIssue{},
 		UnreadRepos:       []string{"o/r"},
 		UnreadableRepos:   []protocol.ReadUnreadableRepo{{Repo: "o/r"}},
+		UntoldReleases:    []protocol.ReadUntoldRelease{{Repo: "o/r", Pull: 90}},
 		Tasks:             []protocol.ReadTask{{Repo: "o/r", Number: 1}},
 		Idle:              &protocol.ReadIdle{Since: now},
 		Trains:            []protocol.ReadTrain{{Repo: "o/r", Base: "main", State: protocol.TrainWaiting, Pulls: []int{1}}},

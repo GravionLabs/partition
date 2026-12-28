@@ -124,6 +124,20 @@ const kinds: Kind[] = [
         })),
   },
   {
+    tag: "Release pull request",
+    rows: ({ state }) =>
+      (state.untold_releases ?? []).map((r) => ({
+        ...entry(
+          `untold release ${r.repo}#${r.pull}`,
+          r.repo,
+          `#${r.pull} needs a person`,
+          `${r.text} No comment says so: ${r.reason}.`,
+        ),
+        since: r.since,
+        href: `https://github.com/${r.repo}/pull/${r.pull}`,
+      })),
+  },
+  {
     tag: "Red base",
     rows: ({ state }) =>
       (state.red_bases ?? []).map((b) => ({

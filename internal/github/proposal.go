@@ -124,7 +124,7 @@ func (c *Client) Proposals(ctx context.Context, repo string, names []string, kno
 // CommentProposal writes a comment that starts with mark on the issue of a
 // proposal, unless one does already.
 func (c *Client) CommentProposal(ctx context.Context, repo string, number int, mark, body string) error {
-	if err := c.CommentRelease(ctx, repo, number, mark, body); err != nil {
+	if err := c.commentOnce(ctx, scopeIssues, repo, number, mark, body); err != nil {
 		return fmt.Errorf("github: the comment on #%d of %s: %w", number, repo, err)
 	}
 	return nil
