@@ -164,21 +164,33 @@ const followLimitOfTests = "4s"
 // Sigstore of the run. A worker of it gives a new version limit to come up.
 func buildFollowing(t *testing.T, path, v, url, limit string) {
 	t.Helper()
+	goBuild(t, path, "-ldflags", followingFlags(t, v, url, limit), ".")
+}
+
+func followingFlags(t *testing.T, v, url, limit string) string {
+	t.Helper()
 	s := &sigstoreOfTheRun
 	s.once.Do(func() { s.store = updatetest.New(t); s.root = s.store.Root(t) })
-	goBuild(t, path, "-ldflags", "-X main.version="+v+" -X main.releasesURL="+url+" -X main.followLimit="+limit+
-		" -X github.com/GravionLabs/partition/internal/update.linkedRoot="+s.root, ".")
+	return "-X main.version=" + v + " -X main.releasesURL=" + url + " -X main.followLimit=" + limit +
+		" -X github.com/GravionLabs/partition/internal/update.linkedRoot=" + s.root
 }
 
 // signedRelease serves a signed release v whose binary updates from there too,
 // and returns the URL of the releases.
 func signedRelease(t *testing.T, v string) string {
 	t.Helper()
+	return signedReleaseOf(t, v, func(path, url string) { buildFollowing(t, path, v, url, followLimitOfTests) })
+}
+
+// signedReleaseOf is signedRelease with the binary put makes at a path; it is
+// the latest one.
+func signedReleaseOf(t *testing.T, v string, put func(path, url string)) string {
+	t.Helper()
 	mux := http.NewServeMux()
 	server := releaseSite(t, mux)
 	url := server.URL + "/releases"
 	next := filepath.Join(t.TempDir(), "partition")
-	buildFollowing(t, next, v, url, followLimitOfTests)
+	put(next, url)
 	binary, err := os.ReadFile(next)
 	if err != nil {
 		t.Fatal(err)
@@ -193,9 +205,11 @@ func signedRelease(t *testing.T, v string) string {
 	for file := range files {
 		assets = append(assets, fmt.Sprintf(`{"name": %q, "browser_download_url": %q}`, file, server.URL+"/files/"+file))
 	}
-	mux.HandleFunc("/releases/tags/v"+v, func(w http.ResponseWriter, _ *http.Request) {
-		_, _ = fmt.Fprintf(w, `{"tag_name": "v%s", "assets": [%s]}`, v, strings.Join(assets, ","))
-	})
+	for _, path := range []string{"/releases/tags/v" + v, "/releases/latest"} {
+		mux.HandleFunc(path, func(w http.ResponseWriter, _ *http.Request) {
+			_, _ = fmt.Fprintf(w, `{"tag_name": "v%s", "assets": [%s]}`, v, strings.Join(assets, ","))
+		})
+	}
 	mux.HandleFunc("/files/{name}", func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write(files[r.PathValue("name")]) })
 	return url
 }

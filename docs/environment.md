@@ -13,6 +13,7 @@ Every variable of partition that starts with `PARTITION_`, with who reads it. Th
 | `PARTITION_WORKER_HELPER` | `worker`: [`helper.go`](../internal/worker/helper.go) | set by a worker for the [helper](worker.md#exchange-for-the-installed-binary) it starts; not for a person |
 | `PARTITION_WORKER_EXCHANGE` | `worker`: [`helper.go`](../internal/worker/helper.go) | what a worker hands to the binary it [replaces itself](worker.md#exchange-for-the-installed-binary) with; not for a person |
 | `PARTITION_EXCHANGE_STOPPED` | `dispatch`: [`exchange.go`](../cmd/partition/exchange.go) | set by the dispatcher for the process it [exchanges](updating.md#exchange-the-running-dispatcher) itself for; not for a person |
+| `PARTITION_UPDATE_STARTED` | `update`: [`updateweb.go`](../cmd/partition/updateweb.go) | set by the dispatcher for the [update it starts](updating.md#update-partition-in-the-web-app) for a person in the web app; not for a person |
 
 ## A session of a worker
 

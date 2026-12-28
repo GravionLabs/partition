@@ -265,6 +265,8 @@ Every key of `partition.yaml`. A section, map or list has a row of its own. "req
 | `github.reader` | string | `rest` | where the reader takes its candidate issues from: `rest` or `pinax`, which needs [pinax](https://github.com/GravionLabs/pinax), a local read copy of GitHub issues, 0.13.0 or newer on the `PATH` of the dispatcher on `server` ([github-app.md](github-app.md)); another value is refused |
 | `notify` | section | none | where the dispatcher sends its [messages](#notifications) |
 | `notify.url_file` | string | required | a file, mode 0600, with the https address that gets the [messages](#notifications); without it nothing is sent |
+| `update` | section | none | the update of partition itself |
+| `update.web` | boolean | none | off without it; whether an admin may [update partition in the web app](updating.md#update-partition-in-the-web-app); without it the web app shows the command |
 | `web` | section | none | who signs in to the [web app](#web-app); `partition dispatch --web-listen` is refused without it |
 | `web.issuer` | string | required | the `iss` of the access tokens, an `https` address; the app signs in there, and its content security policy lets it connect to that origin |
 | `web.audience` | string | required | the `aud` an access token must contain |

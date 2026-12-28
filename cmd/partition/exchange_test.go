@@ -84,6 +84,15 @@ routes: [{policy: standard}]
 // before are commands that run on the database before the dispatcher starts.
 func startDispatcher(t *testing.T, sections string, before ...[]string) *startedDispatcher {
 	t.Helper()
+	d := prepareDispatcher(t, sections, func(path string) { build(t, path, "1.0.0") }, before...)
+	d.launch()
+	return d
+}
+
+// prepareDispatcher does all of startDispatcher but the start, with the binary
+// put makes at a path.
+func prepareDispatcher(t *testing.T, sections string, put func(path string), before ...[]string) *startedDispatcher {
+	t.Helper()
 	url := storetest.NewMigratedDatabase(t, store.Migrate)
 	t.Setenv(envDatabaseURL, url)
 	dir, err := filepath.EvalSymlinks(t.TempDir())
@@ -92,7 +101,7 @@ func startDispatcher(t *testing.T, sections string, before ...[]string) *started
 	}
 	d := &startedDispatcher{t: t, dir: dir, binary: filepath.Join(dir, "partition"), pidFile: filepath.Join(dir, "dispatcher.pid"),
 		config: filepath.Join(dir, "partition.yaml"), out: &lines{}, ended: make(chan error, 1)}
-	build(t, d.binary, "1.0.0")
+	put(d.binary)
 	command(t, dir, d.binary, "user", "create", "owner")
 	command(t, dir, d.binary, "user", "grant", "owner", "owner/repo")
 	command(t, dir, d.binary, "settings", "repo", "add", "owner/repo", "--base", "main", "--user", "owner", "--by", "owner")
@@ -119,8 +128,15 @@ func startDispatcher(t *testing.T, sections string, before ...[]string) *started
 		t.Fatal(err)
 	}
 	t.Cleanup(d.pool.Close)
+	return d
+}
 
-	d.cmd = exec.Command(d.binary, "dispatch", "--listen", d.addr, "--config", d.config, "--cert", crt, "--key", key, "--pid-file", d.pidFile)
+// launch starts the dispatcher with more flags.
+func (d *startedDispatcher) launch(flags ...string) {
+	t := d.t
+	t.Helper()
+	d.cmd = exec.Command(d.binary, append([]string{"dispatch", "--listen", d.addr, "--config", d.config,
+		"--cert", filepath.Join(d.dir, "d.crt"), "--key", filepath.Join(d.dir, "d.key"), "--pid-file", d.pidFile}, flags...)...)
 	d.cmd.Stdout, d.cmd.Stderr = d.out, d.out
 	if err := d.cmd.Start(); err != nil {
 		t.Fatal(err)
@@ -128,7 +144,6 @@ func startDispatcher(t *testing.T, sections string, before ...[]string) *started
 	go func() { d.ended <- d.cmd.Wait() }()
 	t.Cleanup(func() { _ = d.cmd.Process.Kill() })
 	d.wantPIDFile("1.0.0")
-	return d
 }
 
 func (d *startedDispatcher) waitFor(what string, done func() bool) {

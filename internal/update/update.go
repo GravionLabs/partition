@@ -93,6 +93,15 @@ type Release struct {
 	assets    map[string]string // name to download URL
 }
 
+// Signed reports whether the release carries the signature Install asks for.
+// Whether it holds is checked at the install, before anything is run.
+func (r Release) Signed() bool {
+	return !beforeSigning(r.Version) && r.assets[bundlesOf(r.Version)] != ""
+}
+
+// bundlesOf names the file with the signatures of a release.
+func bundlesOf(version string) string { return "partition-" + version + ".sigstore.jsonl" }
+
 // ParseVersion returns a version without the "v" of its tag.
 func ParseVersion(text string) (string, error) {
 	v := strings.TrimPrefix(text, "v")
@@ -407,7 +416,7 @@ func (u *Updater) signed(ctx context.Context, release Release, name string, arch
 // Attestation downloads the signatures of a release: of its archives and of the
 // binary in each, for Signature.CheckFile.
 func (u *Updater) Attestation(ctx context.Context, release Release) ([]byte, error) {
-	bundles := "partition-" + release.Version + ".sigstore.jsonl"
+	bundles := bundlesOf(release.Version)
 	address := release.assets[bundles]
 	if address == "" {
 		return nil, fmt.Errorf("release v%s has no signature (%s)", release.Version, bundles)

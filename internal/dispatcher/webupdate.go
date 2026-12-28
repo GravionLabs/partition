@@ -63,7 +63,11 @@ func (s *Server) updateWorkersHandler(verifier *webauth.Verifier) http.HandlerFu
 		if _, ok := decodeBody(q, protocol.DecodeUpdateWorkers); !ok {
 			return
 		}
-		changed, err := startWorkersUpdate(r.Context(), s.store, s.releases, s.version, q.reader.User, q.account)
+		err := s.refuseDuringUpdate(r.Context())
+		changed := false
+		if err == nil {
+			changed, err = startWorkersUpdate(r.Context(), s.store, s.releases, s.version, q.reader.User, q.account)
+		}
 		var refusal *takeRefusal
 		switch {
 		case errors.As(err, &refusal) && refusal.code == protocol.RefusedNoRight:
