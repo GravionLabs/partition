@@ -3,10 +3,19 @@ import type { ReadEvent, ReadFlowVersion } from '../data/read';
 import { kindOf } from '../flows/kinds';
 import { timeline, type Session } from './timeline';
 
-/** A step of the diagram. Its note says the passes and sessions of a step the item was in. */
+/**
+ * A step of the diagram. Its note, which names it to a screen reader, says the passes and sessions
+ * of a step the item was in, and of the step it is in whether a session runs.
+ */
 export interface StepNode extends HxFlowNode {
   /** How often the item was in the step; absent for one it was not in. */
   passes?: number;
+  /** The passes and sessions alone, for the tooltip. */
+  tip?: string;
+  /** Of the step the item is in: absent where it waits for a person or is at an end. */
+  work?: 'running' | 'waiting';
+  /** When the session that runs began, in milliseconds. */
+  since?: number;
 }
 
 export interface Diagram {
@@ -44,6 +53,8 @@ interface Way {
   cameFrom: Map<string, string>;
   /** The steps whose last session, or merge, did not come through. */
   failed: Set<string>;
+  /** When the session that began in the current step and still runs did so, in milliseconds. */
+  since?: number;
 }
 
 function way(current: string, events: ReadEvent[], stays: Set<string>): Way {
@@ -107,6 +118,9 @@ function way(current: string, events: ReadEvent[], stays: Set<string>): Way {
     .reverse();
   for (const session of sessions) {
     count(found.sessions, session.step);
+    if (session.step === current && session.outcome === 'running') {
+      found.since = Date.parse(session.time);
+    }
     if (session.outcome === 'failed' || session.outcome === 'lost') {
       found.failed.add(session.step);
     } else {
@@ -161,24 +175,31 @@ export function diagram(
     return ended && kind !== 'end' ? 'skipped' : 'open';
   };
 
+  // Whether anything works in the step the item is in: not at an end, and not where it waits for a
+  // person.
+  const works = !['end', 'person'].includes(known.get(current)!.kind);
+  const work = works ? (went.since === undefined ? 'waiting' : 'running') : undefined;
+
   const nodes = shown.map((s): StepNode => {
     const passes = went.passes.get(s.name);
+    const tip = passes
+      ? `${counted(passes, 'pass', 'passes')}, ${counted(went.sessions.get(s.name) ?? 0, 'session', 'sessions')}`
+      : undefined;
+    const here = s.name === current && work;
     return {
       id: s.name,
       label: s.name,
       ...kindOf(s),
       state: state(s.name, s.kind),
       passes,
-      note: passes
-        ? `${counted(passes, 'pass', 'passes')}, ${counted(went.sessions.get(s.name) ?? 0, 'session', 'sessions')}`
-        : undefined,
+      tip,
+      note: here ? `${tip}, ${work}` : tip,
+      ...(here && { work, since: went.since }),
     };
   });
 
-  // The way the item last took to the step it is in moves while it is in it: not where it ended,
-  // and not where it waits for a person.
-  const runs = !['end', 'person'].includes(known.get(current)!.kind);
-  const running = runs ? went.cameFrom.get(current) : undefined;
+  // The way the item last took to the step it is in moves while a session of the step runs.
+  const running = work === 'running' ? went.cameFrom.get(current) : undefined;
   const skipped = new Set(nodes.filter((n) => n.state === 'skipped').map((n) => n.id));
   const main = new Set(flow.transitions.filter((t) => t.main).map((t) => pair(t.from, t.to)));
   const wayState = (from: string, to: string): HxFlowState => {
