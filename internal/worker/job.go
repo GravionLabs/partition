@@ -135,10 +135,6 @@ func (w *Worker) runJob(ctx context.Context, job protocol.Job, in inForce) {
 // withToken runs the session with the token of the job, when it has one: it is
 // kept new while the session runs, and its files go with it.
 func (w *Worker) withToken(ctx context.Context, l *lease, job protocol.Job, in inForce, lost <-chan struct{}, events *eventLog, note *progressNote) (ending, *worktree) {
-	// A session without tools gets no token, also not one that was sent.
-	if job.Session.NoTools != nil {
-		return w.sessionWithoutTools(ctx, job, in, lost, events, note), nil
-	}
 	if job.GitHubToken == nil {
 		return w.session(ctx, job, in, lost, events, note)
 	}
@@ -336,12 +332,7 @@ func readResult(path, schema string, clean func([]byte) []byte) (json.RawMessage
 		return nil, "", errors.New("the result file is too large")
 	}
 	// Before the check, whose error quotes the file.
-	return parseResult(clean(data), schema)
-}
-
-// parseResult checks a result of a session against its schema and splits off
-// its summary.
-func parseResult(data []byte, schema string) (json.RawMessage, string, error) {
+	data = clean(data)
 	if err := protocol.ValidateResult(schema, data); err != nil {
 		return nil, "", err
 	}

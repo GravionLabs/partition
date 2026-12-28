@@ -16,6 +16,5 @@ web:
 flows:
   standard:
     flow: default
-    steps: { repair: off }
 routes:
   - {policy: standard}

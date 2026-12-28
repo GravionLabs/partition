@@ -215,7 +215,7 @@ func TestAWorkerWorksWithTheDispatcherOfTheReleaseBefore(t *testing.T) {
 		t.Fatal(err)
 	}
 	for key := range sent.Harnesses[0] {
-		if !slices.Contains([]string{"harness", "accounts", "models", "tiers", "efforts", "no_tools"}, key) {
+		if !slices.Contains([]string{"harness", "accounts", "models", "tiers", "efforts"}, key) {
 			t.Errorf("the harness has %s", key)
 		}
 	}

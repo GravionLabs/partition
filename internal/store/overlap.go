@@ -19,6 +19,9 @@ type InWork struct {
 	Accepted, Withdrawn string
 	// Ended are the steps of an item that is done or with a person.
 	Ended []string
+	// Oldest is, by name of a flow, the lowest version that is worked on. An
+	// item on an earlier one is not in work, and none of its jobs is given out.
+	Oldest map[string]int
 	// Limits is, by repository in lower case, how many items may be in work
 	// before no session of a new one is given out; 0 starts none. A repository
 	// without an entry has no limit.
@@ -208,9 +211,10 @@ func itemsInWorkTx(ctx context.Context, tx pgx.Tx, work InWork, repos []string, 
 			WHERE e.item_repo = i.repo AND e.item_number = i.number AND e.item_kind = i.kind AND e.type IN ($3, $4)
 			ORDER BY e.position DESC LIMIT 1) a
 		WHERE i.kind = 'issue' AND i.repo = ANY($1) AND i.step <> ALL($2) AND a.type = $3
+		  AND i.flow_version >= coalesce(($6::jsonb->>i.flow_name)::integer, 0)
 		  AND ($5 OR `+leased+`)
 		ORDER BY i.repo, i.number`,
-		repos, ended, work.Accepted, work.Withdrawn, unstarted)
+		repos, ended, work.Accepted, work.Withdrawn, unstarted, work.Oldest)
 	if err != nil {
 		return nil, err
 	}

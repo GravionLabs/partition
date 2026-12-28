@@ -67,6 +67,7 @@ func (e *webEnv) prompts(token, role string) protocol.Prompts {
 }
 
 func TestOnlyThePromptEditorRoleChangesAPrompt(t *testing.T) {
+	t.Parallel()
 	e := settingsEnv(t)
 	text := implementText("Stored")
 	for name, token := range map[string]string{
@@ -106,6 +107,7 @@ func TestOnlyThePromptEditorRoleChangesAPrompt(t *testing.T) {
 }
 
 func TestAPromptHasVersionsAndAFormerOneComesBack(t *testing.T) {
+	t.Parallel()
 	e := settingsEnv(t)
 	editor := e.access("owner", "quill")
 	list := e.prompts(editor, "")
@@ -159,6 +161,7 @@ func TestAPromptHasVersionsAndAFormerOneComesBack(t *testing.T) {
 }
 
 func TestAPromptThatCannotServeIsRefusedWithTheReason(t *testing.T) {
+	t.Parallel()
 	e := settingsEnv(t)
 	editor := e.access("owner", "quill")
 	empty, lacking := " ", "Work on {item}."
@@ -187,6 +190,7 @@ func TestAPromptThatCannotServeIsRefusedWithTheReason(t *testing.T) {
 // A stored prompt reaches the jobs made after it, also of an item accepted
 // before with a copy of its prompts, and the job names its version.
 func TestAStoredPromptReachesTheNextJob(t *testing.T) {
+	t.Parallel()
 	e := newWebEnv(t)
 	// An item as accepted before prompts were read when a job is made.
 	policy := flow.DefaultPolicy("owner", "main")
@@ -240,6 +244,7 @@ func TestAStoredPromptReachesTheNextJob(t *testing.T) {
 // What the flow adds is stored like the prompt of a role and reaches the next
 // job of an item accepted before, which names its version.
 func TestAStoredPartReachesTheNextJob(t *testing.T) {
+	t.Parallel()
 	e := newWebEnv(t)
 	loop := newReactOn(t, e.env, ReactorOptions{Route: fixedRoute("default", flow.DefaultPolicy("owner", "main"))})
 	if err := e.store.LinkAccount(e.ctx, "owner", "a-owner"); err != nil {
@@ -276,6 +281,7 @@ func TestAStoredPartReachesTheNextJob(t *testing.T) {
 }
 
 func TestAPromptSaysWhetherTheBuiltInTextChangedSinceItWasStored(t *testing.T) {
+	t.Parallel()
 	e := settingsEnv(t)
 	editor := e.access("owner", "quill")
 	text := implementText("Stored")
@@ -309,6 +315,7 @@ func TestAPromptSaysWhetherTheBuiltInTextChangedSinceItWasStored(t *testing.T) {
 // The text for a conflict is not used while fix has a text of its own and none
 // is stored for the conflict.
 func TestTheTextOfAConflictSaysWhenThatOfFixIsUsed(t *testing.T) {
+	t.Parallel()
 	e := settingsEnv(t)
 	editor := e.access("owner", "quill")
 	yields := func() bool { return e.prompts(editor, "conflict").Prompts[0].Part.Yields }

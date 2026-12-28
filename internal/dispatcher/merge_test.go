@@ -22,13 +22,9 @@ type stubHost struct {
 	person    string
 	personErr error
 	asked     int
-	// pictures and picturesErr answer MissingPictures, looked is what it was
-	// last given; carries and carriesErr answer CarriesPictures.
-	pictures    string
-	picturesErr error
-	looked      []string
-	carries     string
-	carriesErr  error
+	// carries and carriesErr answer CarriesPictures.
+	carries    string
+	carriesErr error
 	// notStarted and notStartedErr answer NotStartedChecks, jobsAsked counts
 	// its calls.
 	notStarted    []flow.NotStartedCheck
@@ -62,14 +58,6 @@ func (h *stubHost) NeedsPerson(context.Context, string, int, events.PullState) (
 func (h *stubHost) SyncNeedsPerson(context.Context, string, int, events.PullState, flow.SyncMerge) (string, string, error) {
 	h.asked++
 	return flow.RefusedWorkflowFiles, h.person, h.personErr
-}
-
-func (h *stubHost) MissingPictures(_ context.Context, _ string, _ int, _ events.PullState, _, looked []string) (string, string, error) {
-	h.looked = looked
-	if h.pictures == "" {
-		return "", "", h.picturesErr
-	}
-	return flow.RefusedNoPictures, h.pictures, h.picturesErr
 }
 
 func (h *stubHost) CarriesPictures(context.Context, string, int, events.PullState) (string, error) {
@@ -107,6 +95,7 @@ func open(head, checks string) events.PullState {
 }
 
 func TestTheMergeJudgesTheGatesByOneReadRightBeforeIt(t *testing.T) {
+	t.Parallel()
 	conflicting := open(headA, "success")
 	conflicting.Mergeable = events.Conflicting
 	// GitHub starts no checks for a pull request with a conflict.
@@ -167,6 +156,7 @@ func TestTheMergeJudgesTheGatesByOneReadRightBeforeIt(t *testing.T) {
 // Right after a push GitHub may answer for the head before it, or not know
 // yet whether there is a conflict.
 func TestAPullRequestIsReadAgainUntilTheAnswerIsForItsHead(t *testing.T) {
+	t.Parallel()
 	stale, unknown, clean := open(headA, ""), open(headB, ""), open(headB, "")
 	stale.Mergeable, unknown.Mergeable = events.Conflicting, events.Unknown
 	host := &stubHost{reads: []events.PullState{stale, unknown, clean}}
@@ -185,6 +175,7 @@ func TestAPullRequestIsReadAgainUntilTheAnswerIsForItsHead(t *testing.T) {
 }
 
 func TestAMergeWithoutChecksAsksAgainForAConflict(t *testing.T) {
+	t.Parallel()
 	unknown, conflicting := open(headA, ""), open(headA, "")
 	unknown.Mergeable, conflicting.Mergeable = events.Unknown, events.Conflicting
 	host := &stubHost{reads: []events.PullState{unknown, conflicting}}
@@ -195,6 +186,7 @@ func TestAMergeWithoutChecksAsksAgainForAConflict(t *testing.T) {
 }
 
 func TestAFailedMergeCallIsCheckedWithASecondRead(t *testing.T) {
+	t.Parallel()
 	timeout := errors.New("github: PUT /repos/{repo}/pulls/{number}/merge: context deadline exceeded")
 	mergedLate := open(headA, "success")
 	mergedLate.State = events.StateMerged
@@ -224,6 +216,7 @@ func TestAFailedMergeCallIsCheckedWithASecondRead(t *testing.T) {
 }
 
 func TestAMergeWithoutAReadOrACodeHostFails(t *testing.T) {
+	t.Parallel()
 	host := &stubHost{readErr: errors.New("github: rate limit of GravionLabs/graphql")}
 	typ, o := (&Reactor{host: host}).merge(context.Background(), store.ItemRef{Repo: repo, Number: 7}, approvedA)
 	if typ != flow.EventMergeFailed || o.Error != host.readErr.Error() || len(host.merged) != 0 {
@@ -236,6 +229,7 @@ func TestAMergeWithoutAReadOrACodeHostFails(t *testing.T) {
 }
 
 func TestAMergeOnlyChecksTheGatesItNames(t *testing.T) {
+	t.Parallel()
 	only := approvedA
 	only.Gates = []string{flow.GateApprovedCommit}
 	host := &stubHost{reads: []events.PullState{open(headA, "")}}
@@ -244,35 +238,9 @@ func TestAMergeOnlyChecksTheGatesItNames(t *testing.T) {
 	}
 }
 
-// The pictures are asked for by a merge that names paths only, before the
-// question whether a person has to merge.
-func TestTheMergeAsksForThePicturesOfTheNamedPaths(t *testing.T) {
-	pictured := approvedA
-	pictured.Pictures = []string{"web/"}
-	read := []events.PullState{open(headA, "success")}
-	host := &stubHost{reads: read, pictures: "it lacks pictures", person: changesCI}
-	typ, o := (&Reactor{host: host}).merge(context.Background(), ref(7), pictured)
-	if typ != flow.EventMergeRefused || o.Reason != flow.RefusedNoPictures || o.Error != "it lacks pictures" || host.asked != 0 || len(host.merged) != 0 {
-		t.Errorf("merge = %s %+v, merged %q", typ, o, host.merged)
-	}
-	host = &stubHost{reads: read, picturesErr: errors.New("HTTP 502")}
-	typ, o = (&Reactor{host: host}).merge(context.Background(), ref(7), pictured)
-	if typ != flow.EventMergeFailed || o.Error != "HTTP 502" || len(host.merged) != 0 {
-		t.Errorf("merge = %s %+v, merged %q", typ, o, host.merged)
-	}
-	host = &stubHost{reads: read}
-	if typ, o = (&Reactor{host: host}).merge(context.Background(), ref(7), pictured); typ != flow.EventMergeDone {
-		t.Errorf("with pictures: %s %+v", typ, o)
-	}
-	host = &stubHost{reads: read, pictures: "it lacks pictures"}
-	if typ, o = (&Reactor{host: host}).merge(context.Background(), ref(7), approvedA); typ != flow.EventMergeDone {
-		t.Errorf("without paths: %s %+v", typ, o)
-	}
-}
-
-// Nothing of the branch of the pictures is merged, also by a merge that asks for
-// no picture.
+// Nothing of the branch of the pictures is merged.
 func TestNothingOfTheBranchOfThePicturesIsMerged(t *testing.T) {
+	t.Parallel()
 	read := []events.PullState{open(headA, "success")}
 	host := &stubHost{reads: read, carries: "it carries the branch"}
 	typ, o := (&Reactor{host: host}).merge(context.Background(), ref(7), approvedA)

@@ -90,6 +90,9 @@ func (s *Server) takeOverHandler(verifier *webauth.Verifier) http.HandlerFunc {
 // addTakeOver says for each item what its flow version allows.
 func addTakeOver(out *protocol.ReadState, flows *flow.Registry) {
 	for i, item := range out.Items {
+		if heldBack(flows, store.KindIssue, item.Flow.Name, item.Flow.Version, item.Step) {
+			continue
+		}
 		if f, ok := flows.Get(item.Flow.Name, item.Flow.Version); ok {
 			out.Items[i].CanTakeOver = flow.Subscribed(f, flow.EventItemTakenOver)
 			out.Items[i].CanGiveBack = flow.Subscribed(f, flow.EventItemResumed)

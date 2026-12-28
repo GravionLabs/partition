@@ -76,7 +76,7 @@ relations:
   - { id: T-D, kind: depends-on, from: T, to: D, label: events }
   - { id: C-D, kind: depends-on, from: C, to: D, label: events }
   - { id: D-DB, kind: depends-on, from: D, to: DB, label: reads and writes }
-  - { id: D-T, kind: depends-on, from: D, to: T, label: "status mirror, handover note" }
+  - { id: D-T, kind: depends-on, from: D, to: T, label: "handover note, close, report" }
   - { id: D-C, kind: depends-on, from: D, to: C, label: merge of approved commit }
   - { id: WE-D, kind: depends-on, from: WE, to: D, label: "HTTPS + token: pull / heartbeat / events / result" }
   - { id: WM-D, kind: depends-on, from: WM, to: D, label: HTTPS + token }

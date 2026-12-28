@@ -29,7 +29,6 @@ const StepNew = "new"
 const (
 	ActionMerge    = "merge"
 	ActionHandover = "handover"
-	ActionMirror   = "mirror"
 	ActionTimer    = "timer"
 	// ActionReadPull asks whether a pull request conflicts with its base; the
 	// answer is the event EventPullRead.
@@ -106,7 +105,7 @@ type Flow interface {
 	// Name is the name the registry and the store know the flow by.
 	Name() string
 	// Version is stored with every item; an item finishes on the version it
-	// started with.
+	// started with, and only an open one keeps it registered.
 	Version() int
 	// Roles lists the roles of the sessions the flow starts.
 	Roles() []string
@@ -116,18 +115,6 @@ type Flow interface {
 	// Decide returns the decision for the next event of the item. It must be
 	// deterministic and free of I/O.
 	Decide(item Item, ev Event, policy Policy) Decision
-}
-
-// OptionalSteps is implemented by a flow with steps a policy may switch off,
-// see Policy.StepsOff. A flow without it has none.
-type OptionalSteps interface {
-	OptionalSteps() []string
-}
-
-// PolicyGates is implemented by a flow whose merge a policy may give more
-// gates, see Policy.Gates. A flow without it has none.
-type PolicyGates interface {
-	PolicyGates() []string
 }
 
 // Item is the state of an item as a flow sees it.
@@ -206,21 +193,10 @@ type Policy struct {
 	BaseTimeoutMinutes int `json:"base_timeout_minutes,omitempty"`
 	// Roles overrides the tier, harness and model of the sessions of a role.
 	Roles map[string]RoleOverride `json:"roles,omitempty"`
-	// Gates are gates a merge must pass on top of those of the flow.
-	Gates []string `json:"gates,omitempty"`
-	// StepsOff are the optional steps of the flow that are switched off.
-	StepsOff []string `json:"steps_off,omitempty"`
-	// Reproduction is ReproductionRequired when the implement session has to
-	// show that its test fails without the fix, else empty; see
-	// PolicyReproduction.
-	Reproduction string `json:"reproduction,omitempty"`
 	// RepeatReview is RepeatReviewChanges when the review after a fix looks at
 	// the findings and what changed since, else empty for a full review; see
 	// PolicyRepeatReview.
 	RepeatReview string `json:"repeat_review,omitempty"`
-	// Pictures are the paths whose change needs pictures linked in the pull
-	// request; see PolicyPictures and NeedsPictures.
-	Pictures []string `json:"pictures,omitempty"`
 	// Release is the section release of the repository; only the flow of a
 	// release has it.
 	Release *ReleaseSettings `json:"release,omitempty"`
@@ -274,8 +250,6 @@ type Job struct {
 	// PartVersions are the versions of the stored PromptParts that were added
 	// to Prompt, by name.
 	PartVersions map[string]int64 `json:"part_versions,omitempty"`
-	// NoTools asks for a session without tools, see protocol.Session.NoTools.
-	NoTools *protocol.NoTools `json:"no_tools,omitempty"`
 }
 
 // Bounds of Job.Priority.
@@ -290,7 +264,7 @@ const (
 const PriorityStart = 3
 
 // Action is a step outside the store: a merge, a handover to a person or its
-// end, a mirror of the step to the tracker, a timer, a read of a pull request,
+// end, a timer, a read of a pull request,
 // the end of a job that waits, or a claim and its end.
 type Action struct {
 	Kind string `json:"kind"`
@@ -298,8 +272,6 @@ type Action struct {
 	// of HandoverCodes. A handover recorded before there were codes has none.
 	Reason string `json:"reason,omitempty"`
 	Code   string `json:"code,omitempty"`
-	// Step is the step a mirror sets.
-	Step string `json:"step,omitempty"`
 	// Pull, Head and Gates name what a merge merges and what must hold first,
 	// Method how it merges. A read names Pull and the Head it is meant for.
 	Pull   int      `json:"pull,omitempty"`
@@ -308,17 +280,8 @@ type Action struct {
 	Method string   `json:"method,omitempty"`
 	// Sync is set on the merge of the solution of a conflict.
 	Sync *SyncMerge `json:"sync,omitempty"`
-	// Protected is set on a merge the rule of the protected paths holds for:
-	// default from v12 on.
+	// Protected is set on a merge the rule of the protected paths holds for.
 	Protected *ProtectedMerge `json:"protected,omitempty"`
-	// Pictures are the paths of Policy.Pictures on a merge: a pull request
-	// that changes one and links no picture is refused with RefusedNoPictures.
-	Pictures []string `json:"pictures,omitempty"`
-	// Looked are the pictures the approval names, each by its path on
-	// PicturesBranch, on a merge with Pictures: a pull request that needs
-	// pictures and links another one is refused with RefusedPicturesUnseen.
-	// Without the field that is not asked (before v13); empty names none.
-	Looked []string `json:"looked,omitzero"`
 	// Train is set when the merge of ActionMerge goes through a merge train.
 	Train *TrainRules `json:"train,omitempty"`
 	// Name and At are a timer: the dispatcher appends timer.fired with both
@@ -425,9 +388,6 @@ func Check(item Item, policy Policy, d Decision) error {
 			j.Harness == "" || j.ResultSchema == "" || j.User == "" {
 			return fmt.Errorf("flow: job %q lacks a field", j.Role)
 		}
-		if n := j.NoTools; n != nil && (n.MaxCostUSD <= 0 || n.TimeLimitSeconds <= 0) {
-			return fmt.Errorf("flow: job %q without tools needs a limit of its cost and one of its time", j.Role)
-		}
 		if j.Priority < 0 || j.Priority > PriorityLast {
 			return fmt.Errorf("flow: job %q has the priority %d, want %d to %d", j.Role, j.Priority, PriorityFirst, PriorityLast)
 		}
@@ -470,9 +430,7 @@ func Check(item Item, policy Policy, d Decision) error {
 			return errors.New("flow: a handover needs a reason")
 		case a.Kind == ActionHandover && !slices.Contains(HandoverCodes, a.Code):
 			return fmt.Errorf("flow: a handover needs a known code, not %q", a.Code)
-		case a.Kind == ActionMirror && a.Step == "":
-			return errors.New("flow: a mirror needs a step")
-		case a.Kind != ActionMerge && a.Kind != ActionHandover && a.Kind != ActionMirror && a.Kind != ActionTimer && a.Kind != ActionReadPull && a.Kind != ActionResume && a.Kind != ActionDropJob && a.Kind != ActionClaim && a.Kind != ActionRelease && a.Kind != ActionReadBase && a.Kind != ActionStartRun && a.Kind != ActionReadRun && a.Kind != ActionReadReleaseRun && a.Kind != ActionStartTest && a.Kind != ActionStartCheck && a.Kind != ActionDropTest && a.Kind != ActionWriteFaults && a.Kind != ActionReadFaults && a.Kind != ActionFileFaults &&
+		case a.Kind != ActionMerge && a.Kind != ActionHandover && a.Kind != ActionTimer && a.Kind != ActionReadPull && a.Kind != ActionResume && a.Kind != ActionDropJob && a.Kind != ActionClaim && a.Kind != ActionRelease && a.Kind != ActionReadBase && a.Kind != ActionStartRun && a.Kind != ActionReadRun && a.Kind != ActionReadReleaseRun && a.Kind != ActionStartTest && a.Kind != ActionStartCheck && a.Kind != ActionDropTest && a.Kind != ActionWriteFaults && a.Kind != ActionReadFaults && a.Kind != ActionFileFaults &&
 			a.Kind != ActionOpenRelease && a.Kind != ActionReadRelease && a.Kind != ActionMergeRelease && a.Kind != ActionCloseRelease && a.Kind != ActionPublishReport:
 			return fmt.Errorf("flow: unknown action %q", a.Kind)
 		}
@@ -529,9 +487,11 @@ func NewRegistry(flows ...Flow) (*Registry, error) {
 	return r, nil
 }
 
-// Builtin returns the registry of the flows of this repository.
+// Builtin returns the registry of the flows of this repository. A flow has its
+// latest version and at most the one before, while an item is open on it; default
+// has two before as long as an item is open on v17.
 func Builtin() *Registry {
-	r, err := NewRegistry(Default{}, DefaultV2{}, DefaultV3{}, DefaultV4{}, DefaultV5{}, DefaultV6{}, DefaultV7{}, DefaultV8{}, DefaultV9{}, DefaultV10{}, DefaultV11{}, DefaultV12{}, DefaultV13{}, DefaultV14{}, DefaultV15{}, DefaultV16{}, DefaultV17{}, DefaultV18{}, Draft{}, DraftV2{}, Report{}, ReportV2{},
+	r, err := NewRegistry(Default{}, DefaultV18{}, DefaultV17{}, Draft{}, DraftV2{}, Report{}, ReportV2{},
 		Task{Kind: KindRedBase}, Task{Kind: KindPlan}, Task{Kind: KindAcceptance},
 		Task{Kind: KindObserve}, Task{Kind: KindCandidate}, Task{Kind: KindLearn}, Task{Kind: KindRefine}, Task{Kind: KindRefineAnswers}, Task{Kind: KindSync}, Sync{},
 		ProjectReview{}, Breakdown{}, Release{}, ReleaseV2{},
@@ -542,10 +502,41 @@ func Builtin() *Registry {
 	return r
 }
 
-// Get returns a flow by name and version.
+// Get returns the flow of an item by the name and version stored with it: the
+// latest version for one that is gone. A version that a person names is looked up
+// with Registered.
 func (r *Registry) Get(name string, version int) (Flow, bool) {
+	if r.Gone(name, version) {
+		return r.Latest(name)
+	}
+	return r.Registered(name, version)
+}
+
+// Registered returns exactly this version of a flow.
+func (r *Registry) Registered(name string, version int) (Flow, bool) {
 	f, ok := r.flows[name][version]
 	return f, ok
+}
+
+// Gone reports whether the flow had this version and has it no longer. A version
+// after the latest one is not gone: a later release may have it.
+func (r *Registry) Gone(name string, version int) bool {
+	latest, ok := r.Latest(name)
+	if !ok || version < 1 || version >= latest.Version() {
+		return false
+	}
+	_, registered := r.Registered(name, version)
+	return !registered
+}
+
+// Oldest returns the lowest registered version of each flow. Every version
+// before it is gone.
+func (r *Registry) Oldest() map[string]int {
+	oldest := map[string]int{}
+	for name := range r.flows {
+		oldest[name] = r.Versions(name)[0]
+	}
+	return oldest
 }
 
 // Latest returns the highest version of a flow, the one a new item starts on.

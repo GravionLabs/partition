@@ -81,7 +81,7 @@ type Restricted interface {
 
 // Allows implements Restricted: no action on a pull request is allowed.
 func (Report) Allows(action string) bool {
-	return action == ActionHandover || action == ActionMirror || action == ActionPublishReport
+	return action == ActionHandover || action == ActionPublishReport
 }
 
 // Name implements Flow.
@@ -100,7 +100,7 @@ func (Report) Subscribes() []string {
 
 // Decide implements Flow.
 func (Report) Decide(item Item, ev Event, policy Policy) Decision {
-	d := &decider{version: draftRules, item: item, ev: ev, policy: policy}
+	d := &decider{item: item, ev: ev, policy: policy}
 	switch item.Step {
 	case StepNew, StepInvestigate, StepCheck, StepPublish:
 	default:

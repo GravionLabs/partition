@@ -40,6 +40,7 @@ func decodeTrends(t *testing.T, resp *http.Response) protocol.ReadTrends {
 }
 
 func TestTheTrendsAreOfWhatTheReaderMaySeeAndAreKept(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, readOptions())
 	for _, user := range []string{"owner", "guest"} {
 		if err := e.store.CreateUser(e.ctx, user); err != nil {
@@ -49,7 +50,7 @@ func TestTheTrendsAreOfWhatTheReaderMaySeeAndAreKept(t *testing.T) {
 	e.worker("owner", "mac", 2, repo)
 	for _, ref := range []store.ItemRef{{Repo: repo, Number: 1}, {Repo: otherRepo, Number: 3}} {
 		if err := e.store.InTx(e.ctx, func(ctx context.Context, tx store.Tx) error {
-			return e.store.PutItem(ctx, tx, store.Item{Ref: ref, FlowName: "default", FlowVersion: 1, Step: flow.StepMerged})
+			return e.store.PutItem(ctx, tx, store.Item{Ref: ref, FlowName: "default", FlowVersion: latestDefault, Step: flow.StepMerged})
 		}); err != nil {
 			t.Fatal(err)
 		}
@@ -105,6 +106,7 @@ func TestTheTrendsAreOfWhatTheReaderMaySeeAndAreKept(t *testing.T) {
 }
 
 func TestARequestForTheTrendsIsChecked(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, readOptions())
 	if err := e.store.CreateUser(e.ctx, "owner"); err != nil {
 		t.Fatal(err)
@@ -140,6 +142,7 @@ func TestARequestForTheTrendsIsChecked(t *testing.T) {
 }
 
 func TestASignedInPersonReadsTheirTrends(t *testing.T) {
+	t.Parallel()
 	e := newWebEnv(t)
 	if err := e.store.CreateUser(e.ctx, "alice"); err != nil {
 		t.Fatal(err)

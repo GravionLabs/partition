@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -90,5 +91,73 @@ func TestCreateReplayIssueFindsTheOneOfTheApp(t *testing.T) {
 		time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC))
 	if err != nil || n != 5 {
 		t.Errorf("%d, %v", n, err)
+	}
+}
+
+// replayRepo answers the reads of a clean-up and records its writes.
+func replayRepo(t *testing.T, ref, open, issue string) (*Client, *[]string) {
+	t.Helper()
+	var writes []string
+	return replayWriter(t, func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.Method != http.MethodGet:
+			data, _ := io.ReadAll(r.Body)
+			writes = append(writes, strings.TrimSpace(r.Method+" "+r.URL.Path+" "+string(data)))
+			fmt.Fprint(w, `{}`)
+		case strings.Contains(r.URL.Path, "/git/ref/"):
+			if ref == "" {
+				w.WriteHeader(http.StatusNotFound)
+				return
+			}
+			fmt.Fprintf(w, `{"object":{"sha":%q}}`, ref)
+		case strings.HasSuffix(r.URL.Path, "/pulls"):
+			fmt.Fprint(w, open)
+		default:
+			fmt.Fprint(w, issue)
+		}
+	}), &writes
+}
+
+func TestCloseReplayPullsClosesThoseOfTheBranchOfTheRepository(t *testing.T) {
+	c, writes := replayRepo(t, "", `[{"number":4,"head":{"ref":"agent/7-delivery","repo":{"full_name":"o/r"}}},
+		{"number":5,"head":{"ref":"agent/7-delivery","repo":{"full_name":"x/r"}}},
+		{"number":6,"head":{"ref":"other","repo":{"full_name":"o/r"}}}]`, "")
+	if err := c.CloseReplayPulls(context.Background(), "o/r", "agent/7-delivery"); err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{`PATCH /repos/o/r/pulls/4 {"state":"closed"}`}; !slices.Equal(*writes, want) {
+		t.Errorf("writes %q", *writes)
+	}
+}
+
+func TestCloseReplayIssueClosesAnOpenOneAsNotPlanned(t *testing.T) {
+	for state, want := range map[string]int{"open": 1, "closed": 0} {
+		c, writes := replayRepo(t, "", "", `{"number":7,"state":"`+state+`"}`)
+		if err := c.CloseReplayIssue(context.Background(), "o/r", 7); err != nil {
+			t.Fatal(err)
+		}
+		if len(*writes) != want || want == 1 && (*writes)[0] != `PATCH /repos/o/r/issues/7 {"state":"closed","state_reason":"not_planned"}` {
+			t.Errorf("%s: writes %q", state, *writes)
+		}
+	}
+}
+
+func TestDeleteReplayBranch(t *testing.T) {
+	sha := strings.Repeat("a", 40)
+	for _, test := range []struct {
+		name, at, commit, open string
+		deleted, ok            bool
+	}{
+		{"deleted", sha, "", `[]`, true, true},
+		{"gone", "", "", `[]`, false, true},
+		{"at its commit", sha, sha, `[]`, true, true},
+		{"at another commit", sha, strings.Repeat("b", 40), `[]`, false, true},
+		{"with an open pull request", sha, "", `[{"number":4}]`, false, false},
+	} {
+		c, writes := replayRepo(t, test.at, test.open, "")
+		err := c.DeleteReplayBranch(context.Background(), "o/r", "partition/replay-x-1", test.commit)
+		if (err == nil) != test.ok || (len(*writes) == 1) != test.deleted {
+			t.Errorf("%s: %v, writes %q", test.name, err, *writes)
+		}
 	}
 }

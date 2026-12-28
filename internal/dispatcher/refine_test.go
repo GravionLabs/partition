@@ -11,6 +11,7 @@ import (
 )
 
 func TestARefinementRunsIsShownAndWritesNothing(t *testing.T) {
+	t.Parallel()
 	e := newReactEnv(t, ReactorOptions{TaskPolicy: configured})
 	ref, _, err := StartTask(e.ctx, e.store, flow.Builtin(), TaskRequest{Kind: flow.KindRefine, Repo: repo, Input: "#12"})
 	if err != nil {

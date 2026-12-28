@@ -12,6 +12,7 @@ import (
 // Item 9 holds back most and starts before the older ones; its review still
 // goes before every new item, and a session that runs again keeps the number.
 func TestAnItemThatManyWaitForStartsFirst(t *testing.T) {
+	t.Parallel()
 	e := newReactEnv(t, ReactorOptions{})
 	for n, waiting := range map[int]int{8: 1, 9: 10} {
 		if err := e.tracker.AcceptWaiting(e.ctx, ref(n), waiting); err != nil {
@@ -54,6 +55,7 @@ func TestAnItemThatManyWaitForStartsFirst(t *testing.T) {
 // Item 8 changes a file of item 7, which is in review: 9 starts first, though
 // it is newer, and 8 starts as there is nothing else.
 func TestAnItemThatSharesFilesWithOneInWorkStartsLater(t *testing.T) {
+	t.Parallel()
 	e := newReactEnv(t, ReactorOptions{})
 	if err := e.tracker.AcceptTouching(e.ctx, ref(7), "internal/store/"); err != nil {
 		t.Fatal(err)

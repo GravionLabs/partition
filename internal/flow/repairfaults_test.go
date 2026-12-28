@@ -75,7 +75,7 @@ func TestFaultsOfAnotherShapeAreLeftOut(t *testing.T) {
 		"an issue of others": {`,"faults":[{"title":"a","issue":"x/y#4"}]`, []protocol.RepairFault{{Title: "a"}}},
 	} {
 		t.Run(name, func(t *testing.T) {
-			d := repairEnds(t, flow.DefaultV18{}, "merge", "approve", c.faults)
+			d := repairEnds(t, flow.Default{}, "merge", "approve", c.faults)
 			var got []protocol.RepairFault
 			for _, a := range filed(d) {
 				got = append(got, a.Faults...)

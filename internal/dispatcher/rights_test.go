@@ -27,6 +27,7 @@ func (e *env) revoke(user, r string) {
 }
 
 func TestAWorkerOfAUserWhoIsSwitchedOffGetsNoJobAndIsNotRegistered(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, Options{})
 	mac := e.worker("owner", "mac", 1, repo)
 	e.enqueue(5)
@@ -46,6 +47,7 @@ func TestAWorkerOfAUserWhoIsSwitchedOffGetsNoJobAndIsNotRegistered(t *testing.T)
 }
 
 func TestARunningSessionGoesOnAfterItsRightIsTakenAway(t *testing.T) {
+	t.Parallel()
 	changes := map[string]func(*env){
 		"revoke":  func(e *env) { e.revoke("owner", repo) },
 		"disable": func(e *env) { e.disable("owner") },
@@ -78,6 +80,7 @@ func TestARunningSessionGoesOnAfterItsRightIsTakenAway(t *testing.T) {
 }
 
 func TestTheReadTokenOfAUserWhoIsSwitchedOffReadsNothing(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, readOptions())
 	runStream(t, e)
 	e.token("owner", "mac", repo)
@@ -93,6 +96,7 @@ func TestTheReadTokenOfAUserWhoIsSwitchedOffReadsNothing(t *testing.T) {
 }
 
 func TestTheAccountOfAUserWhoIsSwitchedOffReadsAndChangesNothing(t *testing.T) {
+	t.Parallel()
 	e := newPeopleEnv(t, Options{})
 	token := e.access("owner", "operator", "admin")
 	s := e.open(token, 0)
@@ -113,6 +117,7 @@ func TestTheAccountOfAUserWhoIsSwitchedOffReadsAndChangesNothing(t *testing.T) {
 
 // An older reader decodes the state without the mark of a worker.
 func TestTheStateMarksTheWorkersOfAUserWhoIsSwitchedOff(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, readOptions())
 	twoUsers(e)
 	e.disable("guest")
@@ -152,6 +157,7 @@ func TestTheStateMarksTheWorkersOfAUserWhoIsSwitchedOff(t *testing.T) {
 }
 
 func TestAnItemIsNotTakenOrGivenBackWithoutTheRight(t *testing.T) {
+	t.Parallel()
 	changes := map[string]struct {
 		change func(*reactEnv)
 		want   string
@@ -174,6 +180,7 @@ func TestAnItemIsNotTakenOrGivenBackWithoutTheRight(t *testing.T) {
 }
 
 func TestAnApprovedHeadIsMergedWithoutTheUser(t *testing.T) {
+	t.Parallel()
 	changes := map[string]func(*reactEnv){
 		"revoke":  func(e *reactEnv) { e.revoke("owner", repo) },
 		"disable": func(e *reactEnv) { e.disable("owner") },

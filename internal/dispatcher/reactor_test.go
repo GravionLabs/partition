@@ -89,10 +89,11 @@ func fixedRoute(name string, policy flow.Policy) func(string, []string) (string,
 	return func(string, []string) (string, int, flow.Policy, error) { return name, 0, policy, nil }
 }
 
-// repairOff routes to the default flow without its step repair.
+// repairOff routes to the default flow with a policy whose prompt for a repair
+// is blank, so that none starts.
 func repairOff() ReactorOptions {
 	policy := flow.DefaultPolicy("owner", "main")
-	policy.StepsOff = []string{flow.StepRepair}
+	policy.Prompts = map[string]string{flow.RoleRepair: " "}
 	return ReactorOptions{Route: fixedRoute("default", policy)}
 }
 
@@ -156,7 +157,20 @@ func (e *reactEnv) writes() []string {
 	return out
 }
 
+// askWrite appends the request of a tracker write, as a decision does.
+func (e *reactEnv) askWrite(number int, action string) {
+	e.t.Helper()
+	item := ref(number)
+	if _, _, err := e.store.AppendEvent(e.ctx, store.NewEvent{
+		Source: store.SourceDispatcher, Key: "write/asked", Type: events.TrackerWrite, Item: &item,
+		Payload: json.RawMessage(`{"id":"write/asked","action":` + action + `}`),
+	}); err != nil {
+		e.t.Fatal(err)
+	}
+}
+
 func TestTheReactionLoopDeliversAnItemWithoutGitHub(t *testing.T) {
+	t.Parallel()
 	e := newReactEnv(t, ReactorOptions{}, "gpu")
 	if err := e.tracker.Accept(e.ctx, ref(7), "gpu"); err != nil {
 		t.Fatal(err)
@@ -208,7 +222,7 @@ func TestTheReactionLoopDeliversAnItemWithoutGitHub(t *testing.T) {
 	e.none()
 
 	item := e.itemState(7)
-	if item.Step != flow.StepMerged || item.SessionsUsed != 2 || item.FlowName != "default" || item.FlowVersion != 18 {
+	if item.Step != flow.StepMerged || item.SessionsUsed != 2 || item.FlowName != "default" || item.FlowVersion != 19 {
 		t.Errorf("item %+v", item)
 	}
 	if got := e.host.Merges(); !reflect.DeepEqual(got, []fake.Merge{{Repo: repo, Pull: 12, Head: headB, Method: "squash"}}) {
@@ -227,9 +241,8 @@ func TestTheReactionLoopDeliversAnItemWithoutGitHub(t *testing.T) {
 	if len(merge) != 1 || !strings.Contains(string(merge[0].Payload), headB) || !strings.Contains(string(merge[0].Payload), "checks-green") {
 		t.Errorf("merge requests %+v", merge)
 	}
-	want := []string{"mirror implement", "mirror review", "mirror fix", "mirror review", "mirror merge", "mirror merged"}
-	if got := e.writes(); !reflect.DeepEqual(got, want) {
-		t.Errorf("tracker writes %q, want %q", got, want)
+	if got := e.writes(); len(got) != 0 {
+		t.Errorf("tracker writes %q, want none", got)
 	}
 	if n := e.count(`SELECT count(*) FROM events WHERE type = $1`, flow.EventStepChanged); n != 6 {
 		t.Errorf("%d step changes, want 6", n)
@@ -242,6 +255,7 @@ func TestTheReactionLoopDeliversAnItemWithoutGitHub(t *testing.T) {
 }
 
 func TestLostLeasesCountAndTheSixthSessionIsNeverStarted(t *testing.T) {
+	t.Parallel()
 	e := newReactEnv(t, ReactorOptions{})
 	if err := e.tracker.Accept(e.ctx, ref(7)); err != nil {
 		t.Fatal(err)
@@ -285,6 +299,7 @@ func TestLostLeasesCountAndTheSixthSessionIsNeverStarted(t *testing.T) {
 // A worker that is stopped twice while it runs the session of an item costs
 // the item nothing: another worker may take the session, and it goes on.
 func TestASessionItsWorkerStoppedRunsAgainWithoutCounting(t *testing.T) {
+	t.Parallel()
 	e := newReactEnv(t, ReactorOptions{})
 	if err := e.tracker.Accept(e.ctx, ref(7)); err != nil {
 		t.Fatal(err)
@@ -299,7 +314,7 @@ func TestASessionItsWorkerStoppedRunsAgainWithoutCounting(t *testing.T) {
 		}
 		e.react()
 	}
-	if item := e.itemState(7); item.Step != flow.StepImplement || item.SessionsUsed != 1 || item.FlowVersion != 18 {
+	if item := e.itemState(7); item.Step != flow.StepImplement || item.SessionsUsed != 1 || item.FlowVersion != 19 {
 		t.Errorf("item after two cancelled sessions: %+v", item)
 	}
 	e.finish(e.take(), `{"number":12,"branch":"agent/7-delivery","head_commit":"`+headA+`"}`)
@@ -316,6 +331,7 @@ func TestASessionItsWorkerStoppedRunsAgainWithoutCounting(t *testing.T) {
 // What has begun is finished before another item is started, although the
 // other items waited longer.
 func TestAFailedSessionRunsOnceMoreAndCounts(t *testing.T) {
+	t.Parallel()
 	e := newReactEnv(t, repairOff())
 	if err := e.tracker.Accept(e.ctx, ref(7)); err != nil {
 		t.Fatal(err)
@@ -341,6 +357,7 @@ func TestAFailedSessionRunsOnceMoreAndCounts(t *testing.T) {
 }
 
 func TestReviewsAndFixesRunBeforeNewItems(t *testing.T) {
+	t.Parallel()
 	e := newReactEnv(t, ReactorOptions{})
 	for _, n := range []int{7, 8, 9} {
 		if err := e.tracker.Accept(e.ctx, ref(n)); err != nil {
@@ -370,6 +387,7 @@ func TestReviewsAndFixesRunBeforeNewItems(t *testing.T) {
 }
 
 func TestAFailedDecisionEnqueuesNothingAndTheEventIsHandledAgain(t *testing.T) {
+	t.Parallel()
 	e := newReactEnv(t, ReactorOptions{})
 	e.reactor.fault = func(context.Context, store.Tx) error { return errors.New("injected") }
 	if err := e.tracker.Accept(e.ctx, ref(7)); err != nil {
@@ -402,11 +420,14 @@ func TestAFailedDecisionEnqueuesNothingAndTheEventIsHandledAgain(t *testing.T) {
 }
 
 func TestAFailedTrackerWriteIsRecordedAndTriedAgainOnTheNextEvent(t *testing.T) {
+	t.Parallel()
 	e := newReactEnv(t, ReactorOptions{})
-	e.tracker.Fail(errors.New("GitHub is down"))
 	if err := e.tracker.Accept(e.ctx, ref(7)); err != nil {
 		t.Fatal(err)
 	}
+	e.react()
+	e.tracker.Fail(errors.New("GitHub is down"))
+	e.askWrite(7, `{"kind":"handover","reason":"red"}`)
 	e.react()
 	if n := e.count(`SELECT count(*) FROM events WHERE type = $1 AND payload->>'error' = 'GitHub is down'`, events.TrackerWriteFailed); n != 1 {
 		t.Errorf("%d recorded failures, want 1", n)
@@ -418,8 +439,8 @@ func TestAFailedTrackerWriteIsRecordedAndTriedAgainOnTheNextEvent(t *testing.T) 
 	}
 	e.take() // job.leased is the next event of the item
 	e.react()
-	if got := e.writes(); !slices.Equal(got, []string{"mirror implement"}) {
-		t.Errorf("writes %q, want the mirror once", got)
+	if got := e.writes(); !slices.Equal(got, []string{"handover red"}) {
+		t.Errorf("writes %q, want the handover once", got)
 	}
 	if n := e.count(`SELECT count(*) FROM events WHERE type = $1`, events.TrackerWriteDone); n != 1 {
 		t.Errorf("%d done events, want 1", n)
@@ -480,6 +501,7 @@ func slowEnv(t *testing.T, fail error) *reactEnv {
 }
 
 func TestATrackerSlowerThanTheQueryTimeoutHandsOverOnce(t *testing.T) {
+	t.Parallel()
 	e := slowEnv(t, nil)
 	// More events of the item: a recorded handover is never written again.
 	if err := e.host.Push(e.ctx, ref(7), 12, headA, "agent/7-delivery"); err != nil {
@@ -505,6 +527,7 @@ func TestATrackerSlowerThanTheQueryTimeoutHandsOverOnce(t *testing.T) {
 }
 
 func TestATrackerFailureAfterTheQueryTimeoutIsRecorded(t *testing.T) {
+	t.Parallel()
 	e := slowEnv(t, errors.New("GitHub is slow and down"))
 	if n := e.count(`SELECT count(*) FROM events WHERE type = $1 AND payload->>'error' = 'GitHub is slow and down'`, events.TrackerWriteFailed); n != 1 {
 		t.Errorf("%d recorded failures, want 1", n)
@@ -515,11 +538,14 @@ func TestATrackerFailureAfterTheQueryTimeoutIsRecorded(t *testing.T) {
 }
 
 func TestWithoutATrackerEveryWriteIsRecordedAsFailed(t *testing.T) {
+	t.Parallel()
 	e := newReactEnv(t, ReactorOptions{})
 	e.reactor.tracker = nil
 	if err := e.tracker.Accept(e.ctx, ref(7)); err != nil {
 		t.Fatal(err)
 	}
+	e.react()
+	e.askWrite(7, `{"kind":"handover","reason":"red"}`)
 	e.react()
 	if n := e.count(`SELECT count(*) FROM events WHERE type = $1 AND payload->>'error' = $2`,
 		events.TrackerWriteFailed, errNoTracker.Error()); n != 1 {
@@ -549,6 +575,7 @@ func (r recorder) Decide(item flow.Item, ev flow.Event, _ flow.Policy) flow.Deci
 }
 
 func TestOneItemIsDecidedByOneGoroutineAtATime(t *testing.T) {
+	t.Parallel()
 	var mu sync.Mutex
 	var seen []int64
 	flows, err := flow.NewRegistry(recorder{version: 1, mu: &mu, seen: &seen})
@@ -605,6 +632,7 @@ func TestOneItemIsDecidedByOneGoroutineAtATime(t *testing.T) {
 }
 
 func TestAnItemFinishesOnTheFlowVersionItStartedWith(t *testing.T) {
+	t.Parallel()
 	var mu sync.Mutex
 	var seen []int64
 	flows, err := flow.NewRegistry(recorder{version: 1, mu: &mu, seen: &seen}, recorder{version: 2, mu: &mu, seen: &seen})
@@ -649,6 +677,7 @@ func TestAnItemFinishesOnTheFlowVersionItStartedWith(t *testing.T) {
 }
 
 func TestRunReactsToANotificationWithoutPolling(t *testing.T) {
+	t.Parallel()
 	e := newReactEnv(t, ReactorOptions{Sweep: time.Hour})
 	ctx, cancel := context.WithCancel(e.ctx)
 	done := make(chan struct{})
@@ -673,6 +702,7 @@ func TestRunReactsToANotificationWithoutPolling(t *testing.T) {
 }
 
 func TestNewReactorNeedsAStoreAndARoute(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, Options{})
 	if _, err := NewReactor(ReactorOptions{Store: e.store}); err == nil {
 		t.Error("a reactor without a route is accepted")
@@ -683,6 +713,7 @@ func TestNewReactorNeedsAStoreAndARoute(t *testing.T) {
 }
 
 func TestAnUnknownFlowOrAnInvalidPolicyDecidesNothing(t *testing.T) {
+	t.Parallel()
 	for name, route := range map[string]func(string, []string) (string, int, flow.Policy, error){
 		"unknown flow":   fixedRoute("waterfall", flow.DefaultPolicy("owner", "main")),
 		"invalid policy": fixedRoute("default", flow.Policy{}),
@@ -708,6 +739,7 @@ func TestAnUnknownFlowOrAnInvalidPolicyDecidesNothing(t *testing.T) {
 // A route by label applies to the item whose acceptance carries the label; the
 // others get the default route.
 func TestARouteByLabelAppliesAtAcceptance(t *testing.T) {
+	t.Parallel()
 	route := func(_ string, labels []string) (string, int, flow.Policy, error) {
 		p := flow.DefaultPolicy("owner", "main")
 		if slices.Contains(labels, "bug") {
@@ -738,6 +770,7 @@ func TestARouteByLabelAppliesAtAcceptance(t *testing.T) {
 // Two items of one repository run on two flows, chosen by label; the worker
 // delivers both with the same calls and does not know the flow.
 func TestTwoFlowsOfOneRepositoryAreDeliveredByTheSameWorkerCalls(t *testing.T) {
+	t.Parallel()
 	e := newReactEnv(t, ReactorOptions{Route: func(_ string, labels []string) (string, int, flow.Policy, error) {
 		name := "default"
 		if slices.Contains(labels, "draft") {
@@ -809,6 +842,7 @@ func TestTwoFlowsOfOneRepositoryAreDeliveredByTheSameWorkerCalls(t *testing.T) {
 // An item keeps the policy of its acceptance; a later change of the file, here
 // a new reactor with another route, affects only new items.
 func TestAnItemKeepsThePolicyItWasAcceptedWith(t *testing.T) {
+	t.Parallel()
 	old := flow.DefaultPolicy("owner", "main")
 	old.Roles = map[string]flow.RoleOverride{flow.RoleReview: {Tier: "careful", Model: "old-model"}}
 	e := newReactEnv(t, ReactorOptions{Route: fixedRoute("default", old)})
@@ -820,7 +854,6 @@ func TestAnItemKeepsThePolicyItWasAcceptedWith(t *testing.T) {
 
 	changed := flow.DefaultPolicy("owner", "release/next")
 	changed.Tier = "cheap"
-	changed.StepsOff = []string{flow.StepReview}
 	changed.Roles = map[string]flow.RoleOverride{
 		flow.RoleImplement: {Model: "new-model"}, flow.RoleReview: {Model: "new-model"},
 	}
@@ -861,6 +894,7 @@ func TestAnItemKeepsThePolicyItWasAcceptedWith(t *testing.T) {
 // The events of an item that was never accepted create no row and advance
 // nothing; once it is accepted it starts in new and handles them all.
 func TestAnItemRowExistsOnlyOnceTheItemIsAccepted(t *testing.T) {
+	t.Parallel()
 	e := newReactEnv(t, ReactorOptions{})
 	for _, typ := range []string{events.PullOpened, events.ChecksCompleted, events.PullMerged} {
 		if _, _, err := e.store.AppendEvent(e.ctx, store.NewEvent{
@@ -891,6 +925,7 @@ func TestAnItemRowExistsOnlyOnceTheItemIsAccepted(t *testing.T) {
 
 // The policy is stored at the acceptance, not at an earlier event of the item.
 func TestThePolicyIsResolvedAtTheAcceptance(t *testing.T) {
+	t.Parallel()
 	e := newReactEnv(t, ReactorOptions{})
 	if _, _, err := e.store.AppendEvent(e.ctx, store.NewEvent{
 		Source: "test", Key: "early", Type: "pull_request.head_changed", Item: new(ref(7)),

@@ -43,6 +43,7 @@ func (e *reactEnv) acceptFor(number int, user string) {
 }
 
 func TestTheWorkerOfEachUserTakesTheItemsThatUserReleased(t *testing.T) {
+	t.Parallel()
 	e := newReactEnv(t, ReactorOptions{})
 	bert := e.secondWorker("bert")
 	e.acceptFor(7, "bert")
@@ -66,6 +67,7 @@ func TestTheWorkerOfEachUserTakesTheItemsThatUserReleased(t *testing.T) {
 }
 
 func TestAnAcceptanceWithoutAUsableUserGivesTheUserOfTheRepository(t *testing.T) {
+	t.Parallel()
 	for name, user := range map[string]string{
 		"an event from before": "", "a user who does not exist": "nobody", "a user without a grant": "foreign", "a switched-off user": "off",
 	} {
@@ -88,6 +90,7 @@ func TestAnAcceptanceWithoutAUsableUserGivesTheUserOfTheRepository(t *testing.T)
 }
 
 func TestAChangedTextOfAnotherReleaserMovesTheItemAndStopsTheSession(t *testing.T) {
+	t.Parallel()
 	e := newReactEnv(t, ReactorOptions{})
 	bert := e.secondWorker("bert")
 	e.acceptFor(7, "owner")
@@ -119,6 +122,7 @@ func TestAChangedTextOfAnotherReleaserMovesTheItemAndStopsTheSession(t *testing.
 }
 
 func TestAnInstanceWithOneUserBehavesAsBefore(t *testing.T) {
+	t.Parallel()
 	e := newReactEnv(t, ReactorOptions{})
 	e.acceptFor(7, "owner")
 	first := e.take()
@@ -137,6 +141,7 @@ func TestAnInstanceWithOneUserBehavesAsBefore(t *testing.T) {
 // The flows that do not follow a withdrawal stop the session of the user
 // before too, leased or waiting, and start it anew for the new user.
 func TestAnotherReleaserMovesTheSessionOfAReportAndADraft(t *testing.T) {
+	t.Parallel()
 	for name, role := range map[string]string{flow.NameReport: flow.RoleResearch, "draft": flow.RoleImplement} {
 		for state, leased := range map[string]bool{"leased": true, "waiting": false} {
 			t.Run(name+", a "+state+" job", func(t *testing.T) {

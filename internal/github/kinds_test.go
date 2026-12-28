@@ -102,7 +102,6 @@ func TestAnIssueItsKindRefusesIsNotAcceptedAndGetsOneComment(t *testing.T) {
 		says   []string
 	}{
 		"two kinds":            {[]string{"flow:research", "flow:bug"}, []string{"flow:research", "flow:bug"}},
-		"risky without route":  {[]string{"flow:risky"}, []string{"flow:risky", "no route"}},
 		"review without route": {[]string{flow.LabelReview}, []string{flow.LabelReview, "no route"}},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -132,7 +131,7 @@ func TestAnIssueItsKindRefusesIsNotAcceptedAndGetsOneComment(t *testing.T) {
 // refuse it, also not after its text changed.
 func TestAnItemWithAPolicyIsNotRefusedForALabel(t *testing.T) {
 	item := &store.Item{FlowName: "default", Policy: json.RawMessage(`{}`)}
-	s, log, posted := refused(t, item, body7, "flow:risky")
+	s, log, posted := refused(t, item, body7, flow.LabelReview)
 	reconcile(t, s)
 	if got := log.keys(); len(got) != 1 || !strings.HasPrefix(got[0], events.ItemAccepted) {
 		t.Errorf("events %q", got)
@@ -170,7 +169,7 @@ func TestAKindLabelSetAfterTheAcceptanceChangesNothing(t *testing.T) {
 	s, log := newSource(t, f)
 	s.UseRepositories(func() Repositories { return kindSet{repoSet: fixed{s}, file: &config.File{}} })
 	reconcile(t, s)
-	f.ready(body7, "flow:risky")
+	f.ready(body7, flow.LabelReview)
 	if err := s.ObserveItem(context.Background(), ViaWebhook, repo, 7); err != nil {
 		t.Fatal(err)
 	}

@@ -10,13 +10,12 @@ import (
 	"github.com/GravionLabs/partition/internal/protocol"
 )
 
-// A policy with a review prompt of its own cannot leave the kinds out, and
-// older versions do not ask for them.
-func TestEveryReviewOfV8IsAskedForTheKinds(t *testing.T) {
+// A policy with a review prompt of its own cannot leave the kinds out.
+func TestEveryReviewIsAskedForTheKinds(t *testing.T) {
 	own := flow.DefaultPolicy("owner", "main")
 	own.Prompts[flow.RoleReview] = "Look at #{pull}."
 	for name, policy := range map[string]flow.Policy{"default": flow.DefaultPolicy("owner", "main"), "own": own} {
-		prompt := startReview(t, flow.DefaultV8{}, policy)
+		prompt := startReview(t, flow.Default{}, policy)
 		for _, want := range []string{"Add the field `kind` to each finding", "Take the first of these that fits", "Add the field `evidence`"} {
 			if !strings.Contains(prompt, want) {
 				t.Errorf("%s: the prompt lacks %q:\n%s", name, want, prompt)
@@ -30,12 +29,6 @@ func TestEveryReviewOfV8IsAskedForTheKinds(t *testing.T) {
 			}
 			at = i
 		}
-		if old := startReview(t, flow.DefaultV7{}, policy); strings.Contains(old, "`kind`") {
-			t.Errorf("%s: v7 asks for kinds:\n%s", name, old)
-		}
-	}
-	if latest, ok := flow.Builtin().Latest("default"); !ok || latest.Version() != 18 {
-		t.Errorf("latest %v", latest)
 	}
 }
 
@@ -63,20 +56,22 @@ func withKinds(t *testing.T, ev flow.Event, kind any) (flow.Event, int) {
 }
 
 // The same results with and without kinds give the same decisions. Only the
-// prompt of a fix session differs, by the kinds it names.
+// prompt of a fix session differs, by the kinds it names, and what a policy that
+// narrows the next review keeps of the findings for it.
 func TestTheKindChangesNoDecision(t *testing.T) {
-	s := loadSuite(t, flow.DefaultV8{})
+	s := loadSuite(t, flow.Default{})
 	compared, named := 0, 0
 	compare := func(item flow.Item, ev flow.Event, policy flow.Policy, where string) {
 		t.Helper()
+		policy.RepeatReview = ""
 		bare, n := withKinds(t, ev, nil)
 		if n == 0 {
 			return
 		}
-		want := string(must(json.Marshal(decide(flow.DefaultV8{}, item, bare, policy))))
+		want := string(must(json.Marshal(decide(flow.Default{}, item, bare, policy))))
 		for _, kind := range []any{"test-weak", "no-such-kind", 7, []any{"design"}, nil} {
 			with, _ := withKinds(t, ev, kind)
-			got := string(must(json.Marshal(decide(flow.DefaultV8{}, item, with, policy))))
+			got := string(must(json.Marshal(decide(flow.Default{}, item, with, policy))))
 			if strings.Contains(got, "[test-weak] ") {
 				named++
 				got = strings.ReplaceAll(got, "[test-weak] ", "")
@@ -99,7 +94,7 @@ func TestTheKindChangesNoDecision(t *testing.T) {
 		}
 		for i, st := range seq.Steps {
 			compare(item, st.Event, policy, fmt.Sprintf("%s, event %d", seq.Name, i))
-			item = flow.Apply(item, decide(flow.DefaultV8{}, item, st.Event, policy))
+			item = flow.Apply(item, decide(flow.Default{}, item, st.Event, policy))
 		}
 	}
 	if compared == 0 || named == 0 {

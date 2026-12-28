@@ -591,7 +591,7 @@ func (s *Server) RunExpiry(ctx context.Context) {
 // RecordWaits judges the queue at the server's clock and records why its jobs
 // wait (store.RecordWaits).
 func (s *Server) RecordWaits(ctx context.Context) error {
-	return s.store.RecordWaits(ctx, inWorkOf(s.repositories()), s.now())
+	return s.store.RecordWaits(ctx, inWorkOf(s.repositories(), s.flows), s.now())
 }
 
 // runWaits records why jobs wait until ctx ends, also when nobody reads the

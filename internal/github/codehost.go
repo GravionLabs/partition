@@ -13,7 +13,6 @@ import (
 	"strings"
 
 	"github.com/GravionLabs/partition/internal/events"
-	"github.com/GravionLabs/partition/internal/flow"
 )
 
 var commit = regexp.MustCompile(`^[0-9a-f]{40}([0-9a-f]{24})?$`)
@@ -37,11 +36,14 @@ type PullState struct {
 	Draft bool
 	// Mergeable is MERGEABLE, CONFLICTING or UNKNOWN.
 	Mergeable string
-	// Rollup is the combined state of the checks, empty without any.
+	// Rollup is the combined state of the checks as GitHub gives it, empty
+	// without any.
 	Rollup string
+	// Checks are those that count: of the runs of one workflow with the same
+	// event only the newest does, here and for the base, see orderRuns.
 	Checks []Check
 	// BaseChecks counts the check runs and commit statuses of the head commit
-	// of the base branch by their state, all of them, however many there are.
+	// of the base branch by their state, however many there are.
 	BaseChecks map[string]int
 	// BaseFailed names the checks of that commit that failed, each name once.
 	// It is nil when the commit has more checks than one query returns: a part
@@ -54,8 +56,8 @@ type PullState struct {
 }
 
 const pullStateQuery = `query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){pullRequest(number:$number){
-state headRefOid isDraft mergeable changedFiles baseRefName baseRef{target{... on Commit{statusCheckRollup{contexts(first:100){checkRunCountsByState{state count} statusContextCountsByState{state count} pageInfo{hasNextPage} nodes{__typename ... on CheckRun{name status conclusion} ... on StatusContext{context state}}}} ` + suitesQuery + `}}} commits(last:1){nodes{commit{oid statusCheckRollup{state contexts(first:100){pageInfo{hasNextPage}
-nodes{__typename ... on CheckRun{name status conclusion} ... on StatusContext{context state}}}}}}}}}}`
+state headRefOid isDraft mergeable changedFiles baseRefName baseRef{target{... on Commit{statusCheckRollup{contexts(first:100){checkRunCountsByState{state count} statusContextCountsByState{state count} pageInfo{hasNextPage} nodes{__typename ... on CheckRun{name status conclusion checkSuite{databaseId}} ... on StatusContext{context state}}}} ` + suitesQuery + `}}} commits(last:1){nodes{commit{oid ` + suitesQuery + ` statusCheckRollup{state contexts(first:100){pageInfo{hasNextPage}
+nodes{__typename ... on CheckRun{name status conclusion checkSuite{databaseId}} ... on StatusContext{context state}}}}}}}}}}`
 
 // contextNode is one check run or commit status of a rollup.
 type contextNode struct {
@@ -65,6 +67,10 @@ type contextNode struct {
 	Conclusion string `json:"conclusion"`
 	Context    string `json:"context"`
 	State      string `json:"state"`
+	// Suite is the check suite of a check run.
+	Suite struct {
+		ID int64 `json:"databaseId"`
+	} `json:"checkSuite"`
 }
 
 // check reads a node as a Check: a status is one that has completed unless it
@@ -95,13 +101,6 @@ func failedNames(checks []Check) []string {
 // fails rather than answer with a part of the checks or with those of another
 // commit: a merge is confirmed with it.
 func (c *Client) PullState(ctx context.Context, repo string, number int) (PullState, error) {
-	type pageInfo struct {
-		HasNextPage bool `json:"hasNextPage"`
-	}
-	type count struct {
-		State string `json:"state"`
-		Count int    `json:"count"`
-	}
 	var data struct {
 		Repository struct {
 			PullRequest *struct {
@@ -114,12 +113,7 @@ func (c *Client) PullState(ctx context.Context, repo string, number int) (PullSt
 				BaseRef    *struct {
 					Target struct {
 						Rollup *struct {
-							Contexts struct {
-								Runs     []count       `json:"checkRunCountsByState"`
-								Statuses []count       `json:"statusContextCountsByState"`
-								PageInfo pageInfo      `json:"pageInfo"`
-								Nodes    []contextNode `json:"nodes"`
-							} `json:"contexts"`
+							Contexts rollupContexts `json:"contexts"`
 						} `json:"statusCheckRollup"`
 						Suites actionsSuites `json:"checkSuites"`
 					} `json:"target"`
@@ -127,13 +121,11 @@ func (c *Client) PullState(ctx context.Context, repo string, number int) (PullSt
 				Commits struct {
 					Nodes []struct {
 						Commit struct {
-							OID    string `json:"oid"`
+							OID    string        `json:"oid"`
+							Suites actionsSuites `json:"checkSuites"`
 							Rollup *struct {
-								State    string `json:"state"`
-								Contexts struct {
-									PageInfo pageInfo      `json:"pageInfo"`
-									Nodes    []contextNode `json:"nodes"`
-								} `json:"contexts"`
+								State    string         `json:"state"`
+								Contexts rollupContexts `json:"contexts"`
 							} `json:"statusCheckRollup"`
 						} `json:"commit"`
 					} `json:"nodes"`
@@ -156,19 +148,11 @@ func (c *Client) PullState(ctx context.Context, repo string, number int) (PullSt
 	}
 	state := PullState{State: p.State, Head: p.HeadRefOid, Draft: p.IsDraft, Mergeable: p.Mergeable, ChangedFiles: p.Files, BaseRef: p.BaseName}
 	if p.BaseRef != nil && p.BaseRef.Target.Rollup != nil {
-		contexts := p.BaseRef.Target.Rollup.Contexts
-		state.BaseChecks = map[string]int{}
-		for _, n := range append(contexts.Runs, contexts.Statuses...) {
-			state.BaseChecks[n.State] += n.Count
-		}
+		contexts, suites := p.BaseRef.Target.Rollup.Contexts, p.BaseRef.Target.Suites
+		state.BaseChecks = contexts.states(suites)
 		if !contexts.PageInfo.HasNextPage {
-			var checks []Check
-			for _, n := range contexts.Nodes {
-				checks = append(checks, n.check())
-			}
-			state.BaseFailed = failedNames(checks)
+			state.BaseFailed = failedNames(newestChecks(contexts.Nodes, suites.order()))
 		}
-		p.BaseRef.Target.Suites.count(state.BaseChecks)
 	}
 	if len(p.Commits.Nodes) != 1 || p.Commits.Nodes[0].Commit.OID != p.HeadRefOid {
 		return PullState{}, fmt.Errorf("github: pull request %s#%d: its last commit is not its head", repo, number)
@@ -181,9 +165,7 @@ func (c *Client) PullState(ctx context.Context, repo string, number int) (PullSt
 		return PullState{}, fmt.Errorf("github: pull request %s#%d has more than 100 checks", repo, number)
 	}
 	state.Rollup = rollup.State
-	for _, n := range rollup.Contexts.Nodes {
-		state.Checks = append(state.Checks, n.check())
-	}
+	state.Checks = newestChecks(rollup.Contexts.Nodes, p.Commits.Nodes[0].Commit.Suites.order())
 	return state, nil
 }
 
@@ -344,39 +326,6 @@ func (c *Client) workflowChanges(ctx context.Context, repo string, number int, f
 		return nil, nil, "", err
 	}
 	return found, left, "", nil
-}
-
-// MissingPictures says why the pull request may not be merged for its
-// pictures, or nothing: it changes a file of the paths and its description
-// links none on flow.PicturesBranch, or one looked does not name. More files than GitHub lists count as such a change
-// too. The list of files is held to facts like that of NeedsPerson.
-func (c *Client) MissingPictures(ctx context.Context, repo string, number int, facts events.PullState, paths, looked []string) (string, string, error) {
-	var changed []string
-	if facts.ChangedFiles > maxFiles {
-		// What is not listed cannot be ruled out: take the first path as changed.
-		changed = append(changed, paths[0])
-	} else {
-		err := c.changedFiles(ctx, repo, number, facts, func(f changedName) {
-			changed = append(changed, f.Name)
-			if f.Status == "renamed" {
-				changed = append(changed, f.Previous)
-			}
-		})
-		if err != nil {
-			return "", "", err
-		}
-	}
-	if !slices.ContainsFunc(changed, func(file string) bool { return flow.NeedsPictures(paths, file) }) {
-		return "", "", nil
-	}
-	var pr struct {
-		Body string `json:"body"`
-	}
-	if err := c.get(ctx, repo, "/pulls/{number}", "/pulls/"+strconv.Itoa(number), &pr); err != nil {
-		return "", "", err
-	}
-	reason, why := flow.MissingPictures(repo, number, paths, changed, pr.Body, looked)
-	return reason, why, nil
 }
 
 // changedName is one file of the list of a pull request.

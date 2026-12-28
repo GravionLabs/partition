@@ -1,7 +1,6 @@
 package dispatcher
 
 import (
-	"context"
 	"errors"
 	"slices"
 	"strings"
@@ -11,7 +10,6 @@ import (
 
 	"github.com/GravionLabs/partition/internal/events"
 	"github.com/GravionLabs/partition/internal/flow"
-	"github.com/GravionLabs/partition/internal/store"
 )
 
 // twoWaiting brings the items 7 and 8 to an approved head whose checks still
@@ -48,6 +46,7 @@ func (e *reactEnv) steps() [2]string {
 }
 
 func TestARedBaseIsRepairedByOneItemWhileTheOtherWaits(t *testing.T) {
+	t.Parallel()
 	e := twoWaiting(t)
 	e.checksOf(12, events.ConclusionFailure)
 	e.checksOf(13, events.ConclusionFailure)
@@ -98,6 +97,7 @@ func TestARedBaseIsRepairedByOneItemWhileTheOtherWaits(t *testing.T) {
 
 // Two reactions at the same time ask for the claim, and one gets it.
 func TestTwoItemsAtTheSameTimeGetOneClaim(t *testing.T) {
+	t.Parallel()
 	e := twoWaiting(t)
 	e.checksOf(12, events.ConclusionFailure)
 	e.checksOf(13, events.ConclusionFailure)
@@ -120,6 +120,7 @@ func TestTwoItemsAtTheSameTimeGetOneClaim(t *testing.T) {
 }
 
 func TestADiagnosisOfTheBaseKeepsTheOthersWaiting(t *testing.T) {
+	t.Parallel()
 	e := twoWaiting(t)
 	e.checksOf(12, events.ConclusionFailure)
 	e.checksOf(13, events.ConclusionFailure)
@@ -143,6 +144,7 @@ func TestADiagnosisOfTheBaseKeepsTheOthersWaiting(t *testing.T) {
 }
 
 func TestARepairNoWorkerTookFreesTheBaseWhenItsIssueIsTakenBack(t *testing.T) {
+	t.Parallel()
 	e := twoWaiting(t)
 	e.checksOf(12, events.ConclusionFailure)
 	e.checksOf(13, events.ConclusionFailure)
@@ -159,6 +161,7 @@ func TestARepairNoWorkerTookFreesTheBaseWhenItsIssueIsTakenBack(t *testing.T) {
 
 // What a repair pushes is merged only after a review of exactly that commit.
 func TestWhatARepairPushedIsReviewedBeforeTheMerge(t *testing.T) {
+	t.Parallel()
 	e := newReactEnv(t, ReactorOptions{})
 	review := e.toReview()
 	e.host.FailMerges(errors.New("HTTP 405"), false)
@@ -186,22 +189,5 @@ func TestWhatARepairPushedIsReviewedBeforeTheMerge(t *testing.T) {
 	e.approve(again, headB)
 	if got := e.host.Merges(); e.step() != flow.StepMerged || got[len(got)-1].Head != headB {
 		t.Errorf("step %s, merges %+v", e.step(), got)
-	}
-}
-
-// An item that started on version 4 keeps it, and gets no repair.
-func TestAnItemOnV4OnlyWaitsForARedBase(t *testing.T) {
-	e := newReactEnv(t, ReactorOptions{})
-	if err := e.store.InTx(e.ctx, func(ctx context.Context, tx store.Tx) error {
-		return e.store.PutItem(ctx, tx, store.Item{Ref: ref(7), FlowName: "default", FlowVersion: 4, Step: flow.StepNew})
-	}); err != nil {
-		t.Fatal(err)
-	}
-	e.host.BaseChecks(events.ConclusionFailure)
-	e.approve(e.toReview(), headA)
-	e.checks(events.ConclusionFailure)
-	e.none()
-	if item := e.itemState(7); item.FlowVersion != 4 || item.Step != flow.StepMerge {
-		t.Errorf("item %+v, want v4 to wait", item)
 	}
 }

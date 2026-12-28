@@ -40,7 +40,7 @@ func (r *Reactor) fileFaults(ctx context.Context, held store.Held, ref store.Ite
 	if err != nil {
 		return err
 	}
-	text := leftFaults(list.mark, written)
+	text := leftFaults(list, written)
 	if text == "" {
 		return nil
 	}
@@ -70,7 +70,11 @@ func (r *Reactor) repairFaults(ctx context.Context, held store.Held, ref store.I
 	}
 	var log []store.Event
 	err := held.InTx(ctx, func(ctx context.Context, tx store.Tx) error {
-		var err error
+		replay, err := r.store.ReplayItemTx(ctx, tx, ref)
+		if err != nil {
+			return err
+		}
+		list.replay = replay != nil
 		log, err = r.store.EventsAfterTx(ctx, tx, ref, w.position)
 		return err
 	})
@@ -84,9 +88,13 @@ func (r *Reactor) repairFaults(ctx context.Context, held store.Held, ref store.I
 		return list, err
 	}
 	list.place = func(_ context.Context, fault reportedFault, before []flow.WrittenFault) (placedFault, error) {
+		if list.replay {
+			// The clean-up of the run may be over before this write.
+			return placedFault{result: flow.FaultLeft}, nil
+		}
 		return placeRepairFault(fault, before, list.issues), nil
 	}
-	if w.Action.Name == flow.ClaimBase {
+	if !list.replay && w.Action.Name == flow.ClaimBase {
 		// The first fault is that of the red base: its issue is the repair.
 		list.recorded = func(ctx context.Context, tx store.Tx, fault int, written flow.WrittenFault) error {
 			if fault != 1 {
@@ -125,7 +133,7 @@ func repairFault(f protocol.RepairFault) reportedFault {
 
 // leftFaults is the comment on the item that names the faults without an issue,
 // empty when each has one.
-func leftFaults(mark events.FaultMark, written []flow.WrittenFault) string {
+func leftFaults(list faultList, written []flow.WrittenFault) string {
 	var left, issues []string
 	for _, w := range written {
 		if w.Result == flow.FaultLeft {
@@ -138,9 +146,12 @@ func leftFaults(mark events.FaultMark, written []flow.WrittenFault) string {
 		return ""
 	}
 	var b strings.Builder
+	why := fmt.Sprintf("opens at most %d issues for one session. It wrote to %s;", maxRepairIssues, strings.Join(issues, ", "))
+	if list.replay {
+		why = "opens no issue for a fault found in a replay run:"
+	}
 	fmt.Fprintf(&b, "%s\nA repair session of this issue reported %d faults that are not of its change. The partition dispatcher "+
-		"opens at most %d issues for one session. It wrote to %s; the faults below have no issue.%s\n",
-		mark, len(written), maxRepairIssues, strings.Join(issues, ", "), inert)
+		"%s the faults below have no issue.%s\n", list.mark, len(written), why, inert)
 	fence(&b, cut(strings.Join(left, "\n"), maxLeft))
 	return b.String()
 }

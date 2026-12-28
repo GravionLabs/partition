@@ -105,9 +105,6 @@ type Harness struct {
 	// names them only for a harness whose model it lets the store choose.
 	Tiers   []string `json:"tiers,omitempty"`
 	Efforts []string `json:"efforts,omitempty"`
-	// NoTools says that the worker runs a session without tools (Session.NoTools)
-	// with this harness. A worker that does not say so gets no such job.
-	NoTools bool `json:"no_tools,omitempty"`
 }
 
 // MaxVersionLength bounds the version of a worker or dispatcher, in characters.
@@ -252,19 +249,6 @@ type Session struct {
 	Harness      string `json:"harness"`
 	Model        string `json:"model,omitempty"`
 	ResultSchema string `json:"result_schema"`
-	// NoTools asks for a session without tools; nil is a session as usual.
-	NoTools *NoTools `json:"no_tools,omitempty"`
-}
-
-// NoTools are the limits of a session without tools (docs/worker.md). Such a
-// session has no tool, no MCP server, nothing of the machine in its context and
-// no GitHub token, and its result is read from the output of the harness.
-type NoTools struct {
-	// MaxCostUSD is the most the session may spend.
-	MaxCostUSD float64 `json:"max_cost_usd"`
-	// TimeLimitSeconds is the longest it may run; a shorter limit of the worker
-	// holds instead.
-	TimeLimitSeconds int `json:"time_limit_seconds"`
 }
 
 // Lease identifies the lease a request belongs to.
@@ -359,22 +343,8 @@ type ResultResponse struct {
 type PullRequestResult struct {
 	Number     int    `json:"number"`
 	HeadCommit string `json:"head_commit"`
-	// Reproduction is what an implement session shows of a bug when its prompt
-	// asks for it. No result is refused for it, so it may have another shape on
-	// the wire.
-	Reproduction json.RawMessage `json:"reproduction,omitempty"`
 	// ConflictFiles are the files that conflicted, see WithConflictFiles.
 	ConflictFiles []string `json:"conflict_files,omitempty"`
-}
-
-// Reproduction is the test that fails without the fix of a bug, or why the bug
-// cannot be shown by a test.
-type Reproduction struct {
-	Test    string `json:"test,omitempty"`
-	Command string `json:"command,omitempty"`
-	// Failure is the failing line of the output of Command without the fix.
-	Failure string `json:"failure,omitempty"`
-	NoTest  string `json:"no_test,omitempty"`
 }
 
 // Finding is one point of a verdict.
@@ -475,9 +445,6 @@ type Evidence struct {
 	Path      string `json:"path,omitempty"`
 	Symbol    string `json:"symbol,omitempty"`
 	Note      string `json:"note,omitempty"`
-	// Pictures are the pictures of the pull request the review looked at, as
-	// links or paths on the branch of the pictures.
-	Pictures []string `json:"pictures,omitempty"`
 }
 
 // ReportEntry is one point of a report.

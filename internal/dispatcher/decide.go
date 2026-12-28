@@ -60,7 +60,7 @@ func (r *Reactor) policyOf(set ReactorRepositories, item *store.Item, eventType 
 	if item.Step == flow.StepNew && (item.FlowName != name || version != 0 || routedEarly) {
 		f, ok := r.flows.Latest(name)
 		if version != 0 {
-			f, ok = r.flows.Get(name, version)
+			f, ok = r.flows.Registered(name, version)
 		}
 		if !ok {
 			return policy, fmt.Errorf("no flow %q of version %d", name, version)
@@ -116,7 +116,7 @@ func refuseWrites(kind store.Kind, f flow.Flow, d flow.Decision) error {
 			continue
 		}
 		switch a.Kind {
-		case flow.ActionMerge, flow.ActionReadPull, flow.ActionHandover, flow.ActionResume, flow.ActionMirror, writeClose, writeDeleteBranch, flow.ActionPublishReport, flow.ActionFileFaults:
+		case flow.ActionMerge, flow.ActionReadPull, flow.ActionHandover, flow.ActionResume, writeClose, writeDeleteBranch, flow.ActionPublishReport, flow.ActionFileFaults:
 			return fmt.Errorf("a %s may not %s", kind, a.Kind)
 		}
 	}
@@ -168,7 +168,7 @@ func (r *Reactor) withStoredPrompts(ctx context.Context, tx store.Tx, policy flo
 func sessionOf(job flow.Job) protocol.Session {
 	return protocol.Session{
 		Role: job.Role, Prompt: job.Prompt, Ref: job.Ref, Base: job.Base, Tier: job.Tier,
-		Harness: job.Harness, Model: job.Model, ResultSchema: job.ResultSchema, NoTools: job.NoTools,
+		Harness: job.Harness, Model: job.Model, ResultSchema: job.ResultSchema,
 	}
 }
 

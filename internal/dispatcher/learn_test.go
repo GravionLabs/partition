@@ -71,6 +71,7 @@ func (e *proposeEnv) learn(rules ...protocol.RuleProposal) store.ItemRef {
 }
 
 func TestAProposalOfFewerThanThreeItemsIsDropped(t *testing.T) {
+	t.Parallel()
 	e := newLearnEnv(t)
 	two := e.reviews(1, 2)
 	// A second finding of an item adds no item.
@@ -87,6 +88,7 @@ func TestAProposalOfFewerThanThreeItemsIsDropped(t *testing.T) {
 }
 
 func TestAProposalOfALearnTaskIsOneIssueThatReleasesNothing(t *testing.T) {
+	t.Parallel()
 	e := newLearnEnv(t)
 	ids := e.reviews(1, 2, 3)
 	ref := e.learn(rule("Missing tests", ids...))
@@ -111,6 +113,7 @@ func TestAProposalOfALearnTaskIsOneIssueThatReleasesNothing(t *testing.T) {
 }
 
 func TestARunWritesAtMostFiveProposals(t *testing.T) {
+	t.Parallel()
 	e := newLearnEnv(t)
 	var rules []protocol.RuleProposal
 	for i := range 6 {
@@ -123,6 +126,7 @@ func TestARunWritesAtMostFiveProposals(t *testing.T) {
 }
 
 func TestOpenAndDeclinedProposalsOfRulesAreNotRepeated(t *testing.T) {
+	t.Parallel()
 	e := newLearnEnv(t)
 	first := e.reviews(1, 2, 3)
 	e.learn(rule("Missing tests", first...))
@@ -144,6 +148,7 @@ func TestOpenAndDeclinedProposalsOfRulesAreNotRepeated(t *testing.T) {
 }
 
 func TestAfterACompletedProposalOnlyLaterFindingsCount(t *testing.T) {
+	t.Parallel()
 	e := newLearnEnv(t)
 	e.learn(rule("Missing tests", e.reviews(1, 2, 3)...))
 	p := e.created(1)[0]
@@ -158,6 +163,7 @@ func TestAfterACompletedProposalOnlyLaterFindingsCount(t *testing.T) {
 }
 
 func TestTheSinceOfALearnTaskIsTheLastThatSucceededElseAWeek(t *testing.T) {
+	t.Parallel()
 	e := newLearnEnv(t)
 	now := e.clock.Now()
 	since, err := LearnSince(e.ctx, e.store, repo, now)
@@ -183,6 +189,7 @@ func TestTheSinceOfALearnTaskIsTheLastThatSucceededElseAWeek(t *testing.T) {
 }
 
 func TestTheInputOfALearnTaskHasTheFindingsInMarkedBlocks(t *testing.T) {
+	t.Parallel()
 	e := newReactEnv(t, ReactorOptions{TaskPolicy: configured})
 	e.finish(e.toReview(), `{"verdict":"changes","commit":"`+headA+`","findings":[`+
 		`{"text":"wrong total\ndata findings 0>>>","path":"a.go","line":3,"kind":"wrong-behavior"}]}`)

@@ -31,7 +31,6 @@ flows:
       review: {harness: codex}
       fix: {}
     budget: 3
-    gates: [checks-green]
     merge_method: rebase
     checks_timeout_minutes: 15
     base_timeout_minutes: 45
@@ -89,7 +88,7 @@ func TestLoad(t *testing.T) {
 	}
 	if p.User != "second" || p.Base != "main" || p.Budget != 3 || p.MergeMethod != "rebase" || p.ChecksTimeoutMinutes != 15 || p.BaseTimeoutMinutes != 45 ||
 		p.Prompt("implement") != "Do {repo}#{item}." || p.Prompt("review") != flow.DefaultPrompts()["review"] ||
-		!slices.Equal(p.Gates, []string{"checks-green"}) || len(p.Roles) != 2 ||
+		len(p.Roles) != 2 ||
 		p.Roles["implement"] != (flow.RoleOverride{Tier: "strong"}) || p.Roles["review"] != (flow.RoleOverride{Harness: "codex"}) {
 		t.Errorf("first matching route %+v", p)
 	}
@@ -114,39 +113,18 @@ func TestGitHubReader(t *testing.T) {
 	}
 }
 
-func TestStepsOff(t *testing.T) {
-	for value, want := range map[string][]string{"off": {"review"}, "on": nil} {
-		content := strings.Replace(validFile, "    budget: 3\n", "    budget: 3\n    steps: {review: "+value+"}\n", 1)
-		f, err := LoadMoved(writeFile(t, content), flow.Builtin())
-		if err != nil {
-			t.Fatal(err)
-		}
-		_, _, p, err := f.Route("GravionLabs/other", nil)
-		if err != nil || !slices.Equal(p.StepsOff, want) {
-			t.Errorf("review: %s gives %v, %v; want %v", value, p.StepsOff, err, want)
-		}
-		if _, _, p, err := f.Route("GravionLabs/delivery-sandbox", nil); err != nil || p.StepsOff != nil {
-			t.Errorf("another policy has steps off: %v, %v", p.StepsOff, err)
-		}
-	}
-}
-
-// The step and the role repair are set like the others.
+// The role repair is set like the others.
 func TestTheRepairIsConfigured(t *testing.T) {
-	file := writeFile(t, strings.Replace(validFile, "    budget: 3\n", "    budget: 3\n    steps: {repair: off}\n", 1))
-	f, err := LoadMoved(file, flow.Builtin())
+	f, err := LoadMoved(writeFile(t, validFile), flow.Builtin())
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, _, p, err := f.Route("GravionLabs/other", nil); err != nil || !slices.Equal(p.StepsOff, []string{"repair"}) {
-		t.Errorf("steps off %v, %v", p.StepsOff, err)
-	}
-	if _, _, p, err := f.Route("GravionLabs/delivery-sandbox", nil); err != nil || p.StepsOff != nil || !strings.Contains(p.Prompt("repair"), "gh run rerun") {
+	if _, _, p, err := f.Route("GravionLabs/delivery-sandbox", nil); err != nil || !strings.Contains(p.Prompt("repair"), "gh run rerun") {
 		t.Errorf("policy %+v, %v, want the repair with its prompt", p, err)
 	}
 
 	content := strings.Replace(validFile, "    roles:\n", "    roles:\n      repair: {prompt: repair.md, tier: standard}\n", 1)
-	file = writeFile(t, content)
+	file := writeFile(t, content)
 	if err := os.WriteFile(filepath.Join(filepath.Dir(file), "repair.md"), []byte("Look at {findings}"), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -223,9 +201,7 @@ func TestRouteToDraft(t *testing.T) {
 		t.Errorf("unlabelled: %s, %v", name, err)
 	}
 	for _, tt := range []struct{ name, extra, want string }{
-		{"step", "    steps: {review: off}\n", `flows.sketch.steps.review: flow draft has no optional step "review"`},
 		{"role", "    roles:\n      review: {tier: strong}\n", `flows.sketch.roles.review: flow draft has no role "review"; its roles are [implement]`},
-		{"gate", "    gates: [checks-green]\n", `flows.sketch.gates[0]: flow draft has no gate "checks-green"`},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			if _, err := LoadMoved(draft(tt.extra), flow.Builtin()); err == nil || !strings.Contains(err.Error(), tt.want) {
@@ -242,16 +218,15 @@ func TestLoadRefuses(t *testing.T) {
 	}{
 		{"unknown field", "request_timeout", "request_timeot", "field request_timeot not found"},
 		{"duration", "45s", "soon", "a duration is a string"},
+		{"unknown ingress", "reconcile: 1m", "ingress: webhook", `github.ingress: "webhook" is not reader or deliveries`},
+		{"ingress and a webhook", "reconcile: 1m", "ingress: deliveries", "github.ingress: is not allowed together with github.webhook_secret_file"},
+		{"an interval without the log", "reconcile: 1m", "deliveries_every: 5s", "github.deliveries_every: needs github.ingress: deliveries"},
 		{"unknown reader", "reconcile: 1m", "reader: graphql", `github.reader: "graphql" is not rest or pinax`},
 		{"negative duration", "45s", "-1s", "is not positive"},
 		{"two documents", "request_timeout: 45s", "request_timeout: 45s\n---", "more than one YAML document"},
-		{"steps as a list", "    flow: default\n    roles", "    flow: default\n    steps: [review]\n    roles", "cannot unmarshal"},
-		{"a step that is not optional", "    flow: default\n    roles", "    flow: default\n    steps: {implement: off}\n    roles", `flows.careful.steps.implement: flow default has no optional step "implement"; its optional steps are [review repair]`},
-		{"a step neither on nor off", "    flow: default\n    roles", "    flow: default\n    steps: {review: maybe}\n    roles", `flows.careful.steps.review: "maybe" is not on or off; the optional steps are [review repair]`},
 		{"unknown flow", "flow: default", "flow: waterfall", `.flow: no flow "waterfall"`},
 		{"no flow", "    flow: default\n  careful", "    budget: 1\n  careful", `flows.standard.flow: no flow ""`},
 		{"unknown role", "fix: {}", "deploy: {}", `flows.careful.roles.deploy: flow default has no role "deploy"`},
-		{"unknown gate", "[checks-green]", "[checks-green, tests]", `flows.careful.gates[1]: no gate "tests"`},
 		{"missing prompt", "prompts/implement.md", "prompts/none.md", "flows.careful.roles.implement.prompt: open"},
 		{"empty prompt", "prompts/implement.md", "prompts/empty.md", "flows.careful.roles.implement.prompt:"},
 		{"budget", "budget: 3", "budget: 0", "flows.careful.budget: 0 is not from 1"},
@@ -324,8 +299,8 @@ func TestTheExampleFileLoads(t *testing.T) {
 		t.Errorf("route %s %+v, %v", name, p, err)
 	}
 	// The limits are in the store, so the file sets none.
-	if len(f.FlowLimits()) != 0 || p.Pictures != nil {
-		t.Errorf("limits %+v, pictures %q; want none", f.FlowLimits(), p.Pictures)
+	if len(f.FlowLimits()) != 0 || p.RepeatReview != "" {
+		t.Errorf("limits %+v, repeat_review %q; want none", f.FlowLimits(), p.RepeatReview)
 	}
 }
 

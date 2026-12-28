@@ -42,6 +42,7 @@ func (e *reactEnv) handedOverAsDraft() {
 // Items run on every version, and none of them knows the reason: each hands
 // over at once.
 func TestEveryVersionHandsOverAnApprovedDraft(t *testing.T) {
+	t.Parallel()
 	for _, f := range flow.Builtin().All() {
 		if f.Name() != "default" {
 			continue
@@ -62,6 +63,7 @@ func TestEveryVersionHandsOverAnApprovedDraft(t *testing.T) {
 }
 
 func TestADraftThatIsReadyAndGivenBackIsMerged(t *testing.T) {
+	t.Parallel()
 	e := newReactEnv(t, ReactorOptions{})
 	review := e.toReview()
 	e.draft(true)
@@ -85,6 +87,7 @@ func TestADraftThatIsReadyAndGivenBackIsMerged(t *testing.T) {
 }
 
 func TestADraftIsRefusedBeforeItsConflictAndChecks(t *testing.T) {
+	t.Parallel()
 	state := open(headA, events.ConclusionFailure)
 	state.Draft, state.Mergeable = true, events.Conflicting
 	host := &stubHost{reads: []events.PullState{state}}
@@ -96,6 +99,7 @@ func TestADraftIsRefusedBeforeItsConflictAndChecks(t *testing.T) {
 
 // A pull request made a draft between the read and the merge call.
 func TestADraftFoundAfterAFailedMergeCallIsRefused(t *testing.T) {
+	t.Parallel()
 	draft := open(headA, "success")
 	draft.Draft = true
 	host := &stubHost{reads: []events.PullState{open(headA, "success"), draft}, mergeErr: errors.New("HTTP 405")}

@@ -24,8 +24,6 @@ type FlowLimits struct {
 	ChecksTimeoutMinutes *int                `json:"checks_timeout_minutes,omitempty"`
 	BaseTimeoutMinutes   *int                `json:"base_timeout_minutes,omitempty"`
 	RepeatReview         *string             `json:"repeat_review,omitempty"`
-	Reproduction         *string             `json:"reproduction,omitempty"`
-	Pictures             []string            `json:"pictures,omitempty"`
 	Roles                map[string]FlowRole `json:"roles,omitempty"`
 }
 

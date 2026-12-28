@@ -73,6 +73,7 @@ func (e *webEnv) refused(token, body string, status int, code string) string {
 }
 
 func TestOnlyAnAdminAddsARepositoryAndSetsItsBaseUserAndTheLabelsOfTheInstance(t *testing.T) {
+	t.Parallel()
 	e := settingsEnv(t)
 	// The role of an operator gives nothing of this, also for an own
 	// repository.
@@ -110,6 +111,7 @@ func TestOnlyAnAdminAddsARepositoryAndSetsItsBaseUserAndTheLabelsOfTheInstance(t
 }
 
 func TestAnOperatorChangesTheirOwnRepositories(t *testing.T) {
+	t.Parallel()
 	e := settingsEnv(t)
 	admin := e.access("owner", "boss")
 	// The workers of twoUsers have the grant of owner for repo and of guest
@@ -159,6 +161,7 @@ func TestAnOperatorChangesTheirOwnRepositories(t *testing.T) {
 }
 
 func TestOnlyAnAdminMarksARepositoryAsASandbox(t *testing.T) {
+	t.Parallel()
 	e := settingsEnv(t)
 	admin := e.access("owner", "boss")
 	operator := e.access("owner", "hand")
@@ -186,6 +189,7 @@ func TestOnlyAnAdminMarksARepositoryAsASandbox(t *testing.T) {
 }
 
 func TestANewRepositoryStartsSwitchedOff(t *testing.T) {
+	t.Parallel()
 	e := settingsEnv(t)
 	admin := e.access("owner", "boss")
 	out := e.refused(admin, repoChange(repo, 0, repoValue(t, "owner", map[string]any{"on": true})), http.StatusBadRequest, "invalid_value")
@@ -207,6 +211,7 @@ func TestANewRepositoryStartsSwitchedOff(t *testing.T) {
 }
 
 func TestAChangeOfARepositoryThatTheChecksRefuseWritesNothing(t *testing.T) {
+	t.Parallel()
 	e := settingsEnv(t)
 	admin := e.access("owner", "boss")
 	set := e.changed(admin, repoChange(repo, 0, repoValue(t, "owner", nil)))
@@ -260,6 +265,7 @@ func TestAChangeOfARepositoryThatTheChecksRefuseWritesNothing(t *testing.T) {
 }
 
 func TestAStoredRepositoryWithRemovedKeysCanBeReadAndChanged(t *testing.T) {
+	t.Parallel()
 	e := settingsEnv(t)
 	old := repoValue(t, "owner", map[string]any{"code_scanning": map[string]any{"days": 3}, "secret_scanning": true})
 	if _, err := e.store.SetSetting(e.ctx, store.SettingScope{Repo: repo}, SettingRepository, json.RawMessage(old), "owner", nil); err != nil {
@@ -296,6 +302,7 @@ func TestAStoredRepositoryWithRemovedKeysCanBeReadAndChanged(t *testing.T) {
 }
 
 func TestAPersonReadsTheirOwnRepositoriesAndAnAdminAll(t *testing.T) {
+	t.Parallel()
 	e := settingsEnv(t)
 	admin := e.access("owner", "boss")
 	e.changed(admin, repoChange(repo, 0, repoValue(t, "owner", nil)))
@@ -339,6 +346,7 @@ func TestAPersonReadsTheirOwnRepositoriesAndAnAdminAll(t *testing.T) {
 // Criterion 5 of #582: a repository says that the old label names no longer
 // count; a setting without the key has not ended.
 func TestARepositoryEndsTheChangeoverOfItsLabels(t *testing.T) {
+	t.Parallel()
 	e := settingsEnv(t)
 	admin := e.access("owner", "boss")
 	set := e.changed(admin, repoChange(repo, 0, repoValue(t, "owner", map[string]any{"accept_label": "agent:auto"})))

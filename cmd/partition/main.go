@@ -171,6 +171,11 @@ Commands:
                                  up to the cost limit; the dispatcher writes
                                  branches and issues and merges into these
                                  branches
+  replay show [<run>]            list the runs, or print the set, state, cost
+                                 and issues of one
+  replay stop <run> --by <user>  end a running replay; the dispatcher closes its
+                                 pull requests and issues and deletes its
+                                 branches
   settings show                  print the settings of the store, with who
                                  changed each and when
   settings cost-limit (<usd> [--time-zone <zone>] | --clear) --by <user>
@@ -191,7 +196,7 @@ Commands:
                                  the same for the defaults of all workers
   settings flow <policy> [--budget <n>] [--conflict-budget <n>]
     [--checks-timeout-minutes <n>] [--base-timeout-minutes <n>]
-    [--repeat-review changes] [--reproduction required] [--pictures <a,b>]
+    [--repeat-review changes]
     [--tier <role>=<tier>] [--default <key,...>] [--config <file>]
     [--by <user>]                show or change the limits of a policy of flows;
                                  they apply to items accepted from then on
@@ -212,8 +217,7 @@ Commands:
                                  --accept-label, --skip-labels, --close-issues,
                                  --delete-branches,
                                  --flaky-issues, --red-base-issues,
-                                 --red-base-repairs, --red-base-revert,
-                                 --red-base-revert-after,
+                                 --red-base-repairs,
                                  --dependency-issues, --proposals,
                                  --sandbox on|off,
                                  --observe-patterns,
@@ -319,6 +323,9 @@ Commands:
     [--format markdown|json]     print time, sessions, outcome, cost and the
                                  review findings of the
                                  items of a period
+  report --replay <run> --compare-replay <run> [--by flow|model]
+    [--format markdown|json]     print two ended runs of a replay set
+                                 beside each other
   cert init --host <name>        make a self-signed certificate and key,
     [--cert <file>] [--key <file>] print the fingerprint workers pin; with
     [--keep]                       --keep a pair that is there stays

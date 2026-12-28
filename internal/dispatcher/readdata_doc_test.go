@@ -40,6 +40,7 @@ func names(text string) []string {
 // TestReadDocListsTheFieldsOfTheStream holds the tables of the fields of a
 // stream event in docs/read.md to what the dispatcher sends.
 func TestReadDocListsTheFieldsOfTheStream(t *testing.T) {
+	t.Parallel()
 	data, err := os.ReadFile("../../docs/read.md")
 	if err != nil {
 		t.Fatal(err)

@@ -5,6 +5,8 @@
 - Issues: #526, #519
 - Builds on: [ADR 0006](0006-sessions-that-deliver-no-issue.md), [ADR 0008](0008-releases-through-tested-candidates.md), [ADR 0010](0010-which-settings-live-in-the-file-and-which-in-the-store.md), [ADR 0015](0015-sessions-run-under-an-account-of-their-own.md)
 
+**Note of 2026-12-28** (#1163): the owner decided on 2026-12-28 that partition starts no new products for now. The template is removed; the code is in the history (#1039, branch `agent/1040-delivery`).
+
 ## Context
 
 partition works in repositories that exist. [`partition repo check`](../running.md#check-a-repository) says what one lacks, and the [`onboard`](../flow.md#onboarding-a-repository) task writes a gate script and an `AGENTS.md` into it in one pull request that a person merges. Nothing starts a new product: a person writes its skeleton and its workflows by hand.

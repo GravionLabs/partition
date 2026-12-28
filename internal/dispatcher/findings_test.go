@@ -53,12 +53,13 @@ func (e *env) finish(worker, role, result string) {
 }
 
 func TestTheFindingsOfAnItemAreReadByTheVisibilityOfTheReadSide(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, readOptions())
 	worker := e.worker("owner", "mac", 1, repo)
 	e.token("guest", "laptop", otherRepo)
 	err := e.store.InTx(e.ctx, func(ctx context.Context, tx store.Tx) error {
 		for _, number := range []int{7, 8} {
-			if err := e.store.PutItem(ctx, tx, store.Item{Ref: ref(number), Owner: "owner", FlowName: "default", FlowVersion: 1, Step: "review"}); err != nil {
+			if err := e.store.PutItem(ctx, tx, store.Item{Ref: ref(number), Owner: "owner", FlowName: "default", FlowVersion: latestDefault, Step: "review"}); err != nil {
 				return err
 			}
 		}
@@ -130,6 +131,7 @@ func TestTheFindingsOfAnItemAreReadByTheVisibilityOfTheReadSide(t *testing.T) {
 }
 
 func TestTheStateNamesTheTitleTheTagsAndTheReason(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, readOptions())
 	e.worker("owner", "mac", 1, repo)
 	err := e.store.InTx(e.ctx, func(ctx context.Context, tx store.Tx) error {
@@ -138,7 +140,7 @@ func TestTheStateNamesTheTitleTheTagsAndTheReason(t *testing.T) {
 				Harness: "claude", ResultSchema: protocol.ResultPullRequest}}); err != nil {
 			return err
 		}
-		return e.store.PutItem(ctx, tx, store.Item{Ref: ref(7), Owner: "owner", FlowName: "default", FlowVersion: 1, Step: "implement"})
+		return e.store.PutItem(ctx, tx, store.Item{Ref: ref(7), Owner: "owner", FlowName: "default", FlowVersion: latestDefault, Step: "implement"})
 	})
 	if err != nil {
 		t.Fatal(err)

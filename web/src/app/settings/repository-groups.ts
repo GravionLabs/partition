@@ -13,8 +13,6 @@ export const groups = [
       'flaky_issues',
       'red_base_issues',
       'red_base_repairs',
-      'red_base_revert',
-      'red_base_revert_after',
       'dependency_issues',
       'observe_patterns',
       'proposals',

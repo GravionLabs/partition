@@ -112,6 +112,7 @@ func leftOut(done StartedRefine) map[int]string {
 }
 
 func TestARefineRunTakesTheLabeledPBIsAndBugsOldestFirst(t *testing.T) {
+	t.Parallel()
 	closed := labeled(5, "pbi")
 	closed.State = "closed"
 	e := newRefineEnv(t, 2,
@@ -137,6 +138,7 @@ func TestARefineRunTakesTheLabeledPBIsAndBugsOldestFirst(t *testing.T) {
 }
 
 func TestOneRefineRunOfARepositoryIsOpenAtATime(t *testing.T) {
+	t.Parallel()
 	e := newRefineEnv(t, 0, labeled(3, "pbi"), labeled(8, "pbi"))
 	if done := e.start(); done.Run != 1 {
 		t.Fatalf("%+v", done)
@@ -172,6 +174,7 @@ func TestOneRefineRunOfARepositoryIsOpenAtATime(t *testing.T) {
 }
 
 func TestAnIssueIsNotRefinedAgainUnlessItChangedOrIsNamed(t *testing.T) {
+	t.Parallel()
 	e := newRefineEnv(t, 0, labeled(3, "pbi"))
 	e.start()
 	e.finish(e.take(), refinement(t, 3, "b"))
@@ -205,6 +208,7 @@ func TestAnIssueIsNotRefinedAgainUnlessItChangedOrIsNamed(t *testing.T) {
 }
 
 func TestARefineRunIsReadyWhenAllItsTasksEndedHoweverTheyDid(t *testing.T) {
+	t.Parallel()
 	e := newRefineEnv(t, 0, labeled(1, "pbi"), labeled(2, "pbi"), labeled(3, "pbi"), labeled(4, "pbi"))
 	e.start()
 	if got := e.show(); !strings.Contains(got, "Refine run 1 of "+repo+": running") || !strings.Contains(got, "#4  running (") {
@@ -259,6 +263,7 @@ func TestARefineRunIsReadyWhenAllItsTasksEndedHoweverTheyDid(t *testing.T) {
 }
 
 func TestARefineRunWithoutAResultIsNotOpen(t *testing.T) {
+	t.Parallel()
 	e := newRefineEnv(t, 0, labeled(1, "pbi"))
 	e.start()
 	e.end(e.take(), protocol.OutcomeFailed)
@@ -272,6 +277,7 @@ func TestARefineRunWithoutAResultIsNotOpen(t *testing.T) {
 }
 
 func TestARestartStartsNoRefineTaskTwiceAndAPauseAndTheCostLimitHold(t *testing.T) {
+	t.Parallel()
 	e := newRefineEnv(t, 0, labeled(1, "pbi"), labeled(2, "pbi"))
 	e.pause("")
 	restart := func() {
@@ -306,6 +312,7 @@ func TestARestartStartsNoRefineTaskTwiceAndAPauseAndTheCostLimitHold(t *testing.
 }
 
 func TestARefineRunDoesNotTakeACollectingIssue(t *testing.T) {
+	t.Parallel()
 	e := newRefineEnv(t, 0, labeled(1, "pbi", "partition:refinement"))
 	if done := e.start(1); len(done.Taken) != 0 || leftOut(done)[1] != "it is the collecting issue of a refine run" {
 		t.Errorf("%+v", done)

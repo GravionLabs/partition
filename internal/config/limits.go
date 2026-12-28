@@ -1,13 +1,12 @@
 // The limits of a flows entry are settings of the store (ADR 0018): budget,
 // conflict_budget, checks_timeout_minutes, base_timeout_minutes,
-// repeat_review, reproduction, pictures and roles.<role>.tier. The file is read
-// with them only for their import.
+// repeat_review and roles.<role>.tier. The file is read with them only for
+// their import.
 
 package config
 
 import (
 	"encoding/json"
-	"errors"
 	"fmt"
 	"maps"
 	"slices"
@@ -24,7 +23,7 @@ import (
 // roles.<role>.tier.
 var flowLimitKeys = []string{
 	"budget", "conflict_budget", "checks_timeout_minutes", "base_timeout_minutes",
-	"repeat_review", "reproduction", "pictures",
+	"repeat_review",
 }
 
 // FlowLimitKeys are those keys.
@@ -70,7 +69,7 @@ func limitsOf(spec FlowSpec) protocol.FlowLimits {
 	l := protocol.FlowLimits{
 		Budget: spec.Budget, ConflictBudget: spec.ConflictBudget,
 		ChecksTimeoutMinutes: spec.ChecksTimeoutMinutes, BaseTimeoutMinutes: spec.BaseTimeoutMinutes,
-		RepeatReview: spec.RepeatReview, Reproduction: spec.Reproduction, Pictures: spec.Pictures,
+		RepeatReview: spec.RepeatReview,
 	}
 	for name, role := range spec.Roles {
 		if role.Tier != "" {
@@ -112,10 +111,6 @@ func LimitValues(l protocol.FlowLimits) map[string]string {
 	number("checks_timeout_minutes", l.ChecksTimeoutMinutes)
 	number("base_timeout_minutes", l.BaseTimeoutMinutes)
 	text("repeat_review", l.RepeatReview)
-	text("reproduction", l.Reproduction)
-	if l.Pictures != nil {
-		out["pictures"] = strings.Join(l.Pictures, ",")
-	}
 	for name, role := range l.Roles {
 		out[TierKey(name)] = role.Tier
 	}
@@ -154,17 +149,6 @@ func limitsFor(l protocol.FlowLimits, fl flow.Flow, named string) []limit {
 		}
 		return nil
 	}
-	add(l.Reproduction != nil, "reproduction", func(p *flow.Policy) error {
-		_, known := fl.(flow.PolicyReproduction)
-		if err := unknown(known); err != nil {
-			return err
-		}
-		if *l.Reproduction != flow.ReproductionRequired {
-			return fmt.Errorf("%q is not %s; leave the key out to ask for nothing", *l.Reproduction, flow.ReproductionRequired)
-		}
-		p.Reproduction = *l.Reproduction
-		return nil
-	})
 	add(l.RepeatReview != nil, "repeat_review", func(p *flow.Policy) error {
 		_, known := fl.(flow.PolicyRepeatReview)
 		if err := unknown(known); err != nil {
@@ -174,18 +158,6 @@ func limitsFor(l protocol.FlowLimits, fl flow.Flow, named string) []limit {
 			return fmt.Errorf("%q is not %s; leave the key out for a full review", *l.RepeatReview, flow.RepeatReviewChanges)
 		}
 		p.RepeatReview = *l.RepeatReview
-		return nil
-	})
-	add(l.Pictures != nil, "pictures", func(p *flow.Policy) error {
-		_, known := fl.(flow.PolicyPictures)
-		if err := unknown(known); err != nil {
-			return err
-		}
-		// checkPaths names the key itself; the caller does too.
-		if err := checkPaths("", l.Pictures, "ask for no pictures"); err != nil {
-			return errors.New(strings.TrimPrefix(err.Error(), ": "))
-		}
-		p.Pictures = slices.Clone(l.Pictures)
 		return nil
 	})
 	number("budget", l.Budget, maxBudget, func(p *flow.Policy) *int { return &p.Budget })
@@ -234,12 +206,7 @@ func issueRole(role string) bool {
 func applyLimits(prefix, named string, fl flow.Flow, l protocol.FlowLimits, p *flow.Policy) error {
 	for _, k := range limitsFor(l, fl, named) {
 		if err := k.apply(p); err != nil {
-			// An error of one entry of a list starts with its index.
-			sep := ": "
-			if strings.HasPrefix(err.Error(), "[") {
-				sep = ""
-			}
-			return fmt.Errorf("%s.%s%s%w", prefix, k.key, sep, err)
+			return fmt.Errorf("%s.%s: %w", prefix, k.key, err)
 		}
 	}
 	return nil

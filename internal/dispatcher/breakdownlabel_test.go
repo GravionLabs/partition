@@ -86,6 +86,7 @@ func (e *labelEnv) want(tasks, removals int) {
 }
 
 func TestTheBreakdownLabelStartsOneTaskAndLeavesAfterItsIssues(t *testing.T) {
+	t.Parallel()
 	e := newLabelEnv(t)
 	e.labeled(1)
 	e.labeled(1)
@@ -105,6 +106,7 @@ func TestTheBreakdownLabelStartsOneTaskAndLeavesAfterItsIssues(t *testing.T) {
 }
 
 func TestTheBreakdownLabelStaysUntilTheIssuesAreWritten(t *testing.T) {
+	t.Parallel()
 	e := newLabelEnv(t)
 	e.to.Fail = func() error { return errors.New("down") }
 	e.labeled(1)
@@ -121,6 +123,7 @@ func TestTheBreakdownLabelStaysUntilTheIssuesAreWritten(t *testing.T) {
 // The removal of the label still waits when a new label starts its own task:
 // that label is left to it.
 func TestAWaitingRemovalLeavesTheLabelOfANewerTask(t *testing.T) {
+	t.Parallel()
 	e := newLabelEnv(t)
 	e.labeled(1)
 	e.finish(e.take(), twoIssues(t))
@@ -141,6 +144,7 @@ func TestAWaitingRemovalLeavesTheLabelOfANewerTask(t *testing.T) {
 // The removal of the label still waits when a new label is held back by a
 // pause: that label is left to start its task after the pause.
 func TestAWaitingRemovalLeavesTheLabelThatAPauseHoldsBack(t *testing.T) {
+	t.Parallel()
 	e := newLabelEnv(t)
 	e.labeled(1)
 	e.finish(e.take(), twoIssues(t))
@@ -166,6 +170,7 @@ func TestAWaitingRemovalLeavesTheLabelThatAPauseHoldsBack(t *testing.T) {
 }
 
 func TestASkippedWriteOfABreakdownKeepsItsLabel(t *testing.T) {
+	t.Parallel()
 	e := newLabelEnv(t)
 	e.labeled(1)
 	e.to.Issues[feature.Number] = events.RefinedIssue{Open: false}
@@ -178,6 +183,7 @@ func TestASkippedWriteOfABreakdownKeepsItsLabel(t *testing.T) {
 }
 
 func TestAFailedBreakdownKeepsItsLabel(t *testing.T) {
+	t.Parallel()
 	e := newLabelEnv(t)
 	e.labeled(1)
 	e.end(e.take(), protocol.OutcomeFailed)
@@ -192,6 +198,7 @@ func TestAFailedBreakdownKeepsItsLabel(t *testing.T) {
 }
 
 func TestWithBreakdownIssuesOffTheLabelDoesNothing(t *testing.T) {
+	t.Parallel()
 	e := newLabelEnv(t)
 	e.switchedOn = false
 	e.labeled(1)
@@ -200,6 +207,7 @@ func TestWithBreakdownIssuesOffTheLabelDoesNothing(t *testing.T) {
 }
 
 func TestWhatHoldsABreakdownBackLetsItStartLater(t *testing.T) {
+	t.Parallel()
 	pause := func(e *labelEnv, on bool) {
 		var err error
 		if on {
@@ -258,6 +266,7 @@ func TestWhatHoldsABreakdownBackLetsItStartLater(t *testing.T) {
 
 // A stop between the start of a task and its record starts no second one.
 func TestAStartedBreakdownWithoutARecordIsNotStartedAgain(t *testing.T) {
+	t.Parallel()
 	e := newLabelEnv(t)
 	e.reactor.labels = nil
 	e.labeled(1)

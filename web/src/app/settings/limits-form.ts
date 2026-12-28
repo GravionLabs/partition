@@ -9,7 +9,6 @@ import {
 import { FormsModule } from '@angular/forms';
 import {
   HxButton,
-  HxChipsInput,
   HxField,
   HxForm,
   HxInput,
@@ -53,7 +52,6 @@ import { TimePickerRole } from './time-picker-role';
     FieldError,
     FormsModule,
     HxButton,
-    HxChipsInput,
     HxField,
     HxForm,
     HxInput,
@@ -188,16 +186,6 @@ import { TimePickerRole } from './time-picker-role';
                       (ngModelChange)="edit(key.key, $any($event) ?? '')"
                     />
                   }
-                  @case ('list') {
-                    <hx-chips-input
-                      fluid
-                      [inputId]="key.key + '-' + subject().name"
-                      [ngModel]="list(text(key))"
-                      [ngModelOptions]="alone"
-                      [appFieldError]="form.errors()[key.key]"
-                      (ngModelChange)="edit(key.key, lines($event))"
-                    />
-                  }
                   @default {
                     <input
                       hx-input
@@ -304,8 +292,6 @@ export class LimitsForm {
   /** Set while what is sent is a removal, which leaves what was typed. */
   private removal: { revision: number; conflict: boolean } | null = null;
   private answeredRevision = 0;
-  // The same list for the same text: a new one at every check would count as a change.
-  private readonly lists = new Map<string, string[]>();
 
   discard(): void {
     this.odd.clear();
@@ -323,21 +309,8 @@ export class LimitsForm {
     return inherited(key.default || 'not set');
   }
 
-  protected list(text: string): string[] {
-    let list = this.lists.get(text);
-    if (!list) {
-      list = text.split('\n').filter(Boolean);
-      this.lists.set(text, list);
-    }
-    return list;
-  }
-
-  protected lines(list: string[] | null): string {
-    return (list ?? []).join('\n');
-  }
-
   protected shown(key: ReadLimitKey): string {
-    return inForce(this.value(), key).replaceAll('\n', ', ') || 'Not set';
+    return inForce(this.value(), key) || 'Not set';
   }
 
   protected hint(key: ReadLimitKey): string {
@@ -345,7 +318,6 @@ export class LimitsForm {
       return 'Set in the store, but the flow of the policy does not know it, so it has no effect. No change can be saved until it is removed.';
     }
     const form: Partial<Record<ReadLimitKey['kind'], string>> = {
-      list: 'Paths, one entry each.',
       amount: 'An amount with a point, such as 12.50.',
       time: 'In the time zone below.',
     };

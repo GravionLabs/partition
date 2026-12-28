@@ -15,7 +15,7 @@ import (
 // Resume gives a handed-over item back for a user: it appends item.resumed,
 // and the flow of the item goes on when the reaction loop gets to it. It is
 // refused, with the reason, when the item is not handed over or is withdrawn,
-// when its flow cannot go on after a handover, when the repository is not
+// when its flow cannot go on after a handover or its version is gone, when the repository is not
 // granted to the user or the user is switched off, and while a session of the item still runs: its result
 // would be taken for that of the next session.
 func Resume(ctx context.Context, s *store.Store, flows *flow.Registry, ref store.ItemRef, user string) error {
@@ -50,6 +50,9 @@ func resume(ctx context.Context, s *store.Store, flows *flow.Registry, ref store
 		}
 		if who.web && !who.every && item.Owner != "" && item.Owner != who.by {
 			return refused(protocol.RefusedNoRight, "%s is an item of user %q, not of %q", ref, item.Owner, who.by)
+		}
+		if heldBack(flows, ref.Kind, item.FlowName, item.FlowVersion, item.Step) {
+			return refused(protocol.RefusedFinal, "%s", heldBackText(flows, ref, item.FlowName, item.FlowVersion))
 		}
 		if item.Step != flow.StepHandover {
 			return refused(protocol.RefusedNotHandedOver, "%s is not handed over; its step is %s", ref, item.Step)

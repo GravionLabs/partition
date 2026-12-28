@@ -84,6 +84,7 @@ func (e *webEnv) takenOverPayloads(r string, number int) []string {
 }
 
 func TestTakeOverNeedsTheRoleOperator(t *testing.T) {
+	t.Parallel()
 	e := newPeopleEnv(t, Options{})
 	own := `{"by":"owner","via":"web"}`
 	other := `{"by":"owner","owner":"guest","via":"web"}`
@@ -108,7 +109,7 @@ func TestTakeOverNeedsTheRoleOperator(t *testing.T) {
 		{"both, other without owner", []string{"boss", "hand"}, otherRepo, "", 200, other},
 	} {
 		number := 10 + i
-		e.item(tc.repo, number, tc.owner, "default", 7, flow.StepImplement)
+		e.item(tc.repo, number, tc.owner, "default", latestDefault, flow.StepImplement)
 		status, body := e.takeOver(e.access("owner", tc.roles...), tc.repo, number)
 		if status != tc.status {
 			t.Errorf("%s: %d %s, want %d", tc.name, status, body, tc.status)
@@ -136,8 +137,9 @@ func TestTakeOverNeedsTheRoleOperator(t *testing.T) {
 }
 
 func TestAnItemThePersonMayNotSeeIsAsOneThatDoesNotExist(t *testing.T) {
+	t.Parallel()
 	e := newPeopleEnv(t, Options{})
-	e.item(otherRepo, 10, "guest", "default", 7, flow.StepImplement)
+	e.item(otherRepo, 10, "guest", "default", latestDefault, flow.StepImplement)
 	token := e.access("owner", "hand")
 	hiddenStatus, hidden := e.takeOver(token, otherRepo, 10)
 	missingStatus, missing := e.takeOver(token, otherRepo, 999)
@@ -150,8 +152,9 @@ func TestAnItemThePersonMayNotSeeIsAsOneThatDoesNotExist(t *testing.T) {
 }
 
 func TestATakeOverRefusesABadRequest(t *testing.T) {
+	t.Parallel()
 	e := newPeopleEnv(t, Options{})
-	e.item(repo, 10, "owner", "default", 7, flow.StepImplement)
+	e.item(repo, 10, "owner", "default", latestDefault, flow.StepImplement)
 	bearer := "Bearer " + e.access("owner", "hand")
 	good := takeOverBody(repo, 10)
 	for name, tc := range map[string]struct {
@@ -189,8 +192,9 @@ func TestATakeOverRefusesABadRequest(t *testing.T) {
 }
 
 func TestATakeOverTakesTheTokenFromTheHeaderOnly(t *testing.T) {
+	t.Parallel()
 	e := newPeopleEnv(t, Options{})
-	e.item(repo, 10, "owner", "default", 7, flow.StepImplement)
+	e.item(repo, 10, "owner", "default", latestDefault, flow.StepImplement)
 	token := e.access("owner", "hand")
 	body := takeOverBody(repo, 10)
 	json := []string{"Content-Type", "application/json"}
@@ -214,12 +218,14 @@ func TestATakeOverTakesTheTokenFromTheHeaderOnly(t *testing.T) {
 }
 
 func TestARefusedTakeOverHasAFixedCode(t *testing.T) {
+	t.Parallel()
 	e := newPeopleEnv(t, Options{})
 	token := e.access("owner", "hand")
 	handover := `{"action":{"kind":"` + string(flow.ActionHandover) + `","reason":"budget"}}`
 	for i, tc := range []struct {
 		name    string
 		repo    string
+		flow    string
 		version int
 		step    string
 		// An event that was not decided yet: its type and payload.
@@ -227,19 +233,19 @@ func TestARefusedTakeOverHasAFixedCode(t *testing.T) {
 		status       int
 		code         string
 	}{
-		{"repository not granted", otherRepo, 7, flow.StepImplement, "", "", 403, protocol.RefusedNoRight},
-		{"merge asked for", repo, 7, flow.StepMerge, EventMergeRequested, `{}`, 409, protocol.RefusedMergeAsked},
-		{"taken over", repo, 7, flow.StepImplement, flow.EventItemTakenOver, `{"by":"owner"}`, 409, protocol.RefusedTakenOver},
-		{"handed over", repo, 7, flow.StepHandover, events.TrackerWrite, handover, 409, protocol.RefusedEnded},
-		{"merged", repo, 7, flow.StepMerged, "", "", 409, protocol.RefusedEnded},
-		{"closed", repo, 7, flow.StepClosed, "", "", 409, protocol.RefusedEnded},
-		{"new", repo, 7, flow.StepNew, "", "", 409, protocol.RefusedNotInWork},
-		{"given back", repo, 7, flow.StepHandover, flow.EventItemResumed, `{"by":"owner"}`, 409, protocol.RefusedNotDecided},
-		{"flow v6", repo, 6, flow.StepImplement, "", "", 409, protocol.RefusedFlow},
+		{"repository not granted", otherRepo, "default", latestDefault, flow.StepImplement, "", "", 403, protocol.RefusedNoRight},
+		{"merge asked for", repo, "default", latestDefault, flow.StepMerge, EventMergeRequested, `{}`, 409, protocol.RefusedMergeAsked},
+		{"taken over", repo, "default", latestDefault, flow.StepImplement, flow.EventItemTakenOver, `{"by":"owner"}`, 409, protocol.RefusedTakenOver},
+		{"handed over", repo, "default", latestDefault, flow.StepHandover, events.TrackerWrite, handover, 409, protocol.RefusedEnded},
+		{"merged", repo, "default", latestDefault, flow.StepMerged, "", "", 409, protocol.RefusedEnded},
+		{"closed", repo, "default", latestDefault, flow.StepClosed, "", "", 409, protocol.RefusedEnded},
+		{"new", repo, "default", latestDefault, flow.StepNew, "", "", 409, protocol.RefusedNotInWork},
+		{"given back", repo, "default", latestDefault, flow.StepHandover, flow.EventItemResumed, `{"by":"owner"}`, 409, protocol.RefusedNotDecided},
+		{"a flow without it", repo, "draft", 1, flow.StepImplement, "", "", 409, protocol.RefusedFlow},
 	} {
 		number := 10 + i
 		// An item of the person in the repository of another is not granted.
-		e.item(tc.repo, number, "owner", "default", tc.version, tc.step)
+		e.item(tc.repo, number, "owner", tc.flow, tc.version, tc.step)
 		if tc.typ != "" {
 			e.append(store.SourceDispatcher, "refusal/"+tc.name, tc.typ, tc.repo, number, tc.payload)
 		}
@@ -255,16 +261,17 @@ func TestARefusedTakeOverHasAFixedCode(t *testing.T) {
 }
 
 func TestTheStateSaysWhatTheFlowOfAnItemAllows(t *testing.T) {
+	t.Parallel()
 	e := newPeopleEnv(t, Options{})
 	cases := []struct {
 		name       string
 		version    int
 		take, back bool
 	}{
-		{"default", 2, false, false},
-		{"default", 3, false, true},
-		{"default", 6, false, true},
-		{"default", 7, true, true},
+		{"default", 1, false, false},
+		{"default", 16, false, false},
+		{"default", 17, true, true},
+		{"default", latestDefault, true, true},
 		{"draft", 1, false, false},
 	}
 	for i, tc := range cases {
@@ -292,6 +299,7 @@ func TestTheStateSaysWhatTheFlowOfAnItemAllows(t *testing.T) {
 // A take-over of the web app does what that of the command line does: the
 // session ends and the item is handed over.
 func TestATakeOverFromTheWebAppHandsTheItemOver(t *testing.T) {
+	t.Parallel()
 	w := newWebEnvWith(t, Options{RepoUsers: map[string]string{repo: "owner"}})
 	e := newReactOn(t, w.env, repairOff())
 	if err := e.store.LinkAccount(e.ctx, "owner", "a-owner"); err != nil {
@@ -322,8 +330,9 @@ func TestATakeOverFromTheWebAppHandsTheItemOver(t *testing.T) {
 }
 
 func TestTheTakeOverIsOnTheWebListenerOnly(t *testing.T) {
+	t.Parallel()
 	e := newPeopleEnv(t, Options{})
-	e.item(repo, 10, "owner", "default", 7, flow.StepImplement)
+	e.item(repo, 10, "owner", "default", latestDefault, flow.StepImplement)
 	worker := e.worker("owner", "w", 1)
 	read, err := e.store.CreateReadToken(e.ctx, "owner", true)
 	if err != nil {

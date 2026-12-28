@@ -85,7 +85,7 @@ var demoPages = []demoPage{
 	{"releases", "/releases", `document.querySelector('app-releases-page .command') !== null`, false},
 	{"flows", "/flows", `document.querySelector('app-flows-page a') !== null`, false},
 	{"flowPage", "/flows/default", `document.querySelector('app-flow-page hx-flow [data-node-id]') !== null`, false},
-	{"flowPage", "/flows/default/1", `document.querySelector('app-flow-page hx-flow [data-node-id]') !== null`, false},
+	{"flowPage", "/flows/default/17", `document.querySelector('app-flow-page hx-flow [data-node-id]') !== null`, false},
 	// The properties of a step and of a transition, in the panel.
 	{"flowPage", "/flows/default?step=review", `document.querySelector('app-flow-page [data-part="step"] [data-part="out"] a') !== null`, false},
 	{"flowPage", "/flows/default?from=*&to=handover", `document.querySelector('app-flow-page [data-part="transition"]') !== null`, false},
@@ -129,6 +129,7 @@ func demoPeriod(now time.Time) string {
 // Every route of web/src/app/app.routes.ts has a page in demoPages, so that a
 // new one is checked too.
 func TestEveryRouteOfTheAppIsChecked(t *testing.T) {
+	t.Parallel()
 	source, err := os.ReadFile("../../web/src/app/app.routes.ts")
 	if err != nil {
 		t.Fatal(err)
@@ -180,7 +181,7 @@ func newDemoBrowser(t *testing.T) *demoBrowser {
 	}
 	// The flows and routes of deploy/demo/partition.yaml.
 	path := filepath.Join(t.TempDir(), "partition.yaml")
-	if err := os.WriteFile(path, []byte("flows:\n  standard:\n    flow: default\n    steps: { repair: off }\nroutes:\n  - {policy: standard}\n"), 0o600); err != nil {
+	if err := os.WriteFile(path, []byte("flows:\n  standard:\n    flow: default\nroutes:\n  - {policy: standard}\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	settings, err := config.Load(path, flow.Builtin())
@@ -267,6 +268,7 @@ func (b *demoBrowser) open(p demoPage, theme string) string {
 // No page of the demo has a finding of the levels serious or critical, light
 // and dark, wide and narrow.
 func TestEveryPagePassesTheAccessibilityCheck(t *testing.T) {
+	t.Parallel()
 	axe := browsertest.Axe(t, "../../web")
 	b := newDemoBrowser(t)
 	for _, theme := range []string{"light", "dark"} {
@@ -292,6 +294,7 @@ func TestEveryPagePassesTheAccessibilityCheck(t *testing.T) {
 // Pause stands in the top bar of every page, left of the theme button, takes no
 // line above the header of a page, and at 400 px has its icon alone.
 func TestPauseIsAButtonOfTheTopBar(t *testing.T) {
+	t.Parallel()
 	b := newDemoBrowser(t)
 	b.media("light", "reduce")
 	const button = `document.querySelector('hx-topbar button.pause-action')`
@@ -342,6 +345,7 @@ func TestPauseIsAButtonOfTheTopBar(t *testing.T) {
 // The help button of a figure opens with Enter and with Space, as the keys of a
 // browser press it, and Escape gives it the focus back.
 func TestTheHelpOfAFigureOpensByKeyboard(t *testing.T) {
+	t.Parallel()
 	b := newDemoBrowser(t)
 	b.media("light", "reduce")
 	for _, p := range demoPages {
@@ -373,6 +377,7 @@ func TestTheHelpOfAFigureOpensByKeyboard(t *testing.T) {
 // A linked figure in a table of the dashboard is told from a plain one by more
 // than its color.
 func TestLinksInTheTablesOfTheDashboardAreUnderlined(t *testing.T) {
+	t.Parallel()
 	b := newDemoBrowser(t)
 	b.media("light", "reduce")
 	for _, p := range demoPages {
@@ -397,6 +402,7 @@ func TestLinksInTheTablesOfTheDashboardAreUnderlined(t *testing.T) {
 // window, and the panel on its right scrolls by itself. Narrower than 640 px the
 // panel stands below the graph, and the page scrolls.
 func TestTheGraphOfAFlowFillsThePage(t *testing.T) {
+	t.Parallel()
 	b := newDemoBrowser(t)
 	b.media("light", "reduce")
 	page := demoPage{path: "/flows/default", ready: `document.querySelector('app-flow-page hx-flow [data-node-id]') !== null
@@ -456,6 +462,7 @@ func TestTheGraphOfAFlowFillsThePage(t *testing.T) {
 // closes what it opened. A drag from the background moves the view and chooses
 // nothing.
 func TestALineOfAFlowIsChosenWithThePointer(t *testing.T) {
+	t.Parallel()
 	b := newDemoBrowser(t)
 	b.media("light", "reduce")
 	b.open(demoPage{path: "/flows/default", ready: `document.querySelector('app-flow-page hx-flow .hx-flow-connection') !== null
@@ -685,91 +692,95 @@ const keyboard = `(() => {
 
 // Tab alone reaches every control of every page, and the focus shows on each.
 func TestEveryControlIsReachedWithTheKeyboard(t *testing.T) {
-	b := newDemoBrowser(t)
+	t.Parallel()
 	for _, theme := range []string{"light", "dark"} {
-		b.media(theme, "reduce")
-		for _, p := range demoPages {
-			path := b.open(p, theme)
-			// The focus starts at the top, also where a page moved it.
-			b.Eval(`document.activeElement.blur(); window.getSelection().removeAllRanges()`)
-			b.Eval(keyboard)
-			b.Eval(`(() => { const start = document.body; start.tabIndex = -1; start.focus(); start.removeAttribute('tabindex'); })()`)
-			cycled := false
-			for range 1000 {
-				b.Press("Tab", 9)
-				// Two frames on, so that the look of the focus has been applied.
-				fresh, err := b.Await(`new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(window.kb.step()))))`)
-				if err != nil {
-					t.Fatal(err)
-				}
-				if fresh != true {
-					cycled = true
-					break
-				}
-			}
-			if !cycled {
-				t.Errorf("%s: Tab does not come to an end", path)
-			}
-			b.Eval(`window.kb.list()`)
-			// Within a group, the arrows reach the others.
-			for group := 0; ; group++ {
-				size, err := b.Evaluate(fmt.Sprintf(`window.kb.enter(%d)`, group))
-				if err != nil {
-					t.Fatal(err)
-				}
-				n, _ := size.(float64)
-				if n == 0 {
-					break
-				}
-				for _, arrow := range []struct {
-					key  string
-					code int
-				}{{"ArrowUp", 38}, {"ArrowDown", 40}, {"ArrowRight", 39}, {"ArrowDown", 40}} {
-					for range int(n) {
-						b.Press(arrow.key, arrow.code)
-						// Two frames on, as after Tab.
-						if _, err := b.Await(`new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(window.kb.arrived()))))`); err != nil {
-							t.Fatal(err)
-						}
+		t.Run(theme, func(t *testing.T) {
+			t.Parallel()
+			b := newDemoBrowser(t)
+			b.media(theme, "reduce")
+			for _, p := range demoPages {
+				path := b.open(p, theme)
+				// The focus starts at the top, also where a page moved it.
+				b.Eval(`document.activeElement.blur(); window.getSelection().removeAllRanges()`)
+				b.Eval(keyboard)
+				b.Eval(`(() => { const start = document.body; start.tabIndex = -1; start.focus(); start.removeAttribute('tabindex'); })()`)
+				cycled := false
+				for range 1000 {
+					b.Press("Tab", 9)
+					// Two frames on, so that the look of the focus has been applied.
+					fresh, err := b.Await(`new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(window.kb.step()))))`)
+					if err != nil {
+						t.Fatal(err)
+					}
+					if fresh != true {
+						cycled = true
+						break
 					}
 				}
-				// The action of a row of a list, such as a link to GitHub, is reached from its row.
-				if _, err := b.Evaluate(fmt.Sprintf(`window.kb.enter(%d)`, group)); err != nil {
-					t.Fatal(err)
+				if !cycled {
+					t.Errorf("%s: Tab does not come to an end", path)
 				}
-				for range int(n) {
+				b.Eval(`window.kb.list()`)
+				// Within a group, the arrows reach the others.
+				for group := 0; ; group++ {
+					size, err := b.Evaluate(fmt.Sprintf(`window.kb.enter(%d)`, group))
+					if err != nil {
+						t.Fatal(err)
+					}
+					n, _ := size.(float64)
+					if n == 0 {
+						break
+					}
 					for _, arrow := range []struct {
 						key  string
 						code int
-					}{{"ArrowRight", 39}, {"ArrowLeft", 37}, {"ArrowDown", 40}} {
-						b.Press(arrow.key, arrow.code)
-						if _, err := b.Await(`new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(window.kb.arrived()))))`); err != nil {
-							t.Fatal(err)
+					}{{"ArrowUp", 38}, {"ArrowDown", 40}, {"ArrowRight", 39}, {"ArrowDown", 40}} {
+						for range int(n) {
+							b.Press(arrow.key, arrow.code)
+							// Two frames on, as after Tab.
+							if _, err := b.Await(`new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(window.kb.arrived()))))`); err != nil {
+								t.Fatal(err)
+							}
+						}
+					}
+					// The action of a row of a list, such as a link to GitHub, is reached from its row.
+					if _, err := b.Evaluate(fmt.Sprintf(`window.kb.enter(%d)`, group)); err != nil {
+						t.Fatal(err)
+					}
+					for range int(n) {
+						for _, arrow := range []struct {
+							key  string
+							code int
+						}{{"ArrowRight", 39}, {"ArrowLeft", 37}, {"ArrowDown", 40}} {
+							b.Press(arrow.key, arrow.code)
+							if _, err := b.Await(`new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(window.kb.arrived()))))`); err != nil {
+								t.Fatal(err)
+							}
 						}
 					}
 				}
+				value, err := b.Evaluate(`window.kb.result()`)
+				if err != nil {
+					t.Fatal(err)
+				}
+				var got struct {
+					Controls          int
+					Missed, Invisible []string
+				}
+				if err := json.Unmarshal([]byte(value.(string)), &got); err != nil {
+					t.Fatal(err)
+				}
+				if got.Controls == 0 {
+					t.Errorf("%s: no control found", path)
+				}
+				if len(got.Missed) > 0 {
+					t.Errorf("%s, %s: not reached with Tab: %q", path, theme, got.Missed)
+				}
+				if len(got.Invisible) > 0 {
+					t.Errorf("%s, %s: the focus does not show on %q", path, theme, got.Invisible)
+				}
 			}
-			value, err := b.Evaluate(`window.kb.result()`)
-			if err != nil {
-				t.Fatal(err)
-			}
-			var got struct {
-				Controls          int
-				Missed, Invisible []string
-			}
-			if err := json.Unmarshal([]byte(value.(string)), &got); err != nil {
-				t.Fatal(err)
-			}
-			if got.Controls == 0 {
-				t.Errorf("%s: no control found", path)
-			}
-			if len(got.Missed) > 0 {
-				t.Errorf("%s, %s: not reached with Tab: %q", path, theme, got.Missed)
-			}
-			if len(got.Invisible) > 0 {
-				t.Errorf("%s, %s: the focus does not show on %q", path, theme, got.Invisible)
-			}
-		}
+		})
 	}
 }
 
@@ -790,6 +801,7 @@ const moving = `(() => {
 
 // A browser that asks for reduced motion gets none, on any page.
 func TestMotionIsReducedWhenTheBrowserAsks(t *testing.T) {
+	t.Parallel()
 	b := newDemoBrowser(t)
 	// The check sees motion where the browser does not ask.
 	b.media("light", "no-preference")
@@ -810,6 +822,7 @@ func TestMotionIsReducedWhenTheBrowserAsks(t *testing.T) {
 // browser paints with the colors of the person, light or dark: the pages of a
 // flow, and the tab Flow of an item, which no address opens.
 func TestTheFlowGraphsPassTheAccessibilityCheckInForcedColors(t *testing.T) {
+	t.Parallel()
 	axe := browsertest.Axe(t, "../../web")
 	b := newDemoBrowser(t)
 	check := func(at string) {

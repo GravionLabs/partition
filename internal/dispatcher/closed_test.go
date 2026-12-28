@@ -70,7 +70,7 @@ func handedOver(t *testing.T, version int) *reactEnv {
 	return e
 }
 
-var versions = []int{1, 3, 0} // 0 is the latest
+var versions = []int{17, 0} // 0 is the latest
 
 func forVersions(t *testing.T, run func(t *testing.T, version int)) {
 	for _, v := range versions {
@@ -79,6 +79,7 @@ func forVersions(t *testing.T, run func(t *testing.T, version int)) {
 }
 
 func TestClosingTheIssueOfAHandedOverItemEndsIt(t *testing.T) {
+	t.Parallel()
 	forVersions(t, func(t *testing.T, v int) {
 		e := handedOver(t, v)
 		written := e.comments()
@@ -96,6 +97,7 @@ func TestClosingTheIssueOfAHandedOverItemEndsIt(t *testing.T) {
 }
 
 func TestAnOpenIssueThatWasOnlyChangedStaysHandedOver(t *testing.T) {
+	t.Parallel()
 	e := handedOver(t, 0)
 	e.withdraw()
 	e.react()
@@ -105,6 +107,7 @@ func TestAnOpenIssueThatWasOnlyChangedStaysHandedOver(t *testing.T) {
 }
 
 func TestASessionInFlightIsWaitedForAndItsResultChangesNothing(t *testing.T) {
+	t.Parallel()
 	forVersions(t, func(t *testing.T, v int) {
 		e := newReactEnv(t, repairOff())
 		if v != 0 {
@@ -134,11 +137,11 @@ func TestASessionInFlightIsWaitedForAndItsResultChangesNothing(t *testing.T) {
 }
 
 func TestAClosedIssueDoesNotMoveAnItemInAnotherStep(t *testing.T) {
-	// v1 and v3 go on with their work; v3 ends it once it is handed over.
+	t.Parallel()
+	// The session goes on; its end, a handover, ends the item.
 	e := newReactEnv(t, repairOff())
-	e.onVersion(3)
 	review := e.toReview()
-	e.closeIssue(1)
+	e.closed(1)
 	e.react()
 	if e.step() != flow.StepReview {
 		t.Fatalf("step %s, want review", e.step())
@@ -151,6 +154,7 @@ func TestAClosedIssueDoesNotMoveAnItemInAnotherStep(t *testing.T) {
 }
 
 func TestAReopenedIssueStartsTheItemAnew(t *testing.T) {
+	t.Parallel()
 	forVersions(t, func(t *testing.T, v int) {
 		e := handedOver(t, v)
 		e.closeIssue(1)
@@ -158,12 +162,8 @@ func TestAReopenedIssueStartsTheItemAnew(t *testing.T) {
 		e.acceptAgain(7)
 		e.react()
 		job := e.take()
-		want := flow.RoleReview
-		if v == 1 {
-			want = flow.RoleImplement
-		}
-		if job.Session.Role != want || e.labeled() {
-			t.Errorf("session %s, labeled %v; want %s", job.Session.Role, e.labeled(), want)
+		if job.Session.Role != flow.RoleReview || e.labeled() {
+			t.Errorf("session %s, labeled %v; want %s", job.Session.Role, e.labeled(), flow.RoleReview)
 		}
 		if used := e.itemState(7).SessionsUsed; used > 1 {
 			t.Errorf("%d sessions used, want a new budget", used)
@@ -174,6 +174,7 @@ func TestAReopenedIssueStartsTheItemAnew(t *testing.T) {
 
 // The close and the new acceptance reach the loop together.
 func TestAClosedAndReopenedIssueIsProcessedInOrder(t *testing.T) {
+	t.Parallel()
 	forVersions(t, func(t *testing.T, v int) {
 		e := handedOver(t, v)
 		e.closeIssue(1)
@@ -187,6 +188,7 @@ func TestAClosedAndReopenedIssueIsProcessedInOrder(t *testing.T) {
 }
 
 func TestAReacceptedIssueWaitsForTheSessionInFlight(t *testing.T) {
+	t.Parallel()
 	forVersions(t, func(t *testing.T, v int) {
 		e := newReactEnv(t, repairOff())
 		if v != 0 {
@@ -214,7 +216,8 @@ func TestAReacceptedIssueWaitsForTheSessionInFlight(t *testing.T) {
 }
 
 func TestAMergeByAPersonEndsTheItemInEitherOrder(t *testing.T) {
-	for _, v := range []int{3, 0} {
+	t.Parallel()
+	for _, v := range versions {
 		for _, mergeFirst := range []bool{true, false} {
 			t.Run(fmt.Sprintf("v%d merge first %v", v, mergeFirst), func(t *testing.T) {
 				e := handedOver(t, v)
@@ -242,6 +245,7 @@ func TestAMergeByAPersonEndsTheItemInEitherOrder(t *testing.T) {
 }
 
 func TestAFailedRemovalOfTheLabelIsTriedAgainByTime(t *testing.T) {
+	t.Parallel()
 	e := handedOver(t, 0)
 	e.tracker.Fail(errors.New("GitHub is down"))
 	e.closeIssue(1)
@@ -261,6 +265,7 @@ func TestAFailedRemovalOfTheLabelIsTriedAgainByTime(t *testing.T) {
 }
 
 func TestClosedItemsAreWatchedNoLonger(t *testing.T) {
+	t.Parallel()
 	e := handedOver(t, 0)
 	watched := func() []int {
 		got, err := e.store.WatchedItems(e.ctx, repo)

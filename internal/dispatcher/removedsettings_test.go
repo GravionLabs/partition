@@ -10,6 +10,7 @@ import (
 )
 
 func TestAStoredSettingOfARemovedPartRefusesNothing(t *testing.T) {
+	t.Parallel()
 	stored, err := DecodeRepositories([]store.Setting{
 		{Name: protocol.TaskSetting("answer"), Value: json.RawMessage(`{"budget":2}`)},
 		{Scope: store.SettingScope{Repo: "o/r"}, Name: SettingRepository,

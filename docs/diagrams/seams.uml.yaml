@@ -16,9 +16,6 @@ classes:
         name: Resume
         params: item
       - visibility: +
-        name: Mirror
-        params: item, step
-      - visibility: +
         name: Close
         params: item, pull
       - visibility: +
@@ -58,9 +55,6 @@ classes:
       - visibility: +
         name: CarriesPictures
         params: repo, number, facts
-      - visibility: +
-        name: MissingPictures
-        params: repo, number, facts, paths, looked
       - visibility: +
         name: Merge
         params: repo, number, head, method

@@ -1,8 +1,7 @@
 package dispatcher
 
-// What the event log knows and records about a merge that is taken back, by a
-// person with partition item revert or by the dispatcher itself
-// (redrevert.go). The command writes to GitHub with the login of the person.
+// What the event log knows and records about a merge that a person takes back
+// with partition item revert. The command writes to GitHub with their login.
 
 import (
 	"context"
@@ -15,6 +14,10 @@ import (
 	"github.com/GravionLabs/partition/internal/flow"
 	"github.com/GravionLabs/partition/internal/store"
 )
+
+// ReadyLabel is the label of a ready mark, which a revert takes off besides
+// the accept labels: it is the default one.
+const ReadyLabel = "ready"
 
 // Merged is the last merge of an item as the log has it.
 type Merged struct {

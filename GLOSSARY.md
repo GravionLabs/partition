@@ -84,7 +84,7 @@ _Avoid_: normal way (for this one chain), happy path
 
 A gate is a named condition that a merge must meet.
 
-Names: command line `flows.<name>.gates` in `partition.yaml`; protocol `gates` of `/v1/flows`; labels none; web app none. "The gate" of a repository also means its check script, such as `scripts/verify.sh`: say "check script" where both could be meant.
+Names: command line none; protocol `gates` of `item.merge_requested`; labels none; web app none. "The gate" of a repository also means its check script, such as `scripts/verify.sh`: say "check script" where both could be meant.
 
 _Avoid_: check (a run on the code host), rule
 
@@ -168,6 +168,14 @@ Names: command line none; protocol `code` of the action `handover` in a flow dec
 
 _Avoid_: error code, reason code, category
 
+### Delivery log
+
+The delivery log is the list GitHub keeps of the webhooks of a GitHub App, with their payloads, which the dispatcher reads in place of being posted them.
+
+Names: command line `github.ingress: deliveries` in `partition.yaml`; protocol none; labels none; web app none.
+
+_Avoid_: webhook log, ingress
+
 ### Harness
 
 A harness is the program that runs the agent of a session, such as Claude Code, and a worker runs only a harness of a kind registered in it.
@@ -244,7 +252,7 @@ _Avoid_: leftover, orphaned worktree
 
 A kind of work is what an issue asks for, such as a delivery or a report, and decides which flow and policy it takes.
 
-Names: command line none; protocol none; labels `flow:research` and `flow:review` where a route names them, `flow:risky`, `flow:bug` and `flow:docs` (named kinds with labels of their own are planned, [#380](https://github.com/GravionLabs/partition/issues/380)); web app none.
+Names: command line none; protocol none; labels `flow:research` and `flow:review` where a route names them, and `flow:bug` (named kinds with labels of their own are planned, [#380](https://github.com/GravionLabs/partition/issues/380)); web app none.
 
 _Avoid_: issue type, category
 
@@ -284,7 +292,7 @@ _Avoid_: phase, stage
 
 A replay run is one delivery of a [replay set](#replay-set) under one configuration, with a name of its own and a cost limit.
 
-Names: command line `replay start`; protocol `replay.started`, `replay.finished`, `replay.stopped`; labels none; web app none. It is [in the page of replays](docs/replay.md#start-a-run).
+Names: command line `replay start`, `replay show`, `replay stop`; protocol `replay.started`, `replay.finished`, `replay.stopped`; labels none; web app none. It is [in the page of replays](docs/replay.md#start-a-run).
 
 _Avoid_: experiment, benchmark run
 
@@ -338,9 +346,9 @@ _Avoid_: visit, round (of a step)
 
 ### Picture
 
-A picture is an image of what a change shows, committed to the branch `partition/pictures`, which is never merged, and linked in the pull request; a policy names the paths whose change needs one, and its review names each it looked at.
+A picture is an image of what a change shows, committed to the branch `partition/pictures`, which is never merged, and linked in the pull request.
 
-Names: command line `--pictures` of `partition settings flow`; protocol `pictures` in an entry of `evidence`; labels none; web app none.
+Names: command line none; protocol the reason `pictures_in_change` of a refused merge; labels none; web app none.
 
 _Avoid_: screenshot (those of `scripts/screenshots.sh` are of the web app for the site), attachment
 
@@ -362,19 +370,11 @@ _Avoid_: position (that of an event in the stream), rank, queue number
 
 ### Policy
 
-A policy is the settings a flow decides by, such as its steps, tiers, budget and gates.
+A policy is the settings a flow decides by, such as its budget, tiers and prompts.
 
 Names: command line `flows.<name>` in `partition.yaml`; protocol `policy` of a route in `/v1/flows`; labels none; web app none.
 
 _Avoid_: profile, configuration (the whole file), flow
-
-### Revert of a red base
-
-The revert of a red base takes back the one merge that the checks of the commits of the base prove to have turned it red, when its repair takes too long ([flow.md](docs/flow.md#the-revert-of-a-red-base)).
-
-Names: command line `--red-base-revert`, `--red-base-revert-after`; protocol the events `red_revert.opened`, `red_revert.merged`, `red_revert.done`, `red_revert.asked`; labels none; web app "Take back the merge that turned the base red".
-
-_Avoid_: rollback, undo
 
 ### Repair of a red base
 
@@ -511,14 +511,6 @@ A session mark is the variable in the environment of a session that names the wo
 Names: command line none; protocol none; labels none; web app none. The environment has `PARTITION_SESSION_MARK`.
 
 _Avoid_: tag, marker (that is the `.cleanup` file of a worktree)
-
-### Session without tools
-
-A session without tools is a session that has no tool, no MCP server, nothing of the machine in its context and no GitHub token, which a job asks for where the text of a stranger goes into it.
-
-Names: command line none; protocol `no_tools`; labels none; web app none.
-
-_Avoid_: bare session, sandboxed session
 
 ### Share
 
@@ -794,7 +786,7 @@ _Avoid_: defects per item
 
 ### Reverted merges
 
-The reverted merges are the items whose merge a person or the dispatcher took back in a period ([how to read it](docs/figures.md#reverted-merges)).
+The reverted merges are the items whose merge a person took back in a period ([how to read it](docs/figures.md#reverted-merges)).
 
 Names: command line `report`, "Taken back in the period"; protocol `reverted`; labels none; web app "Reverted merges".
 
@@ -810,7 +802,7 @@ _Avoid_: queue time
 
 ### Handover by rule
 
-A handover by rule is one that leaves a merge to a person by design, with the code `protected_path`, `workflow_files`, `person_merges`, `review_off` or `switched_off` ([how to read it](docs/figures.md#handover-rate)).
+A handover by rule is one that leaves a merge to a person by design, with the code `protected_path`, `workflow_files` or `person_merges` ([how to read it](docs/figures.md#handover-rate)).
 
 Names: command line none; protocol `handover_codes`; labels none; web app "by rule".
 

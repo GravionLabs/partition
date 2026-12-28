@@ -219,7 +219,7 @@ func TestTheDocumentedFlowsAreValid(t *testing.T) {
 		t.Error(err)
 	}
 	// A route has no field beside those named, so none for a prompt or a path.
-	if err := ValidateReadFlows([]byte(strings.Replace(example[1], `"gates": []}`, `"gates": [], "prompt": "x"}`, 1))); err == nil {
+	if err := ValidateReadFlows([]byte(strings.Replace(example[1], `"version": 9}`, `"version": 9, "prompt": "x"}`, 1))); err == nil {
 		t.Error("a route with another field is taken")
 	}
 }

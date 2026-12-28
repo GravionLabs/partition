@@ -20,7 +20,7 @@ import (
 )
 
 const settingsFlowUsage = "partition settings flow <policy> [--budget <n>] [--conflict-budget <n>] [--checks-timeout-minutes <n>] " +
-	"[--base-timeout-minutes <n>] [--repeat-review changes] [--reproduction required] [--pictures <a,b>] " +
+	"[--base-timeout-minutes <n>] [--repeat-review changes] " +
 	"[--tier <role>=<tier>]... [--default <key,...>] [--config <partition.yaml>] [--by <user>]"
 
 var errNoLimits = errors.New("there is no limit of the flow")
@@ -46,12 +46,6 @@ func (c flowChange) apply(l protocol.FlowLimits) protocol.FlowLimits {
 	if c.set.RepeatReview != nil {
 		l.RepeatReview = c.set.RepeatReview
 	}
-	if c.set.Reproduction != nil {
-		l.Reproduction = c.set.Reproduction
-	}
-	if c.set.Pictures != nil {
-		l.Pictures = c.set.Pictures
-	}
 	roles := maps.Clone(l.Roles)
 	if roles == nil {
 		roles = map[string]protocol.FlowRole{}
@@ -69,10 +63,6 @@ func (c flowChange) apply(l protocol.FlowLimits) protocol.FlowLimits {
 			l.BaseTimeoutMinutes = nil
 		case "repeat_review":
 			l.RepeatReview = nil
-		case "reproduction":
-			l.Reproduction = nil
-		case "pictures":
-			l.Pictures = nil
 		default:
 			delete(roles, tierRole(key))
 		}
@@ -102,8 +92,6 @@ func parseFlowChange(args []string, stderr io.Writer) (words []string, change fl
 	checks := flags.Int("checks-timeout-minutes", 0, "the wait for the checks of an approved head, 1 to 10080")
 	base := flags.Int("base-timeout-minutes", 0, "the wait for a red base, 1 to 10080")
 	repeat := flags.String("repeat-review", "", "changes: the review after a fix looks at what changed since")
-	reproduction := flags.String("reproduction", "", "required: a session shows that its test fails without the fix")
-	pictures := flags.String("pictures", "", "the paths whose change needs pictures, separated by commas")
 	flags.Func("tier", "the tier of a role, as <role>=<tier>; may be given several times", func(v string) error {
 		role, tier, ok := strings.Cut(v, "=")
 		if !ok || role == "" || tier == "" {
@@ -135,10 +123,6 @@ func parseFlowChange(args []string, stderr io.Writer) (words []string, change fl
 		switch f.Name {
 		case "repeat-review":
 			change.set.RepeatReview = repeat
-		case "reproduction":
-			change.set.Reproduction = reproduction
-		case "pictures":
-			change.set.Pictures = labelList(*pictures)
 		case "default":
 			change.reset = labelList(*reset)
 			if len(change.reset) == 0 {
@@ -230,8 +214,6 @@ func limitDefaults() map[string]string {
 		"checks_timeout_minutes": strconv.Itoa(flow.DefaultChecksTimeoutMinutes),
 		"base_timeout_minutes":   strconv.Itoa(flow.DefaultBaseTimeoutMinutes),
 		"repeat_review":          "a full review",
-		"reproduction":           "not asked for",
-		"pictures":               "none",
 	}
 }
 

@@ -120,7 +120,7 @@ func (s *Server) writeState(w http.ResponseWriter, r *http.Request, reader store
 	// One answer sees one state of the repositories.
 	set := s.repositories()
 	users := set.Users()
-	state, err := s.store.ReadState(r.Context(), reader, users, inWorkOf(set))
+	state, err := s.store.ReadState(r.Context(), reader, users, inWorkOf(set, s.flows))
 	if err != nil {
 		s.internal(w, r, err)
 		return

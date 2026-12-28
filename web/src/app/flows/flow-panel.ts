@@ -14,7 +14,7 @@ import {
 } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { RouterLink } from '@angular/router';
-import { HxList, HxListRow, HxPanel, HxTag } from '@gravionlabs/helix-ui';
+import { HxList, HxListRow, HxPanel } from '@gravionlabs/helix-ui';
 import type { ReadFlows, ReadFlowVersion } from '../data/read';
 import { fromSteps } from '../item/diagram';
 import { choiceKey, choiceQuery, type FlowChoice } from './choice';
@@ -83,7 +83,7 @@ function wayOf(version: ReadFlowVersion, from: string, to: string): Way | undefi
  */
 @Component({
   selector: 'app-flow-panel',
-  imports: [HxList, HxListRow, HxPanel, HxTag, NgTemplateOutlet, RouteList, RouterLink],
+  imports: [HxList, HxListRow, HxPanel, NgTemplateOutlet, RouteList, RouterLink],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: `
     :host {
@@ -176,8 +176,6 @@ function wayOf(version: ReadFlowVersion, from: string, to: string): Way | undefi
           <dd>{{ kind(step) }}</dd>
           <dt>Roles</dt>
           <dd>{{ roles(step) }}</dd>
-          <dt>A policy may switch it off</dt>
-          <dd>{{ step.optional ? 'Yes' : 'No' }}</dd>
         </dl>
         @for (side of sides(); track side.title) {
           <section [attr.data-part]="side.part">
@@ -250,9 +248,6 @@ function wayOf(version: ReadFlowVersion, from: string, to: string): Way | undefi
                   >
                     <strong>{{ step.name }}</strong>
                     &ngsp;<span class="muted">· {{ words(step) }}</span>
-                    @if (step.optional) {
-                      &ngsp;<hx-tag severity="secondary" value="A policy may switch it off" />
-                    }
                   </a>
                 </li>
               }

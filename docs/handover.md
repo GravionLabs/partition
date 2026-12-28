@@ -64,12 +64,6 @@ You need not wait for a handover. `partition item take <user> <owner/repo#n>`, o
 
 When the change is not wanted: close the issue. The item ends as `closed`, the label goes, and there is nothing to give back or clean up. The pull request and its branch stay; close and delete them as you like ([a closed issue](flow.md#a-closed-issue)).
 
-## A merge that was taken back
-
-With [`--red-base-revert`](flow.md#the-revert-of-a-red-base) the dispatcher hands you the issue of a merge it took back because it turned the base red. The issue is open again, without the accept label and `ready`, with the label `agent:handover`; the comment names the failed check and the pull request of the revert. Look at why the check failed, change the issue if need be, remove `agent:handover` and [mark it as ready](items.md#mark-an-issue-as-ready) again. The item then starts anew.
-
-When the message is `revert_asks`, nothing was merged, or the base is still red after the revert: the number is the pull request of the revert, or of the merge that is the cause. The event log has `red_revert.asked` with the reason. Repair the base, or take the merge back with [`partition item revert`](items.md#take-a-merge-back).
-
 ## Reasons by code
 
 The web app offers for each code [the step that solves it](web-app.md#the-action-of-a-handover). The reason of a handover is a sentence of the dispatcher. Beside it every handover carries a code, which names the kind of the reason; the event `tracker.write` holds it as `code` ([events](events.md#merges-and-writes)). The web app shows one short sentence per code, with the reason behind **more**. The comment on the issue and `partition status` show the reason only, and a handover recorded before there were codes has none. Find the sentence in a section below; `<n>` and `<commit>` stand for what yours names. When each one happens is in [the default flow](flow.md#the-default-flow) and [repair sessions](flow.md#repair-sessions).
@@ -83,10 +77,10 @@ A reason may go on after a semicolon or colon with what a repair session found o
 
 ### `protected_path`
 
-Only for items on `default` v12 or later, of the repository of partition itself and of a repository that names `protected_paths` in `partition.yaml` ([protected paths](flow.md#protected-paths), [the setting](configuration.md#protected-paths)).
+Only for items on `default`, of the repository of partition itself and of a repository that names `protected_paths` in `partition.yaml` ([protected paths](flow.md#protected-paths), [the setting](configuration.md#protected-paths)).
 
 - The reason says: `changes protected paths a person has to merge`
-- What to do: read the change of the paths the reason names and merge the pull request yourself. Giving the item back leads to the same handover while the pull request changes them. When the `Touches:` line should have named a path, change the issue and [mark it as ready](items.md#mark-an-issue-as-ready) anew: the item starts again with that line. In the repository of partition you always merge workflow files, `docs/adr/`, the list of protected paths, `scripts/verify.sh` and `templates/` yourself.
+- What to do: read the change of the paths the reason names and merge the pull request yourself. Giving the item back leads to the same handover while the pull request changes them. When the `Touches:` line should have named a path, change the issue and [mark it as ready](items.md#mark-an-issue-as-ready) anew: the item starts again with that line. In the repository of partition you always merge workflow files, `docs/adr/`, the list of protected paths and `scripts/verify.sh` yourself.
 
 ### `merge_refused`
 
@@ -95,10 +89,17 @@ Only for items on `default` v12 or later, of the repository of partition itself 
 
 #### A draft
 
-The approved pull request is a draft, which GitHub does not merge. The dispatcher hands the item over at once, on every version of the flow, without a merge call and without a session, and it does not mark the pull request as ready itself: a session may have left it a draft as a hold for you.
+The approved pull request is a draft, which GitHub does not merge. The dispatcher hands the item over at once, without a merge call and without a session, and it does not mark the pull request as ready itself: a session may have left it a draft as a hold for you.
 
 - The reason says: `the merge was refused: draft: pull request #<n> is a draft; mark it as ready for review and give the item back`
 - What to do: look for why it is a draft. Then mark it as ready for review on GitHub (**Ready for review**, or `gh pr ready <n>`) and [give the item back](#repair-the-branch-and-give-the-item-back), or merge it yourself. A draft of a sync, which is a task, is not given back: mark it as ready and merge it.
+
+#### Checks still red after a fix
+
+The checks of the approved pull request were red, a fix session found nothing to change, and they are red again. Only for items on `default` ([when it happens](flow.md#red-checks-a-fix-leaves-red)).
+
+- The reason says: `the merge was refused: checks_failed: the checks of <commit> are still red after a fix session without a new commit`, the names of the red checks, and what the session said.
+- What to do: read what the session said and the log of the checks. Repair the branch, or what the checks need outside of it, such as a secret, a service or the base, and run them again. Then [give the item back](#repair-the-branch-and-give-the-item-back), which reviews the head in full, or merge it yourself once the checks are green.
 
 ### `merge_failed`
 
@@ -128,7 +129,7 @@ The approved pull request is a draft, which GitHub does not merge. The dispatche
 ### `sessions_cancelled`
 
 - The reason says: `sessions in a row were cancelled`
-- What to do: see why in [`partition status`](watching.md#read-the-state): a stopped worker or an account at its limit; give back once it works again. Default v1 hands over at the first cancelled session.
+- What to do: see why in [`partition status`](watching.md#read-the-state): a stopped worker or an account at its limit; give back once it works again.
 
 ### `result_unusable`
 
@@ -140,14 +141,9 @@ The approved pull request is a draft, which GitHub does not merge. The dispatche
 - The reason says: `without showing that every criterion is met`
 - What to do: check the criteria yourself and merge, or make them clearer in the issue and accept it again.
 
-### `no_reproduction`
-
-- The reason says: `named no reproduction of the bug`
-- What to do: add to the issue how to reproduce the bug and accept it again, or deliver the fix yourself.
-
 ### `nothing_fixed`
 
-Only for items on `default` v15 or later ([fixes that change nothing](flow.md#fixes-that-change-nothing)).
+Only for items on `default` ([fixes that change nothing](flow.md#fixes-that-change-nothing)).
 
 - The reason says: `two fix sessions in a row changed nothing`
 - What to do: read the last finding, decide it, and change the issue or the branch before you give the item back; an issue with a changed text is accepted again instead ([repair the branch](#repair-the-branch-and-give-the-item-back)). Given back as it is, it goes the same way once more. The reason ends with what the last session said.
@@ -186,16 +182,6 @@ Only for items on `default` v15 or later ([fixes that change nothing](flow.md#fi
 
 - The reason says: `taken over by`
 - What to do: the person named works on it; they give it back or merge it.
-
-### `review_off`
-
-- The reason says: `review is off, a person decides on the merge of`
-- What to do: review the pull request and merge or close it.
-
-### `switched_off`
-
-- The reason says: `review is off; no`, `review is off; the dispatcher does not merge`
-- What to do: the item needs a session or a merge that its policy switches off with the review: do that work yourself, then merge or close the pull request. The item keeps the policy it was accepted with.
 
 ### `person_merges`
 

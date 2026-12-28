@@ -2,7 +2,7 @@
 
 Every command of the `partition` binary, with [its flags](#flags). `partition help` prints them with their arguments. What the words mean is in the [glossary](../GLOSSARY.md), such as [version](../GLOSSARY.md#version) of partition and [release](../GLOSSARY.md#release) of software.
 
-`db`, `user`, `token`, `item`, `release`, `task`, `pause`, `unpause`, `priority`, `redbase`, `slots`, `settings`, `labels`, `repo check`, `replay check`, `replay start`, `config import`, `report`, `demo` and `dispatch` use the database of `PARTITION_DATABASE_URL` (`release withdraw` does not), and `config check` uses it for the repositories of the store and their users when it is set; `issue ready` reads the labels there; they run on `server`. `dispatch` and `worker` also [send their log lines](logs.md#send-the-log-lines) to the viewer with `--logs-url`, `--logs-key-file` and `--logs-fingerprint`.
+`db`, `user`, `token`, `item`, `release`, `task`, `pause`, `unpause`, `priority`, `redbase`, `slots`, `settings`, `labels`, `repo check`, `replay check`, `replay start`, `replay show`, `replay stop`, `config import`, `report`, `demo` and `dispatch` use the database of `PARTITION_DATABASE_URL` (`release withdraw` does not), and `config check` uses it for the repositories of the store and their users when it is set; `issue ready` reads the labels there; they run on `server`. `dispatch` and `worker` also [send their log lines](logs.md#send-the-log-lines) to the viewer with `--logs-url`, `--logs-key-file` and `--logs-fingerprint`.
 
 The [image of the dispatcher](container.md#the-dispatcher-in-a-container) has this binary as its entry point, so a command follows the name of the service: `docker compose -f deploy/compose.dispatcher.yaml run --rm dispatcher db migrate`. `update` and `restart` are for the binary, not the container; `worker` runs on its machine; `db backup` needs a shell and the tools of your command, which the image does not have; `issue ready`, `labels rename`, `item revert` and `release withdraw` need the `gh` login of a person, which the image does not have.
 
@@ -42,6 +42,8 @@ The [image of the dispatcher](container.md#the-dispatcher-in-a-container) has th
 | `partition repo check` | list what a repository lacks to be delivered; it reads GitHub with the app and the database, and changes nothing | [check a repository](running.md#check-a-repository) |
 | `partition replay check` | say whether a [replay set](replay.md) can be delivered again; it reads the database and GitHub with the app, and writes nothing | [replay](replay.md#check-a-set) |
 | `partition replay start` | deliver a [replay set](replay.md) again under a configuration, with a cost limit | [replay](replay.md#start-a-run) |
+| `partition replay show` | list the replay runs, or print how one stands: set, state, cost, clean-up and the outcome of each issue | [replay](replay.md#show-the-runs) |
+| `partition replay stop` | end a running replay run | [replay](replay.md#stop-a-run) |
 | `partition config import` | write the settings of a `partition.yaml` that moved into the store, all or none, without changing the file | [take the settings over](updating.md#take-the-settings-over-into-the-store) |
 | `partition settings show` | print the settings of the store, with who changed each and when, and every limit of a flow with its value and `default` or who set it | [settings in the store](configuration.md#settings-in-the-store) |
 | `partition settings cost-limit` | set or end the cost limit of a day, without a restart | [daily cost limit](configuration.md#daily-cost-limit) |
@@ -226,6 +228,18 @@ It takes the file of a [replay set](replay.md). All flags are required.
 | `--cost-limit <usd>` | above 0 and at most 10; see [the limit](replay.md#one-session-at-a-time-up-to-the-limit) |
 | `--by <user>` | who starts the run and releases the texts |
 
+### `partition replay show`
+
+It takes the name of a run, or nothing to list the runs. It has no flags.
+
+### `partition replay stop`
+
+It takes the name of a [replay run](replay.md#stop-a-run).
+
+| Flag | Meaning |
+| :-- | :-- |
+| `--by <user>` | the user who stops the run; required |
+
 ### `partition user revoke`, `partition user disable`, `partition user enable`, `partition user link-github`, `partition user unlink-github`
 
 | Flag | Meaning |
@@ -286,8 +300,6 @@ Without a flag that changes something it prints every key of the policy with its
 | `--checks-timeout-minutes <n>` | the wait for the checks of an approved head, 1 to 10080 |
 | `--base-timeout-minutes <n>` | the wait for a red base to turn green, 1 to 10080 |
 | `--repeat-review <changes>` | the review after a fix looks at the findings and what changed since |
-| `--reproduction <required>` | a session shows that its test fails without the fix |
-| `--pictures <a,b>` | the paths whose change needs pictures |
 | `--tier <role>=<tier>` | the tier of a role; may be given several times |
 | `--default <key,...>` | set keys back to their default, such as `budget,roles.review.tier` |
 | `--config <file>` | `partition.yaml`, to refuse also what the flow of the policy does not know |
@@ -341,8 +353,6 @@ Without a flag that changes something it prints every key with its value and `de
 | `--flaky-issues` | create an issue for a flaky check; default `false` |
 | `--red-base-issues` | look into a base that turns red; default `false` |
 | `--red-base-repairs` | release the repair of a red base without a person; needs `--red-base-issues`; default `false` |
-| `--red-base-revert` | take back the merge that turned the base red when its repair takes too long; default `false` |
-| `--red-base-revert-after` | how many minutes the repair has; needs `--red-base-revert`; default 60 |
 | `--dependency-issues` | write issues for open dependency alerts; default `false` |
 | `--sandbox <on\|off>` | mark the repository as a sandbox of [replays](replay.md), or end the mark; default `off` |
 | `--proposals` | write proposals as issues; default `false` |
@@ -524,7 +534,7 @@ With and without `--check` the command also warns of what the text of the issue 
 
 | Flag | Meaning |
 | :-- | :-- |
-| `--since <time>` | the start of the period; required |
+| `--since <time>` | the start of the period; required without `--replay` |
 | `--until <time>` | the end of the period, excluded, default now |
 | `--compare <time>` | the start of a second period of the same length to compare with |
 | `--compare-until <time>` | the end of the second period, excluded |
@@ -532,3 +542,7 @@ With and without `--check` the command also warns of what the text of the issue 
 | `--findings` | also list every finding of the reviews |
 | `--by <group>` | also the figures [by `flow` version or by role and `model`](report.md#by-flow-version-or-model) |
 | `--format <format>` | `markdown` or `json`, default `markdown` |
+| `--replay <run>` | an ended [replay run](replay.md) to [compare with another one](report.md#compare-two-replays) |
+| `--compare-replay <run>` | the run of the same set to compare it with |
+
+`--replay` and `--compare-replay` go together, and with `--by` and `--format` only.

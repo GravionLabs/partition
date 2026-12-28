@@ -14,7 +14,6 @@ export interface ReadEvidence {
   path?: string;
   symbol?: string;
   note?: string;
-  pictures?: string[];
 }
 
 /** What a review saw that does not block. */

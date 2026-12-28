@@ -52,7 +52,7 @@ A page has a file of its own, `deploy/page_<name>_test.go`: its pictures, each w
 1. Look at the changed page, light and dark, wide and at 400 pixels. Nothing is cut off or scrolls sideways, and text is readable in both themes.
 2. Compare it with a page of Helix (its demo) or of the app that does the same kind of thing: width, headings, cards, form fields, buttons, space.
 3. Commit no picture: git ignores `docs/images/`, a test fails on a committed one, and the website shows those of the latest release, which the release takes.
-4. In the pull request, show the page and name what it was compared with. Put the pictures on the branch `partition/pictures`, which holds pictures and nothing of the code, in a folder of the issue, and link them by the name of the branch (the form a [policy that asks for pictures](../../../docs/flow.md#pictures-of-a-change) counts):
+4. In the pull request, show the page and name what it was compared with. Put the pictures on the branch `partition/pictures`, which holds pictures and nothing of the code, in a folder of the issue, and link them by the name of the branch (it is [never merged](../../../docs/flow.md#the-branch-of-the-pictures)):
 
 ```sh
 dir=$(mktemp -d)/pictures

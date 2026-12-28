@@ -33,6 +33,17 @@ type ReplayHost interface {
 	// CreateReplayIssue returns the issue of the app whose text ends with mark,
 	// written since the time since, else it creates it with the title and body.
 	CreateReplayIssue(ctx context.Context, repo, mark, title, body string, since time.Time) (int, error)
+	// FindReplayIssue is the issue CreateReplayIssue would return, zero when it
+	// would create one.
+	FindReplayIssue(ctx context.Context, repo, mark string, since time.Time) (int, error)
+	// CloseReplayPulls closes the open pull requests from the branch.
+	CloseReplayPulls(ctx context.Context, repo, head string) error
+	// CloseReplayIssue closes the issue as not planned; a closed one is done.
+	CloseReplayIssue(ctx context.Context, repo string, number int) error
+	// DeleteReplayBranch deletes the branch; one that is gone is done. With a
+	// commit it deletes the branch only when it is at that commit. It is an
+	// error while an open pull request is from or into the branch.
+	DeleteReplayBranch(ctx context.Context, repo, branch, commit string) error
 }
 
 // runReplay writes what the running replay run still lacks. A run whose
@@ -86,7 +97,7 @@ func (r *Reactor) writeReplayItem(ctx context.Context, run store.ReplayRun, item
 			return false, err
 		}
 	}
-	mark := fmt.Sprintf("<!-- partition:replay run=%s n=%d -->", run.Name, item.N)
+	mark := replayMark(item)
 	body := item.Body + "\n\n" + mark
 	if item.Issue == 0 {
 		// The clock of GitHub may differ from that of the dispatcher.
@@ -114,6 +125,11 @@ func (r *Reactor) writeReplayItem(ctx context.Context, run store.ReplayRun, item
 	return err == nil && !open, err
 }
 
+// replayMark is the last line of the text of the issue of an item.
+func replayMark(item store.ReplayItem) string {
+	return fmt.Sprintf("<!-- partition:replay run=%s n=%d -->", item.Run, item.N)
+}
+
 // replayPolicy gives an item of a replay run that has none its flow and policy.
 func (r *Reactor) replayPolicy(ctx context.Context, tx store.Tx, item *store.Item) error {
 	if len(item.Policy) > 0 {
@@ -133,6 +149,10 @@ func (r *Reactor) replayPolicy(ctx context.Context, tx store.Tx, item *store.Ite
 	}
 	if item.Step == flow.StepNew {
 		item.FlowName, item.FlowVersion = replay.FlowName, replay.FlowVersion
+		// A run of an earlier release may name a version that is gone.
+		if f, ok := r.flows.Get(item.FlowName, item.FlowVersion); ok {
+			item.FlowVersion = f.Version()
+		}
 	}
 	return nil
 }

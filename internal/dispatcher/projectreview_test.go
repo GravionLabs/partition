@@ -21,6 +21,7 @@ func projectReviewed() string {
 }
 
 func TestAProjectReviewRunsAndIsShown(t *testing.T) {
+	t.Parallel()
 	e := newReactEnv(t, ReactorOptions{TaskPolicy: configured})
 	input := ProjectReviewInput(github.KnownIssueList{Issues: []github.KnownIssue{{Number: 3, Title: "Known\nthing"}}},
 		github.KnownIssueList{Issues: []github.KnownIssue{{Number: 4, Title: "Declined"}}, More: true})
@@ -87,6 +88,7 @@ func TestAProjectReviewRunsAndIsShown(t *testing.T) {
 }
 
 func TestAnUncheckedProjectReportIsShownAsSuch(t *testing.T) {
+	t.Parallel()
 	e := newReactEnv(t, ReactorOptions{TaskPolicy: configured})
 	ref, _, err := StartTask(e.ctx, e.store, flow.Builtin(), TaskRequest{Kind: flow.KindProjectReview, Repo: repo})
 	if err != nil {
@@ -109,6 +111,7 @@ func TestAnUncheckedProjectReportIsShownAsSuch(t *testing.T) {
 }
 
 func TestAProjectReviewNoWorkerHasTakenIsDropped(t *testing.T) {
+	t.Parallel()
 	e := newReactEnv(t, ReactorOptions{TaskPolicy: configured})
 	ref, _, err := StartTask(e.ctx, e.store, flow.Builtin(), TaskRequest{Kind: flow.KindProjectReview, Repo: repo})
 	if err != nil {
@@ -169,6 +172,7 @@ func refusedForCost(err error, part string) bool {
 }
 
 func TestOneProjectReviewOfARepositoryAtATime(t *testing.T) {
+	t.Parallel()
 	e := newReactEnv(t, ReactorOptions{TaskPolicy: configured})
 	first, err := e.review(false, start)
 	if err != nil {
@@ -200,6 +204,7 @@ func TestOneProjectReviewOfARepositoryAtATime(t *testing.T) {
 }
 
 func TestACostPastALimitStopsFurtherProjectReviewsUntilAllowed(t *testing.T) {
+	t.Parallel()
 	later := func() time.Time { return start.Add(8 * 24 * time.Hour) }
 
 	t.Run("a run", func(t *testing.T) {
@@ -253,6 +258,7 @@ func TestACostPastALimitStopsFurtherProjectReviewsUntilAllowed(t *testing.T) {
 }
 
 func TestADroppedProjectReviewIsNoRun(t *testing.T) {
+	t.Parallel()
 	e := newReactEnv(t, ReactorOptions{TaskPolicy: configured})
 	drop := func(ref store.ItemRef) {
 		t.Helper()
@@ -294,6 +300,7 @@ func TestADroppedProjectReviewIsNoRun(t *testing.T) {
 }
 
 func TestTheInputOfAProjectReviewWithNothingKnown(t *testing.T) {
+	t.Parallel()
 	got := ProjectReviewInput(github.KnownIssueList{}, github.KnownIssueList{})
 	if strings.Count(got, "- none\n") != 2 || strings.Contains(got, "left out") {
 		t.Errorf("%q", got)
@@ -302,6 +309,7 @@ func TestTheInputOfAProjectReviewWithNothingKnown(t *testing.T) {
 
 // showProjectReport names the part structure like any other, with its place.
 func TestAStructureFindingIsShown(t *testing.T) {
+	t.Parallel()
 	var b strings.Builder
 	showProjectReport(&b, protocol.ProjectReport{Summary: "s", Findings: []protocol.ProjectFinding{{Part: protocol.PartStructure,
 		Severity: "medium", Size: "L", Title: "Two jobs in one", Evidence: "40 changes", Proposal: "cut it", Path: "a.go", Commit: headA}}}, true)

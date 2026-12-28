@@ -13,6 +13,7 @@ import (
 // keyboard, holds over a reload, passes the accessibility check and cuts no
 // figure off at 400 px.
 func TestRegionalFormatIsChosenByKeyboardAndKept(t *testing.T) {
+	t.Parallel()
 	axe := browsertest.Axe(t, "../../web")
 	b := newDemoBrowser(t)
 	const radios = `[...document.querySelectorAll('[role="dialog"] input[name="region"]')]`

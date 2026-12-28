@@ -99,6 +99,7 @@ func (e *proposeEnv) spendJob(job *store.ClaimedJob, result string) {
 }
 
 func TestTheThirdConflictSessionOfAnItemIsAPattern(t *testing.T) {
+	t.Parallel()
 	e := newPatternEnv(t, ReactorOptions{})
 	item := ref(7)
 	session := func(n int) {
@@ -117,6 +118,7 @@ func TestTheThirdConflictSessionOfAnItemIsAPattern(t *testing.T) {
 
 // The counter of an item starts anew when it is given back or accepted again.
 func TestTheConflictSessionsOfAnItemCountWhenItsCounterStartsAnew(t *testing.T) {
+	t.Parallel()
 	e := newPatternEnv(t, ReactorOptions{})
 	item := ref(7)
 	session := func(n int) {
@@ -133,6 +135,7 @@ func TestTheConflictSessionsOfAnItemCountWhenItsCounterStartsAnew(t *testing.T) 
 }
 
 func TestAFileInTheConflictsOfFiveSessionsIsAPattern(t *testing.T) {
+	t.Parallel()
 	e := newPatternEnv(t, ReactorOptions{})
 	for i := range 4 {
 		e.conflicted(10+i, "a.go")
@@ -147,6 +150,7 @@ func TestAFileInTheConflictsOfFiveSessionsIsAPattern(t *testing.T) {
 }
 
 func TestConflictsOlderThanADayDoNotCount(t *testing.T) {
+	t.Parallel()
 	e := newPatternEnv(t, ReactorOptions{})
 	for i := range 4 {
 		e.conflicted(10+i, "a.go")
@@ -157,6 +161,7 @@ func TestConflictsOlderThanADayDoNotCount(t *testing.T) {
 }
 
 func TestARedBaseAfterGreenChecksIsAPattern(t *testing.T) {
+	t.Parallel()
 	for name, c := range map[string]struct {
 		conclusion string
 		merge      events.BaseMerge
@@ -181,6 +186,7 @@ func TestARedBaseAfterGreenChecksIsAPattern(t *testing.T) {
 }
 
 func TestAnIdleInstanceLeadsToOneTaskWhereTheMostIsHeld(t *testing.T) {
+	t.Parallel()
 	e := newPatternEnv(t, ReactorOptions{PatternRepos: []string{repo, "acme/other"}})
 	position := e.event(store.SourceDispatcher, store.EventIdleStarted, nil,
 		store.Idle{Since: e.clock.Now(), Repo: "acme/other", Number: 1, HoldsMost: repo})
@@ -198,6 +204,7 @@ func TestAnIdleInstanceLeadsToOneTaskWhereTheMostIsHeld(t *testing.T) {
 }
 
 func TestTheRepositoryThatHoldsTheMostIsNamed(t *testing.T) {
+	t.Parallel()
 	got := holdsMost(idleHoldersOf("a/one", 2, "b/two", 3, "a/one", 2))
 	if got != "a/one" {
 		t.Errorf("got %q", got)
@@ -208,12 +215,14 @@ func TestTheRepositoryThatHoldsTheMostIsNamed(t *testing.T) {
 }
 
 func TestAPatternOfARepositoryThatDoesNotAskStartsNothing(t *testing.T) {
+	t.Parallel()
 	e := newPatternEnv(t, ReactorOptions{PatternRepos: []string{}})
 	e.fiveConflicts("a.go")
 	e.started(0)
 }
 
 func TestAPatternStartsOneTaskAndWritesOneProposal(t *testing.T) {
+	t.Parallel()
 	e := newPatternEnv(t, ReactorOptions{})
 	e.fiveConflicts("internal/a.go")
 	e.started(1)
@@ -245,6 +254,7 @@ func TestAPatternStartsOneTaskAndWritesOneProposal(t *testing.T) {
 }
 
 func TestAnOpenProposalGetsTheFiguresOnceADay(t *testing.T) {
+	t.Parallel()
 	e := newPatternEnv(t, ReactorOptions{})
 	e.fiveConflicts("a.go")
 	e.started(1)
@@ -273,6 +283,7 @@ func TestAnOpenProposalGetsTheFiguresOnceADay(t *testing.T) {
 }
 
 func TestADeclinedPatternIsNotProposedAgain(t *testing.T) {
+	t.Parallel()
 	for reason, want := range map[string]int{"not_planned": 1, "completed": 2} {
 		t.Run(reason, func(t *testing.T) {
 			e := newPatternEnv(t, ReactorOptions{})
@@ -291,6 +302,7 @@ func TestADeclinedPatternIsNotProposedAgain(t *testing.T) {
 }
 
 func TestAPatternWithoutAProposalIsNotObservedAgainAtOnce(t *testing.T) {
+	t.Parallel()
 	e := newPatternEnv(t, ReactorOptions{})
 	e.fiveConflicts("a.go")
 	e.started(1)
@@ -304,6 +316,7 @@ func TestAPatternWithoutAProposalIsNotObservedAgainAtOnce(t *testing.T) {
 }
 
 func TestAPatternThatIsHeldBackStaysDue(t *testing.T) {
+	t.Parallel()
 	e := newPatternEnv(t, ReactorOptions{})
 	if _, _, err := e.store.Pause(e.ctx, "", "a test", "alice"); err != nil {
 		t.Fatal(err)
@@ -319,6 +332,7 @@ func TestAPatternThatIsHeldBackStaysDue(t *testing.T) {
 }
 
 func TestOneObservationOfAPatternRunsAtATime(t *testing.T) {
+	t.Parallel()
 	e := newPatternEnv(t, ReactorOptions{})
 	e.fiveConflicts("a.go")
 	e.started(1)
@@ -346,6 +360,7 @@ func (e *proposeEnv) observed() []string {
 }
 
 func TestOneObservationOfAPatternRunsAtATimeInTheInstance(t *testing.T) {
+	t.Parallel()
 	e := newPatternEnv(t, ReactorOptions{PatternRepos: []string{repo, otherRepo}, TaskPolicy: bothConfigured})
 	e.fiveConflicts("a.go")
 	for i := range 5 {
@@ -364,6 +379,7 @@ func TestOneObservationOfAPatternRunsAtATimeInTheInstance(t *testing.T) {
 }
 
 func TestTheObservationOfAPatternHoldsBackARhythmOfAnotherRepository(t *testing.T) {
+	t.Parallel()
 	var e *proposeEnv
 	reviews := []config.RepoRhythm{}
 	others := map[string][]config.RepoRhythm{flow.KindObserve: {{Repo: otherRepo, Rhythm: daily}}}
@@ -385,13 +401,14 @@ func TestTheObservationOfAPatternHoldsBackARhythmOfAnotherRepository(t *testing.
 }
 
 func TestAnObservationKnowsWhatWaitedAndWhenItWasIdle(t *testing.T) {
+	t.Parallel()
 	var blocked []store.BlockedIssue
 	e := newPatternEnv(t, ReactorOptions{BlockedOf: func([]string) ([]store.BlockedIssue, []string) { return blocked, nil }})
 	since := e.clock.Now()
 	for number, step := range map[int]string{2: flow.StepHandover, 3: flow.StepMerged} {
 		err := e.store.InTx(e.ctx, func(ctx context.Context, tx store.Tx) error {
 			return e.store.PutItem(ctx, tx, store.Item{
-				Ref: ref(number), Owner: "owner", FlowName: "default", FlowVersion: 7,
+				Ref: ref(number), Owner: "owner", FlowName: "default", FlowVersion: latestDefault,
 				Step: step, State: json.RawMessage(`{}`),
 			})
 		})
@@ -449,6 +466,7 @@ func idleHoldersOf(pairs ...any) []protocol.ReadIdleHolder {
 // A pattern's observation is about its pattern: the next one of a rhythm or a
 // person looks at its period as if it had not run.
 func TestTheObservationOfAPatternMovesNoPeriod(t *testing.T) {
+	t.Parallel()
 	e := newPatternEnv(t, ReactorOptions{})
 	e.fiveConflicts("a.go")
 	e.started(1)
@@ -472,6 +490,7 @@ func TestTheObservationOfAPatternMovesNoPeriod(t *testing.T) {
 }
 
 func TestAHeldBackPatternStaysDueAtTheCostLimit(t *testing.T) {
+	t.Parallel()
 	e := newPatternEnv(t, ReactorOptions{})
 	e.fiveConflicts("a.go")
 	e.started(1)
@@ -506,6 +525,7 @@ func TestAHeldBackPatternStaysDueAtTheCostLimit(t *testing.T) {
 // A comment that failed is tried again, and one that was written is not
 // written twice.
 func TestAFailedCommentOfAPatternIsTriedAgain(t *testing.T) {
+	t.Parallel()
 	e := newPatternEnv(t, ReactorOptions{})
 	e.fiveConflicts("a.go")
 	e.started(1)

@@ -10,6 +10,7 @@ import (
 )
 
 func TestTheLogKeepsABoundedListOfTheFilesThatConflicted(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, Options{})
 	mac := e.worker("owner", "mac", 1, repo)
 	e.enqueue(9)

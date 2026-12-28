@@ -53,6 +53,7 @@ func (e *reactEnv) closeFailures() int {
 }
 
 func TestAMergeClosesTheIssueOnceAndWakesTheReader(t *testing.T) {
+	t.Parallel()
 	e, woken := closing(t)
 	e.merge7()
 	want := []string{ref(7).String() + " #12"}
@@ -75,6 +76,7 @@ func TestAMergeClosesTheIssueOnceAndWakesTheReader(t *testing.T) {
 }
 
 func TestWithoutTheSettingAMergeClosesNothing(t *testing.T) {
+	t.Parallel()
 	for name, of := range map[string]func(string) bool{"default": nil, "another repository": func(r string) bool { return r != repo }} {
 		t.Run(name, func(t *testing.T) {
 			e := newReactEnv(t, ReactorOptions{CloseIssues: of, Closed: func(string) { t.Error("the reader was woken") }})
@@ -90,6 +92,7 @@ func TestWithoutTheSettingAMergeClosesNothing(t *testing.T) {
 // as a partial one or before the issue was opened again: the event waits for
 // the acceptance and closes nothing then.
 func TestAMergeFromBeforeTheAcceptanceClosesNothing(t *testing.T) {
+	t.Parallel()
 	e, woken := closing(t)
 	if _, _, err := e.store.AppendEvent(e.ctx, store.NewEvent{
 		Source: events.SourceGitHub, Key: "merged-before-acceptance", Type: events.PullMerged, Item: new(ref(7)),
@@ -109,6 +112,7 @@ func TestAMergeFromBeforeTheAcceptanceClosesNothing(t *testing.T) {
 // the pull request merged and names no commit of its own. Here the log has that
 // outcome only, not the event of GitHub.
 func TestAMergeFoundDoneClosesTheIssue(t *testing.T) {
+	t.Parallel()
 	e, woken := closing(t)
 	e.approve(e.toReview(), headA)
 	if err := e.host.Checks(e.ctx, repo, 12, events.ConclusionSuccess); err != nil {
@@ -125,6 +129,7 @@ func TestAMergeFoundDoneClosesTheIssue(t *testing.T) {
 }
 
 func TestAnIssueClosedAlreadyIsLeftAlone(t *testing.T) {
+	t.Parallel()
 	e, _ := closing(t)
 	e.tracker.CloseByHand(ref(7))
 	e.merge7()
@@ -139,6 +144,7 @@ func TestAnIssueClosedAlreadyIsLeftAlone(t *testing.T) {
 // A merged item may get no further event, so a failed close is tried again by
 // time, never by the events of its own failures.
 func TestAFailedCloseIsTriedAgainByTimeAndNotInALoop(t *testing.T) {
+	t.Parallel()
 	e, woken := closing(t)
 	review := e.toReview()
 	e.checks(events.ConclusionSuccess)
@@ -178,6 +184,7 @@ type stopTracker struct{ *fake.Tracker }
 func (stopTracker) Close(context.Context, store.ItemRef, int) error { panic("killed") }
 
 func TestACloseCutOffByAStopIsDoneAfterTheRestart(t *testing.T) {
+	t.Parallel()
 	e, woken := closing(t)
 	review := e.toReview()
 	e.checks(events.ConclusionSuccess)
@@ -209,6 +216,7 @@ func TestACloseCutOffByAStopIsDoneAfterTheRestart(t *testing.T) {
 // Item 8 waited only for item 7: it is accepted by the read right after the
 // close, and its session is there without another reconcile.
 func TestAnItemThatWaitedForTheMergedOneStartsAtOnce(t *testing.T) {
+	t.Parallel()
 	e := newReactEnv(t, ReactorOptions{})
 	e.reactor.closeIssues = func(string) bool { return true }
 	wake := make(chan string, 1)

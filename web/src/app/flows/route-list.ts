@@ -58,8 +58,6 @@ type Route = ReadFlows['routes'][number];
               >version {{ route.version }}</a
             >
           </p>
-          <p>Steps switched off: {{ route.steps_off.join(', ') || 'none' }}</p>
-          <p>Additional gates: {{ route.gates.join(', ') || 'none' }}</p>
         </li>
       } @empty {
         <li class="none">{{ noRoute() }}</li>

@@ -27,7 +27,7 @@ const usedWithin = 30 * 24 * time.Hour
 // cmd/partition holds them to the commands of the binary and to docs/report.md.
 var ReadOnlyCommands = []string{
 	"config check", "db pending", "health", "help", "item show", "mcp", "refine show", "release status", "repo check",
-	"replay check", "report", "settings repo show", "settings show", "status", "task show", "version", "worker kept list",
+	"replay check", "replay show", "report", "settings repo show", "settings show", "status", "task show", "version", "worker kept list",
 }
 
 // Complexity puts the figures of a period beside those of the one before.

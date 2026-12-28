@@ -9,6 +9,7 @@ import (
 )
 
 func TestALimitOfTheSlotsHoldsFromTheNextPull(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, readOptions())
 	token := e.worker("alice", "mac", 3, repo)
 	read := e.readToken("alice", true)
@@ -46,6 +47,7 @@ func TestALimitOfTheSlotsHoldsFromTheNextPull(t *testing.T) {
 }
 
 func TestTheStateSaysWhyANumberOfSlotsHolds(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 12, 23, 12, 0, 0, 0, time.UTC)
 	until := now.Add(time.Hour)
 	out := readState(store.State{Workers: []store.WorkerState{

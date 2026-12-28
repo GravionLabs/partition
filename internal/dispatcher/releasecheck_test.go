@@ -35,6 +35,7 @@ func (e *releaseEnv) checkTasks() int {
 }
 
 func TestAReleasedReleaseStartsOneCheckThatReportsEachPoint(t *testing.T) {
+	t.Parallel()
 	e := releasedWith(t, flow.ReleaseSettings{ReleaseWorkflow: "release.yml", Check: checkFile, TestNeeds: []string{}})
 	if n := e.checkTasks(); n != 0 {
 		t.Fatalf("%d checks before the release run ended", n)
@@ -89,6 +90,7 @@ func TestAReleasedReleaseStartsOneCheckThatReportsEachPoint(t *testing.T) {
 }
 
 func TestAMergeThatReleasesStartsTheCheck(t *testing.T) {
+	t.Parallel()
 	e := releasedWith(t, flow.ReleaseSettings{Check: checkFile})
 	item, _ := e.release()
 	if item.Step != flow.StepReleased {
@@ -109,6 +111,7 @@ func TestAMergeThatReleasesStartsTheCheck(t *testing.T) {
 }
 
 func TestWithoutTheSettingAReleaseStartsNoCheck(t *testing.T) {
+	t.Parallel()
 	e := releasedWith(t, flow.ReleaseSettings{})
 	if item, _ := e.release(); item.Step != flow.StepReleased {
 		t.Fatalf("%s", item.Step)
@@ -159,6 +162,7 @@ func (e *releaseEnv) settled() {
 }
 
 func TestAFaultOfAReleaseCheckIsProposedOnce(t *testing.T) {
+	t.Parallel()
 	e, job := checked(t, "v1.4.0")
 	before, _ := e.release()
 	e.finish(job, `{"points":[{"point":"The page names the version","holds":true,"saw":"v1.4.0"},`+
@@ -198,6 +202,7 @@ func TestAFaultOfAReleaseCheckIsProposedOnce(t *testing.T) {
 }
 
 func TestAProposalOfAReleaseWithoutAVersionNamesTheRelease(t *testing.T) {
+	t.Parallel()
 	e, job := checked(t, "")
 	item, _ := e.release()
 	e.finish(job, `{"points":[{"point":"The site shows the release","holds":false,"saw":"the old page"}]}`)
@@ -219,6 +224,7 @@ func TestAProposalOfAReleaseWithoutAVersionNamesTheRelease(t *testing.T) {
 }
 
 func TestAFailedReleaseCheckIsInTheStateAndLeavesTheRelease(t *testing.T) {
+	t.Parallel()
 	e, job := checked(t, "")
 	before, _ := e.release()
 	e.fail(job, "no network")

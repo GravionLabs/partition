@@ -35,11 +35,6 @@ type CodeHost interface {
 	// branch. It returns the reason of the refusal and why, both empty when the
 	// dispatcher may merge.
 	SyncNeedsPerson(ctx context.Context, repo string, number int, facts events.PullState, sync flow.SyncMerge) (string, string, error)
-	// MissingPictures says why the pull request with these facts may not be
-	// merged for the pictures the change of one of the paths needs, with the
-	// reason of the refusal: it links none, or one looked does not name. Both
-	// are empty when it may.
-	MissingPictures(ctx context.Context, repo string, number int, facts events.PullState, paths, looked []string) (reason, why string, err error)
 	// CarriesPictures says why the merge of the pull request would bring
 	// something of flow.PicturesBranch into its base, empty when it would not.
 	CarriesPictures(ctx context.Context, repo string, number int, facts events.PullState) (string, error)
@@ -54,8 +49,8 @@ type CodeHost interface {
 	DeleteMergedBranch(ctx context.Context, repo string, number int, base string) (branch, kept string, err error)
 }
 
-// Tracker is what the reaction loop writes to the tracker: a handover, its end
-// and the step as a status. A tracker without a status returns nil from Mirror.
+// Tracker is what the reaction loop writes to the tracker: a handover, its
+// end, the close of an issue and a report.
 type Tracker interface {
 	Handover(ctx context.Context, item store.ItemRef, reason string) error
 	// Mark adds the mark of a handover again, without a comment; one that is
@@ -63,7 +58,6 @@ type Tracker interface {
 	Mark(ctx context.Context, item store.ItemRef) error
 	// Resume takes back the mark of a handover; one that is gone is no error.
 	Resume(ctx context.Context, item store.ItemRef) error
-	Mirror(ctx context.Context, item store.ItemRef, step string) error
 	// Close closes the issue as completed with a comment that names the merged
 	// pull request. One that is closed already is left alone, and a repeated
 	// call repeats nothing.

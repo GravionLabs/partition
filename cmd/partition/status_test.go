@@ -16,6 +16,7 @@ import (
 
 	"github.com/GravionLabs/partition/internal/dispatcher"
 	"github.com/GravionLabs/partition/internal/events"
+	"github.com/GravionLabs/partition/internal/flow"
 	"github.com/GravionLabs/partition/internal/protocol"
 	"github.com/GravionLabs/partition/internal/store"
 	"github.com/GravionLabs/partition/internal/store/storetest"
@@ -242,7 +243,7 @@ func TestStatusAgainstTheDispatcher(t *testing.T) {
 					return err
 				}
 			}
-			return s.PutItem(ctx, tx, store.Item{Ref: ref, Owner: "owner", FlowName: "default", FlowVersion: 1,
+			return s.PutItem(ctx, tx, store.Item{Ref: ref, Owner: "owner", FlowName: "default", FlowVersion: flow.Default{}.Version(),
 				Step: step, State: json.RawMessage(`{}`)})
 		}))
 	}
@@ -576,5 +577,17 @@ func TestPrintStatusNamesTheMergeTrains(t *testing.T) {
 	}
 	if strings.Contains(out.String(), "Trains") {
 		t.Errorf("status without a train:\n%s", out.String())
+	}
+}
+
+func TestStatusCountsAHandoverOfAReplayRunApart(t *testing.T) {
+	var out bytes.Buffer
+	item := protocol.ReadItem{Repo: "o/r", Number: 7, Step: flow.StepHandover, Inactive: protocol.InactiveReplay}
+	if err := printStatus(&out, protocol.ReadState{Items: []protocol.ReadItem{item}}); err != nil {
+		t.Fatal(err)
+	}
+	if got := out.String(); !strings.Contains(got, "Handed over in replay runs: 1") || strings.Contains(got, "o/r#7") ||
+		strings.Contains(got, "Closed or taken back") {
+		t.Errorf("status:\n%s", got)
 	}
 }

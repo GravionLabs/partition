@@ -62,6 +62,7 @@ func (e *env) mergedItem(ref store.ItemRef) {
 }
 
 func TestTheTotalsAreOfWhatTheReaderMaySee(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, readOptions())
 	for _, user := range []string{"owner", "guest"} {
 		if err := e.store.CreateUser(e.ctx, user); err != nil {
@@ -71,7 +72,7 @@ func TestTheTotalsAreOfWhatTheReaderMaySee(t *testing.T) {
 	// The items are stored as the flow stores them.
 	for _, ref := range []store.ItemRef{{Repo: repo, Number: 1}, {Repo: repo, Number: 2}, {Repo: otherRepo, Number: 3}} {
 		if err := e.store.InTx(e.ctx, func(ctx context.Context, tx store.Tx) error {
-			return e.store.PutItem(ctx, tx, store.Item{Ref: ref, FlowName: "default", FlowVersion: 1, Step: flow.StepMerged})
+			return e.store.PutItem(ctx, tx, store.Item{Ref: ref, FlowName: "default", FlowVersion: latestDefault, Step: flow.StepMerged})
 		}); err != nil {
 			t.Fatal(err)
 		}
@@ -126,6 +127,7 @@ func TestTheTotalsAreOfWhatTheReaderMaySee(t *testing.T) {
 }
 
 func TestAPeriodOfTheTotalsIsAtMost90Days(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, readOptions())
 	if err := e.store.CreateUser(e.ctx, "owner"); err != nil {
 		t.Fatal(err)
@@ -153,6 +155,7 @@ func TestAPeriodOfTheTotalsIsAtMost90Days(t *testing.T) {
 }
 
 func TestASignedInPersonReadsTheirTotals(t *testing.T) {
+	t.Parallel()
 	e := newWebEnv(t)
 	if err := e.store.CreateUser(e.ctx, "alice"); err != nil {
 		t.Fatal(err)
@@ -168,6 +171,7 @@ func TestASignedInPersonReadsTheirTotals(t *testing.T) {
 }
 
 func TestManyRequestsStartTheWorkOnce(t *testing.T) {
+	t.Parallel()
 	var cache totalsCache
 	var works atomic.Int32
 	now := func() time.Time { return start }

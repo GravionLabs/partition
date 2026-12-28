@@ -134,6 +134,7 @@ func openNumbers(list protocol.ReadOpenIssues) []int {
 }
 
 func TestTheOpenIssuesAreThoseThatPartitionDoesNotHave(t *testing.T) {
+	t.Parallel()
 	g := openIssuesOf(1, 2, 3, 4, 5, 6, 7, 8, 9)
 	g.put(10, "Ready")
 	g.put(11, "partition:proposal")
@@ -148,7 +149,7 @@ func TestTheOpenIssuesAreThoseThatPartitionDoesNotHave(t *testing.T) {
 	e := openEnv(t, opts)
 	// 1 is an item, 2 is accepted and no flow has seen it.
 	err := e.store.InTx(e.ctx, func(ctx context.Context, tx store.Tx) error {
-		return e.store.PutItem(ctx, tx, store.Item{Ref: ref(1), FlowName: "default", FlowVersion: 1, Step: "merged"})
+		return e.store.PutItem(ctx, tx, store.Item{Ref: ref(1), FlowName: "default", FlowVersion: latestDefault, Step: "merged"})
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -205,6 +206,7 @@ func TestTheOpenIssuesAreThoseThatPartitionDoesNotHave(t *testing.T) {
 }
 
 func TestTheTextOfAnOpenIssueIsReadAtEachRequest(t *testing.T) {
+	t.Parallel()
 	g := openIssuesOf(9)
 	opts := readOptions()
 	opts.OpenIssues = g
@@ -241,6 +243,7 @@ func TestTheTextOfAnOpenIssueIsReadAtEachRequest(t *testing.T) {
 }
 
 func TestTheOpenIssuesSayWhetherTheRefinementIsOn(t *testing.T) {
+	t.Parallel()
 	g := openIssuesOf(1)
 	g.put(2, "Please-Refine")
 	set := &refinedRepositories{fixedRead{users: readOptions().RepoUsers}}
@@ -256,6 +259,7 @@ func TestTheOpenIssuesSayWhetherTheRefinementIsOn(t *testing.T) {
 }
 
 func TestARepositoryAReaderMayNotSeeIsAsOneThatDoesNotExist(t *testing.T) {
+	t.Parallel()
 	const off = "GravionLabs/off"
 	g := openIssuesOf(9)
 	users := readOptions().RepoUsers
@@ -285,6 +289,7 @@ func TestARepositoryAReaderMayNotSeeIsAsOneThatDoesNotExist(t *testing.T) {
 }
 
 func TestAKeptListOfOpenIssuesCostsNoRequest(t *testing.T) {
+	t.Parallel()
 	g := openIssuesOf(1)
 	opts := readOptions()
 	opts.OpenIssues = g
@@ -329,6 +334,7 @@ func TestAKeptListOfOpenIssuesCostsNoRequest(t *testing.T) {
 }
 
 func TestRequestsAtTheSameTimeReadTheOpenIssuesOnce(t *testing.T) {
+	t.Parallel()
 	g := openIssuesOf(1)
 	entered, release := make(chan struct{}, 16), make(chan struct{})
 	g.before = func() { entered <- struct{}{}; <-release }
@@ -351,8 +357,9 @@ func TestRequestsAtTheSameTimeReadTheOpenIssuesOnce(t *testing.T) {
 	if _, err := e.server.listOpen(ended, repo, true); !errors.Is(err, context.Canceled) {
 		t.Errorf("canceled: %v", err)
 	}
-	// Give the others time to join the read that runs.
-	time.Sleep(100 * time.Millisecond)
+	// Give the others time to join the read that runs: nothing outside shows
+	// that they did.
+	time.Sleep(500 * time.Millisecond)
 	close(release)
 	wg.Wait()
 	if n, _ := g.reads(); n != 1 {
@@ -361,6 +368,7 @@ func TestRequestsAtTheSameTimeReadTheOpenIssuesOnce(t *testing.T) {
 }
 
 func TestTheOpenIssuesRefuseABadRequest(t *testing.T) {
+	t.Parallel()
 	g := openIssuesOf(1)
 	opts := readOptions()
 	opts.OpenIssues = g
@@ -392,6 +400,7 @@ func TestTheOpenIssuesRefuseABadRequest(t *testing.T) {
 }
 
 func TestTheOpenIssuesAreOnTheWebListenerToo(t *testing.T) {
+	t.Parallel()
 	g := openIssuesOf(9)
 	e := newPeopleEnv(t, Options{OpenIssues: g})
 	for _, path := range []string{
@@ -412,6 +421,7 @@ func TestTheOpenIssuesAreOnTheWebListenerToo(t *testing.T) {
 }
 
 func TestAnOperatorWithAGrantReadsTheOpenIssuesToHandOneOver(t *testing.T) {
+	t.Parallel()
 	g := openIssuesOf(9)
 	e := newPeopleEnv(t, Options{OpenIssues: g})
 	for _, r := range []string{repo, "acme/gone"} {

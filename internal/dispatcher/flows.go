@@ -55,7 +55,7 @@ func readFlows(flows *flow.Registry) []protocol.ReadFlowEntry {
 			description := d.Describe()
 			for _, step := range description.Steps {
 				version.Steps = append(version.Steps, protocol.ReadFlowStep{
-					Name: step.Name, Kind: string(step.Kind), Role: step.Role, OtherRoles: step.OtherRoles, Optional: step.Optional,
+					Name: step.Name, Kind: string(step.Kind), Role: step.Role, OtherRoles: step.OtherRoles,
 				})
 			}
 			for _, t := range description.Transitions {
@@ -88,7 +88,6 @@ func readRoutes(routes []config.RouteStart, reader store.Reader, users map[strin
 		if visible(route.Repo) {
 			out = append(out, protocol.ReadRoute{
 				Repo: route.Repo, Label: route.Label, Policy: route.Policy, Flow: route.Flow, Version: route.Version,
-				StepsOff: append([]string{}, route.StepsOff...), Gates: append([]string{}, route.Gates...),
 			})
 		}
 	}

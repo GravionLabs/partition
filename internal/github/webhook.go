@@ -10,6 +10,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"slices"
 	"strings"
 
 	"github.com/GravionLabs/partition/internal/logs"
@@ -101,17 +102,21 @@ func (s *Source) Webhook(secret []byte) http.Handler {
 	})
 }
 
-// handler returns what a delivery does, nil for one that is ignored. For an
-// item and for checks a payload only says where to look: both are read again.
-// A pull request event carries all of its change.
+// usedActions are the actions of each event that handler looks at.
+var usedActions = map[string][]string{
+	"issues":        {"labeled", "unlabeled", "edited", "closed", "reopened"},
+	"issue_comment": {"created", "edited"},
+	"pull_request":  {"opened", "synchronize", "closed"},
+	"check_suite":   {"completed"},
+	"check_run":     {"completed"},
+}
+
+// handler returns what a delivery does, nil for one that is ignored. A payload
+// only says where to look: all is read again, so the order of deliveries does
+// not matter.
 func (s *Source) handler(event, repo string, d delivery) func(context.Context) error {
-	is := func(actions ...string) bool {
-		for _, a := range actions {
-			if d.Action == a {
-				return true
-			}
-		}
-		return false
+	if !slices.Contains(usedActions[event], d.Action) {
+		return nil
 	}
 	item := func() func(context.Context) error {
 		if d.Issue == nil || d.Issue.PullRequest != nil || d.Issue.Number <= 0 {
@@ -120,16 +125,13 @@ func (s *Source) handler(event, repo string, d delivery) func(context.Context) e
 		return func(ctx context.Context) error { return s.ObserveItem(ctx, ViaWebhook, repo, d.Issue.Number) }
 	}
 	switch {
-	case event == "issues" && is("labeled", "unlabeled", "edited", "closed", "reopened"),
-		event == "issue_comment" && is("created", "edited"):
+	case event == "issues", event == "issue_comment":
 		return item()
-	case event == "pull_request" && d.PullRequest != nil && is("opened", "synchronize"):
-		return func(ctx context.Context) error { return s.observeHead(ctx, ViaWebhook, repo, *d.PullRequest) }
-	case event == "pull_request" && d.PullRequest != nil && is("closed"):
-		return func(ctx context.Context) error { return s.observeClosed(ctx, ViaWebhook, repo, *d.PullRequest) }
-	case event == "check_suite" && d.CheckSuite != nil && is("completed"):
+	case event == "pull_request" && d.PullRequest != nil && d.PullRequest.Number > 0:
+		return func(ctx context.Context) error { return s.observePull(ctx, ViaWebhook, repo, d.PullRequest.Number) }
+	case event == "check_suite" && d.CheckSuite != nil:
 		return s.checks(repo, *d.CheckSuite)
-	case event == "check_run" && d.CheckRun != nil && is("completed"):
+	case event == "check_run" && d.CheckRun != nil:
 		return s.checks(repo, *d.CheckRun)
 	}
 	return nil

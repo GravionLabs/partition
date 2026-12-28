@@ -15,24 +15,9 @@ import (
 // the fixtures shows. One that is added to a description, or that a new fixture
 // shows, changes this list.
 var unshown = map[string][]string{
-	"default-v1":  {"checks>merged", "closed>handover", "closed>implement", "fix>merged", "handover>closed", "review>merged"},
-	"default-v2":  {"checks>handover", "checks>merged", "closed>handover", "closed>implement", "fix>merged", "handover>closed", "implement>checks", "merge>review", "new>implement", "review>merged"},
-	"default-v3":  {"checks>merged", "closed>checks", "closed>handover", "closed>implement", "closed>merged", "closed>review", "fix>merged", "handover>closed", "implement>checks", "merge>review", "new>implement", "review>merged"},
-	"default-v4":  {"checks>merged", "closed>checks", "closed>handover", "closed>implement", "closed>merged", "closed>review", "fix>merged", "handover>closed", "implement>checks", "merge>checks", "merge>implement", "new>implement", "review>merged"},
-	"default-v5":  {"checks>handover", "checks>merged", "closed>checks", "closed>handover", "closed>implement", "closed>merged", "closed>review", "fix>merged", "fix>review", "handover>checks", "handover>closed", "handover>implement", "handover>merged", "implement>checks", "implement>review", "merge>checks", "merge>implement", "new>implement", "review>fix", "review>merged"},
-	"default-v6":  {"checks>handover", "checks>merged", "closed>checks", "closed>handover", "closed>implement", "closed>merged", "closed>review", "fix>merged", "fix>repair", "handover>checks", "handover>closed", "handover>implement", "handover>merged", "implement>checks", "implement>repair", "implement>review", "merge>checks", "merge>fix", "merge>implement", "merge>merged", "merge>repair", "merge>review", "new>implement", "repair>fix", "repair>implement", "repair>merged", "review>merged"},
-	"default-v7":  {"checks>handover", "checks>merged", "closed>checks", "closed>handover", "closed>implement", "closed>merged", "closed>review", "fix>merged", "fix>repair", "handover>checks", "handover>closed", "handover>implement", "handover>merged", "implement>checks", "implement>repair", "implement>review", "merge>checks", "merge>fix", "merge>implement", "merge>merged", "merge>repair", "merge>review", "new>implement", "repair>fix", "repair>implement", "repair>merged", "review>merged"},
-	"default-v8":  {"checks>handover", "checks>merged", "closed>checks", "closed>handover", "closed>implement", "closed>merged", "closed>review", "fix>merged", "fix>repair", "handover>checks", "handover>closed", "handover>implement", "handover>merged", "implement>checks", "implement>repair", "implement>review", "merge>checks", "merge>fix", "merge>implement", "merge>merged", "merge>repair", "merge>review", "new>implement", "repair>fix", "repair>implement", "repair>merged", "review>merged"},
-	"default-v9":  {"checks>handover", "checks>merged", "closed>checks", "closed>handover", "closed>implement", "closed>merged", "closed>review", "fix>merged", "fix>repair", "handover>checks", "handover>closed", "handover>implement", "handover>merged", "implement>checks", "implement>repair", "implement>review", "merge>checks", "merge>fix", "merge>implement", "merge>merged", "merge>repair", "merge>review", "new>implement", "repair>fix", "repair>implement", "repair>merged", "review>merged"},
-	"default-v10": {"checks>handover", "checks>merged", "closed>checks", "closed>handover", "closed>implement", "closed>merged", "closed>review", "fix>merged", "fix>repair", "handover>checks", "handover>closed", "handover>implement", "handover>merged", "implement>checks", "implement>implement", "implement>merged", "implement>repair", "merge>checks", "merge>fix", "merge>implement", "merge>merged", "merge>repair", "merge>review", "repair>fix", "repair>implement", "repair>merged", "review>merged"},
-	"default-v11": {"checks>handover", "checks>merged", "closed>checks", "closed>handover", "closed>implement", "closed>merged", "closed>review", "fix>merged", "fix>repair", "handover>checks", "handover>closed", "handover>implement", "handover>merged", "implement>checks", "implement>implement", "implement>merged", "implement>repair", "merge>checks", "merge>fix", "merge>implement", "merge>merged", "merge>repair", "merge>review", "repair>fix", "repair>implement", "repair>merged", "review>merged"},
-	"default-v12": {"checks>handover", "checks>merged", "closed>checks", "closed>handover", "closed>implement", "closed>merged", "closed>review", "fix>merged", "fix>repair", "handover>checks", "handover>closed", "handover>implement", "handover>merged", "implement>checks", "implement>implement", "implement>merged", "implement>repair", "merge>checks", "merge>implement", "merge>merged", "merge>repair", "merge>review", "repair>fix", "repair>implement", "repair>merged", "review>merged"},
-	"default-v13": {"checks>handover", "checks>merged", "closed>checks", "closed>handover", "closed>implement", "closed>merged", "closed>review", "fix>merged", "fix>repair", "handover>checks", "handover>closed", "handover>implement", "handover>merged", "implement>checks", "implement>implement", "implement>merged", "implement>repair", "merge>checks", "merge>implement", "merge>merged", "merge>repair", "merge>review", "repair>fix", "repair>implement", "repair>merged", "review>merged"},
-	"default-v14": {"checks>handover", "checks>merged", "closed>checks", "closed>handover", "closed>implement", "closed>merged", "closed>review", "fix>merged", "fix>repair", "handover>checks", "handover>closed", "handover>implement", "handover>merged", "implement>checks", "implement>implement", "implement>merged", "implement>repair", "merge>checks", "merge>implement", "merge>merged", "merge>repair", "merge>review", "repair>fix", "repair>implement", "repair>merged", "review>merged"},
-	"default-v15": {"checks>handover", "checks>merged", "closed>checks", "closed>handover", "closed>implement", "closed>merged", "closed>review", "fix>merged", "fix>repair", "handover>checks", "handover>closed", "handover>implement", "handover>merged", "implement>checks", "implement>implement", "implement>merged", "implement>repair", "merge>checks", "merge>implement", "merge>merged", "merge>repair", "merge>review", "repair>fix", "repair>implement", "repair>merged", "review>merged"},
-	"default-v16": {"checks>handover", "checks>merged", "closed>checks", "closed>handover", "closed>implement", "closed>merged", "closed>review", "fix>merged", "fix>repair", "handover>checks", "handover>closed", "handover>implement", "handover>merged", "implement>checks", "implement>implement", "implement>merged", "implement>repair", "merge>checks", "merge>implement", "merge>merged", "merge>repair", "merge>review", "repair>fix", "repair>implement", "repair>merged", "review>merged"},
-	"default-v17": {"checks>handover", "checks>merged", "closed>checks", "closed>handover", "closed>implement", "closed>merged", "closed>review", "fix>merged", "fix>repair", "handover>checks", "handover>closed", "handover>implement", "handover>merged", "implement>checks", "implement>implement", "implement>merged", "implement>repair", "merge>checks", "merge>implement", "merge>merged", "merge>repair", "merge>review", "repair>fix", "repair>implement", "repair>merged", "review>merged"},
-	"default-v18": {"checks>handover", "checks>merged", "closed>checks", "closed>handover", "closed>implement", "closed>merged", "closed>review", "fix>merged", "fix>repair", "handover>checks", "handover>closed", "handover>implement", "handover>merged", "implement>checks", "implement>implement", "implement>merged", "implement>repair", "merge>checks", "merge>implement", "merge>merged", "merge>repair", "merge>review", "repair>fix", "repair>implement", "repair>merged", "review>merged"},
+	"default-v17": {"closed>handover", "closed>implement", "closed>merged", "closed>review", "fix>merged", "fix>repair", "handover>closed", "handover>implement", "handover>merged", "implement>merged", "implement>repair", "merge>implement", "merge>merged", "merge>repair", "merge>review", "repair>fix", "repair>implement", "repair>merged", "review>merged"},
+	"default-v18": {"closed>handover", "closed>implement", "closed>merged", "closed>review", "fix>merged", "handover>closed", "implement>merged", "merge>implement", "review>merged"},
+	"default-v19": {"closed>handover", "closed>implement", "closed>merged", "closed>review", "fix>merged", "handover>closed", "implement>merged", "merge>implement", "review>merged"},
 	"draft-v1":    {"handover>closed"},
 	"draft-v2":    {"handover>closed"},
 	"report-v1":   {"handover>closed"},
@@ -92,12 +77,8 @@ func TestClosedItemIsHandedOverOnAcceptance(t *testing.T) {
 
 func wellFormed(t *testing.T, f flow.Flow, d flow.Description) {
 	t.Helper()
-	var optional []string
-	if o, ok := f.(flow.OptionalSteps); ok {
-		optional = o.OptionalSteps()
-	}
 	steps := map[string]flow.Step{}
-	var off, roles []string
+	var roles []string
 	for _, s := range d.Steps {
 		if _, twice := steps[s.Name]; twice {
 			t.Errorf("step %s twice", s.Name)
@@ -114,18 +95,12 @@ func wellFormed(t *testing.T, f flow.Flow, d flow.Description) {
 			roles = append(roles, s.Role)
 		}
 		roles = append(roles, s.OtherRoles...)
-		if s.Optional {
-			off = append(off, s.Name)
-		}
 		if (s.Name == flow.StepNew) != (s.Kind == flow.StepKindStart) {
 			t.Errorf("step %s has the kind %s", s.Name, s.Kind)
 		}
 		if f.Name() == flow.NameRelease && (s.Kind == flow.StepKindPerson) != flow.ReleaseNeedsPerson(s.Name) {
 			t.Errorf("step %s: kind %s against ReleaseNeedsPerson", s.Name, s.Kind)
 		}
-	}
-	if !slices.Equal(sorted(off), sorted(optional)) {
-		t.Errorf("optional steps %v, the flow says %v", off, optional)
 	}
 	if !slices.Equal(sorted(roles), sorted(f.Roles())) {
 		t.Errorf("roles of the steps %v, the flow says %v", roles, f.Roles())

@@ -8,6 +8,9 @@ import (
 	"github.com/GravionLabs/partition/internal/store"
 )
 
+// latestDefault is the version a new item of the default flow starts on.
+var latestDefault = flow.Default{}.Version()
+
 // versionRoute gives the items labelled "trial" version v of the default flow
 // and the others version other.
 func versionRoute(v, other int) func(string, []string) (string, int, flow.Policy, error) {
@@ -23,8 +26,9 @@ func versionRoute(v, other int) func(string, []string) (string, int, flow.Policy
 // New items start on the version of their route, without one on the latest,
 // and open items stay on theirs.
 func TestAnItemStartsOnTheVersionOfItsRoute(t *testing.T) {
+	t.Parallel()
 	latest, _ := flow.Builtin().Latest("default")
-	e := newReactEnv(t, ReactorOptions{Route: versionRoute(4, 0)})
+	e := newReactEnv(t, ReactorOptions{Route: versionRoute(17, 0)})
 	accept := func(n int, labels ...string) {
 		t.Helper()
 		if err := e.tracker.AcceptLabeled(e.ctx, ref(n), labels); err != nil {
@@ -40,11 +44,11 @@ func TestAnItemStartsOnTheVersionOfItsRoute(t *testing.T) {
 	}
 	accept(7, "trial")
 	accept(8)
-	version(7, 4)
+	version(7, 17)
 	version(8, latest.Version())
 
 	r, err := NewReactor(ReactorOptions{
-		Store: e.store, Route: versionRoute(5, 3), Tracker: e.tracker, CodeHost: e.host, Now: e.clock.Now,
+		Store: e.store, Route: versionRoute(0, 17), Tracker: e.tracker, CodeHost: e.host, Now: e.clock.Now,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -54,17 +58,18 @@ func TestAnItemStartsOnTheVersionOfItsRoute(t *testing.T) {
 	e.finish(implement, `{"number":12,"head_commit":"`+headA+`"}`)
 	accept(9, "trial")
 	accept(10)
-	version(7, 4)
+	version(7, 17)
 	version(8, latest.Version())
-	version(9, 5)
-	version(10, 3)
+	version(9, latest.Version())
+	version(10, 17)
 }
 
 // The events before item.accepted are routed without the labels; the label
 // route of the acceptance still decides the version, also one without.
 func TestTheLabelsOfTheAcceptanceDecideTheVersion(t *testing.T) {
+	t.Parallel()
 	latest, _ := flow.Builtin().Latest("default")
-	e := newReactEnv(t, ReactorOptions{Route: versionRoute(0, 4)})
+	e := newReactEnv(t, ReactorOptions{Route: versionRoute(0, 17)})
 	if _, _, err := e.store.AppendEvent(e.ctx, store.NewEvent{
 		Source: "test", Key: "tick", Type: "tick", Item: new(ref(7)),
 	}); err != nil {

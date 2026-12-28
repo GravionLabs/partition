@@ -26,11 +26,6 @@ export const switches = [
     says: 'partition releases the issue that repairs a red base itself, and nobody has to accept it.',
   },
   {
-    key: 'red_base_revert',
-    label: 'Take back the merge that turned the base red',
-    says: 'partition reverts the merge that is proven to have turned the base red, and merges the revert without a review.',
-  },
-  {
     key: 'dependency_issues',
     label: 'Issues for dependency alerts',
     says: 'partition writes an issue for dependency alerts that stayed open.',

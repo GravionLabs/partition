@@ -50,8 +50,6 @@ The worker announces its name, its tags, its harnesses with their accounts, its 
 }
 ```
 
-A harness may say `"no_tools": true`: the worker runs a [session without tools](worker.md#a-session-without-tools) with it. A job that asks for one is given only to a harness that says so. A worker that does not know the field sends none, so it gets no such job; a dispatcher that does not know it ignores it.
-
 `version` is optional: the version of the worker's binary, 1 to 64 characters without control characters; another one is an invalid message. A worker that sends none is shown as unknown. A dispatcher that does not know the field ignores it ([order of an update](updating.md#update)).
 
 The answer names the user and the worker the token belongs to:
@@ -228,9 +226,6 @@ or one job with its lease:
 | `base` | the branch the work is meant for |
 | `tier`, `harness`, `model` | which agent runs the session; `model` is optional |
 | `result_schema` | the name of the expected result shape |
-| `no_tools` | optional: asks for a [session without tools](worker.md#a-session-without-tools), with `max_cost_usd`, the most it may spend (above 0, at most 1000), and `time_limit_seconds`, the longest it may run (1 to 86400); both are required in it |
-
-A job with `no_tools` carries no `github_token`, and [`token`](#token) answers the holder of its lease with status 404. Its `ref` and `base` name nothing the worker checks out. Its result is sent as that of any other job, with a fixed `summary` of the worker when it succeeded.
 
 `job.github_token` is there when the dispatcher has a [session app](github-app.md#the-session-app): a GitHub token of that app for `session.repo` alone, with what `session.role` needs, and `expires_at`, when it ends. A worker that does not know the field ignores it. When GitHub gives no token, the job is not handed out and stays in the queue.
 
@@ -280,7 +275,7 @@ Without the lease, with a lost one or for another job than that of the lease the
 { "protocol_version": 1, "status": "lease_lost" }
 ```
 
-A dispatcher without a session app answers a holder of the lease with status 404, as does any dispatcher for a job with `no_tools`, and one that got no token from GitHub with status 503; both are `{"error":"<message>"}`. A dispatcher of an earlier version does not have the route.
+A dispatcher without a session app answers a holder of the lease with status 404, and one that got no token from GitHub with status 503; both are `{"error":"<message>"}`. A dispatcher of an earlier version does not have the route.
 
 ## events
 
@@ -500,7 +495,7 @@ A result on a lease that no longer holds (an old fencing token, a released or ex
 
 | Shape | Fields |
 | :-- | :-- |
-| `pull_request` | `number`, `head_commit`, optional [`reproduction`](#reproduction) and [`conflict_files`](#files-that-conflicted) |
+| `pull_request` | `number`, `head_commit`, optional [`conflict_files`](#files-that-conflicted) |
 | `verdict` | `verdict` (`approve` or `changes`), `commit` (the reviewed commit), `findings` (each `text`, optional `path`, `line` and [`kind`](#kind-of-a-finding)), optional [`evidence`](#evidence), [`notes`](#notes-of-a-review), [`items` and `main_path`](#what-an-acceptance-tried), [`faults`](#faults-of-a-repair-session), [`repair_issue` and `red_cause`](#the-repair-of-a-red-base) |
 | `commits` | `branch`, `head_commit`, optional [`conflict_files`](#files-that-conflicted) |
 | `report` | `entries`, at most 3 and possibly none; each `kind` (`fault` or `improvement`), `subject` (200 characters), `events` (1 to 50 positions of the log, each once), `figure` (100), `direction` (`up` or `down`), `size` (100), `text` (1000) |
@@ -540,26 +535,13 @@ A result on a lease that no longer holds (an old fencing token, a released or ex
 
 `refine_answers` is the result of the task that works [the answers](flow.md#answers-in-the-collecting-issue) of a person into the texts of a refine run. It refuses any field it does not name ([`result-refine_answers.schema.json`](../schema/protocol/result-refine_answers.schema.json)). Beyond the schema, the texts are held to the rules of a `refinement`, each time with the name of the field, and no question or issue is named twice. The dispatcher also holds it to what the task was given: an entry for every open question, the text of every issue with an answered one, and no other issue than those of the run that have an answered question or are named in an answer.
 
-### Reproduction
-
-`reproduction` shows that the test of a bug fix fails without the fix. An implement session gives it when its prompt asks for it, as those of `default` v10 do for a policy with `reproduction: required` ([flow.md](flow.md#reproduction-of-a-bug)). It holds either the first three fields or `no_test`.
-
-| Field | Meaning |
-| :-- | :-- |
-| `test` | the name of the test |
-| `command` | the command that runs only this test |
-| `failure` | the failing line of its output without the fix |
-| `no_test` | why the bug cannot be shown by a test |
-
-The field is additive, and the protocol version stays 1: a dispatcher and a worker of the version before take a result with and without it. The shape is in `$defs/reproduction` of [`result-pull_request.schema.json`](../schema/protocol/result-pull_request.schema.json) and is **not enforced**, since a refused result would be lost; the flow takes another shape as missing.
-
 ### Files that conflicted
 
-`conflict_files`, in the shapes `commits` and `pull_request`, names the files that conflicted in the merges a session made. The worker fills it from git and drops what the session wrote there: it does each merge commit on the first parents between the commit the session started at and the head of its result (the latest 20) again with `git merge-tree`, which needs Git 2.38 or newer, and takes the files git names. It names at most 50 files, each once, sorted, and none without a conflict, after a rebase or with an older Git. The dispatcher cuts the list to 50 names of at most 1024 bytes before the log keeps it in `job.result`, and drops it from a result of another shape. The field is additive, and the protocol version stays 1: a result of a worker of the version before names no file and is taken. The shape is **not enforced**, as that of `reproduction`.
+`conflict_files`, in the shapes `commits` and `pull_request`, names the files that conflicted in the merges a session made. The worker fills it from git and drops what the session wrote there: it does each merge commit on the first parents between the commit the session started at and the head of its result (the latest 20) again with `git merge-tree`, which needs Git 2.38 or newer, and takes the files git names. It names at most 50 files, each once, sorted, and none without a conflict, after a rebase or with an older Git. The dispatcher cuts the list to 50 names of at most 1024 bytes before the log keeps it in `job.result`, and drops it from a result of another shape. The field is additive, and the protocol version stays 1: a result of a worker of the version before names no file and is taken. The shape is **not enforced**, since a refused result would be lost.
 
 ### Evidence
 
-`evidence` is a list with one entry per acceptance criterion. A session gives it when its prompt asks for it, as the reviews of `default` v6 do ([flow.md](flow.md#evidence-of-a-review)).
+`evidence` is a list with one entry per acceptance criterion. A session gives it when its prompt asks for it, as the reviews of `default` do ([flow.md](flow.md#evidence-of-a-review)).
 
 | Field of an entry | Meaning |
 | :-- | :-- |
@@ -568,7 +550,6 @@ The field is additive, and the protocol version stays 1: a dispatcher and a work
 | `test` | the name of the test that shows it; `test` or `path` is required |
 | `path`, `symbol` | the file and the function, type or section in it that meets it |
 | `note` | what was run, whether a new test failed without the change, what could not be run |
-| `pictures` | the pictures the review looked at, as links or paths on `partition/pictures`; asked for when the policy needs [pictures](flow.md#pictures-of-a-change) |
 
 The field is additive: a result without it stays valid, and the protocol version stays 1. The shape is in `$defs/evidence` of [`result-verdict.schema.json`](../schema/protocol/result-verdict.schema.json) and is **not enforced**: a dispatcher takes a result whose evidence has another shape and stores it as it is, and a worker sends it unchanged. A worker drops a refused result, so a check here would lose the verdict; what the evidence is worth is for the flow to say.
 
@@ -604,7 +585,7 @@ The field is additive, and the protocol version stays 1: a result of a worker of
 
 ### Kind of a finding
 
-`kind` says what a finding is about, so findings can be counted. It is optional. A session gives it when its prompt asks for it, as the reviews of `default` v8 do ([flow.md](flow.md#kind-of-a-finding)), and takes the first that fits:
+`kind` says what a finding is about, so findings can be counted. It is optional. A session gives it when its prompt asks for it, as the reviews of `default` do ([flow.md](flow.md#kind-of-a-finding)), and takes the first that fits:
 
 | `kind` | A finding of it | Example |
 | :-- | :-- | :-- |
@@ -816,7 +797,7 @@ partition dispatch --listen 192.168.1.10:8443 --config partition.yaml --cert dis
 - **TLS.** `cert init` makes a self-signed ECDSA P-256 certificate for one host name or IP address, valid for five years, and never overwrites a file. It prints the fingerprint as `sha256:<64 hex digits>` of the certificate; workers pin it. TLS 1.3 only, and HTTP/1.1 only, so a stalled reader of the event stream holds a connection of its own, which the dispatcher can close.
 - **Listener.** `--listen` is required and names a host: an address without a host or with `0.0.0.0` or `::` is refused.
 - **Configuration.** `--config` is `partition.yaml` ([configuration.md](configuration.md)): the flows, routes and policies, `request_timeout` (default 30 s) and the optional `github` section. The repositories and their users are not in it but [in the store](configuration.md#settings-in-the-store). An unknown key, or an unknown name of a flow, role, gate or prompt file, is refused. `partition config check <file>` runs the same checks. The database URL stays in `PARTITION_DATABASE_URL`.
-- **GitHub.** With a `github` section it is also the event source of GitHub ([github-app.md](github-app.md)): the reader, and with a webhook secret the endpoint `POST /webhooks/github`. `--reconcile <interval>` overrides `github.reconcile`.
+- **GitHub.** With a `github` section it is also the event source of GitHub ([github-app.md](github-app.md)): the reader, and with a webhook secret the endpoint `POST /webhooks/github` or with `github.ingress: deliveries` the [delivery log](github-app.md#the-delivery-log) of the app. `--reconcile <interval>` overrides `github.reconcile`.
 - **Identity.** User and worker come from the token, never from a body; the `name` of `register` is informational.
 - **Timeouts.** Every request, also of a mounted handler, is bounded by `request_timeout` and answered 503 past it, but for the [event stream](read.md#the-stream-stays-open), which stays open.
 - **Expiry.** A background loop runs `ExpireLeases` every 10 s; an error is logged and the loop keeps running.

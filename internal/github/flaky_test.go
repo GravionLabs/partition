@@ -19,7 +19,9 @@ const (
 	runsPath   = "/commits/" + sha1 + "/check-runs?filter=latest&per_page=100"
 )
 
+// suites ends the checks of pull request 9.
 func suites(f *fake, conclusion string) {
+	f.set("/pulls/9", pullJSON(9, "open", sha1))
 	f.set(suitesPath, m{"check_suites": []m{{"status": "completed", "conclusion": conclusion, "latest_check_runs_count": 1}}})
 }
 
@@ -65,7 +67,7 @@ func TestChecksCompletedNamesTheChecksThatFailed(t *testing.T) {
 	if got[0].Failed[0] != want || got[0].Failed[1].Name != "e2e" {
 		t.Errorf("failed %+v", got[0].Failed[:2])
 	}
-	equal(t, log.keys(), "checks.completed "+repo+"#9/checks/"+sha1+"/failure")
+	equal(t, log.keys(), opened9, "checks.completed "+repo+"#9/checks/"+sha1+"/failure")
 }
 
 func TestAFailedReadOfTheNamesDoesNotHoldBackTheEvent(t *testing.T) {
@@ -73,8 +75,8 @@ func TestAFailedReadOfTheNamesDoesNotHoldBackTheEvent(t *testing.T) {
 	suites(f, "failure")
 	s, log := newSource(t, f)
 	checksDone(t, s)
-	equal(t, log.keys(), "checks.completed "+repo+"#9/checks/"+sha1+"/failure")
-	if raw := string(log.events[0].Payload); strings.Contains(raw, "failed_checks") {
+	equal(t, log.keys(), opened9, "checks.completed "+repo+"#9/checks/"+sha1+"/failure")
+	if raw := string(log.events[1].Payload); strings.Contains(raw, "failed_checks") {
 		t.Errorf("payload %s", raw)
 	}
 }
@@ -99,9 +101,9 @@ func TestACheckThatFailedAndPassedOnOneCommitIsFlakyOnce(t *testing.T) {
 	checksDone(t, s)
 	failure := "checks.completed " + repo + "#9/checks/" + sha1 + "/failure"
 	success := "checks.completed " + repo + "#9/checks/" + sha1 + "/success"
-	equal(t, log.keys(), failure, success, "check.flaky "+repo+"#0/check.flaky/"+sha1+"/test")
+	equal(t, log.keys(), opened9, failure, success, "check.flaky "+repo+"#0/check.flaky/"+sha1+"/test")
 	got := payload[events.FlakyCheck](t, log, events.CheckFlaky)
-	want := events.FlakyCheck{Repo: repo, Check: "test", URL: "https://github.com/run/test", Commit: sha1, Pull: 9}
+	want := events.FlakyCheck{Repo: repo, Check: "test", URL: "https://github.com/run/test", Commit: sha1, Pull: 9, Item: 7}
 	if len(got) != 1 || got[0] != want {
 		t.Errorf("%+v, want %+v", got, want)
 	}

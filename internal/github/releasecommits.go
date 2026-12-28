@@ -16,7 +16,7 @@ const releaseCommitsQuery = `query($owner:String!,$name:String!,$ref:String!,$af
 head:ref(qualifiedName:$ref){target{oid}}
 defaultBranchRef{compare(headRef:$ref){commits(first:100,after:$after){pageInfo{hasNextPage endCursor}
 nodes{oid parents(first:1){nodes{oid}}
-statusCheckRollup{contexts{checkRunCountsByState{state count} statusContextCountsByState{state count}}}
+statusCheckRollup{` + contextsQuery + `}
 ` + suitesQuery + `
 associatedPullRequests(first:10){nodes{number merged body headRefName baseRefName headRepository{nameWithOwner}}}}}}}}}`
 

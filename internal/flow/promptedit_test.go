@@ -15,8 +15,7 @@ func TestTheRolesWithAPromptHaveADefaultThatPasses(t *testing.T) {
 	}
 	// What a flow adds to a prompt is no role, but it has a name to change it by.
 	names := PromptNames(Builtin())
-	for _, part := range []string{"check", "evidence", "kind", "conflict", "repeat-review", "reproduction", "reproduction-review",
-		"pictures", "pictures-review", "report-again", "breakdown-again"} {
+	for _, part := range []string{"check", "evidence", "kind", "conflict", "repeat-review", "report-again", "breakdown-again"} {
 		if slices.Contains(roles, part) || !slices.Contains(names, part) {
 			t.Errorf("%s is a role, or no prompt a person changes", part)
 		}
@@ -49,7 +48,7 @@ func TestAPromptThatCannotServeIsRefused(t *testing.T) {
 	for name, c := range map[string]struct{ part, text, want string }{
 		"another field":       {partEvidence, strings.ReplaceAll(strings.ReplaceAll(evidence, `"met"`, `"done"`), "`met`", "`done`"), "the prompt of evidence does not ask for met of the result"},
 		"a field as a word":   {partKind, "Say the kind of each finding.", "does not ask for kind of the result"},
-		"several":             {partReproduction, "Give `reproduction` with `test`.", "does not ask for command, failure, no_test of the result"},
+		"several":             {partEvidence, "Give `evidence` with `criterion` and `met`.", "does not ask for test, path of the result"},
 		"a placeholder":       {partRepeatReview, "Look at what changed since {commit}.", "the prompt of repeat-review lacks {base}"},
 		"the reason of a try": {partEvidenceAgain, "Again.", "the prompt of evidence-again lacks {reason}"},
 		"the count":           {partReportAgain, "Look at your findings again.", "the prompt of report-again lacks {count}"},
@@ -74,7 +73,7 @@ func TestAJobNamesTheVersionOfItsPrompt(t *testing.T) {
 	policy.PromptVersions = map[string]int64{RoleImplement: 41}
 	d := Default{}.Decide(Item{Repo: "acme/widgets", Number: 7, Step: StepNew},
 		Event{Position: 1, Type: EventItemAccepted, Payload: []byte(`{"number":7}`)}, policy)
-	if len(d.Jobs) != 1 || d.Jobs[0].PromptVersion != 41 || d.Jobs[0].Prompt != "Stored for 7." {
+	if len(d.Jobs) != 1 || d.Jobs[0].PromptVersion != 41 || !strings.HasPrefix(d.Jobs[0].Prompt, "Stored for 7.\n") {
 		t.Fatalf("jobs %+v", d.Jobs)
 	}
 	if err := Check(Item{Repo: "acme/widgets", Number: 7, Step: StepNew}, policy, d); err != nil {

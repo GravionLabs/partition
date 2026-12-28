@@ -9,22 +9,6 @@
     "head_commit": { "$ref": "common.schema.json#/$defs/commit" },
     "conflict_files": {
       "description": "The files that conflicted in the merges of the session, as the worker asks git, at most 50; a worker of an older version names none. The shape is not enforced, so a result is never refused for it: the dispatcher keeps names only and cuts the list."
-    },
-    "reproduction": {
-      "description": "What an implement session shows of a bug, in the shape of $defs/reproduction. That shape is not enforced: a worker drops a result that is refused, so a result is never refused for its reproduction. The flow takes a reproduction of another shape as missing."
-    }
-  },
-  "$defs": {
-    "reproduction": {
-      "description": "The test that fails without the fix, or why the bug cannot be shown by a test.",
-      "type": "object",
-      "anyOf": [{ "required": ["test", "command", "failure"] }, { "required": ["no_test"] }],
-      "properties": {
-        "test": { "type": "string", "minLength": 1 },
-        "command": { "type": "string", "minLength": 1 },
-        "failure": { "type": "string", "minLength": 1 },
-        "no_test": { "type": "string", "minLength": 1 }
-      }
     }
   }
 }

@@ -15,15 +15,14 @@ Label names are compared without case, except the prefix `needs:`, which is writ
 | `ready` | reads it; `issue ready` adds it, [`item revert`](github-app.md#taking-a-merge-back) removes it | the default accept label: `settings labels --accept`, per repository `settings repo set --accept-label` ([configuration](configuration.md#repositories-and-labels)) | the issue may be accepted, together with its ready mark. With another accept label, `item revert` removes that one and `ready` |
 | `interactive` | reads | a default skip label: `settings labels --skip`, per repository `--skip-labels` | the issue is not accepted, and an accepted one is taken back |
 | `needs-decision` | reads | as `interactive` | as `interactive` |
+| `needs-refinement` | reads | as `interactive`; may be the [refine label](refinement.md) all the same | as `interactive` |
 | `partition:plan` | reads and removes | per repository `--plan-issues` switches it on, `--plan-label` names it | asks for a [plan](flow.md#planning-an-issue) of the issue as it is written; needs no accept label |
 | `partition:breakdown` | reads and removes | per repository `--breakdown-issues` switches it on, `--breakdown-label` names it | on an open Feature, starts its [breakdown](flow.md#starting-a-breakdown-with-a-label); needs no accept label; only a person with triage rights on GitHub can set it |
 | `partition:refine` | reads | per repository `--refine-issues` switches it on, `--refine-label` names it, `--refine-on-label` and `--refine-at` [start runs](flow.md#runs-that-start-by-themselves) | collects the open PBIs and bugs of a [refine run](flow.md#refine-runs); setting it starts nothing unless the repository has `--refine-on-label` ([runs that start by themselves](flow.md#runs-that-start-by-themselves)), and the label stays |
 | `partition:refinement` | adds and reads | fixed | marks the [collecting issue](github-app.md#the-collecting-issue) of a refine run; an issue with it is never accepted |
 | `needs:<tag>` | reads | fixed prefix; the tags of a worker are in its [`worker.yaml`](worker.md) | only a worker with that tag takes the sessions of the item |
-| `flow:risky` | reads | fixed; its route in `partition.yaml` | [chooses a kind](#labels-that-choose-a-kind-of-work); without a route the issue is refused |
-| `flow:bug` | reads | as `flow:risky` | [chooses a kind](#labels-that-choose-a-kind-of-work) |
-| `flow:docs` | reads | as `flow:risky` | [chooses a kind](#labels-that-choose-a-kind-of-work) |
-| `flow:research` | reads | as `flow:risky` | [chooses a kind](#labels-that-choose-a-kind-of-work): a question, answered by the [report flow](flow.md#the-report-flow) |
+| `flow:bug` | reads | fixed; its route in `partition.yaml` | [chooses a kind](#labels-that-choose-a-kind-of-work) |
+| `flow:research` | reads | as `flow:bug` | [chooses a kind](#labels-that-choose-a-kind-of-work): a question, answered by the [report flow](flow.md#the-report-flow); without a route the issue is refused |
 | `flow:review` | reads | fixed | in the [report flow](flow.md#the-report-flow) the session reviews an application (role `review-app`) instead of researching a question |
 | `agent:handover` | adds and removes | fixed | the item was [handed over](handover.md) to a person |
 | `partition:proposal` | adds and reads | fixed | a [proposal](github-app.md#proposals) partition wrote, or a [sub-issue of a breakdown](flow.md#the-sub-issues-of-a-breakdown); it releases nothing and cannot be the accept label |
@@ -32,21 +31,22 @@ Label names are compared without case, except the prefix `needs:`, which is writ
 | `pbi` | adds and reads | fixed | a sub-issue with this label, or with `[PBI]` in its title, counts for the release of a Feature that is required. partition sets it on the [sub-issues of a breakdown](flow.md#the-sub-issues-of-a-breakdown) |
 | `dependencies` | adds | fixed | an issue about [dependency alerts](github-app.md#dependency-alerts) |
 
-A [route](configuration.md#example) may also name any label, in `label` of an entry of `routes` in `partition.yaml`. It has no default: the person who runs the instance chooses it, and the first route that matches the labels at the acceptance wins. Names that start with `flow:` are a convention for such labels, as `flow:bug` or `flow:research`; partition gives the prefix no meaning of its own beyond the [five labels of a kind](#labels-that-choose-a-kind-of-work).
+A [route](configuration.md#example) may also name any label, in `label` of an entry of `routes` in `partition.yaml`. It has no default: the person who runs the instance chooses it, and the first route that matches the labels at the acceptance wins. Names that start with `flow:` are a convention for such labels, as `flow:bug` or `flow:research`; partition gives the prefix no meaning of its own beyond the [three labels of a kind](#labels-that-choose-a-kind-of-work).
 
 ### Labels that choose a kind of work
 
-The labels `flow:risky`, `flow:bug`, `flow:docs`, `flow:research` and `flow:review` each name a kind, built by a [route](configuration.md#example) with that label.
+The labels `flow:bug`, `flow:research` and `flow:review` each name a kind, built by a [route](configuration.md#example) with that label.
 
 | Labels of the issue | What happens |
 | :-- | :-- |
-| two or three of `flow:risky`, `flow:bug` and `flow:docs` | the stricter one wins, in the order risky, bug, docs, whatever the order of the routes |
-| `flow:research` or `flow:review` with any other of the five, also with each other | refused |
-| `flow:risky`, `flow:research` or `flow:review` without a route of its label that the issue reaches | refused: the default would merge without a person, or write code for a question |
-| `flow:bug` or `flow:docs` without a route | the route the other labels give, mostly the default |
+| `flow:research` or `flow:review` with any other of the three, also with each other | refused |
+| `flow:research` or `flow:review` without a route of its label that the issue reaches | refused: the default would write code for a question |
+| `flow:bug` without a route | the route the other labels give, mostly the default |
 | `flow:research` or `flow:review` without a [`Cost limit:`](#lines) line that parses | refused |
 
 A refused issue is not accepted: no session starts and nothing is counted. partition comments once with the reason and lists it at [`/v1/intake`](read.md) with the code `kind_refused`. Once a person removes the label or writes the line (and marks the changed text ready again), the next read accepts it. The labels and the route are judged when an item is first taken; one that was taken keeps the kind it started with, and only a report still needs its cost limit line in a changed text.
+
+`flow:docs` and `flow:risky` were labels of a kind and are none any more. An issue with one of them is taken like an issue with any label partition does not know: by the route its other labels give, mostly the default. A route of `partition.yaml` that names one of them still applies, as for every label.
 
 ## Lines
 
@@ -110,7 +110,7 @@ The comment of a [handover](handover.md) has no mark.
 
 ## An example
 
-A bug fix that shows its test fails without the fix, in a repository with the accept label `ready` and the route `{label: "flow:bug", policy: bug}` to a policy with [`reproduction` set to `required`](configuration.md#limits-of-a-flow).
+A bug fix, in a repository with the accept label `ready` and the route `{label: "flow:bug", policy: bug}` to a policy with [limits of its own](configuration.md#limits-of-a-flow).
 
 Title: `[PBI] fix: the export drops the last row`
 
@@ -156,8 +156,7 @@ A label chooses the [kind of work](../GLOSSARY.md#kind-of-work): through a route
 | Kind | Label | Flow | What differs from the default | Who merges | Built or planned |
 | :-- | :-- | :-- | :-- | :-- | :-- |
 | Delivery | none: the default route | [`default`](flow.md#the-default-flow) | nothing | partition, after the review approved the commit and the checks are green; a person when it changes [workflow files](github-app.md#workflow-files) | built |
-| Bug fix with a reproduction | a route, as `flow:bug` | `default` | reproduction `required`: the session [names a test that fails without the fix](flow.md#reproduction-of-a-bug), the review checks it | as a delivery | built |
-| Without a review | a route | `default` | `steps: {review: off}`: no review and no fix session | a person | built |
+| Bug fix | a route, as `flow:bug` | `default` | the policy of the route, such as another budget or tier | as a delivery | built |
 | Draft | a route, as `draft` | [`draft`](flow.md#the-draft-flow) | one session opens a pull request | a person | built |
 | Question | `flow:research`, with a route to the flow | [`report`](flow.md#the-report-flow) | a session researches, a second checks the findings, the answer is a comment and the issue is closed. The issue needs a `Cost limit:` line | nobody: there is no pull request | built |
 | Review of an application | `flow:review`, with a route to the flow | `report` | as a question, with the role `review-app` | nobody | built |

@@ -41,6 +41,7 @@ func (e *reactEnv) mergedBy(number, pull int, commit string) {
 }
 
 func TestMergedItemsAreThoseMergedSinceAndNotTakenBack(t *testing.T) {
+	t.Parallel()
 	e := newReactEnv(t, ReactorOptions{})
 	e.accepted(1, "old")
 	e.mergedBy(1, 11, strings.Repeat("1", 40))
@@ -116,6 +117,7 @@ func (e *reactEnv) scriptedBy(job *store.ClaimedJob, harness string) (prompt str
 }
 
 func TestAnAcceptanceTriesWhatWasMergedAndTheNextStartsThere(t *testing.T) {
+	t.Parallel()
 	e := newReactEnv(t, ReactorOptions{TaskPolicy: configured}, "browser")
 	now := e.clock.Now()
 	if since, err := AcceptanceSince(e.ctx, e.store, repo, now); err != nil || !since.Equal(now.Add(-AcceptanceSpan)) {
@@ -172,6 +174,7 @@ func TestAnAcceptanceTriesWhatWasMergedAndTheNextStartsThere(t *testing.T) {
 }
 
 func TestAnAcceptanceThatFailedDoesNotMoveThePoint(t *testing.T) {
+	t.Parallel()
 	e := newReactEnv(t, ReactorOptions{TaskPolicy: configured})
 	if _, _, err := StartTask(e.ctx, e.store, flow.Builtin(), TaskRequest{Kind: flow.KindAcceptance, Repo: repo}); err != nil {
 		t.Fatal(err)

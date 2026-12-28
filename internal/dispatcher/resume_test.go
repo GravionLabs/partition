@@ -58,6 +58,7 @@ func (e *reactEnv) refused(user, want string) {
 }
 
 func TestAnItemGivenBackIsReviewedAndMerged(t *testing.T) {
+	t.Parallel()
 	e := newReactEnv(t, repairOff())
 	e.handOver(flow.RoleReview)
 	e.none()
@@ -106,9 +107,7 @@ func TestAnItemGivenBackIsReviewedAndMerged(t *testing.T) {
 	}
 	var kinds []string
 	for _, w := range e.tracker.Writes() {
-		if w.Kind != fake.WriteMirror {
-			kinds = append(kinds, w.Kind)
-		}
+		kinds = append(kinds, w.Kind)
 	}
 	if want := []string{fake.WriteHandover, fake.WriteResume}; !reflect.DeepEqual(kinds, want) {
 		t.Errorf("tracker writes %v, want %v", kinds, want)
@@ -116,6 +115,7 @@ func TestAnItemGivenBackIsReviewedAndMerged(t *testing.T) {
 }
 
 func TestTheStateSaysSinceWhenAnItemIsHandedOver(t *testing.T) {
+	t.Parallel()
 	e := newReactEnv(t, repairOff())
 	read := func() protocol.ReadItem {
 		t.Helper()
@@ -167,6 +167,7 @@ func TestTheStateSaysSinceWhenAnItemIsHandedOver(t *testing.T) {
 }
 
 func TestAnItemWithoutAPullRequestStartsAgain(t *testing.T) {
+	t.Parallel()
 	e := newReactEnv(t, repairOff())
 	e.handOver(flow.RoleImplement)
 	if err := e.resume("owner"); err != nil {
@@ -182,6 +183,7 @@ func TestAnItemWithoutAPullRequestStartsAgain(t *testing.T) {
 }
 
 func TestAPullRequestAPersonMergesEndsTheItem(t *testing.T) {
+	t.Parallel()
 	e := newReactEnv(t, repairOff())
 	e.handOver(flow.RoleReview)
 	if _, err := e.host.Merge(e.ctx, repo, 12, headA, "squash"); err != nil {
@@ -195,6 +197,7 @@ func TestAPullRequestAPersonMergesEndsTheItem(t *testing.T) {
 }
 
 func TestAResumeIsRefusedWithAReason(t *testing.T) {
+	t.Parallel()
 	t.Run("no grant", func(t *testing.T) {
 		e := newReactEnv(t, repairOff())
 		e.handOver(flow.RoleImplement)

@@ -38,6 +38,7 @@ func readTaskOf(t *testing.T, state protocol.ReadState, ref store.ItemRef) proto
 }
 
 func TestAFailedTaskIsOvertakenByANewerOneForTheSameWork(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, readOptions())
 	e.worker("owner", "mac", 2, repo)
 	const other = "owner/other"
@@ -89,6 +90,7 @@ func TestAFailedTaskIsOvertakenByANewerOneForTheSameWork(t *testing.T) {
 }
 
 func TestAFailedSyncIsSettledWithItsReleasePullRequest(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, readOptions())
 	e.worker("owner", "mac", 2, repo)
 	record := func(typ, key string) {
@@ -124,6 +126,7 @@ func TestAFailedSyncIsSettledWithItsReleasePullRequest(t *testing.T) {
 }
 
 func TestAPersonDismissesAFailedTask(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, readOptions())
 	e.worker("owner", "mac", 2, repo)
 	e.token("someone", "pc", "someone/else")
@@ -174,6 +177,7 @@ func TestAPersonDismissesAFailedTask(t *testing.T) {
 }
 
 func TestADismissalOfTheWebAppHasTheRightsOfAGiveBack(t *testing.T) {
+	t.Parallel()
 	e := newPeopleEnv(t, Options{})
 	owner := e.access("owner", "hand")
 	failed := e.taskIn(repo, flow.KindAcceptance, flow.StepFailed, "a", "")

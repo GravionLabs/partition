@@ -44,6 +44,7 @@ func (e *reactEnv) dropped(stop string) *events.CommentDropped {
 }
 
 func TestAnOwedCommentIsWrittenOnceAndOnlyWhileThePullRequestIsOpen(t *testing.T) {
+	t.Parallel()
 	e := newReactEnv(t, syncOptions(0))
 	open, closed := e.owed(3), e.owed(4)
 	e.host.SetReleaseOpen(repo, 4, false)
@@ -69,6 +70,7 @@ func TestAnOwedCommentIsWrittenOnceAndOnlyWhileThePullRequestIsOpen(t *testing.T
 }
 
 func TestACommentThatIsRefusedForGoodIsNotTriedAgainAndShownInTheState(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		code    string
 		failure error
@@ -126,6 +128,7 @@ func TestACommentThatIsRefusedForGoodIsNotTriedAgainAndShownInTheState(t *testin
 }
 
 func TestTheStateNamesNoCommentOfAClosedPullRequestAndEachPullRequestOnce(t *testing.T) {
+	t.Parallel()
 	e := newReactOn(t, newEnv(t, readOptions()), syncOptions(0))
 	e.owed(4)
 	e.host.SetReleaseOpen(repo, 4, false)
@@ -141,6 +144,7 @@ func TestTheStateNamesNoCommentOfAClosedPullRequestAndEachPullRequestOnce(t *tes
 }
 
 func TestACommentIsTriedAgainAfterARateLimit(t *testing.T) {
+	t.Parallel()
 	e := newReactEnv(t, syncOptions(0))
 	stop := e.owed(3)
 	e.host.FailComments(&github.RateLimitError{Quota: "core", Reset: e.clock.Now().Add(time.Minute)})

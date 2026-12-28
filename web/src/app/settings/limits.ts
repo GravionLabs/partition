@@ -14,14 +14,14 @@ const role = (key: string): string | null => /^roles\.(.+)\.tier$/.exec(key)?.[1
 
 type Roles = Record<string, { tier?: string }>;
 
-/** The text of a set key; undefined for one that is not set. A list has a line per entry. */
+/** The text of a set key; undefined for one that is not set. */
 export function setText(value: LimitsValue, key: string): string | undefined {
   const of = role(key);
   const raw = of === null ? value?.[key] : (value?.['roles'] as Roles | undefined)?.[of]?.tier;
   if (raw === undefined || raw === null) {
     return undefined;
   }
-  return Array.isArray(raw) ? raw.join('\n') : String(raw);
+  return String(raw);
 }
 
 /** The text of the value in force: the set one, else the default. */
@@ -75,13 +75,6 @@ function parse(key: ReadLimitKey, text: string): { value: unknown } | { error: s
       return /^([01]\d|2[0-3]):[0-5]\d$/.test(text)
         ? { value: text }
         : { error: 'Give a time of day, HH:MM.' };
-    case 'list':
-      return {
-        value: text
-          .split('\n')
-          .map((line) => line.trim())
-          .filter(Boolean),
-      };
     default:
       return { value: text };
   }
@@ -141,8 +134,6 @@ const labels: Record<string, string> = {
   checks_timeout_minutes: 'Wait for the checks, in minutes',
   base_timeout_minutes: 'Wait for a red base, in minutes',
   repeat_review: 'Review after a fix',
-  reproduction: 'Reproduction of a fault',
-  pictures: 'Paths that need pictures',
   tier: 'Tier',
   run_cost_usd: 'Cost of one task in USD',
   week_cost_usd: 'Cost of 7 days in USD',
@@ -190,7 +181,7 @@ export function describeLimits(value: unknown): string[] {
   const lines = Object.entries(set).flatMap(([key, v]) =>
     key === 'roles'
       ? Object.entries(v as Roles).map(([of, r]) => `${labelOf(`roles.${of}.tier`)}: ${r.tier}`)
-      : [`${labelOf(key)}: ${Array.isArray(v) ? v.join(', ') : v}`],
+      : [`${labelOf(key)}: ${v}`],
   );
   return lines.length ? lines : ['Every value has its default'];
 }

@@ -413,6 +413,7 @@ func (s *Store) ReadState(ctx context.Context, reader Reader, repoUsers map[stri
 					WHEN i.step = 'handover' AND (SELECT e.type FROM events e
 						WHERE e.item_repo = i.repo AND e.item_number = i.number AND e.item_kind = i.kind AND e.source = $5 AND e.type IN ($6, $10)
 						ORDER BY e.position DESC LIMIT 1) = $10 THEN $9
+					WHEN i.step = 'handover' AND `+ofReplay("i.repo", "i.number")+` THEN $11
 					WHEN i.step = 'new' AND (SELECT e.type FROM events e
 						WHERE e.item_repo = i.repo AND e.item_number = i.number AND e.item_kind = i.kind AND e.source = $5 AND e.type IN ($6, $7)
 						ORDER BY e.position DESC LIMIT 1) = $7 THEN $9
@@ -430,7 +431,7 @@ func (s *Store) ReadState(ctx context.Context, reader Reader, repoUsers map[stri
 			WHERE i.kind = 'issue' AND `+itemVisible+`
 			ORDER BY i.repo, i.number`, reader.All, reader.User, users, SourceDispatcher, SourceGitHub, EventItemAccepted,
 			EventItemWithdrawn, protocol.InactiveRepo, protocol.InactiveWithdrawn,
-			EventItemClosed)
+			EventItemClosed, protocol.InactiveReplay)
 		if err != nil {
 			return err
 		}
@@ -445,25 +446,7 @@ func (s *Store) ReadState(ctx context.Context, reader Reader, repoUsers map[stri
 			return err
 		}
 
-		rows, err = tx.Query(ctx, `
-			SELECT j.id, j.args->>'repo', (j.args->>'number')::integer, j.args->>'user',
-				j.args->'session'->>'role', j.created_at,
-				ARRAY(SELECT jsonb_array_elements_text(j.args->'needs'))
-			FROM river_job j
-			LEFT JOIN items i ON i.repo = j.args->>'repo' AND i.number = (j.args->>'number')::integer AND i.kind = 'issue'
-			LEFT JOIN users u ON u.id = i.owner_user_id
-			WHERE j.kind = $4 AND j.state = 'available' AND `+jobItemKind+` = 'issue'
-				AND ($1 OR (j.args->>'user' = $2 AND coalesce(u.name, $3::jsonb ->> lower(j.args->>'repo')) = $2))
-			ORDER BY j.id`, reader.All, reader.User, users, JobKind)
-		if err != nil {
-			return err
-		}
-		state.WaitingJobs, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (WaitingJob, error) {
-			var j WaitingJob
-			err := row.Scan(&j.JobID, &j.Item.Repo, &j.Item.Number, &j.User, &j.Role, &j.Since, &j.Needs)
-			return j, err
-		})
-		if err != nil {
+		if state.WaitingJobs, err = readWaitingJobsTx(ctx, tx, reader, users); err != nil {
 			return err
 		}
 		pauses, day, queue, err := s.judgeQueueTx(ctx, tx, work, now)

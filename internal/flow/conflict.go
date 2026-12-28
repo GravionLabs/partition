@@ -19,19 +19,6 @@ func (d *decider) conflictJob(findings string) (Job, bool) {
 	return job, ok
 }
 
-// conflictOfV1 follows a merge v1 found refused for a conflict: the session
-// counts against the budget.
-func (d *decider) conflictOfV1() Decision {
-	d.leaveMerge()
-	d.beginFix(d.st.Head, false)
-	job, ok := d.conflictJob("- the pull request conflicts with " + d.policy.Base + "; merge " + d.policy.Base +
-		" into " + d.st.Branch + " and resolve the conflict\n")
-	if !ok {
-		return d.handover(CodeNoPrompt, "the policy has no prompt for the "+RoleFix+" session")
-	}
-	return d.session(StepFix, job)
-}
-
 // solveConflict starts a session that brings the base into the branch. It
 // counts against the conflict budget: other merges caused it, not the work.
 func (d *decider) solveConflict() Decision {

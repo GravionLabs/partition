@@ -24,7 +24,7 @@ import {
   ownLabels,
 } from './repository';
 import { switches } from './repository-switches';
-import { groups, sectionChanges } from './repository-groups';
+import { groups } from './repository-groups';
 import { chosen, pick } from '../../testing/select';
 import { acceptNotes, describeLabels, inForce } from './labels';
 import { saveWithin } from './setting-save';
@@ -1174,23 +1174,6 @@ describe('the repositories on the page', () => {
     expect(text(sheet())).toContain('Overridden, instead of partition:refine (default)');
   });
 
-  it('keeps the minutes before a merge is taken back within their bounds', async () => {
-    dispatcher.settings = [shop({ red_base_revert: true })];
-    await openShop('disturbances');
-    const minutes = () => box('red_base_revert_after');
-
-    expect(minutes().closest('hx-input-number')).not.toBeNull();
-    expect(described(minutes())).toContain('In force: 60 (default)');
-    await type(minutes(), '0');
-    expect(minutes().value).toBe('1');
-    await type(minutes(), '20000');
-    expect(minutes().value.replace(/\D/g, '')).toBe('10080');
-    await change();
-
-    expect(posts()[0]).toMatchObject({ value: { red_base_revert_after: 10080 } });
-    expect(described(minutes())).toContain('Overridden, instead of 60 (default)');
-  });
-
   it('saves the limit and the refinement of the proposals of project reviews', async () => {
     dispatcher.settings = [shop({ refine_issues: true })];
     await openShop('planning');
@@ -1793,7 +1776,7 @@ describe('the repositories on the page', () => {
     expect(described(box('open_items_limit'))).toContain('In force: no limit (default)');
     expect(described(box('accept_label'))).toContain('In force: ready (instance)');
     expect(described(box('skip_labels'))).toContain(
-      'In force: interactive, needs-decision (instance)',
+      'In force: interactive, needs-decision, needs-refinement (instance)',
     );
     await go('Project review');
     expect(described(box('review_proposals_limit'))).toContain('In force: 10 (default)');
@@ -1807,7 +1790,7 @@ describe('the repositories on the page', () => {
       'skip_labels',
       { skip_labels: ['a'] },
       'Skip labels',
-      'interactive, needs-decision (instance)',
+      'interactive, needs-decision, needs-refinement (instance)',
     ],
     [
       'planning',
@@ -2081,8 +2064,6 @@ describe('the values of a repository', () => {
       item_user: '',
       delete_branches: true,
       red_base_repairs: true,
-      red_base_revert: true,
-      red_base_revert_after: 90,
       dependency_issues: true,
       breakdown_issues: false,
       breakdown_label: null,
@@ -2674,11 +2655,11 @@ describe('SettingsPage, the labels', () => {
 
     await toggleNone();
     expect(described(input('skip_labels'))).toContain(
-      'In force: interactive, needs-decision (default)',
+      'In force: interactive, needs-decision, needs-refinement (default)',
     );
     await submitSkip();
     expect(values('old')).toEqual(['No skip label']);
-    expect(values('new')).toEqual(['The default: interactive, needs-decision']);
+    expect(values('new')).toEqual(['The default: interactive, needs-decision, needs-refinement']);
     await press('Change', dialog()!);
     expect(none().checked).toBe(false);
 
@@ -3746,25 +3727,5 @@ describe('the models of the workers', () => {
 
     expect(await options('effort-claude-standard')).toEqual(['low', 'high']);
     expect(text(form('Models of all workers'))).toContain('Default for all workers: high');
-  });
-});
-
-describe('the revert of a red base on the repository page', () => {
-  it('saves its minutes, and switching it off takes them along', () => {
-    const stored = {
-      ...newRepository('main', 'alice'),
-      red_base_revert: true,
-      red_base_revert_after: 90,
-    };
-    const draft = repositoryDraft(stored);
-    const changes = (edit: Partial<typeof draft>) =>
-      sectionChanges('disturbances', stored, { ...draft, ...edit });
-
-    expect(changes({})).toEqual({});
-    expect(changes({ revertAfter: '30' })).toEqual({ red_base_revert_after: 30 });
-    expect(changes({ red_base_revert: false })).toEqual({
-      red_base_revert: false,
-      red_base_revert_after: null,
-    });
   });
 });

@@ -237,7 +237,6 @@ describe('board', () => {
     const words = (step: string) =>
       board(state(1, { items: [item(1, step)] }), '').columns[0].waiting[0].line;
 
-    expect(words('checks')).toBe('Waits for the checks.');
     expect(words('merge')).toBe('Waits for the merge.');
     expect(words('handover')).toBe('Waits for a person.');
     expect(words('constructor')).toBe('Waits in the step constructor.');
@@ -248,6 +247,14 @@ describe('board', () => {
 
     expect(shown.columns).toEqual([]);
     expect(shown.inactive).toBe(1);
+  });
+
+  it('does not count a handover of a replay run as closed or taken back', () => {
+    const items = [{ ...item(1, 'handover'), inactive: 'replay_run' }];
+    const shown = board(state(1, { items }), '');
+
+    expect(shown.columns).toEqual([]);
+    expect(shown.inactive).toBe(0);
   });
 
   it('narrows the cards of both lanes to a repository', () => {
@@ -321,8 +328,8 @@ describe('stepsInOrder', () => {
   it('keeps the order of today for what no flow names, handover last', () => {
     const used = [v('unknown', 1)];
 
-    expect(stepsInOrder(['handover', 'zebra', 'merge', 'checks'], all, used)).toEqual([
-      'checks',
+    expect(stepsInOrder(['handover', 'zebra', 'merge', 'fix'], all, used)).toEqual([
+      'fix',
       'merge',
       'zebra',
       'handover',
@@ -497,7 +504,6 @@ describe('the tag of the step', () => {
   it.each([
     ['new', 'New', 'pi pi-plus-circle'],
     ['implement', 'Implement', 'pi pi-code'],
-    ['checks', 'Checks', 'pi pi-list-check'],
     ['review', 'Review', 'pi pi-eye'],
     ['fix', 'Fix', 'pi pi-wrench'],
     ['repair', 'Repair', 'pi pi-hammer'],
@@ -575,7 +581,7 @@ describe('the tag of the step', () => {
 
 describe('the items without a job', () => {
   it('lists every open one with the sentence of the board', () => {
-    const steps = ['new', 'implement', 'checks', 'review', 'fix', 'repair', 'merge', 'triage'];
+    const steps = ['new', 'implement', 'review', 'fix', 'repair', 'merge', 'triage'];
     const s = state(1, { items: steps.map((step, i) => item(i + 1, step)) });
     const lines = (rows: { number: number; line: string }[]) =>
       rows.map((r) => [r.number, r.line]).sort(([a], [b]) => Number(a) - Number(b));
@@ -583,11 +589,10 @@ describe('the items without a job', () => {
     const listed = room(s, '').waiting;
     expect(lines(listed)).toEqual(lines(board(s, '').columns.flatMap((c) => c.waiting)));
     expect(listed.length).toBe(steps.length);
-    expect(listed[2]).toMatchObject({
-      line: 'Waits for the checks.',
-      route: ['/items', 'acme', 'shop', '3'],
+    expect(listed[5]).toMatchObject({
+      line: 'Waits for the merge.',
+      route: ['/items', 'acme', 'shop', '6'],
     });
-    expect(listed[6].line).toBe('Waits for the merge.');
     expect(listed.filter((r) => r.since)).toEqual([]);
   });
 

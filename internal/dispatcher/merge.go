@@ -86,6 +86,11 @@ func (r *Reactor) closeMerged(ctx context.Context, tx store.Tx, before store.Ite
 			return nil
 		}
 	}
+	// The clean-up of a replay run closes its issues as not planned, so none
+	// counts as delivered work.
+	if replay, err := r.store.ReplayItemTx(ctx, tx, before.Ref); err != nil || replay != nil {
+		return err
+	}
 	all, err := r.store.EventsAfterTx(ctx, tx, before.Ref, 0)
 	if err != nil {
 		return err
@@ -210,13 +215,18 @@ type mergeRequest struct {
 // withdrawnSince reports whether the issue of an item was taken back after the
 // event at the position. It holds also when the issue was accepted again since:
 // the merge was asked for under the old acceptance. A flow that does not follow
-// withdrawals merges all the same. A task is taken back by task.dropped.
+// withdrawals merges all the same. A task is taken back by task.dropped, and an
+// open item on a version that is gone counts as taken back.
 func (r *Reactor) withdrawnSince(ctx context.Context, held store.Held, ref store.ItemRef, position int64) (bool, error) {
 	withdrawn := false
 	err := held.InTx(ctx, func(ctx context.Context, tx store.Tx) error {
 		item, err := r.store.GetItemTx(ctx, tx, ref)
 		if err != nil {
 			return err
+		}
+		if heldBack(r.flows, ref.Kind, item.FlowName, item.FlowVersion, item.Step) {
+			withdrawn = true
+			return nil
 		}
 		source, typ := events.SourceGitHub, events.ItemWithdrawn
 		if ref.Kind == store.KindTask {
@@ -374,7 +384,7 @@ func (r *Reactor) merge(ctx context.Context, ref store.ItemRef, m mergeRequest) 
 	if typ, decided := r.judgeMerge(ctx, ref.Repo, state, m, &o); decided {
 		return typ, o
 	}
-	// Nothing of the branch of the pictures is merged, for any flow or policy.
+	// Nothing of the branch of the pictures is merged.
 	switch why, err := r.host.CarriesPictures(ctx, ref.Repo, m.Pull, state); {
 	case err != nil:
 		o.Error = err.Error()
@@ -382,17 +392,6 @@ func (r *Reactor) merge(ctx context.Context, ref store.ItemRef, m mergeRequest) 
 	case why != "":
 		o.Reason, o.Error = flow.RefusedPicturesBranch, why
 		return flow.EventMergeRefused, o
-	}
-	// Before the question whether a person merges: a person sees the pictures too.
-	if len(m.Pictures) > 0 {
-		switch reason, why, err := r.host.MissingPictures(ctx, ref.Repo, m.Pull, state, m.Pictures, m.Looked); {
-		case err != nil:
-			o.Error = err.Error()
-			return flow.EventMergeFailed, o
-		case why != "":
-			o.Reason, o.Error = reason, why
-			return flow.EventMergeRefused, o
-		}
 	}
 	reason, why := flow.RefusedWorkflowFiles, ""
 	if m.Sync != nil {

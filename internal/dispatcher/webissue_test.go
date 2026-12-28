@@ -163,6 +163,7 @@ func (e *issueEnv) refine(number int) (int, string) {
 }
 
 func TestTheReadyMarkOfTheWebRecordsThePersonAndWrites(t *testing.T) {
+	t.Parallel()
 	e := newIssueEnv(t)
 	before := e.events()
 	status, body := e.ready(7)
@@ -198,6 +199,7 @@ func TestTheReadyMarkOfTheWebRecordsThePersonAndWrites(t *testing.T) {
 }
 
 func TestConcurrentReadyMarksRecordOneRelease(t *testing.T) {
+	t.Parallel()
 	e := newIssueEnv(t)
 	token := e.access("owner", "hand")
 	var wg sync.WaitGroup
@@ -216,6 +218,7 @@ func TestConcurrentReadyMarksRecordOneRelease(t *testing.T) {
 }
 
 func TestAPendingMarkIsSaidAndWrittenLater(t *testing.T) {
+	t.Parallel()
 	e := newIssueEnv(t)
 	e.marks.fail = errors.New("GitHub is away")
 	for range 2 {
@@ -238,6 +241,7 @@ func TestAPendingMarkIsSaidAndWrittenLater(t *testing.T) {
 }
 
 func TestAReleaseThatEndsAtTheWriteIsRefused(t *testing.T) {
+	t.Parallel()
 	e := newIssueEnv(t)
 	e.marks.fail = events.ErrReleaseEnded
 	status, body := e.ready(7)
@@ -247,6 +251,7 @@ func TestAReleaseThatEndsAtTheWriteIsRefused(t *testing.T) {
 }
 
 func TestTheReadyMarkNamesWhatHoldsTheIssueBack(t *testing.T) {
+	t.Parallel()
 	for name, c := range map[string]struct {
 		labels, blockers, requires []string
 		want                       string
@@ -281,6 +286,7 @@ func TestTheReadyMarkNamesWhatHoldsTheIssueBack(t *testing.T) {
 }
 
 func TestAnotherTitleOrTextThanShownIsRefused(t *testing.T) {
+	t.Parallel()
 	e := newIssueEnv(t)
 	token := e.access("owner", "hand")
 	for name, body := range map[string]string{
@@ -297,6 +303,7 @@ func TestAnotherTitleOrTextThanShownIsRefused(t *testing.T) {
 }
 
 func TestAFailedReadRecordsNothing(t *testing.T) {
+	t.Parallel()
 	e := newIssueEnv(t)
 	e.host.fail = errors.New("GitHub is away")
 	before := e.events()
@@ -307,6 +314,7 @@ func TestAFailedReadRecordsNothing(t *testing.T) {
 }
 
 func TestWritesOnAnIssueThatTakesNoneAreRefused(t *testing.T) {
+	t.Parallel()
 	e := newIssueEnv(t)
 	open := e.host.issues[7]
 	issue := func(n int, change func(*github.RefineIssue)) {
@@ -350,6 +358,7 @@ func TestWritesOnAnIssueThatTakesNoneAreRefused(t *testing.T) {
 }
 
 func TestRefineAddsTheLabelOnce(t *testing.T) {
+	t.Parallel()
 	e := newIssueEnv(t)
 	for _, added := range []string{"true", "false"} {
 		status, body := e.refine(7)
@@ -367,6 +376,7 @@ func TestRefineAddsTheLabelOnce(t *testing.T) {
 }
 
 func TestASwitchedOffRefinementOrRepositoryIsRefused(t *testing.T) {
+	t.Parallel()
 	e := newIssueEnv(t)
 	before := e.events()
 	status, body := e.write(e.access("owner", "boss"), protocol.PathRefine, refineBody(otherRepo, 7))
@@ -379,6 +389,7 @@ func TestASwitchedOffRefinementOrRepositoryIsRefused(t *testing.T) {
 }
 
 func TestTheWritesOnAnIssueFollowTheRoles(t *testing.T) {
+	t.Parallel()
 	for _, path := range []string{protocol.PathReady, protocol.PathRefine} {
 		e := newIssueEnv(t)
 		of := func(repository string) string {
@@ -410,6 +421,7 @@ func TestTheWritesOnAnIssueFollowTheRoles(t *testing.T) {
 }
 
 func TestWithoutAGitHubAppAWriteOnAnIssueIsRefused(t *testing.T) {
+	t.Parallel()
 	e := newPeopleEnv(t, Options{})
 	before := e.events()
 	status, body := e.write(e.access("owner", "hand"), protocol.PathRefine, refineBody(repo, 7))
@@ -417,6 +429,7 @@ func TestWithoutAGitHubAppAWriteOnAnIssueIsRefused(t *testing.T) {
 }
 
 func TestAnOperatorWithAGrantHandsAnIssueOfAnotherUsersRepositoryOver(t *testing.T) {
+	t.Parallel()
 	for _, path := range []string{protocol.PathReady, protocol.PathRefine} {
 		e := newIssueEnv(t)
 		body := readyBody(repo, 7, shownTitle, shownHash())
