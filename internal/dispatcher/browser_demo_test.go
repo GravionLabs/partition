@@ -169,8 +169,9 @@ func TestEveryRouteOfTheAppIsChecked(t *testing.T) {
 // of the prompts, to a dispatcher that holds the demo.
 type demoBrowser struct {
 	*browsertest.Browser
-	t   *testing.T
-	url string
+	t     *testing.T
+	url   string
+	store *store.Store
 }
 
 func newDemoBrowser(t *testing.T) *demoBrowser {
@@ -241,6 +242,8 @@ func newDemoBrowser(t *testing.T) *demoBrowser {
 	}
 	server, err := dispatcher.New(dispatcher.Options{
 		Store:          s,
+		Version:        demo.Version,
+		Releases:       dispatcher.NewReleases(demo.FindRelease),
 		Repositories:   func() dispatcher.ReadRepositories { return repositories.Current() },
 		RepoUsers:      map[string]string{demo.Shop: demo.User, demo.Mobile: demo.User},
 		ReleaseRepos:   []string{demo.Shop, demo.Mobile},
@@ -256,7 +259,7 @@ func newDemoBrowser(t *testing.T) *demoBrowser {
 	app := httptest.NewTLSServer(server.WebHandler())
 	t.Cleanup(app.Close)
 
-	b := &demoBrowser{Browser: browsertest.Start(t, chrome), t: t, url: app.URL}
+	b := &demoBrowser{Browser: browsertest.Start(t, chrome), t: t, url: app.URL, store: s}
 	b.viewport(1280)
 	return b
 }

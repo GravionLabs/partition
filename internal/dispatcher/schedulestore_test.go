@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"testing"
@@ -15,15 +17,20 @@ import (
 	"github.com/GravionLabs/partition/internal/store"
 )
 
-// scheduleStores is what refine runs, rhythms and patterns need of a store
-// together.
+// scheduleStores is what refine runs, rhythms, patterns and the proposals need
+// of a store together.
 type scheduleStores interface {
 	refineScheduleStore
 	rhythmStore
 	patternStore
+	proposalStore
+	entryStore
+	findingStore
+	checkStore
+	measureStore
 }
 
-// memoryStore is the fake of the store for the three. As in the store, most of
+// memoryStore is the fake of the store for them. As in the store, most of
 // what it answers comes from its log. The tests in schedulestores_test.go hold
 // it to the store. It leaves out replay runs and sessions without a known cost.
 type memoryStore struct {
@@ -35,6 +42,10 @@ type memoryStore struct {
 	settings []store.Setting
 	tasks    []*memoryTask
 	spent    []memoryCost
+	// items are the states of items; leases are the roles of the sessions, by
+	// the lease that the end of one names.
+	items  map[store.ItemRef]store.Item
+	leases map[int64]string
 	// requests are those of the started tasks, refuse is why none starts.
 	requests []TaskRequest
 	refuse   error
@@ -54,7 +65,8 @@ type memoryCost struct {
 var _ scheduleStores = (*memoryStore)(nil)
 
 func newMemoryStore(t *testing.T) *memoryStore {
-	return &memoryStore{t: t, clock: &fakeClock{now: start}, granted: []string{repo, otherRepo}}
+	return &memoryStore{t: t, clock: &fakeClock{now: start}, granted: []string{repo, otherRepo},
+		items: map[store.ItemRef]store.Item{}, leases: map[int64]string{}}
 }
 
 func (m *memoryStore) AppendEvent(_ context.Context, ev store.NewEvent) (int64, bool, error) {
@@ -86,16 +98,97 @@ func (m *memoryStore) RepoEventsSince(_ context.Context, source, typ string, sin
 	}), nil
 }
 
-// ofIssues are the events of the dispatcher of the issues of a repository.
-func (m *memoryStore) ofIssues(repo string, since time.Time, types ...string) []store.Event {
+// ofItems are the events of the dispatcher of the items of a kind of a
+// repository.
+func (m *memoryStore) ofItems(repo string, kind store.Kind, since time.Time, types ...string) []store.Event {
 	return m.where(func(ev store.Event) bool {
 		return ev.Source == store.SourceDispatcher && slices.Contains(types, ev.Type) && !ev.Time.Before(since) &&
-			ev.Item != nil && ev.Item.Kind == store.KindIssue && strings.EqualFold(ev.Item.Repo, repo)
+			ev.Item != nil && ev.Item.Kind == kind && strings.EqualFold(ev.Item.Repo, repo)
 	})
 }
 
+func (m *memoryStore) TaskEventsSince(_ context.Context, repo, typ string, since time.Time) ([]store.Event, error) {
+	return m.ofItems(repo, store.KindTask, since, typ), nil
+}
+
+func (m *memoryStore) EventByKey(_ context.Context, source, key string) (*store.Event, error) {
+	if found := m.where(func(ev store.Event) bool { return ev.Source == source && ev.Key == key }); len(found) > 0 {
+		return &found[0], nil
+	}
+	return nil, nil
+}
+
+func (m *memoryStore) GetItem(_ context.Context, ref store.ItemRef) (store.Item, error) {
+	item, ok := m.items[ref]
+	if !ok {
+		return store.Item{}, fmt.Errorf("item %s: %w", ref, store.ErrNotFound)
+	}
+	return item, nil
+}
+
+func (m *memoryStore) EvidenceAt(_ context.Context, positions []int64) ([]store.Evidence, error) {
+	var out []store.Evidence
+	for _, ev := range m.where(func(ev store.Event) bool { return slices.Contains(positions, ev.Position) }) {
+		e := store.Evidence{Position: ev.Position, Source: ev.Source, Key: ev.Key, Type: ev.Type, Item: ev.Item, Time: ev.Time, Payload: ev.Payload}
+		if ev.Item != nil {
+			e.Flow = m.items[*ev.Item].FlowName
+			e.Role = m.lastRole(*ev.Item, ev.Position)
+		}
+		out = append(out, e)
+	}
+	return out, nil
+}
+
+// lastRole is the role of the last session of an item that ended up to a
+// position.
+func (m *memoryStore) lastRole(item store.ItemRef, position int64) string {
+	for _, ev := range slices.Backward(m.log) {
+		var p struct {
+			Lease int64 `json:"lease"`
+		}
+		if ev.Position > position || ev.Source != store.SourceDispatcher || ev.Item == nil || *ev.Item != item ||
+			ev.Type != store.EventJobResult && ev.Type != store.EventJobLeaseLost {
+			continue
+		}
+		if m.read(ev, &p); m.leases[p.Lease] != "" {
+			return m.leases[p.Lease]
+		}
+	}
+	return ""
+}
+
+func (m *memoryStore) OpenProposalRepos(_ context.Context, written, state string) ([]string, error) {
+	type issue struct {
+		repo   string
+		number int
+	}
+	open := map[issue]string{}
+	for _, ev := range m.log {
+		var p proposalRecord
+		if ev.Source != store.SourceDispatcher || ev.Item != nil || ev.Type != written && ev.Type != state {
+			continue
+		}
+		m.read(ev, &p)
+		of := issue{strings.ToLower(p.Repo), p.Issue}
+		if delete(open, of); p.Open == nil || *p.Open {
+			open[of] = p.Repo
+		}
+	}
+	names := map[string]string{}
+	for of, name := range open {
+		if was, ok := names[of.repo]; !ok || name < was {
+			names[of.repo] = name
+		}
+	}
+	var out []string
+	for _, repo := range slices.Sorted(maps.Keys(names)) {
+		out = append(out, names[repo])
+	}
+	return out, nil
+}
+
 func (m *memoryStore) IssueEventsSince(_ context.Context, repo, typ string, since time.Time) ([]store.Event, error) {
-	return m.ofIssues(repo, since, typ), nil
+	return m.ofItems(repo, store.KindIssue, since, typ), nil
 }
 
 func (m *memoryStore) EventsAfter(_ context.Context, item store.ItemRef, position int64) ([]store.Event, error) {
@@ -121,7 +214,7 @@ func (m *memoryStore) ConflictResults(_ context.Context, repo string, since time
 }
 
 func (m *memoryStore) IssueSessionEnded(_ context.Context, repo string, since time.Time, findings bool) (bool, error) {
-	return slices.ContainsFunc(m.ofIssues(repo, since, store.EventJobResult, store.EventJobLeaseLost), func(ev store.Event) bool {
+	return slices.ContainsFunc(m.ofItems(repo, store.KindIssue, since, store.EventJobResult, store.EventJobLeaseLost), func(ev store.Event) bool {
 		var p struct {
 			Result struct {
 				Verdict  *string           `json:"verdict"`

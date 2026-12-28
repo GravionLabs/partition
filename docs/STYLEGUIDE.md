@@ -115,6 +115,15 @@ A review that ended has the tag of its verdict, approved or changes asked for, i
 
 A worker has one tag; the first that applies counts: silent, at its limit, other version, live.
 
+### Update of the workers
+
+| State   | Color (`severity`) | Icon                | Text    |
+| :------ | :----------------- | :------------------ | :------ |
+| Goes on | `info`             | `pi pi-play`        | Running |
+| Held    | `secondary`        | `pi pi-clock`       | Waiting |
+| Stopped | `secondary`        | `pi pi-stop-circle` | Stopped |
+| Done    | `success`          | `pi pi-check`       | Done    |
+
 ### Criterion and finding
 
 | State    | Color (`severity`) | Icon           | Text     |

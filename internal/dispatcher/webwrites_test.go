@@ -345,6 +345,8 @@ func TestTheWritesAreForSignedInPeopleOnTheWebListenerOnly(t *testing.T) {
 		protocol.PathGiveBack: takeOverBody(repo, 10),
 		// The number is of no task: a signed-in operator is told so.
 		protocol.PathDismissTask: takeOverBody(repo, 10),
+		// The dispatcher of the test is no release: an admin is told so.
+		protocol.PathUpdateWorkers: `{}`,
 	}
 	worker := e.env.worker("owner", "w", 1)
 	read := e.readToken("owner", true)
@@ -404,6 +406,8 @@ func TestMalformedValuesOfAWriteAreRefusedAsInvalid(t *testing.T) {
 		"give-back without slash": {protocol.PathGiveBack, `{"repo":"foo","number":7}`},
 		"give-back with NUL":      {protocol.PathGiveBack, `{"repo":"a/b\u0000","number":7}`},
 		"dismissal without slash": {protocol.PathDismissTask, `{"repo":"foo","number":7}`},
+		"an update to a version":  {protocol.PathUpdateWorkers, `{"version":"1.1.0"}`},
+		"an update with a target": {protocol.PathUpdateWorkers, `{"command":"x"}`},
 		"dismissal with NUL":      {protocol.PathDismissTask, `{"repo":"a/b\u0000","number":7}`},
 	} {
 		status, body := e.write(token, tc.path, tc.body)

@@ -3,6 +3,7 @@ package dispatcher
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"reflect"
 	"slices"
@@ -28,10 +29,14 @@ type testedStore struct {
 	// startTask starts a task by a cause; endTask ends the one that runs.
 	startTask func(cause string)
 	endTask   func(outcome protocol.Outcome, usd float64)
+	// put stores the state of an item; lease is that of a session of the role
+	// flow.KindObserve.
+	put   func(item store.Item)
+	lease func() int64
 }
 
 // onBothStores runs a test against the fake, always, and against the store,
-// which needs Postgres: what the tests of the three rest on is true of both.
+// which needs Postgres: what the tests of the reactions rest on is true of both.
 func onBothStores(t *testing.T, test func(t *testing.T, s testedStore)) {
 	t.Helper()
 	t.Run("memory", func(t *testing.T) {
@@ -50,6 +55,11 @@ func onBothStores(t *testing.T, test func(t *testing.T, s testedStore)) {
 					step = flow.StepFailed
 				}
 				m.end(step, usd)
+			},
+			put: func(item store.Item) { m.items[item.Ref] = item },
+			lease: func() int64 {
+				m.leases[1] = flow.KindObserve
+				return 1
 			},
 		})
 	})
@@ -92,6 +102,18 @@ func onBothStores(t *testing.T, test func(t *testing.T, s testedStore)) {
 					t.Fatal(err)
 				}
 				e.react()
+			},
+			put: func(item store.Item) {
+				if err := e.store.InTx(e.ctx, func(ctx context.Context, tx store.Tx) error { return e.store.PutItem(ctx, tx, item) }); err != nil {
+					t.Fatal(err)
+				}
+			},
+			lease: func() int64 {
+				if _, err := e.observe(true, e.clock.Now()); err != nil {
+					t.Fatal(err)
+				}
+				e.react()
+				return e.take().LeaseRef.LeaseID
 			},
 		})
 	})
@@ -183,6 +205,116 @@ func TestStoresGiveEventsInOrderFromATimeOn(t *testing.T) {
 				t.Errorf("%s: %q, want %q", name, got, c.want)
 			}
 		}
+	})
+}
+
+func TestStoresGiveTheEventsOfTasksAndOneByItsKey(t *testing.T) {
+	t.Parallel()
+	onBothStores(t, func(t *testing.T, s testedStore) {
+		const src = store.SourceDispatcher
+		task, issue := store.ItemRef{Repo: repo, Number: 1, Kind: store.KindTask}, ref(1)
+		elsewhere := store.ItemRef{Repo: otherRepo, Number: 1, Kind: store.KindTask}
+		s.add(t, src, "early", "typ", &task, `{}`)
+		s.clock.Advance(time.Hour)
+		s.add(t, src, "z", "typ", &task, `{}`)
+		s.add(t, src, "a", "typ", &task, `{}`)
+		s.add(t, src, "another type", "typ2", &task, `{}`)
+		s.add(t, "github", "another source", "typ", &task, `{}`)
+		s.add(t, src, "issue", "typ", &issue, `{}`)
+		s.add(t, src, "elsewhere", "typ", &elsewhere, `{}`)
+		since := start.Add(time.Hour)
+		for want, from := range map[string]time.Time{"early z a": start, "z a": since, "": since.Add(time.Second)} {
+			if got := keysOf(must(s.TaskEventsSince(t.Context(), strings.ToUpper(repo), "typ", from))(t)); got != want {
+				t.Errorf("since %s: %q, want %q", from, got, want)
+			}
+		}
+		if ev := must(s.EventByKey(t.Context(), src, "z"))(t); ev == nil || ev.Type != "typ" || ev.Item == nil || *ev.Item != task || !ev.Time.Equal(since) {
+			t.Errorf("by its key: %+v", ev)
+		}
+		for source, key := range map[string]string{"github": "z", src: "none"} {
+			if ev := must(s.EventByKey(t.Context(), source, key))(t); ev != nil {
+				t.Errorf("%s of %s: %+v", key, source, ev)
+			}
+		}
+	})
+}
+
+func TestStoresGiveTheStateOfAnItem(t *testing.T) {
+	t.Parallel()
+	onBothStores(t, func(t *testing.T, s testedStore) {
+		task := store.ItemRef{Repo: repo, Number: 900, Kind: store.KindTask}
+		s.put(store.Item{Ref: task, FlowName: flow.KindProjectReview, FlowVersion: 1, Step: flow.StepDone, State: json.RawMessage(`{"checked": true}`)})
+		got := must(s.GetItem(t.Context(), task))(t)
+		if got.Ref != task || got.FlowName != flow.KindProjectReview || got.Step != flow.StepDone || string(got.State) != `{"checked": true}` {
+			t.Errorf("item %+v", got)
+		}
+		for _, none := range []store.ItemRef{ref(900), {Repo: repo, Number: 901, Kind: store.KindTask}} {
+			if _, err := s.GetItem(t.Context(), none); !errors.Is(err, store.ErrNotFound) {
+				t.Errorf("%s: %v", none, err)
+			}
+		}
+	})
+}
+
+func TestStoresTellWhatEvidenceIsOf(t *testing.T) {
+	t.Parallel()
+	onBothStores(t, func(t *testing.T, s testedStore) {
+		const src = store.SourceDispatcher
+		item, bare := ref(900), ref(901)
+		s.put(store.Item{Ref: item, FlowName: flow.KindAcceptance, FlowVersion: 1, Step: flow.StepDone})
+		lease := s.lease()
+		before := s.add(t, src, "before", "typ", &item, `{}`)
+		s.add(t, src, "result", store.EventJobResult, &item, fmt.Sprintf(`{"lease":%d}`, lease))
+		s.clock.Advance(time.Hour)
+		after := s.add(t, src, "after", "typ", &item, `{"n":1}`)
+		ofBare := s.add(t, src, "bare", "typ", &bare, `{}`)
+		ofNone := s.add(t, "github", "none", "typ", nil, `{}`)
+		var got []string
+		for _, e := range must(s.EvidenceAt(t.Context(), []int64{ofNone, after, before, ofBare, ofNone + 1000}))(t) {
+			got = append(got, fmt.Sprintf("%s %s %s %v %s|%s %s", e.Source, e.Key, e.Type, e.Item, e.Flow, e.Role, e.Time.Sub(start)))
+		}
+		want := []string{
+			fmt.Sprintf("dispatcher before typ %v acceptance| 0s", item), fmt.Sprintf("dispatcher after typ %v acceptance|observe 1h0m0s", item),
+			fmt.Sprintf("dispatcher bare typ %v | 1h0m0s", bare), "github none typ <nil> | 1h0m0s",
+		}
+		if !slices.Equal(got, want) {
+			t.Errorf("evidence\n%q, want\n%q", got, want)
+		}
+		if none := must(s.EvidenceAt(t.Context(), nil))(t); len(none) != 0 {
+			t.Errorf("of no position %+v", none)
+		}
+	})
+}
+
+func TestStoresNameTheRepositoriesWithOpenProposals(t *testing.T) {
+	t.Parallel()
+	onBothStores(t, func(t *testing.T, s testedStore) {
+		n := 0
+		add := func(typ, repo, rest string) {
+			t.Helper()
+			n++
+			s.add(t, store.SourceDispatcher, fmt.Sprint("p", n), typ, nil, `{"repo":"`+repo+`"`+rest+`}`)
+		}
+		open := func(want ...string) {
+			t.Helper()
+			got := must(s.OpenProposalRepos(t.Context(), events.ProposalWritten, events.ProposalState))(t)
+			// Which spelling of a name is given follows the collation of the database.
+			if !slices.EqualFunc(got, want, strings.EqualFold) {
+				t.Errorf("open in %q, want %q", got, want)
+			}
+		}
+		open()
+		add(events.ProposalWritten, repo, `,"issue":1`)
+		add(events.ProposalWritten, strings.ToUpper(repo), `,"issue":2`)
+		add(events.ProposalWritten, "acme/a", `,"issue":1`)
+		add(EventProposalSkipped, "acme/skipped", `,"issue":1`)
+		open("acme/a", repo)
+		add(events.ProposalState, "ACME/a", `,"issue":1,"open":false`)
+		add(events.ProposalState, repo, `,"issue":2,"open":false`)
+		open(repo)
+		add(events.ProposalState, repo, `,"issue":1,"open":false`)
+		add(events.ProposalState, "acme/a", `,"issue":1,"open":true`)
+		open("acme/a")
 	})
 }
 

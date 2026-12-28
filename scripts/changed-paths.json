@@ -121,6 +121,7 @@
      "TestTheItemsInABrowser",
      "TestTheOpenStreamsOfAPersonAreLimited",
      "TestThePromptsFitANarrowPage",
+     "TestTheUpdateOfTheWorkersIsStartedAgainByKeyboard",
      "TestWebHandlerServesTheEmbeddedFiles"]}
   ]
 }

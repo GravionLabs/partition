@@ -31,6 +31,7 @@ type dispatchService struct {
 	source   *github.Source // nil without a GitHub App
 	intake   intakeReaders
 	reactor  *dispatcher.Reactor
+	releases *dispatcher.Releases // nil without the web app
 	exchange *dispatcherExchange
 	requests chan os.Signal
 	// stoppedAt is when serving stopped for an exchange, zero otherwise.
@@ -181,7 +182,7 @@ func (d *dispatchService) newServer(resumed bool) (*dispatcher.Server, error) {
 	settings, gh := d.files.settings, d.files.github
 	opts := dispatcher.Options{
 		SessionTokens: sessionTokens(gh),
-		Store:         d.store.Store, Version: version, Resumed: resumed, RequestTimeout: time.Duration(settings.RequestTimeout),
+		Store:         d.store.Store, Version: d.store.version, Resumed: resumed, RequestTimeout: time.Duration(settings.RequestTimeout),
 		Logger: d.logger, Blocked: d.intake.blocked, BlockedOf: d.intake.blockedOf, NotFeatures: d.intake.notFeatures, Web: d.files.web,
 		UnreadableOf: d.intake.unreadableOf,
 		Held:         d.intake.held, SeenProposal: d.intake.seenProposal,
@@ -189,6 +190,7 @@ func (d *dispatchService) newServer(resumed bool) (*dispatcher.Server, error) {
 		ReachableRepositories: reachableRepositories(gh),
 		OpenIssues:            d.intake.openIssues,
 		RepositoryCheck:       repositoryCheckSource(gh, settings),
+		Releases:              d.releases,
 		WorkerListener:        workerListener(d.files.pair, d.flags.listen),
 		Reactor:               d.reactor.Loop(),
 		Issues:                d.reactor,

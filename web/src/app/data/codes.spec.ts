@@ -18,6 +18,7 @@ import { kindSentences } from "../tasks/tasks";
 import { limitRefusals } from "../settings/limit-form";
 import { notListed } from "../settings/repository-add-form";
 import { promptRefusals } from "../settings/prompt-change";
+import { updateRefusals } from "../room/update-rules";
 import { refusals as settingRefusals } from "../settings/setting-save";
 import { workerRefusals } from "../settings/workers";
 
@@ -228,6 +229,11 @@ const writes: Record<string, Write> = {
     from: ["webwrites.go:priorityHandler", "webwrites.go:decodeBody"],
     app: "item/priority.ts",
     sentences: priorityRefusals,
+  },
+  "/v1/update-workers": {
+    from: ["webupdate.go", "webwrites.go:decodeBody"],
+    app: "room/update-panel.ts",
+    sentences: updateRefusals,
   },
   "/v1/slots": {
     from: [
