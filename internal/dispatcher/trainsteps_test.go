@@ -80,6 +80,32 @@ func TestTheMergesBeforeTheLastOfATrainAreItsSteps(t *testing.T) {
 	}
 }
 
+// The host refuses the merges of a green train, and a person merges its first pull request by hand. The record
+// does not name that commit, so partition goes by the check train-step of CI (TestACommitCISparedIsNotGreenWhoeverMergedIt
+// in internal/github).
+func TestAMergeByHandAfterADroppedTrainIsInNoRecord(t *testing.T) {
+	t.Parallel()
+	e := newTrainEnv(t, 2)
+	e.boarded(7, 12, headA)
+	e.host.FailMerges(errors.New("refused"), false)
+	e.boarded(8, 13, headB)
+	for range mergeTries + 1 {
+		e.reactOnceMore()
+	}
+	e.host.FailMerges(nil, false)
+	if _, err := e.host.Merge(e.ctx, repo, 12, headA, "squash"); err != nil {
+		t.Fatal(err)
+	}
+	if head, err := e.host.BranchHead(e.ctx, repo, "main"); err != nil || head != fake.MergeCommit(headA) {
+		t.Fatalf("the base is at %s, %v", head, err)
+	}
+	e.reactOnceMore()
+	if n := e.events(events.TrainMerged); n != 0 {
+		t.Errorf("%d trains merged", n)
+	}
+	e.wantSteps()
+}
+
 // CI tests a tree that is not that of the train, so the checks of the commit say how it stands.
 func TestTheLastMergeOfATrainWithAnotherTreeIsNoStep(t *testing.T) {
 	t.Parallel()

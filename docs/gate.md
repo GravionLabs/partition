@@ -110,12 +110,12 @@ A push to `release/next` that comes from a green [merge train](flow.md#merge-tra
 | The tree of the commit is | The gate | `verify` |
 | :--- | :--- | :--- |
 | the one a successful run of `ci.yml` for a push to `partition/train/**` tested | does not run | green, and its output names that run |
-| that of a commit of such a train between its base and the tested one | does not run | skipped: the commit counts neither as red nor as tested |
+| that of a commit of such a train between its base and the tested one | does not run | skipped, and the check `train-step` is there: the commit counts neither as red nor as tested |
 | any other, or GitHub's answer cannot be read | runs, compared with the last green commit | as its parts end |
 
 The tree is read from the run and from the commits it names, so the proof holds after the branch of the train is deleted. The jobs `lint-workflows` and `secrets` are no part of the gate and run for every push.
 
-A commit inside a train is not the last green one: `last-green.sh` takes a run only when its check `verify` is green. partition knows these commits [from its record of the train](github-app.md#the-base). When a train is dropped after some of its merges, the newest of them stays untested until the next push, which is compared with the last green commit before the train.
+A commit inside a train is not the last green one: `last-green.sh` takes a run only when its check `verify` is green. partition knows these commits [from its record of the train and from the check `train-step`](github-app.md#the-base). The check is needed because CI goes by the tree alone: when a person merges a pull request by hand after its green train was dropped, CI spares that push too, and no record of a train names it. When a train is dropped after some of its merges, the newest of them stays untested until the next push, which is compared with the last green commit before the train.
 
 ### The parts
 

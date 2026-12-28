@@ -2,6 +2,7 @@ package github
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"strings"
 	"testing"
@@ -60,6 +61,59 @@ func TestACommitInsideATrainIsNotGreen(t *testing.T) {
 	}
 	if !strings.Contains(pullStateQuery, suitesQuery+" oid}}} commits(") {
 		t.Error("the query of the merge does not read the commit of the base")
+	}
+}
+
+// A person merges a pull request by hand after its green train was dropped. No record of a train names the commit,
+// but CI spares it by its tree and says so with a check, which all three readers find.
+func TestACommitCISparedIsNotGreenWhoeverMergedIt(t *testing.T) {
+	for _, c := range []struct{ step, other, want string }{
+		{"success", "success", ""},
+		{"success", "failure", events.ConclusionFailure},
+		{"skipped", "success", events.ConclusionSuccess},
+	} {
+		f := newFake(t)
+		client := stepClient(t, f)
+		f.base(sha1, checkRun("train-step", c.step), checkRun("gate", "skipped"), checkRun("verify", "skipped"),
+			checkRun("secrets", c.other))
+		read, err := client.readBase(context.Background(), repo, branch)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := baseConclusion(read.states); got != c.want {
+			t.Errorf("%+v: the reader says %q", c, got)
+		}
+		node := f.commitNode(sha1, "", strings.ToUpper(c.other), time.Hour, 0)
+		node["statusCheckRollup"] = m{"contexts": m{
+			"checkRunCountsByState": []m{{"state": strings.ToUpper(c.other), "count": 1}, {"state": strings.ToUpper(c.step), "count": 1}},
+			"nodes": []m{{"__typename": "CheckRun", "name": "secrets", "status": "COMPLETED", "conclusion": strings.ToUpper(c.other)},
+				{"__typename": "CheckRun", "name": "train-step", "status": "COMPLETED", "conclusion": strings.ToUpper(c.step)}},
+		}}
+		f.ahead(sha1, []m{node})
+		commits, err := client.ReleaseCommits(context.Background(), repo, branch, "")
+		if err != nil || len(commits) != 1 || commits[0].Checks != c.want {
+			t.Errorf("%+v: a release reads %+v, %v", c, commits, err)
+		}
+		f.override = nil
+		answer, err := json.Marshal(m{"data": m{"repository": m{"pullRequest": m{"state": "OPEN", "headRefOid": sha3,
+			"mergeable": "MERGEABLE", "baseRef": m{"target": node},
+			"commits": m{"nodes": []m{{"commit": m{"oid": sha3, "statusCheckRollup": nil}}}}}}}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		f.graphql = string(answer)
+		merge, err := client.PullFacts(context.Background(), repo, 12)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if merge.BaseChecks != c.want {
+			t.Errorf("%+v: the merge says %q", c, merge.BaseChecks)
+		}
+	}
+	for name, query := range map[string]string{"merge": pullStateQuery, "history": baseHistoryQuery, "release": releaseCommitsQuery} {
+		if !strings.Contains(query, "... on CheckRun{name status conclusion ") {
+			t.Errorf("the query of the %s does not read the names of the checks", name)
+		}
 	}
 }
 

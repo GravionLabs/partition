@@ -209,6 +209,21 @@ jobs:
           fi
           [[ "$SELECT" == success && "$GATE" == success ]]
 
+  # Says on a commit that it was spared as one inside a merge train. partition reads this check by its name and does
+  # not take the commit for green, also when a person merged it (docs/gate.md, "The merges of a green train").
+  train-step:
+    needs: select
+    if: needs.select.outputs.train == 'step'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Not tested
+        shell: bash
+        env:
+          RUN: ${{ needs.select.outputs.train_run }}
+        run: |
+          echo "::notice::Not tested by itself: this tree was made inside the merge train of $RUN"
+
   # The two jobs below publish nothing and need no token. Each tool is a release binary at a fixed version,
   # checked against its hash: raise version and hash together. docs/agents-md-refs/workflows.md says how to run them locally.
   # A checked commit (inputs.ref) may be older than the configuration of a tool, as the base of a candidate

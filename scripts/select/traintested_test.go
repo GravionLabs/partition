@@ -150,6 +150,21 @@ func TestTheMergesOfAGreenTrainStartNoGate(t *testing.T) {
 	}
 }
 
+// CI spares a step by its tree, whoever merged it. partition finds such a commit by the check with this name
+// (stepCheck in internal/github), which passes for no other commit.
+func TestCISaysOnACommitThatItIsAStep(t *testing.T) {
+	t.Parallel()
+	j, ok := workflow(t, "ci.yml")["train-step"]
+	if !ok || j.Needs != "select" || j.If != "needs.select.outputs.train == 'step'" || len(j.Steps) != 1 {
+		t.Fatalf("the job train-step: %t, needs %v, if %q, %d steps", ok, j.Needs, j.If, len(j.Steps))
+	}
+	cmd := exec.Command("bash", "-eo", "pipefail", "-c", j.Steps[0].Run)
+	cmd.Env = append(os.Environ(), "RUN="+trainURL)
+	if out, err := cmd.CombinedOutput(); err != nil || !strings.Contains(string(out), trainURL) {
+		t.Errorf("%v: %s", err, out)
+	}
+}
+
 func TestAPushWithoutTheProofOfATrainRunsTheGate(t *testing.T) {
 	t.Parallel()
 	needJQ(t)

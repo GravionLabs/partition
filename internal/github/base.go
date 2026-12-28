@@ -88,6 +88,9 @@ func (c *Client) readBase(ctx context.Context, repo, branch string) (baseState, 
 		checked[r.suite] = true
 		if !order.replaced[r.suite] {
 			state.add(r.state, r.name, r.url)
+			if saysStep(r.name, r.state) {
+				state.states[stepState]++
+			}
 		}
 	}
 	for _, r := range countRuns(state.states, runs, order, checked) {
