@@ -2,13 +2,9 @@ package main
 
 import (
 	"context"
-	"crypto/sha256"
-	"fmt"
 	"log/slog"
-	"net/http"
 	"os"
 	"path/filepath"
-	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -35,6 +31,7 @@ func newFollower(t *testing.T, path string, allowed bool) *follower {
 }
 
 // A release that must not be followed changes nothing, and it is said why.
+// Not parallel: it sets environment variables, the version, the address of the releases, the check of signatures and the path of the binary.
 func TestAWorkerDoesNotFollowEveryRelease(t *testing.T) {
 	foreign := updatetest.Release()
 	foreign.Repository = "https://github.com/someone/partition"
@@ -88,6 +85,7 @@ func TestAWorkerDoesNotFollowEveryRelease(t *testing.T) {
 
 // The archive is signed, the binary in it is not: the second check refuses what
 // the first one let in, and the version before is put back.
+// Not parallel: it sets environment variables, the version, the address of the releases, the check of signatures and the path of the binary.
 func TestAWorkerChecksTheInstalledBinaryToo(t *testing.T) {
 	path := releaseServer(t, "1.0.0", "1.1.0", map[string]fakeRelease{"1.1.0": good(t, "1.1.0")})
 	f := newFollower(t, path, true)
@@ -99,6 +97,7 @@ func TestAWorkerChecksTheInstalledBinaryToo(t *testing.T) {
 
 // A watching process that ends without a word leaves the version before in
 // place, and the version is not tried again.
+// Not parallel: it sets environment variables, the version, the address of the releases, the check of signatures and the path of the binary.
 func TestAWorkerWhoseWatcherEndsGoesOnAsBefore(t *testing.T) {
 	binary := fakeBinary("1.1.0")
 	release := good(t, "1.1.0")
@@ -120,6 +119,7 @@ func TestAWorkerWhoseWatcherEndsGoesOnAsBefore(t *testing.T) {
 
 // Between the install and the exchange someone replaces the binary: it is not
 // run, not even to ask its version.
+// Not parallel: it sets the check of signatures.
 func TestTheGuardRefusesAReplacedBinary(t *testing.T) {
 	sigstore := updatetest.New(t)
 	old := signature
@@ -160,54 +160,36 @@ var sigstoreOfTheRun struct {
 // followLimitOfTests is short: some tests wait for it to pass.
 const followLimitOfTests = "4s"
 
-// buildFollowing builds version v that updates from url and trusts the
-// Sigstore of the run. A worker of it gives a new version limit to come up.
-func buildFollowing(t *testing.T, path, v, url, limit string) {
+// buildFollowing builds version v that updates from releasesOfTests and trusts
+// the Sigstore of the run. A worker of it gives a new version limit to come up.
+func buildFollowing(t *testing.T, path, v, limit string) {
 	t.Helper()
 	s := &sigstoreOfTheRun
 	s.once.Do(func() { s.store = updatetest.New(t); s.root = s.store.Root(t) })
-	goBuild(t, path, "-ldflags", "-X main.version="+v+" -X main.releasesURL="+url+" -X main.followLimit="+limit+
+	goBuild(t, path, "-ldflags", "-X main.version="+v+" -X main.releasesURL="+releasesOfTests+" -X main.followLimit="+limit+
 		" -X github.com/GravionLabs/partition/internal/update.linkedRoot="+s.root, ".")
 }
 
 // signedRelease serves a signed release v whose binary updates from there too,
-// and returns the URL of the releases.
+// and returns the entry of the environment with which a process finds it.
 func signedRelease(t *testing.T, v string) string {
 	t.Helper()
-	mux := http.NewServeMux()
-	server := releaseSite(t, mux)
-	url := server.URL + "/releases"
-	next := filepath.Join(t.TempDir(), "partition")
-	buildFollowing(t, next, v, url, followLimitOfTests)
-	binary, err := os.ReadFile(next)
-	if err != nil {
-		t.Fatal(err)
-	}
-	archive := targz(t, entry{"partition", string(binary)})
-	name := "partition-" + v + "-" + runtime.GOOS + "-" + runtime.GOARCH + ".tar.gz"
-	files := map[string][]byte{
-		name: archive, name + ".sha256": fmt.Appendf(nil, "%x  %s\n", sha256.Sum256(archive), name),
-		"partition-" + v + ".sigstore.jsonl": sigstoreOfTheRun.store.Attest(t, updatetest.Release(), archive, binary),
-	}
-	var assets []string
-	for file := range files {
-		assets = append(assets, fmt.Sprintf(`{"name": %q, "browser_download_url": %q}`, file, server.URL+"/files/"+file))
-	}
-	mux.HandleFunc("/releases/tags/v"+v, func(w http.ResponseWriter, _ *http.Request) {
-		_, _ = fmt.Fprintf(w, `{"tag_name": "v%s", "assets": [%s]}`, v, strings.Join(assets, ","))
+	dir := release(t, v, func(path string) { buildFollowing(t, path, v, followLimitOfTests) }, func(archive, binary []byte) []byte {
+		return sigstoreOfTheRun.store.Attest(t, updatetest.Release(), archive, binary)
 	})
-	mux.HandleFunc("/files/{name}", func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write(files[r.PathValue("name")]) })
-	return url
+	return releaseSite(t, "/releases/tags/v"+v, v, dir)
 }
 
 // startFollowing starts a built worker of version 1.0.0 with one session, that
-// may follow; there is a signed release 1.1.0.
-func startFollowing(t *testing.T) *startedWorker {
+// may follow; there is a signed release 1.1.0. more changes its setup.
+func startFollowing(t *testing.T, more ...func(*workerSetup)) *startedWorker {
 	t.Helper()
-	url := signedRelease(t, "1.1.0")
-	t.Setenv("WORKER_TEST_SLOTS", "2")
-	t.Setenv("WORKER_TEST_CONFIG", "follow_version: true\n")
-	w := startWorker(t, true, func(path string) { buildFollowing(t, path, "1.0.0", url, followLimitOfTests) })
+	setup := workerSetup{session: true, slots: 2, settings: "follow_version: true\n", env: []string{signedRelease(t, "1.1.0")},
+		build: func(path string) { buildFollowing(t, path, "1.0.0", followLimitOfTests) }}
+	for _, change := range more {
+		change(&setup)
+	}
+	w := startWorker(t, setup)
 	w.waitFor("session", func() bool { return w.started("job-1") })
 	return w
 }
@@ -225,6 +207,7 @@ func (w *startedWorker) lastRegister() protocol.RegisterRequest {
 }
 
 func TestABuiltWorkerFollowsTheDispatcherWithoutEndingASession(t *testing.T) {
+	t.Parallel()
 	w := startFollowing(t)
 	w.want("1.1.0", "")
 	w.waitFor("the new version beside the session", func() bool { return strings.Contains(w.out.String(), "the new version takes new jobs") })
@@ -289,6 +272,7 @@ func (w *startedWorker) stopOther(pid int) {
 }
 
 func TestABuiltWorkerGoesBackWithoutAPerson(t *testing.T) {
+	t.Parallel()
 	w := startFollowing(t)
 	w.want("1.1.0", "1.1.0")
 	w.waitFor("the exchange", func() bool { return strings.Contains(w.out.String(), "exchange asked for") })
@@ -301,10 +285,11 @@ func TestABuiltWorkerGoesBackWithoutAPerson(t *testing.T) {
 // The same for a service: its manager stops and starts it, and the process that
 // watches is outside of the service.
 func TestABuiltWorkerOfAServiceGoesBackWithoutAPerson(t *testing.T) {
-	t.Setenv(restart.EnvService, "systemd:w.service")
+	t.Parallel()
 	bin := t.TempDir()
-	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
-	w := startFollowing(t)
+	w := startFollowing(t, func(s *workerSetup) {
+		s.env, s.bin = append(s.env, restart.EnvService+"=systemd:w.service"), []string{bin}
+	})
 	manager := managerScript(t, w)
 	data, err := os.ReadFile(filepath.Join(filepath.Dir(manager), "systemctl"))
 	if err != nil {
@@ -312,7 +297,7 @@ func TestABuiltWorkerOfAServiceGoesBackWithoutAPerson(t *testing.T) {
 	}
 	scope := "#!/bin/sh\necho \"$*\" >> '" + manager + ".scope'\nwhile [ \"$1\" != -- ]; do shift; done\nshift\nexec \"$@\"\n"
 	for name, script := range map[string]string{"systemctl": string(data), "systemd-run": scope} {
-		if err := os.WriteFile(filepath.Join(bin, name), []byte(script), 0o755); err != nil {
+		if err := writeProgram(filepath.Join(bin, name), []byte(script), 0o755); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -336,6 +321,7 @@ func TestABuiltWorkerOfAServiceGoesBackWithoutAPerson(t *testing.T) {
 // A person stops the worker while it waits for its session: the version before
 // is put back, and the next start may try again.
 func TestAStopUndoesTheInstall(t *testing.T) {
+	t.Parallel()
 	w := startFollowing(t)
 	w.want("1.1.0", "")
 	w.waitFor("the new version", func() bool { return strings.Contains(w.out.String(), "the new version takes new jobs") })

@@ -52,6 +52,7 @@ func toolTexts(t *testing.T, stdout string) []string {
 }
 
 func TestMCPChecksItsArguments(t *testing.T) {
+	t.Parallel()
 	file := tokenFileWith(t, secretToken)
 	good := "sha256:" + strings.Repeat("0", 64)
 	for name, tt := range map[string]struct {
@@ -75,6 +76,7 @@ func TestMCPChecksItsArguments(t *testing.T) {
 // The options of the tools that wrote are refused before anything is asked, and
 // so are the commands of their sign-in.
 func TestTheSignInOfTheCommandLineIsGone(t *testing.T) {
+	t.Parallel()
 	file := tokenFileWith(t, secretToken)
 	for _, args := range [][]string{
 		{"mcp", "--write", "--dispatcher", "https://x", "--token-file", file, "--fingerprint", "sha256:" + strings.Repeat("0", 64)},
@@ -92,6 +94,7 @@ func TestTheSignInOfTheCommandLineIsGone(t *testing.T) {
 }
 
 func TestMCPAgainstTheDispatcher(t *testing.T) {
+	t.Parallel()
 	url := storetest.NewMigratedDatabase(t, store.Migrate)
 	ctx := context.Background()
 	pool, err := store.Connect(ctx, url)

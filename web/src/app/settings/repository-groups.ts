@@ -102,3 +102,7 @@ export function sectionField(section: Section, field: string): string {
   ];
   return fields.includes(field) ? field : '';
 }
+
+/** Whether both are the same page of the same repository, or none. */
+export const samePlace = (a: Place | null, b: Place | null) =>
+  a?.repo === b?.repo && a?.group === b?.group;

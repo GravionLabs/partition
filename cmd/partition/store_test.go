@@ -14,6 +14,7 @@ import (
 	"github.com/GravionLabs/partition/internal/store/storetest"
 )
 
+// Not parallel: it sets environment variables.
 func TestStoreCommandsCheckTheirArguments(t *testing.T) {
 	t.Setenv(envDatabaseURL, "")
 	tests := []struct {
@@ -62,6 +63,7 @@ func TestStoreCommandsCheckTheirArguments(t *testing.T) {
 	}
 }
 
+// Not parallel: it sets environment variables.
 func TestStoreCommands(t *testing.T) {
 	url := storetest.NewDatabase(t)
 	t.Setenv(envDatabaseURL, url)
@@ -129,7 +131,7 @@ func TestStoreCommands(t *testing.T) {
 	}
 	defer pool2.Close()
 	if _, err := pool2.Exec(context.Background(), `INSERT INTO items (repo, number, flow_name, flow_version, step)
-		VALUES ('GravionLabs/partition', 8, 'default', 18, 'implement')`); err != nil {
+		VALUES ('GravionLabs/partition', 8, 'default', 19, 'implement')`); err != nil {
 		t.Fatal(err)
 	}
 	if out, _ := cmd(0, "item", "take", "owner", "GravionLabs/partition#8"); !strings.Contains(out, "Took GravionLabs/partition#8 over for user owner") ||
@@ -137,7 +139,7 @@ func TestStoreCommands(t *testing.T) {
 		t.Errorf("item take printed %q", out)
 	}
 
-	if out, _ := cmd(0, "item", "show", "GravionLabs/partition#8"); !strings.Contains(out, "of kind default v18:") ||
+	if out, _ := cmd(0, "item", "show", "GravionLabs/partition#8"); !strings.Contains(out, "of kind default v19:") ||
 		!strings.Contains(out, "The item has no review.") {
 		t.Errorf("item show printed %q", out)
 	}
@@ -285,6 +287,7 @@ func TestStoreCommands(t *testing.T) {
 	cmd(1, "token", "revoke", "owner", "server")
 }
 
+// Not parallel: it sets environment variables.
 func TestTheCommandsOfTheRightsSayWhatTheyChanged(t *testing.T) {
 	url := storetest.NewDatabase(t)
 	t.Setenv(envDatabaseURL, url)
@@ -311,6 +314,7 @@ func TestTheCommandsOfTheRightsSayWhatTheyChanged(t *testing.T) {
 	cmd(0, "switched on already; nothing changed", "user", "enable", "alice", "--by", "alice")
 }
 
+// Not parallel: it sets environment variables.
 func TestTheCommandsOfTheGitHubLoginsSayWhatTheyChanged(t *testing.T) {
 	url := storetest.NewDatabase(t)
 	t.Setenv(envDatabaseURL, url)

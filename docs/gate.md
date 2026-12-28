@@ -166,7 +166,7 @@ The job `select` runs before them. It makes the selection once, with the selecti
 
 A part with tests builds the web app first when they need it, so no test is skipped for a missing app. The check `verify`, or `light` for the [light check](#the-two-steps), sums them up: it is green only when the job `select` and every part it started ended green, or when [a train tested the tree](#the-merges-of-a-green-train), so a `select` that fails or is canceled makes it red. It also runs in a canceled run, as a required check that is skipped counts as passed; only for a [push to `release/next`](#the-pushes-to-releasenext) it does not, in a canceled run and for a commit [inside a merge train](#the-merges-of-a-green-train). A checked commit of a candidate that is older than the parts runs as a whole in `rest`.
 
-The tests of `internal/dispatcher` run beside each other, each with a database of its own: every test begins with `t.Parallel()`, or has a line `Not parallel: <reason>` in its comment, and a test holds this. In every package whose `TestMain` calls `storetest.Run`, 8 tests run at once unless `-parallel` says otherwise. All packages of a run share the 100 connections of one Postgres.
+The tests of `internal/dispatcher` and `cmd/partition` run beside each other, each with a database of its own: every test begins with `t.Parallel()`, or has a line `Not parallel: <reason>` in its comment, and a test holds this. The binaries that tests of `cmd/partition` start are built once for all of them. In every package whose `TestMain` calls `storetest.Run`, 8 tests run at once unless `-parallel` says otherwise. All packages of a run share the 100 connections of one Postgres.
 
 One part runs on a machine with `--part`, before the other arguments:
 

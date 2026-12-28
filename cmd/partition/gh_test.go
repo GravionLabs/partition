@@ -71,7 +71,7 @@ type ghFake struct {
 func newGhFake(t ghTest) *ghFake {
 	t.Helper()
 	g := &ghFake{t: t, dir: t.TempDir()}
-	if err := os.WriteFile(filepath.Join(g.dir, "gh"), []byte(workerGh), 0o700); err != nil {
+	if err := writeProgram(filepath.Join(g.dir, "gh"), []byte(workerGh), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
@@ -82,9 +82,13 @@ func newGhFake(t ghTest) *ghFake {
 	return g
 }
 
-// path is the entry of an environment that has the fake first on PATH.
-func (g *ghFake) path() string {
-	return "PATH=" + g.dir + string(os.PathListSeparator) + os.Getenv("PATH")
+// path is the entry of an environment that has the fake first on PATH, and
+// then the folders dirs.
+func (g *ghFake) path(dirs ...string) string { return pathWith(append([]string{g.dir}, dirs...)...) }
+
+// pathWith is the entry of an environment that has dirs first on PATH.
+func pathWith(dirs ...string) string {
+	return "PATH=" + strings.Join(append(dirs, os.Getenv("PATH")), string(os.PathListSeparator))
 }
 
 // calls are the arguments of the calls the fake answered or refused.
@@ -101,6 +105,7 @@ func (g *ghFake) calls(kind string) []string {
 }
 
 func TestTheGuardRefusesGhAndNamesTheCall(t *testing.T) {
+	t.Parallel()
 	out, err := exec.Command("gh", "no-such-command").CombinedOutput()
 	if err == nil || !strings.Contains(string(out), "without a fake: gh no-such-command") {
 		t.Errorf("%v: %s", err, out)
@@ -121,6 +126,7 @@ func (r *recordedTest) Errorf(format string, args ...any) {
 }
 
 func TestTheFakeGhAnswersTheQuotaAndFailsTheTestOnAnotherCall(t *testing.T) {
+	t.Parallel()
 	r := &recordedTest{T: t}
 	g := newGhFake(r)
 	run := func(args ...string) ([]byte, error) {
