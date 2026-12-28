@@ -153,6 +153,9 @@ func newSource(gh *githubSettings, s *store.Store, repos *dispatcher.StoredRepos
 			return nil, err
 		}
 	}
+	if gh.deliveries != 0 {
+		source.UseDeliveries(gh.deliveries)
+	}
 	return source, nil
 }
 

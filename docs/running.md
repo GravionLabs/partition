@@ -2,7 +2,7 @@
 
 For the short way to a first merged issue on one machine, follow the [quick start](quick-start.md). This guide takes you from nothing to a running dispatcher on `server` with one worker on `server` and one on `laptop`, and back to nothing. It starts everything by hand, in terminals: nothing of partition starts by itself, and after a reboot nothing runs until you start it again. Each subject of a running instance, such as updating or the queue, has [a page of its own](#operate). Once that works, you can have it [run as services](services.md#run-as-services) of your account on `server`; partition installs none. Machines are named by role; the host names stay out of the repository.
 
-**Operation in this guide: reader only.** The dispatcher stays in a home LAN, and nothing [lets GitHub reach it](#not-built-yet). It reads GitHub on its own interval and turns changes into events. No webhook endpoint is served, no port is reachable from outside the LAN, and no webhook secret is needed.
+**Operation in this guide: reader only.** The dispatcher stays in a home LAN, and nothing [lets GitHub reach it](#not-built-yet). It reads GitHub on its own interval and turns changes into events. No webhook endpoint is served, no port is reachable from outside the LAN, and no webhook secret is needed. Once it runs, the [delivery log](github-app.md#the-delivery-log) of the app brings changes within seconds, still without an open port.
 
 ## Prerequisites
 
@@ -77,7 +77,7 @@ This is the one place that names what partition does not do yet, with the issue 
 
 | What | Today | Issue |
 | :-- | :-- | :-- |
-| A webhook ingress | the dispatcher takes webhooks, but nothing makes it reachable for GitHub; the guide uses the reader | [#470](https://github.com/GravionLabs/partition/issues/470), [#547](https://github.com/GravionLabs/partition/issues/547) |
+| A dispatcher GitHub can reach | nothing makes it reachable for posted webhooks; the [delivery log](github-app.md#the-delivery-log) gives the same changes without it | [#470](https://github.com/GravionLabs/partition/issues/470), [#547](https://github.com/GravionLabs/partition/issues/547) |
 | Flows as a subprocess, gates that are scripts | flows and gates are Go in the binary | none |
 | Work on found faults, and later improvements, without a ready mark by a person, within limits | a person marks every issue as ready, also [proposals](flow.md#proposals-from-a-report) and the [faults of a candidate](flow.md#faults-and-the-loop) | [#226](https://github.com/GravionLabs/partition/issues/226), [#297](https://github.com/GravionLabs/partition/issues/297) |
 | Accepted lessons reach later sessions | a [`learn` task](tasks.md#learn-from-findings) that a person starts, or a [rhythm](configuration.md#rhythms-of-observe-and-learn), proposes rules for findings that come back; an accepted one takes effect as an ordinary issue, and partition gives no accepted lesson to a session itself, so one counts as far as the repository or the harness reads it | [#153](https://github.com/GravionLabs/partition/issues/153) |

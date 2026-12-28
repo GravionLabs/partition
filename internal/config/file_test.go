@@ -242,6 +242,9 @@ func TestLoadRefuses(t *testing.T) {
 	}{
 		{"unknown field", "request_timeout", "request_timeot", "field request_timeot not found"},
 		{"duration", "45s", "soon", "a duration is a string"},
+		{"unknown ingress", "reconcile: 1m", "ingress: webhook", `github.ingress: "webhook" is not reader or deliveries`},
+		{"ingress and a webhook", "reconcile: 1m", "ingress: deliveries", "github.ingress: is not allowed together with github.webhook_secret_file"},
+		{"an interval without the log", "reconcile: 1m", "deliveries_every: 5s", "github.deliveries_every: needs github.ingress: deliveries"},
 		{"unknown reader", "reconcile: 1m", "reader: graphql", `github.reader: "graphql" is not rest or pinax`},
 		{"negative duration", "45s", "-1s", "is not positive"},
 		{"two documents", "request_timeout: 45s", "request_timeout: 45s\n---", "more than one YAML document"},

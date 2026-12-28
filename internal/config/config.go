@@ -22,6 +22,9 @@ const DefaultRequestTimeout = 30 * time.Second
 // DefaultReconcile is the interval of the reconciling reader.
 const DefaultReconcile = 5 * time.Minute
 
+// DefaultDeliveriesEvery is the interval of the read of the delivery log.
+const DefaultDeliveriesEvery = 10 * time.Second
+
 // Duration is a time.Duration written as a Go duration string, "30s".
 type Duration time.Duration
 
@@ -56,6 +59,13 @@ type GitHub struct {
 	// WebhookSecretFile holds the webhook secret, mode 0600. Without it the
 	// dispatcher runs reader-only and serves no webhook endpoint.
 	WebhookSecretFile string `yaml:"webhook_secret_file"`
+	// Ingress is how changes arrive beside the rounds of the reader,
+	// IngressReader or IngressDeliveries. Empty is as without the key:
+	// webhooks with WebhookSecretFile, else the reader alone.
+	Ingress string `yaml:"ingress"`
+	// DeliveriesEvery is the interval of IngressDeliveries; zero is
+	// DefaultDeliveriesEvery.
+	DeliveriesEvery Duration `yaml:"deliveries_every"`
 	// Reconcile is the interval of the reader; zero is DefaultReconcile.
 	Reconcile Duration `yaml:"reconcile"`
 	// Reader is where the reconciling reader takes its candidate issues from,
@@ -91,6 +101,12 @@ func DefaultLabels() Labels {
 const (
 	ReaderREST  = "rest"
 	ReaderPinax = "pinax"
+)
+
+// The values of github.ingress.
+const (
+	IngressReader     = "reader"
+	IngressDeliveries = "deliveries"
 )
 
 var repository = regexp.MustCompile(`^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$`)

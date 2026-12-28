@@ -15,7 +15,7 @@ The answer: **everything that happens is an event in one log**. GitHub, workers 
 
 ## Principles
 
-- **Events, not polling.** Every change is an event in the event log of the store. GitHub changes arrive through a reader or as webhooks; workers and sessions report in the [agent-events](https://github.com/GravionLabs/agent-events) format, a specification of JSON lines for the progress of an agent run (core plus a `partition.` profile), so [poimen](https://github.com/GravionLabs/poimen), a desktop app that runs terminals and coding agents, and other displays read the same stream.
+- **Events, not polling.** Every change is an event in the event log of the store. GitHub changes arrive through a reader or as webhooks, posted or read from the delivery log of the app; workers and sessions report in the [agent-events](https://github.com/GravionLabs/agent-events) format, a specification of JSON lines for the progress of an agent run (core plus a `partition.` profile), so [poimen](https://github.com/GravionLabs/poimen), a desktop app that runs terminals and coding agents, and other displays read the same stream.
 - **Agents react to events.** A flow subscribes to event types (`item.accepted`, `job.result`, `checks.completed`). What it decides becomes a job (implement, review, fix, repair); no agent polls.
 - **Multi-user in the model.** Users, their workers, their harness accounts and their rights are part of the data model and the protocol from the start. A further user needs no change to the protocol.
 - **One authority.** The store holds the state of every item. Trackers and code hosts are adapters; GitHub is the first one.
@@ -38,7 +38,7 @@ Two machines take part here: `server`, a Linux machine that runs the dispatcher,
 
 Workers reach the dispatcher over HTTPS in the home LAN with one token each; a token belongs to a user. The laptop takes part while it is at home.
 
-One reader with the token of a GitHub App and ETags turns GitHub changes into events. The dispatcher also takes webhooks, which give the same events with the same keys, but they need an endpoint GitHub can reach, which the home LAN is not. No such ingress is set up ([not built yet](running.md#not-built-yet)).
+One reader with the token of a GitHub App and ETags turns GitHub changes into events. The dispatcher also takes webhooks, which give the same events with the same keys, but they need an endpoint GitHub can reach, which the home LAN is not. With `github.ingress: deliveries` the dispatcher reads the same webhooks from the [delivery log](github-app.md#the-delivery-log) of the app, where GitHub keeps them, and nothing has to be reachable. No ingress for posted webhooks is set up ([not built yet](running.md#not-built-yet)).
 
 ## Architecture
 
