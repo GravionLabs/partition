@@ -607,10 +607,6 @@ const (
 	MaxTotalsPeriod = MaxTotalsDays*24*time.Hour + time.Hour
 )
 
-// WorkerSilentAfter is how long after it was last seen a worker counts as
-// silent.
-const WorkerSilentAfter = 2 * time.Minute
-
 // Why no worker takes a waiting job: the reason of a ReadWaitingJob, the first
 // that applies.
 const (
@@ -690,6 +686,8 @@ type ReadState struct {
 	// breakdown label starts nothing; left out without one, also by a
 	// dispatcher of an older release.
 	RefusedBreakdowns []ReadRefusedBreakdown `json:"refused_breakdowns,omitempty"`
+	// Update is nil before the first update of the instance.
+	Update *ReadUpdate `json:"update,omitempty"`
 }
 
 // Why no task of a rhythm starts.

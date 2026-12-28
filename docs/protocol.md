@@ -183,7 +183,9 @@ It is the number of a release, `1.2.3` or `1.2.3-rc.1`, at most 64 characters; a
 | `follows_version` | whether the worker follows; one that sends none does not know `wanted_version` |
 | `refused_version` | the `version` it was asked for last and is not, and the `reason` (at most 500 characters, without control characters); left out while nothing was refused. That it took a version shows in `version` |
 
-A worker that does not know `wanted_version` ignores it, and a dispatcher that does not know the two fields ignores them. The dispatcher of this release sends no `wanted_version` and does not keep the two fields yet ([#912](https://github.com/GravionLabs/partition/issues/912)).
+A worker that does not know `wanted_version` ignores it, and a dispatcher that does not know the two fields ignores them. The dispatcher keeps the two fields of the last registration.
+
+It sends `wanted_version` to one worker at a time, the one whose turn it is in an [update of every machine](updating.md#update-every-machine-with-one-command), and only while it has that version itself. The turn ends when a registration names the version in `version`. A `refused_version` with it, sent since the turn began, stops the update, and so does no such registration within 15 minutes; then no answer carries the field. A worker that is asked again after answers without the field tries at once, also a version it refused before, and sends a refusal again even when it is the same.
 
 ## pull
 

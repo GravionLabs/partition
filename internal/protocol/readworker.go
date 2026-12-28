@@ -4,6 +4,10 @@ import "time"
 
 // The worker of the state (docs/read.md).
 
+// WorkerSilentAfter is how long after it was last seen a worker counts as
+// silent.
+const WorkerSilentAfter = 2 * time.Minute
+
 // ReadHarness is a harness of a worker whose model and effort the store sets.
 type ReadHarness struct {
 	Harness string   `json:"harness"`

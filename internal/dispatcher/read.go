@@ -128,6 +128,10 @@ func (s *Server) writeState(w http.ResponseWriter, r *http.Request, reader store
 	out := readState(state, s.now())
 	addVersions(&out, s.version)
 	addTakeOver(&out, s.flows)
+	if err := s.addUpdate(r.Context(), &out, reader); err != nil {
+		s.internal(w, r, err)
+		return
+	}
 	if err := addTrains(&out, state, reader, users); err != nil {
 		s.internal(w, r, err)
 		return

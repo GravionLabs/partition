@@ -41,8 +41,8 @@ func (w *Worker) registration() *protocol.RegisterRequest {
 func (w *Worker) register(ctx context.Context) error {
 	for {
 		var resp protocol.RegisterResponse
-		answered := w.asking()
-		err := w.client.call(ctx, protocol.PathRegister, w.registration(), &resp)
+		answered, req := w.asking(), w.registration()
+		err := w.client.call(ctx, protocol.PathRegister, req, &resp)
 		var status *statusError
 		switch {
 		case err == nil && resp.Accepted:
@@ -53,6 +53,7 @@ func (w *Worker) register(ctx context.Context) error {
 			w.repos.worker = workerID(w.client.base, resp.User, resp.Worker)
 			w.log.Info("registered", "user", resp.User, "worker", resp.Worker)
 			answered(resp.Settings, resp.WantedVersion)
+			w.wanted.tell(req.RefusedVersion)
 			return nil
 		case err == nil:
 			return fmt.Errorf("the dispatcher refused the worker: %s", resp.Reason)
@@ -71,13 +72,14 @@ func (w *Worker) register(ctx context.Context) error {
 // registerAgain says once what holds after a change. The leases stay.
 func (w *Worker) registerAgain(ctx context.Context) error {
 	var resp protocol.RegisterResponse
-	answered := w.asking()
-	if err := w.client.call(ctx, protocol.PathRegister, w.registration(), &resp); err != nil {
+	answered, req := w.asking(), w.registration()
+	if err := w.client.call(ctx, protocol.PathRegister, req, &resp); err != nil {
 		return err
 	}
 	if !resp.Accepted {
 		return fmt.Errorf("the dispatcher refused the worker: %s", resp.Reason)
 	}
 	answered(resp.Settings, resp.WantedVersion)
+	w.wanted.tell(req.RefusedVersion)
 	return nil
 }

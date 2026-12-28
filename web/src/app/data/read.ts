@@ -6,6 +6,7 @@ import type { ReadEventData, ReadValue } from './read-event-data';
 import type { ReadEvidence, ReadFinding, ReadFindings, ReadNote } from './read-findings';
 import type { ReadFlows, ReadFlowVersion, ReadRoute } from './read-flows';
 import type { ReadIdle, ReadIdleHolder } from './read-idle';
+import type { ReadBackup, ReadLacking, ReadUpdate } from './read-instance';
 import type { ReadKept } from './read-kept';
 import type { ReadMe } from './read-me';
 import type { ReadRedBase, ReadRefusedBreakdown, ReadUntoldRelease } from './read-repos';
@@ -16,7 +17,7 @@ export type { ReadEvidence, ReadFinding, ReadFindings, ReadNote };
 export type { ReadFlows, ReadFlowVersion, ReadRoute };
 
 export type { ReadEventData, ReadKept, ReadValue };
-export type { ReadIdle, ReadIdleHolder, ReadMe };
+export type { ReadBackup, ReadIdle, ReadIdleHolder, ReadLacking, ReadMe, ReadUpdate };
 export type { ReadRedBase, ReadRefusedBreakdown, ReadUntoldRelease };
 export type { ReadItemTrain, ReadTrain };
 
@@ -131,6 +132,8 @@ export interface ReadLease {
 }
 
 export interface ReadState {
+  /** Absent before the first update of the instance. */
+  update?: ReadUpdate;
   /** The trains of the reader's repositories that run or wait; left out without one. */
   trains?: ReadTrain[];
   version: number;
@@ -168,14 +171,6 @@ export interface ReadState {
   refused_breakdowns?: ReadRefusedBreakdown[];
   /** How old the last good backup is. A dispatcher of an older release sends none. */
   backup?: ReadBackup;
-}
-
-/** The last good backup of the store. */
-export interface ReadBackup {
-  /** When it ended; absent when none is recorded. */
-  at?: string;
-  /** Older than `warn_after` of the setting `backup`; false without that key and without a backup. */
-  too_old: boolean;
 }
 
 /** The cost of the current day against its limit. */

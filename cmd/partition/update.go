@@ -2,13 +2,11 @@ package main
 
 import (
 	"context"
-	"flag"
 	"fmt"
 	"io"
 	"os"
 	"os/signal"
 	"runtime"
-	"slices"
 	"strings"
 	"syscall"
 
@@ -16,8 +14,6 @@ import (
 	"github.com/GravionLabs/partition/internal/flow"
 	"github.com/GravionLabs/partition/internal/update"
 )
-
-const updateUsage = "partition update [--version <v>] [--check] [--force] [--allow-unsigned] | partition update [--version <v>] [--force] [--allow-unsigned] [--limit <duration>] --restart <pid file>... | partition update --back"
 
 // The tests point these at a server and a binary of their own, the URL also at
 // the build of a binary. Empty, it is update.DefaultReleases.
@@ -48,34 +44,9 @@ func backupName() string {
 // updateCommand installs a release in the place of this binary, or puts the one
 // before back.
 func updateCommand(args []string, stdout, stderr io.Writer) int {
-	flags := flag.NewFlagSet("update", flag.ContinueOnError)
-	flags.SetOutput(stderr)
-	wanted := flags.String("version", "", "install this release, also a pre-release, not the latest one")
-	check := flags.Bool("check", false, "only say what is installed and what is there")
-	back := flags.Bool("back", false, "exchange this binary and the one before")
-	force := flags.Bool("force", false, "replace a build of its own without a version")
-	unsigned := flags.Bool("allow-unsigned", false, "install a release from before the first signed one, without a check of who built it")
-	exchange := flags.Bool("restart", false, "then exchange the processes of the pid files that follow, in that order")
-	limit := flags.Duration("limit", update.DefaultLimit, "with --restart, how long a process may take to come up")
-	if err := flags.Parse(args); err != nil {
+	f, ok := parseUpdateFlags(args, stderr)
+	if !ok {
 		return 2
-	}
-	pidFiles := flags.Args()
-	limited := false
-	flags.Visit(func(f *flag.Flag) { limited = limited || f.Name == "limit" })
-	misplaced := slices.ContainsFunc(pidFiles, func(a string) bool { return strings.HasPrefix(a, "-") })
-	if *exchange != (len(pidFiles) != 0) || misplaced || (limited && (!*exchange || *limit <= 0)) ||
-		(*exchange && (*check || *back)) || (*back && (*wanted != "" || *check || *force || *unsigned)) {
-		fmt.Fprintln(stderr, "partition: usage: "+updateUsage)
-		return 2
-	}
-	if *wanted != "" {
-		v, err := update.ParseVersion(*wanted)
-		if err != nil {
-			fmt.Fprintf(stderr, "partition: --version: %v\n", err)
-			return 2
-		}
-		*wanted = v
 	}
 	fail := func(err error) int {
 		fmt.Fprintf(stderr, "partition: %v\n", err)
@@ -88,20 +59,20 @@ func updateCommand(args []string, stdout, stderr io.Writer) int {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	updater := &update.Updater{Path: path, Installed: version, Releases: releasesURL, OS: runtime.GOOS, Arch: runtime.GOARCH,
-		Signature: signature, Unsigned: *unsigned}
+		Signature: signature, Unsigned: f.unsigned}
 
-	if *back {
+	if f.back {
 		return goBack(ctx, updater, stdout, fail)
 	}
 	// First, so that it is said also when nothing else can be read.
 	sayWithdrawn(ctx, updater, stdout)
-	release, err := updater.Find(ctx, *wanted)
+	release, err := updater.Find(ctx, f.wanted)
 	if err != nil {
 		return fail(err)
 	}
-	if *check {
+	if f.check {
 		there := "latest release"
-		if *wanted != "" {
+		if f.wanted != "" {
 			there = "release asked for"
 		}
 		fmt.Fprintf(stdout, "installed: %s\n%s: %s\n", version, there, release.Version)
@@ -114,29 +85,36 @@ func updateCommand(args []string, stdout, stderr io.Writer) int {
 	if release.Withdrawn {
 		return fail(fmt.Errorf("release v%s is withdrawn, so nothing is changed: %s", release.Version, reasonOf(release)))
 	}
-	if installed, err := update.ParseVersion(version); err == nil && *wanted == "" && update.Compare(release.Version, installed) < 0 {
+	if installed, err := update.ParseVersion(version); err == nil && f.wanted == "" && update.Compare(release.Version, installed) < 0 {
 		return fail(fmt.Errorf("the latest release %s is older than the installed %s, so nothing is changed; "+
 			"partition update --back puts the version before back, partition update --version %s installs that one",
 			release.Version, version, release.Version))
 	}
-	rollout := &update.Rollout{Updater: updater, Target: release.Version, Limit: *limit, Out: stdout}
-	if *exchange {
+	var workers *workersUpdate
+	if f.workers {
+		if workers, err = openWorkersUpdate(ctx, release.Version); err != nil {
+			return fail(err)
+		}
+		defer workers.pool.Close()
+	}
+	rollout := &update.Rollout{Updater: updater, Target: release.Version, Limit: f.limit, Out: stdout}
+	if f.exchange {
 		// Before anything is changed.
-		if err = rollout.Find(ctx, pidFiles); err != nil {
+		if err = rollout.Find(ctx, f.pidFiles); err != nil {
 			return fail(err)
 		}
 	}
-	if release.Version == version && !*exchange {
+	if release.Version == version && !f.exchange {
 		fmt.Fprintf(stdout, "partition %s is installed already; nothing is changed.\n", version)
 		return 0
 	}
 	if release.Version != version {
-		path, err = updater.Install(ctx, release, *force)
+		path, err = updater.Install(ctx, release, f.force)
 		if err != nil {
 			return fail(err)
 		}
 		hint := restartHint
-		if *exchange {
+		if f.exchange {
 			hint = ""
 		}
 		fmt.Fprintf(stdout, "partition %s is installed in %s; %s is kept as %s.previous (partition update --back puts it back).\n%s",
@@ -144,7 +122,7 @@ func updateCommand(args []string, stdout, stderr io.Writer) int {
 		// The file of this process has another name now.
 		updater.Path = path
 	}
-	if !*exchange {
+	if !f.exchange {
 		return 0
 	}
 	start, err := rollout.Run(ctx)
@@ -152,6 +130,11 @@ func updateCommand(args []string, stdout, stderr io.Writer) int {
 		return fail(err)
 	}
 	if start == nil {
+		if workers != nil {
+			if err := workers.request(ctx, release.Version, stdout); err != nil {
+				return fail(err)
+			}
+		}
 		return 0
 	}
 	// This process becomes the one that did not come up, in this terminal.

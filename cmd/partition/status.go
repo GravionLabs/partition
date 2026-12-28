@@ -408,17 +408,8 @@ func printStatus(w io.Writer, state protocol.ReadState) error {
 		out.WriteByte('\n')
 	}
 	fmt.Fprintf(&out, "Dispatcher: %s\n", versionText(state.DispatcherVersion))
-	// A dispatcher of an older release says nothing about backups.
-	if b := state.Backup; b != nil {
-		switch {
-		case b.At == nil:
-			out.WriteString("Last backup: none recorded\n")
-		case b.TooOld:
-			fmt.Fprintf(&out, "Last backup: %s  WARNING: older than warn_after of settings backup\n", since(*b.At))
-		default:
-			fmt.Fprintf(&out, "Last backup: %s\n", since(*b.At))
-		}
-	}
+	printBackup(&out, state.Backup, since)
+	printUpdate(&out, state.Update, since)
 	out.WriteByte('\n')
 	paused := pausedRows(state.Pauses, since)
 	if len(paused) > 0 {
@@ -470,6 +461,20 @@ func printStatus(w io.Writer, state protocol.ReadState) error {
 	printEnded(&out, merged, inactive, replayed)
 	_, err := w.Write(out.Bytes())
 	return err
+}
+
+// printBackup writes how old the last good backup is. A dispatcher of an older
+// release says nothing about backups.
+func printBackup(out *bytes.Buffer, b *protocol.ReadBackup, since func(time.Time) string) {
+	switch {
+	case b == nil:
+	case b.At == nil:
+		out.WriteString("Last backup: none recorded\n")
+	case b.TooOld:
+		fmt.Fprintf(out, "Last backup: %s  WARNING: older than warn_after of settings backup\n", since(*b.At))
+	default:
+		fmt.Fprintf(out, "Last backup: %s\n", since(*b.At))
+	}
 }
 
 // pausedRows are a row for each pause.

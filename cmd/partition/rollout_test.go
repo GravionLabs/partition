@@ -447,7 +447,9 @@ func TestUpdateStartsNothingThatDidNotRun(t *testing.T) {
 
 func TestUpdateRestartUsage(t *testing.T) {
 	for _, args := range [][]string{{"--restart"}, {"a.pid"}, {"--restart", "a.pid", "--force"}, {"--restart", "--check", "a.pid"},
-		{"--restart", "--back", "a.pid"}, {"--limit", "1s"}, {"--limit", "0s", "--restart", "a.pid"}} {
+		{"--restart", "--back", "a.pid"}, {"--limit", "1s"}, {"--limit", "0s", "--restart", "a.pid"},
+		{"--workers"}, {"--workers", "--version", "1.1.0"}, {"--workers", "--restart", "a.pid"},
+		{"--workers", "--version", "1.1.0", "--restart", "a.pid", "b.pid"}, {"--workers", "--back"}} {
 		if code, _, errOut := updateRun(args...); code != 2 || errOut == "" {
 			t.Errorf("%v: exit %d, stderr %q", args, code, errOut)
 		}

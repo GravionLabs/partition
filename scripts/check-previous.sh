@@ -27,7 +27,7 @@ fail() {
 echo "Building the working tree and downloading the release."
 go build -o "$tmp/new" ./cmd/partition
 cp "$tmp/new" "$tmp/old"
-"$tmp/old" update --force ${1:+--version "$1"} >/dev/null
+"$tmp/old" update --force --allow-unsigned ${1:+--version "$1"} >/dev/null
 previous=$("$tmp/old" version)
 echo "Checking $previous against the schema of the working tree."
 

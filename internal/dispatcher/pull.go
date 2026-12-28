@@ -19,7 +19,8 @@ func (s *Server) pull(w http.ResponseWriter, r *http.Request, id store.Identity)
 	// The settings are read after the claim, and a job is given also without
 	// them.
 	answer := func(job *protocol.Job) {
-		s.reply(w, r, http.StatusOK, &protocol.PullResponse{Header: header, Job: job, Settings: s.workerSettings(r, id)})
+		s.reply(w, r, http.StatusOK, &protocol.PullResponse{Header: header, Job: job, Settings: s.workerSettings(r, id),
+			WantedVersion: s.wantedVersion(r, id)})
 	}
 	if s.draining.Load() {
 		rec.set(func(r *record) { r.outcome = "draining" })
