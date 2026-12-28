@@ -73,8 +73,10 @@ type Client struct {
 	now    func() time.Time
 	log    *slog.Logger
 
+	// mintMu guards tokens and is not held during a request; asking is.
 	mintMu sync.Mutex
 	tokens map[string]installationToken
+	asking keyedLock
 
 	// person is the token of a person; a client with one uses no app.
 	person string
