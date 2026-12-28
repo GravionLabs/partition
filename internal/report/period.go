@@ -5,6 +5,7 @@ package report
 
 import (
 	"context"
+	"fmt"
 	"slices"
 	"time"
 
@@ -47,6 +48,14 @@ func ReadPeriod(ctx context.Context, s *store.Store, reader store.Reader, repoUs
 		records: records, visible: visible, reader: reader, repoUsers: repoUsers, repo: repo, since: since, end: end,
 		ReadAt: now,
 	}, nil
+}
+
+// checkPeriod refuses a period that does not end after its start.
+func checkPeriod(since, until time.Time) error {
+	if !until.After(since) {
+		return fmt.Errorf("the period ends at %s, not after its start %s", stamp(until), stamp(since))
+	}
+	return nil
 }
 
 // periodEnd is where the figures of a period that is read at now end.

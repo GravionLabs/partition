@@ -313,14 +313,6 @@ func Read(ctx context.Context, s *store.Store, since, until time.Time, repo stri
 	return build(records, since, until, repo)
 }
 
-// checkPeriod refuses a period that does not end after its start.
-func checkPeriod(since, until time.Time) error {
-	if !until.After(since) {
-		return fmt.Errorf("the period ends at %s, not after its start %s", stamp(until), stamp(since))
-	}
-	return nil
-}
-
 // ReadTotals reads the totals of a period as Read does, of the items the reader
 // may see only; an empty repo means every repository.
 func ReadTotals(ctx context.Context, s *store.Store, reader store.Reader, repoUsers map[string]string,
