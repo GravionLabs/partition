@@ -110,6 +110,9 @@ Commands:
     [--force] [--limit <d>]      pid files one after the other; a version that
     [--allow-unsigned]           does not come up is put back
     --restart <pid file>...
+  update --version <v>           exchange the dispatcher of this pid file, then
+    --workers [--limit <d>]      the workers that follow it, one at a time
+    --restart <pid file>
   update --back                  exchange this binary and the one before
   db migrate                     create or update the tables of the store
   db pending                     name the migrations the database is missing

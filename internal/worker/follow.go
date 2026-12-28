@@ -34,11 +34,12 @@ type wanted struct {
 	// of the exchange that said so, see Worker.asking.
 	version string
 	answer  uint64
-	// anew says that the dispatcher asked for another version, or for none,
-	// before it asked for this one: a refusal does not hold it back.
-	anew    bool
 	refused *protocol.RefusedVersion
-	signal  chan struct{}
+	// told says that the dispatcher knows the refusal, dropped that it asked
+	// for another version, or for none, since then: when it asks for the
+	// refused one after that, the refusal does not hold it back.
+	told, dropped bool
+	signal        chan struct{}
 }
 
 func newWanted() *wanted { return &wanted{signal: make(chan struct{}, 1)} }
@@ -50,11 +51,26 @@ func (w *wanted) ask(answer uint64, version string) {
 	if answer < w.answer {
 		return
 	}
-	w.anew = w.anew || version != w.version
 	w.answer, w.version = answer, version
+	w.noteDropped()
 	if version != "" {
 		signalOn(w.signal)
 	}
+}
+
+// tell notes that the dispatcher took a registration with this refusal. It is
+// called after ask took the answer of that registration.
+func (w *wanted) tell(refused *protocol.RefusedVersion) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if refused != nil && refused == w.refused {
+		w.told = true
+		w.noteDropped()
+	}
+}
+
+func (w *wanted) noteDropped() {
+	w.dropped = w.dropped || w.told && w.version != w.refused.Version
 }
 
 func (w *wanted) current() string {
@@ -64,13 +80,13 @@ func (w *wanted) current() string {
 }
 
 // take returns the version that is asked for and whether it is asked for anew
-// since the last call.
+// since the dispatcher learned of the refusal.
 func (w *wanted) take() (version string, anew bool) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	version, anew = w.version, w.anew
+	version, anew = w.version, w.dropped
 	if version != "" {
-		w.anew = false
+		w.dropped = false
 	}
 	return version, anew
 }
@@ -86,7 +102,7 @@ func (w *wanted) refuse(next *protocol.RefusedVersion) bool {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	same := w.refused == next || w.refused != nil && next != nil && *w.refused == *next
-	w.refused = next
+	w.refused, w.told, w.dropped = next, false, false
 	return !same
 }
 
