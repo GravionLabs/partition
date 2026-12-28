@@ -2,7 +2,6 @@ package report
 
 import (
 	"bytes"
-	"context"
 	"encoding/json"
 	"strings"
 	"testing"
@@ -23,10 +22,8 @@ func TestTheReportHasTheFiguresOfEachRelease(t *testing.T) {
 				last = to
 			}
 		}
-		w.must(w.store.InTx(w.ctx, func(ctx context.Context, tx store.Tx) error {
-			return w.store.PutItem(ctx, tx, store.Item{Ref: ref, FlowName: flow.NameRelease, FlowVersion: 1, Step: last,
-				State: []byte(state)})
-		}))
+		w.put(store.Item{Ref: ref, FlowName: flow.NameRelease, FlowVersion: 1, Step: last,
+			State: []byte(state)})
 	}
 	release(1, 1, `{}`, map[int]string{2: flow.StepStopped})
 	release(2, 10, `{"items":[7,8],"earlier":1,"candidate":{"commit":"c"},"faults":[{"issue":20}],"version":"v1.4.0"}`,
@@ -59,25 +56,42 @@ func TestTheReportHasTheFiguresOfEachRelease(t *testing.T) {
 // to is an end step, ended at another one.
 func (w *world) ended(name string, number, requested, at int, to string) {
 	w.t.Helper()
+	w.reached(w.requested(name, number, requested), at, to)
+}
+
+// requested writes the request of a release at a minute.
+func (w *world) requested(name string, number, at int) store.ItemRef {
+	w.t.Helper()
 	ref := store.ItemRef{Repo: name, Number: number, Kind: store.KindRelease}
-	w.at(requested, ref, store.SourceDispatcher, flow.EventReleaseRequested, `{}`)
+	w.at(at, ref, store.SourceDispatcher, flow.EventReleaseRequested, `{}`)
+	return ref
+}
+
+// reached moves a release to a step at a minute.
+func (w *world) reached(ref store.ItemRef, at int, to string) {
+	w.t.Helper()
 	w.step(at, ref, to)
-	w.must(w.store.InTx(w.ctx, func(ctx context.Context, tx store.Tx) error {
-		return w.store.PutItem(ctx, tx, store.Item{Ref: ref, FlowName: flow.NameRelease, FlowVersion: 1, Step: to,
-			State: []byte(`{"version":"v1.0.0","release_url":"https://example.test/v1.0.0"}`)})
-	}))
+	w.put(store.Item{Ref: ref, FlowName: flow.NameRelease, FlowVersion: 1, Step: to,
+		State: []byte(`{"version":"v1.0.0","release_url":"https://example.test/v1.0.0"}`)})
 }
 
 func TestTheFiguresCountTheReleasesThatEndedInThePeriod(t *testing.T) {
 	w := newWorld(t)
+	// The releases are written by what each period read below has of them.
 	w.ended(repo, 1, 1, 4, flow.StepFailed) // ended before the period
 	w.ended(repo, 2, 1, 11, flow.StepReleased)
-	w.ended(repo, 3, 10, 40, flow.StepReleased)
 	w.ended(repo, 4, 12, 14, flow.StepFailed)
+	long := w.requested(repo, 3, 10)
+	w.periodEndsHere(15)
 	w.ended(repo, 5, 15, 16, flow.StepStopped)
 	w.ended(repo, 6, 17, 18, flow.StepEmpty)
+	w.periodEndsHere(19)
 	w.ended(repo, 7, 20, 21, flow.StepBuilding) // open
-	w.ended(repo, 8, 20, 70, flow.StepReleased) // ends after the period
+	slow := w.requested(repo, 8, 20)
+	w.periodEndsHere(40)
+	w.reached(long, 40, flow.StepReleased)
+	w.periodEndsHere(60)
+	w.reached(slow, 70, flow.StepReleased) // ends after the period
 
 	r := w.report(5, 60, "")
 	f := r.ReleaseFigures
@@ -122,7 +136,7 @@ func TestTheFiguresCountTheReleasesThatEndedInThePeriod(t *testing.T) {
 		t.Errorf("only empty %+v", none)
 	}
 
-	c, err := Compare(w.ctx, w.store, minute(5), minute(15), minute(15), minute(60), "")
+	c, err := w.compared(minute(5), minute(15), minute(15), minute(60))
 	w.must(err)
 	d := c.Difference
 	if *c.Before.ReleasesReleased != 1 || *c.After.ReleasesReleased != 1 || *d.ReleasesReleased != 0 ||
@@ -147,6 +161,7 @@ func TestTheReleaseFiguresOfTwoPeriodsWithItems(t *testing.T) {
 	w.accept(2, ref(1))
 	w.ended(repo, 1, 1, 11, flow.StepReleased)
 	w.ended(repo, 2, 12, 14, flow.StepFailed)
+	w.periodEndsHere(30)
 	w.accept(32, ref(2))
 	w.ended(repo, 3, 31, 51, flow.StepReleased)
 	w.ended(repo, 4, 33, 53, flow.StepReleased)

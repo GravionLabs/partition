@@ -123,8 +123,19 @@ type Effect struct {
 // else better when the figure moved in the direction, and worse when it did not,
 // also when it did not move.
 func ReadEffect(ctx context.Context, s *store.Store, q EffectQuery) (Effect, error) {
+	compared := func(since, until, otherSince, otherUntil time.Time) (Comparison, error) {
+		return Compare(ctx, s, since, until, otherSince, otherUntil, q.Repo)
+	}
+	results := func(since time.Time) ([]store.ConflictResult, error) { return s.ConflictResults(ctx, q.Repo, since) }
+	return effect(q, compared, results)
+}
+
+// effect is ReadEffect with the comparison of the periods from compared, and
+// the results with conflicts since a time from results.
+func effect(q EffectQuery, compared func(since, until, otherSince, otherUntil time.Time) (Comparison, error),
+	results func(since time.Time) ([]store.ConflictResult, error)) (Effect, error) {
 	out := Effect{Figure: q.Figure, Files: q.Files, Direction: q.Direction}
-	c, err := Compare(ctx, s, q.Before.Add(-q.Span), q.Before, q.After, q.After.Add(q.Span), q.Repo)
+	c, err := compared(q.Before.Add(-q.Span), q.Before, q.After, q.After.Add(q.Span))
 	if err != nil {
 		return out, err
 	}
@@ -137,7 +148,7 @@ func ReadEffect(ctx context.Context, s *store.Store, q EffectQuery) (Effect, err
 			if side.Merged == 0 {
 				return side, nil
 			}
-			n, err := conflictsWith(ctx, s, q.Repo, q.Files, side.Since, side.Until)
+			n, err := conflictsWith(results, q.Files, side.Since, side.Until)
 			if err != nil {
 				return side, err
 			}
@@ -174,16 +185,16 @@ func (e *Effect) judge() {
 	}
 }
 
-// conflictsWith counts the sessions of a repository in [since, until) whose
-// conflicts had one of the files.
-func conflictsWith(ctx context.Context, s *store.Store, repo string, files []string, since, until time.Time) (int, error) {
-	results, err := s.ConflictResults(ctx, repo, since)
+// conflictsWith counts the sessions in [since, until) whose conflicts had one of
+// the files.
+func conflictsWith(results func(since time.Time) ([]store.ConflictResult, error), files []string, since, until time.Time) (int, error) {
+	found, err := results(since)
 	if err != nil {
 		return 0, err
 	}
 	n := 0
-	for _, r := range results {
-		if r.Time.Before(until) && slices.ContainsFunc(protocol.ConflictFilesOf(r.Result), func(f string) bool {
+	for _, r := range found {
+		if !r.Time.Before(since) && r.Time.Before(until) && slices.ContainsFunc(protocol.ConflictFilesOf(r.Result), func(f string) bool {
 			return slices.Contains(files, f)
 		}) {
 			n++

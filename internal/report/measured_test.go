@@ -15,19 +15,6 @@ import (
 	"github.com/GravionLabs/partition/internal/store"
 )
 
-// log appends an event at a time and returns its position.
-func (w *world) log(at time.Time, ev store.NewEvent) int64 {
-	w.t.Helper()
-	w.now = at
-	if ev.Key == "" {
-		w.keys++
-		ev.Key = fmt.Sprintf("k/%d", w.keys)
-	}
-	position, _, err := w.store.AppendEvent(w.ctx, ev)
-	w.must(err)
-	return position
-}
-
 func (w *world) quota(at time.Time, core, limit int, reset time.Time) {
 	w.log(at, store.NewEvent{Source: "worker:owner/mac", Type: store.EventQuota,
 		Payload: []byte(fmt.Sprintf(`{"partition":{"core":{"used":%d,"limit":%d,"reset":%d}}}`, core, limit, reset.Unix()))})
@@ -62,7 +49,7 @@ func TestWhatAPeriodWithoutDataShowsIsMissing(t *testing.T) {
 }
 
 func TestEventsRefusedResultsAndTheWaitFromGitHub(t *testing.T) {
-	w := newWorld(t)
+	w := newStoreWorld(t)
 	item := store.ItemRef{Repo: repo, Number: 1}
 	other := store.ItemRef{Repo: "GravionLabs/other", Number: 2}
 	cause := w.log(minute(1), store.NewEvent{Source: events.SourceGitHub, Type: events.ChecksCompleted, Item: &item})
@@ -125,18 +112,20 @@ func TestEventsRefusedResultsAndTheWaitFromGitHub(t *testing.T) {
 }
 
 func TestTheCallsOfTheDispatcher(t *testing.T) {
-	w := newWorld(t)
-	record := func(from, to int, calls string) {
-		w.log(minute(to), store.NewEvent{Source: store.SourceDispatcher, Type: store.EventGitHubCalls,
-			Payload: []byte(fmt.Sprintf(`{"since":%q,"calls":[%s]}`, minute(from).Format(time.RFC3339), calls))})
+	record := func(from, to int, calls string) store.Event {
+		return store.Event{Type: store.EventGitHubCalls, Time: minute(to),
+			Payload: []byte(fmt.Sprintf(`{"since":%q,"calls":[%s]}`, minute(from).Format(time.RFC3339), calls))}
 	}
 	const issues = `{"route":"GET /issues","token":"installation:o/r","calls":5,"not_modified":4}`
-	record(-120, -60, issues) // before the period
-	record(-30, 30, issues)
-	record(30, 90, issues+`,{"route":"GET /a","token":"app","calls":1,"not_modified":0}`)
-	record(90, 100, issues) // after it
-
-	got := w.report(0, 60, "").Calls
+	// The records of the period: which these are is for the store to decide.
+	r, err := build(store.Records{Calls: []store.Event{
+		record(-30, 30, issues),
+		record(30, 90, issues+`,{"route":"GET /a","token":"app","calls":1,"not_modified":0}`),
+	}}, minute(0), minute(60), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := r.Calls
 	want := &Calls{From: minute(-30), To: minute(90), Counted: minutes(120), Routes: []events.Call{
 		{Route: "GET /a", Token: "app", Calls: 1},
 		{Route: "GET /issues", Token: "installation:o/r", Calls: 10, NotModified: 8},
@@ -147,18 +136,17 @@ func TestTheCallsOfTheDispatcher(t *testing.T) {
 }
 
 func TestTheGreatestUseOfTheQuotaPerWindow(t *testing.T) {
-	w := newWorld(t)
-	// The day begins at 10:00. The window to 11:00 is read to its end, that to
+	// The readings of the day, which begins at 10:00, as the store delivers
+	// them: one per window. The window to 11:00 is read to its end, that to
 	// 12:00 only early, that to 13:00 reaches out of the period.
-	w.quota(minute(1), 100, 5000, minute(60))
-	w.quota(minute(57), 2500, 5000, minute(60))
-	w.quota(minute(58), 2400, 5000, minute(60))
-	w.quota(minute(70), 2499, 5000, minute(120))
-	w.quota(minute(125), 7, 5000, minute(180))
-	// Nothing used: no window has begun.
-	w.quota(minute(126), 0, 5000, minute(186))
-
-	r := w.report(0, 150, repo)
+	read := func(last, reset, used int) store.QuotaWindow {
+		return store.QuotaWindow{Quota: "core", Reset: minute(reset), Used: used, Limit: 5000, Last: minute(last)}
+	}
+	r, err := build(store.Records{Readings: []store.QuotaWindow{read(58, 60, 2500), read(70, 120, 2499), read(125, 180, 7)}},
+		minute(0), minute(150), repo)
+	if err != nil {
+		t.Fatal(err)
+	}
 	want := []Window{
 		{Reset: minute(60), Used: 2500, Limit: 5000, High: true},
 		{Reset: minute(120), Used: 2499, Limit: 5000, Partial: true},
@@ -168,7 +156,9 @@ func TestTheGreatestUseOfTheQuotaPerWindow(t *testing.T) {
 		t.Errorf("quota %+v", r.Quota)
 	}
 	var b bytes.Buffer
-	w.must(r.Markdown(&b))
+	if err := r.Markdown(&b); err != nil {
+		t.Fatal(err)
+	}
 	for _, row := range []string{
 		"| core | 2030-01-02 11:00 | 2500 | 5000 | **2,500 or more** |",
 		"| core | 2030-01-02 12:00 | 2499 | 5000 | seen in part |",
@@ -181,13 +171,13 @@ func TestTheGreatestUseOfTheQuotaPerWindow(t *testing.T) {
 }
 
 func TestAReportOverThousandsOfEventsAnswersInSeconds(t *testing.T) {
-	w := newWorld(t)
+	w := newStoreWorld(t)
 	// A full day: 200 items with a session each, and 50,000 other events.
 	for n := range 200 {
 		item := store.ItemRef{Repo: repo, Number: n + 1}
 		w.accept(n, item)
 		job := w.start(n, item, "implement")
-		w.must(w.store.Complete(w.ctx, w.worker, job.LeaseRef, store.Completion{Outcome: protocol.OutcomeSucceeded, Summary: "s"}))
+		w.done(job, store.Completion{Outcome: protocol.OutcomeSucceeded, Summary: "s"})
 	}
 	// In several transactions: each has 10 seconds, too few for all on a loaded machine.
 	const others, batch = 50000, 1000

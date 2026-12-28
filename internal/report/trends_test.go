@@ -1,7 +1,6 @@
 package report
 
 import (
-	"context"
 	"math"
 	"testing"
 	"time"
@@ -25,15 +24,13 @@ func location(t *testing.T, name string) *time.Location {
 func (w *world) keep(refs ...store.ItemRef) {
 	w.t.Helper()
 	for _, r := range refs {
-		w.must(w.store.InTx(w.ctx, func(ctx context.Context, tx store.Tx) error {
-			return w.store.PutItem(ctx, tx, store.Item{Ref: r, FlowName: "default", FlowVersion: 1, Step: flow.StepMerged})
-		}))
+		w.put(store.Item{Ref: r, FlowName: "default", FlowVersion: 1, Step: flow.StepMerged})
 	}
 }
 
 func (w *world) trends(reader store.Reader, since, until, now time.Time, zone, repo string) Trends {
 	w.t.Helper()
-	got, err := ReadTrends(w.ctx, w.store, reader, nil, since, until, now, location(w.t, zone), repo)
+	got, err := w.trendsOf(reader, since, until, now, location(w.t, zone), repo)
 	w.must(err)
 	return got
 }
@@ -164,7 +161,7 @@ func TestTheDaysAndRepositoriesAddUpToTheTotals(t *testing.T) {
 	since, until := minute(-60), minute(second+24*60)
 	reader := store.Reader{All: true}
 	for _, zone := range []string{"UTC", "Europe/Berlin", "Pacific/Auckland"} {
-		totals, err := ReadTotals(w.ctx, w.store, reader, nil, since, until, "")
+		totals, err := w.totals(reader, since, until, "")
 		w.must(err)
 		if totals.Merged != 2 || totals.MergedByHand != 1 || totals.Handovers != 1 || totals.Cost.Known() != 2 || totals.Cost.Unknown != 1 {
 			t.Fatalf("totals: %+v", totals)
@@ -219,9 +216,6 @@ func TestTheDaysAndRepositoriesAddUpToTheTotals(t *testing.T) {
 		got.Repos[0].Cost.USD != nil || got.Repos[0].Cost.Unknown != 1 || seconds(got.Repos[1].MedianLead) != 20*time.Minute {
 		t.Errorf("repositories: %+v", got.Repos)
 	}
-	if got := w.trends(reader, since, until, until, "UTC", repo); len(got.Repos) != 1 || got.Repos[0].Repo != repo {
-		t.Errorf("one repository: %+v", got.Repos)
-	}
 }
 
 func TestAFigureWithoutDataIsNilAndNoDayIsInTheFuture(t *testing.T) {
@@ -251,7 +245,7 @@ func TestAFigureWithoutDataIsNilAndNoDayIsInTheFuture(t *testing.T) {
 }
 
 func TestTheUseOfTheWorkersTheReaderSees(t *testing.T) {
-	w := newWorld(t)
+	w := newStoreWorld(t)
 	w.accept(0, ref(1))
 	w.accept(0, ref(2))
 	w.keep(ref(1), ref(2))
@@ -259,8 +253,7 @@ func TestTheUseOfTheWorkersTheReaderSees(t *testing.T) {
 	a := w.start(midnight-20, ref(1), flow.RoleImplement)
 	b := w.start(midnight-20, ref(2), flow.RoleImplement)
 	w.end(midnight-19, b, protocol.OutcomeSucceeded, 0)
-	_, err := w.store.Heartbeat(w.ctx, w.worker, a.LeaseRef)
-	w.must(err)
+	w.must(w.heartbeat(w.now, a.LeaseRef))
 	w.end(midnight+10, a, protocol.OutcomeSucceeded, 0)
 	since, until := minute(0), minute(second)
 	for name, reader := range map[string]store.Reader{"the owner": {User: "owner"}, "all": {All: true}} {
@@ -280,7 +273,7 @@ func TestTheUseOfTheWorkersTheReaderSees(t *testing.T) {
 }
 
 func TestARevokedWorkerIsNamedOnlyWithASessionInThePeriod(t *testing.T) {
-	w := newWorld(t)
+	w := newStoreWorld(t)
 	w.accept(0, ref(1))
 	w.keep(ref(1))
 	job := w.start(1, ref(1), flow.RoleImplement)

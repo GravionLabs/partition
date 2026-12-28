@@ -132,6 +132,13 @@ func (c *Comparison) ListFindings() {
 // Compare reads the figures of two periods, which must not overlap; an empty
 // repo means every repository. The order of the periods does not matter.
 func Compare(ctx context.Context, s *store.Store, since, until, otherSince, otherUntil time.Time, repo string) (Comparison, error) {
+	read := func(since, until time.Time) (Report, error) { return Read(ctx, s, since, until, repo) }
+	return compare(read, since, until, otherSince, otherUntil, repo)
+}
+
+// compare is Compare with the reports of the periods from read.
+func compare(read func(since, until time.Time) (Report, error), since, until, otherSince, otherUntil time.Time,
+	repo string) (Comparison, error) {
 	if since.Before(otherUntil) && otherSince.Before(until) && until.After(since) && otherUntil.After(otherSince) {
 		return Comparison{}, fmt.Errorf("the periods %s to %s and %s to %s overlap",
 			stamp(since), stamp(until), stamp(otherSince), stamp(otherUntil))
@@ -139,11 +146,11 @@ func Compare(ctx context.Context, s *store.Store, since, until, otherSince, othe
 	if otherSince.Before(since) {
 		since, until, otherSince, otherUntil = otherSince, otherUntil, since, until
 	}
-	before, err := Read(ctx, s, since, until, repo)
+	before, err := read(since, until)
 	if err != nil {
 		return Comparison{}, err
 	}
-	after, err := Read(ctx, s, otherSince, otherUntil, repo)
+	after, err := read(otherSince, otherUntil)
 	if err != nil {
 		return Comparison{}, err
 	}
