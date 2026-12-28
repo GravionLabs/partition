@@ -68,6 +68,7 @@ func (e *env) observed(of string, number int, typ, key string) {
 }
 
 func TestTheIntakeListsAReaderOnlyWhatTheyMaySee(t *testing.T) {
+	t.Parallel()
 	at := time.Date(2026, 12, 22, 12, 0, 0, 0, time.UTC)
 	const fresh = "GravionLabs/new"
 	opts := readOptions()
@@ -137,6 +138,7 @@ type fixedUsers struct {
 func (f *fixedUsers) Accepted() []string { return f.accepted }
 
 func TestARepositoryThatIsSwitchedOffHasNothingInTheIntake(t *testing.T) {
+	t.Parallel()
 	set := &fixedUsers{fixedRead: fixedRead{users: readOptions().RepoUsers}, accepted: []string{repo}}
 	e := newEnv(t, Options{Repositories: func() ReadRepositories { return set }})
 	e.worker("owner", "owner-box", 1, repo)
@@ -151,6 +153,7 @@ func TestARepositoryThatIsSwitchedOffHasNothingInTheIntake(t *testing.T) {
 }
 
 func TestAProposalLeavesTheIntake(t *testing.T) {
+	t.Parallel()
 	held := []store.HeldIssue{}
 	seen := map[int]SeenProposal{}
 	opts := readOptions()
@@ -191,6 +194,7 @@ func TestAProposalLeavesTheIntake(t *testing.T) {
 }
 
 func TestTheIntakeNamesAProposalAsItWasLastRead(t *testing.T) {
+	t.Parallel()
 	p := newProposeEnv(t, ReactorOptions{})
 	opts := readOptions()
 	server, err := New(Options{Store: p.store, RepoUsers: opts.RepoUsers, SeenProposal: p.reactor.SeenProposal})
@@ -228,6 +232,7 @@ func TestTheIntakeNamesAProposalAsItWasLastRead(t *testing.T) {
 }
 
 func TestTheIntakeIsOnTheWebListenerToo(t *testing.T) {
+	t.Parallel()
 	e := newPeopleEnv(t, Options{})
 	e.written(repo, 9)
 	e.written(otherRepo, 9)

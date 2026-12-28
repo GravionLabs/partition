@@ -277,6 +277,8 @@ Every key of `partition.yaml`. A section, map or list has a row of its own. "req
 | `github.session_app_id` | string | none | the App ID of the [session app](github-app.md#the-session-app), whose tokens the jobs carry; another app than `github.app_id`, set together with `github.session_app_key_file` |
 | `github.session_app_key_file` | string | none | the file with the private key of the session app, mode 0600, or it is refused |
 | `github.webhook_secret_file` | string | none | the webhook secret, mode 0600; without it the dispatcher runs reader-only |
+| `github.ingress` | string | none | how changes on GitHub arrive beside the rounds of the reader: `reader`, only by them, or `deliveries`, within seconds from the [delivery log](github-app.md#the-delivery-log) of the app; another value is refused, and so is the key together with `github.webhook_secret_file`. Without the key webhooks are taken when `github.webhook_secret_file` is set |
+| `github.deliveries_every` | duration | `10s` | the interval of the reads of the delivery log; only with `github.ingress: deliveries` |
 | `github.reconcile` | duration | `5m` | the interval of the reader; `--reconcile` overrides it |
 | `github.reader` | string | `rest` | where the reader takes its candidate issues from: `rest` or `pinax`, which needs [pinax](https://github.com/GravionLabs/pinax), a local read copy of GitHub issues, 0.13.0 or newer on the `PATH` of the dispatcher on `server` ([github-app.md](github-app.md)); another value is refused |
 | `notify` | section | none | where the dispatcher sends its [messages](#notifications) |

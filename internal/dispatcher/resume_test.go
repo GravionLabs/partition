@@ -58,6 +58,7 @@ func (e *reactEnv) refused(user, want string) {
 }
 
 func TestAnItemGivenBackIsReviewedAndMerged(t *testing.T) {
+	t.Parallel()
 	e := newReactEnv(t, repairOff())
 	e.handOver(flow.RoleReview)
 	e.none()
@@ -116,6 +117,7 @@ func TestAnItemGivenBackIsReviewedAndMerged(t *testing.T) {
 }
 
 func TestTheStateSaysSinceWhenAnItemIsHandedOver(t *testing.T) {
+	t.Parallel()
 	e := newReactEnv(t, repairOff())
 	read := func() protocol.ReadItem {
 		t.Helper()
@@ -167,6 +169,7 @@ func TestTheStateSaysSinceWhenAnItemIsHandedOver(t *testing.T) {
 }
 
 func TestAnItemWithoutAPullRequestStartsAgain(t *testing.T) {
+	t.Parallel()
 	e := newReactEnv(t, repairOff())
 	e.handOver(flow.RoleImplement)
 	if err := e.resume("owner"); err != nil {
@@ -182,6 +185,7 @@ func TestAnItemWithoutAPullRequestStartsAgain(t *testing.T) {
 }
 
 func TestAPullRequestAPersonMergesEndsTheItem(t *testing.T) {
+	t.Parallel()
 	e := newReactEnv(t, repairOff())
 	e.handOver(flow.RoleReview)
 	if _, err := e.host.Merge(e.ctx, repo, 12, headA, "squash"); err != nil {
@@ -195,6 +199,7 @@ func TestAPullRequestAPersonMergesEndsTheItem(t *testing.T) {
 }
 
 func TestAResumeIsRefusedWithAReason(t *testing.T) {
+	t.Parallel()
 	t.Run("no grant", func(t *testing.T) {
 		e := newReactEnv(t, repairOff())
 		e.handOver(flow.RoleImplement)

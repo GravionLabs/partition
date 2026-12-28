@@ -31,6 +31,7 @@ import (
 )
 
 func TestTheControlRoomInABrowser(t *testing.T) {
+	t.Parallel()
 	if !web.Built() {
 		t.Skip("the binary holds no web app: npm run build in web/")
 	}
@@ -983,6 +984,7 @@ func newBrowserApp(t *testing.T, blocked func() ([]store.BlockedIssue, []string)
 // nothing scrolls sideways, and all of it under the content security policy of the
 // web listener.
 func TestTheItemsInABrowser(t *testing.T) {
+	t.Parallel()
 	if !web.Built() {
 		t.Skip("the binary holds no web app: npm run build in web/")
 	}
@@ -1114,6 +1116,7 @@ func TestTheItemsInABrowser(t *testing.T) {
 // filters, at 1440 and 400 px, light and dark, under the content security
 // policy of the web listener.
 func TestTheDashboardInABrowser(t *testing.T) {
+	t.Parallel()
 	if !web.Built() {
 		t.Skip("the binary holds no web app: npm run build in web/")
 	}
@@ -1292,6 +1295,7 @@ func newBrowserIssuer(t *testing.T, signer *webauthtest.Issuer, sub string, role
 // navigation that was collapsed before the update to helix-app stays
 // collapsed, and the menu of a narrow window opens and leads to a page.
 func TestTheFrameInABrowser(t *testing.T) {
+	t.Parallel()
 	if !web.Built() {
 		t.Skip("the binary holds no web app: npm run build in web/")
 	}

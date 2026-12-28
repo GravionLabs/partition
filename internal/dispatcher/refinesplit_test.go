@@ -40,6 +40,7 @@ var linked = events.SplitContext{Parent: repo + "#105", ParentKind: "Feature",
 	Blockers: []string{repo + "#30"}, Blocking: []string{repo + "#20"}}
 
 func TestACollectingIssueShowsEachPartOfASplit(t *testing.T) {
+	t.Parallel()
 	e := splitShown(t, threeParts, linked)
 	got := e.comments()
 	contains(t, got, "Proposed split of #1 into 3 parts, which are released together",
@@ -54,6 +55,7 @@ func TestACollectingIssueShowsEachPartOfASplit(t *testing.T) {
 }
 
 func TestAReleaseOfASplitCreatesLinksBlocksAndThenReleases(t *testing.T) {
+	t.Parallel()
 	e := splitShown(t, threeParts, linked)
 	e.answer(1, "/release #1")
 	want := []string{
@@ -87,6 +89,7 @@ func TestAReleaseOfASplitCreatesLinksBlocksAndThenReleases(t *testing.T) {
 }
 
 func TestAPartOfABugWithoutAParentIsABugAndLinkedToNone(t *testing.T) {
+	t.Parallel()
 	e := splitShown(t, threeParts, events.SplitContext{})
 	i := e.issue(1)
 	i.Labels = []string{"Bug", config.DefaultRefineLabel}
@@ -99,6 +102,7 @@ func TestAPartOfABugWithoutAParentIsABugAndLinkedToNone(t *testing.T) {
 }
 
 func TestPartsOfAnIssueThatIsHeldAreHeldToo(t *testing.T) {
+	t.Parallel()
 	e := splitShown(t, threeParts, events.SplitContext{})
 	i := e.issue(1)
 	i.Labels = append(i.Labels, "interactive")
@@ -114,6 +118,7 @@ func TestPartsOfAnIssueThatIsHeldAreHeldToo(t *testing.T) {
 }
 
 func TestASplitThatCannotBeCarriedOutWritesNothing(t *testing.T) {
+	t.Parallel()
 	for name, c := range map[string]struct {
 		change func(*shownEnv)
 		reason string
@@ -138,6 +143,7 @@ func TestASplitThatCannotBeCarriedOutWritesNothing(t *testing.T) {
 }
 
 func TestAnInterruptedSplitIsFinishedAndCreatesNoPartTwice(t *testing.T) {
+	t.Parallel()
 	setUp := func() (*shownEnv, int) {
 		e := splitShown(t, threeParts, linked)
 		return e, e.to.Writes
@@ -185,6 +191,7 @@ func TestAnInterruptedSplitIsFinishedAndCreatesNoPartTwice(t *testing.T) {
 }
 
 func TestAPartWhoseCreationGotNoAnswerIsFoundAgain(t *testing.T) {
+	t.Parallel()
 	e := splitShown(t, threeParts, linked)
 	e.to.Lose = func() error { return errors.New("down") }
 	e.answer(1, "/release #1")
@@ -199,6 +206,7 @@ func TestAPartWhoseCreationGotNoAnswerIsFoundAgain(t *testing.T) {
 }
 
 func TestARefusedSplitNamesItsIssuesAndALaterReleaseUsesThem(t *testing.T) {
+	t.Parallel()
 	e := splitShown(t, threeParts, linked)
 	refuse := true
 	e.to.Fail = func() error {
@@ -224,6 +232,7 @@ func TestARefusedSplitNamesItsIssuesAndALaterReleaseUsesThem(t *testing.T) {
 }
 
 func TestLastPartsAreThoseNoOtherPartWaitsFor(t *testing.T) {
+	t.Parallel()
 	part := func(blockers ...string) protocol.RefinementPart { return protocol.RefinementPart{Blockers: blockers} }
 	for name, c := range map[string]struct {
 		parts []protocol.RefinementPart
@@ -240,6 +249,7 @@ func TestLastPartsAreThoseNoOtherPartWaitsFor(t *testing.T) {
 }
 
 func TestTheDecisionsOfAnswersAreWrittenIntoThePartThatReplacesTheIssue(t *testing.T) {
+	t.Parallel()
 	e := releaseShown(t, func(n int, r *protocol.Refinement) {
 		asking("Which port?")(n, r)
 		threeParts(n, r)

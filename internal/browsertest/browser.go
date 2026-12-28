@@ -152,10 +152,11 @@ func (b *Browser) Requests() string {
 }
 
 // Start starts the Chrome of the path and closes it when the test ends, or
-// after five minutes.
+// after 15 minutes: beside other tests the longest one takes more than five on a
+// runner of CI.
 func Start(t *testing.T, chrome string) *Browser {
 	t.Helper()
-	return StartFor(t, chrome, 5*time.Minute)
+	return StartFor(t, chrome, 15*time.Minute)
 }
 
 // StartFor is Start with a limit of its own.

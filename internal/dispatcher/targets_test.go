@@ -30,6 +30,7 @@ func (e *env) target(name, value string) {
 }
 
 func TestTheReportSendsTheTargetsAsTheCommandJudgesThem(t *testing.T) {
+	t.Parallel()
 	w := newReportWorld(t)
 	w.scenario()
 	w.disturbances()
@@ -64,6 +65,7 @@ func TestTheReportSendsTheTargetsAsTheCommandJudgesThem(t *testing.T) {
 }
 
 func TestAMissedTargetStopsNothing(t *testing.T) {
+	t.Parallel()
 	e := newReactEnv(t, ReactorOptions{})
 	for name, value := range map[string]string{
 		store.SettingTargetLead: "1", store.SettingTargetHandoverRate: "0",

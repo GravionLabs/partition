@@ -15,6 +15,7 @@ func priorityBody(repo, priority string) string {
 }
 
 func TestThePriorityFollowsTheRoles(t *testing.T) {
+	t.Parallel()
 	e := newPeopleEnv(t, Options{})
 	own, other := priorityBody(repo, "high"), priorityBody(otherRepo, "high")
 	for _, tc := range []struct {
@@ -55,6 +56,7 @@ func TestThePriorityFollowsTheRoles(t *testing.T) {
 }
 
 func TestTheStateHasThePriorityAndWhatRaisesIt(t *testing.T) {
+	t.Parallel()
 	e := newPeopleEnv(t, Options{Blocked: func() ([]store.BlockedIssue, []string) {
 		return []store.BlockedIssue{{Ref: store.ItemRef{Repo: repo, Number: 8}, Blockers: []string{repo + "#9"}}}, nil
 	}})
@@ -99,6 +101,7 @@ func TestTheStateHasThePriorityAndWhatRaisesIt(t *testing.T) {
 }
 
 func TestAChangeOfAPriorityHasItsDataOnTheStream(t *testing.T) {
+	t.Parallel()
 	data := eventData(store.StreamEvent{Event: store.Event{
 		Source: store.SourceDispatcher, Type: store.EventPriorityChanged,
 		Payload: json.RawMessage(`{"repo":"o/r","number":7,"old":"normal","new":"high","by":"alice","via":"web"}`),

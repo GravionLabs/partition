@@ -96,6 +96,7 @@ func (e *webEnv) me(token string) (int, string) {
 }
 
 func TestASignedInPersonIsRecognized(t *testing.T) {
+	t.Parallel()
 	e := newWebEnv(t)
 	if err := e.store.CreateUser(e.ctx, "alice"); err != nil {
 		t.Fatal(err)
@@ -129,6 +130,7 @@ func TestASignedInPersonIsRecognized(t *testing.T) {
 }
 
 func TestAWrongTokenIsRefused(t *testing.T) {
+	t.Parallel()
 	e := newWebEnv(t)
 	now := e.clock.Now()
 	with := func(claims map[string]any) string { return e.issuer.Token("account-1", now, claims) }
@@ -193,6 +195,7 @@ func TestAWrongTokenIsRefused(t *testing.T) {
 }
 
 func TestKeysThatCannotBeReadAre503(t *testing.T) {
+	t.Parallel()
 	e := newWebEnv(t)
 	e.issuer.SetDown(true)
 	token := e.issuer.Token("account-1", e.clock.Now(), nil)
@@ -210,6 +213,7 @@ func TestKeysThatCannotBeReadAre503(t *testing.T) {
 }
 
 func TestTheConfigOfTheAppNeedsNoSignIn(t *testing.T) {
+	t.Parallel()
 	e := newWebEnv(t)
 	resp, body := e.request(http.MethodGet, pathWebConfig, "")
 	want := `{"client_id":"app","issuer":"` + e.issuer.URL + `"}`
@@ -226,6 +230,7 @@ func TestTheConfigOfTheAppNeedsNoSignIn(t *testing.T) {
 // whose read side refuses read and worker tokens, and nothing of the web app
 // on the worker listener.
 func TestTheListenersAreApart(t *testing.T) {
+	t.Parallel()
 	e := newWebEnv(t)
 	worker := e.worker("alice", "w", 1)
 	read, err := e.store.CreateReadToken(e.ctx, "alice", true)
@@ -304,6 +309,7 @@ func TestTheListenersAreApart(t *testing.T) {
 }
 
 func TestServeWebServesUntilItsContextEnds(t *testing.T) {
+	t.Parallel()
 	e := newWebEnv(t)
 	if err := e.server.ServeWeb(e.ctx, nil, nil); err == nil {
 		t.Error("serving without a certificate")
@@ -341,6 +347,7 @@ func TestServeWebServesUntilItsContextEnds(t *testing.T) {
 }
 
 func TestTheConfigNamesTheDocumentationUnlessTheLinksAreOff(t *testing.T) {
+	t.Parallel()
 	for docs, want := range map[string]string{
 		"https://docs.test/p": `{"client_id":"app","docs_url":"https://docs.test/p","issuer":"https://idp.test"}`,
 		"":                    `{"client_id":"app","issuer":"https://idp.test"}`,
@@ -356,6 +363,7 @@ func TestTheConfigNamesTheDocumentationUnlessTheLinksAreOff(t *testing.T) {
 
 // The address of the log viewer is for a signed-in person only.
 func TestOnlyASignedInPersonIsToldTheLogViewer(t *testing.T) {
+	t.Parallel()
 	const address = "https://logs.example:8444"
 	e := newWebEnvWith(t, Options{Web: &WebOptions{LogViewerURL: address}})
 	if err := e.store.CreateUser(e.ctx, "alice"); err != nil {

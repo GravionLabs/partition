@@ -53,6 +53,7 @@ func (e *env) finish(worker, role, result string) {
 }
 
 func TestTheFindingsOfAnItemAreReadByTheVisibilityOfTheReadSide(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, readOptions())
 	worker := e.worker("owner", "mac", 1, repo)
 	e.token("guest", "laptop", otherRepo)
@@ -130,6 +131,7 @@ func TestTheFindingsOfAnItemAreReadByTheVisibilityOfTheReadSide(t *testing.T) {
 }
 
 func TestTheStateNamesTheTitleTheTagsAndTheReason(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, readOptions())
 	e.worker("owner", "mac", 1, repo)
 	err := e.store.InTx(e.ctx, func(ctx context.Context, tx store.Tx) error {

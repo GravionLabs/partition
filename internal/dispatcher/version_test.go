@@ -23,6 +23,7 @@ func versionRoute(v, other int) func(string, []string) (string, int, flow.Policy
 // New items start on the version of their route, without one on the latest,
 // and open items stay on theirs.
 func TestAnItemStartsOnTheVersionOfItsRoute(t *testing.T) {
+	t.Parallel()
 	latest, _ := flow.Builtin().Latest("default")
 	e := newReactEnv(t, ReactorOptions{Route: versionRoute(4, 0)})
 	accept := func(n int, labels ...string) {
@@ -63,6 +64,7 @@ func TestAnItemStartsOnTheVersionOfItsRoute(t *testing.T) {
 // The events before item.accepted are routed without the labels; the label
 // route of the acceptance still decides the version, also one without.
 func TestTheLabelsOfTheAcceptanceDecideTheVersion(t *testing.T) {
+	t.Parallel()
 	latest, _ := flow.Builtin().Latest("default")
 	e := newReactEnv(t, ReactorOptions{Route: versionRoute(0, 4)})
 	if _, _, err := e.store.AppendEvent(e.ctx, store.NewEvent{

@@ -21,6 +21,7 @@ import (
 const prResult = `{"number":57,"head_commit":"bcaf42d19b8a11dc86e3bee085f1db4e51448d2d"}`
 
 func TestRegisterAnswersFromTheToken(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, Options{})
 	token := e.token("owner", "mac", repo)
 	revoked := e.token("owner", "old", repo)
@@ -75,6 +76,7 @@ func TestRegisterAnswersFromTheToken(t *testing.T) {
 }
 
 func TestExchangesRefuseAMissingUnknownOrRevokedToken(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, Options{})
 	revoked := e.worker("owner", "mac", 1, repo)
 	if err := e.store.RevokeToken(e.ctx, "owner", "mac"); err != nil {
@@ -99,6 +101,7 @@ func TestExchangesRefuseAMissingUnknownOrRevokedToken(t *testing.T) {
 }
 
 func TestPullLeasesOnlyAMatchingJob(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, Options{})
 	mac := e.worker("owner", "mac", 1, repo)
 	stranger := e.worker("guest", "laptop", 1, "GravionLabs/other")
@@ -141,6 +144,7 @@ func TestPullLeasesOnlyAMatchingJob(t *testing.T) {
 }
 
 func TestTwoUsersShareARepositoryButNotTheirJobs(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, Options{})
 	mac := e.worker("owner", "mac", 2, repo)
 	laptop := e.worker("guest", "laptop", 2, repo)
@@ -173,6 +177,7 @@ func TestTwoUsersShareARepositoryButNotTheirJobs(t *testing.T) {
 }
 
 func TestPullHandsOutNoJobWhileDraining(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, Options{})
 	mac := e.worker("owner", "mac", 1, repo)
 	e.enqueue(1)
@@ -199,6 +204,7 @@ func leaseOf(job *protocol.Job) protocol.Lease {
 }
 
 func TestHeartbeatExtendsTheLeaseOrAnswersLeaseLost(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, Options{})
 	mac := e.worker("owner", "mac", 1, repo)
 	other := e.worker("owner", "server", 1, repo)
@@ -231,6 +237,7 @@ func TestHeartbeatExtendsTheLeaseOrAnswersLeaseLost(t *testing.T) {
 }
 
 func TestEventsAreStoredOnceUnderTheWorkerSource(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, Options{})
 	mac := e.worker("owner", "mac", 1, repo)
 	e.enqueue(5)
@@ -278,6 +285,7 @@ func TestEventsAreStoredOnceUnderTheWorkerSource(t *testing.T) {
 }
 
 func TestResultCompletesTheJobWithItsEvent(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, Options{})
 	mac := e.worker("owner", "mac", 1, repo)
 	e.enqueue(9)
@@ -338,6 +346,7 @@ func TestResultCompletesTheJobWithItsEvent(t *testing.T) {
 }
 
 func TestAResultWithoutUsageIsTakenAndNamesNone(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, Options{})
 	mac := e.worker("owner", "mac", 1, repo)
 	e.enqueue(9)
@@ -352,6 +361,7 @@ func TestAResultWithoutUsageIsTakenAndNamesNone(t *testing.T) {
 }
 
 func TestAStaleResultIsRefusedAndLogged(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, Options{})
 	mac := e.worker("owner", "mac", 1, repo)
 	e.enqueue(3)
@@ -388,6 +398,7 @@ func TestAStaleResultIsRefusedAndLogged(t *testing.T) {
 }
 
 func TestExpireOnceReturnsExpiredJobs(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, Options{})
 	mac := e.worker("owner", "mac", 1, repo)
 	e.enqueue(1)
@@ -411,6 +422,7 @@ func TestExpireOnceReturnsExpiredJobs(t *testing.T) {
 }
 
 func TestExpiryLoopLogsErrorsAndKeepsRunning(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, Options{ExpireEvery: 5 * time.Millisecond})
 	e.pool.Close() // every expiry fails from now on
 	ctx, cancel := context.WithCancel(e.ctx)
@@ -431,6 +443,7 @@ func TestExpiryLoopLogsErrorsAndKeepsRunning(t *testing.T) {
 }
 
 func TestMountedHandlerBringsItsOwnAuthentication(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, Options{})
 	var calls atomic.Int32
 	e.server.Mount("POST /webhooks/github", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -460,6 +473,7 @@ func TestMountedHandlerBringsItsOwnAuthentication(t *testing.T) {
 }
 
 func TestEveryRequestHasATimeout(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, Options{RequestTimeout: 50 * time.Millisecond})
 	hadDeadline := make(chan bool, 1)
 	e.server.Mount("POST /slow", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -484,6 +498,7 @@ func TestEveryRequestHasATimeout(t *testing.T) {
 }
 
 func TestEveryRequestIsLoggedAsOneLine(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, Options{})
 	mac := e.worker("owner", "mac", 1, repo)
 	e.enqueue(1)
@@ -508,6 +523,7 @@ func TestEveryRequestIsLoggedAsOneLine(t *testing.T) {
 }
 
 func TestServeStopsCleanly(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, Options{})
 	mac := e.worker("owner", "mac", 1, repo)
 	e.enqueue(1)

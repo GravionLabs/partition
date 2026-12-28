@@ -12,6 +12,7 @@ import (
 )
 
 func TestAMergeThatWaitsOnlyForTheRequiredChecks(t *testing.T) {
+	t.Parallel()
 	conflicting := open(headA, "")
 	conflicting.Mergeable = events.Conflicting
 	cases := map[string]struct {
@@ -53,6 +54,7 @@ func TestAMergeThatWaitsOnlyForTheRequiredChecks(t *testing.T) {
 // The read after a merge that failed must not say that checks are pending: no
 // event would come for them, and the item would wait for its timer.
 func TestAFailedMergeIsJudgedByTheRequiredChecksToo(t *testing.T) {
+	t.Parallel()
 	host := &stubHost{reads: []events.PullState{open(headA, "")}, required: "success", mergeErr: errors.New("HTTP 502")}
 	m := approvedA
 	m.requiredOnly = true
@@ -63,6 +65,7 @@ func TestAFailedMergeIsJudgedByTheRequiredChecksToo(t *testing.T) {
 }
 
 func TestAnItemIsMergedOnceItsRequiredChecksPassed(t *testing.T) {
+	t.Parallel()
 	for name, on := range map[string]bool{"on": true, "off": false} {
 		t.Run(name, func(t *testing.T) {
 			e := newReactEnv(t, ReactorOptions{RequiredChecksOnly: func(r string) bool { return on && r == repo }})

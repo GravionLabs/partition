@@ -79,6 +79,7 @@ func forVersions(t *testing.T, run func(t *testing.T, version int)) {
 }
 
 func TestClosingTheIssueOfAHandedOverItemEndsIt(t *testing.T) {
+	t.Parallel()
 	forVersions(t, func(t *testing.T, v int) {
 		e := handedOver(t, v)
 		written := e.comments()
@@ -96,6 +97,7 @@ func TestClosingTheIssueOfAHandedOverItemEndsIt(t *testing.T) {
 }
 
 func TestAnOpenIssueThatWasOnlyChangedStaysHandedOver(t *testing.T) {
+	t.Parallel()
 	e := handedOver(t, 0)
 	e.withdraw()
 	e.react()
@@ -105,6 +107,7 @@ func TestAnOpenIssueThatWasOnlyChangedStaysHandedOver(t *testing.T) {
 }
 
 func TestASessionInFlightIsWaitedForAndItsResultChangesNothing(t *testing.T) {
+	t.Parallel()
 	forVersions(t, func(t *testing.T, v int) {
 		e := newReactEnv(t, repairOff())
 		if v != 0 {
@@ -134,6 +137,7 @@ func TestASessionInFlightIsWaitedForAndItsResultChangesNothing(t *testing.T) {
 }
 
 func TestAClosedIssueDoesNotMoveAnItemInAnotherStep(t *testing.T) {
+	t.Parallel()
 	// v1 and v3 go on with their work; v3 ends it once it is handed over.
 	e := newReactEnv(t, repairOff())
 	e.onVersion(3)
@@ -151,6 +155,7 @@ func TestAClosedIssueDoesNotMoveAnItemInAnotherStep(t *testing.T) {
 }
 
 func TestAReopenedIssueStartsTheItemAnew(t *testing.T) {
+	t.Parallel()
 	forVersions(t, func(t *testing.T, v int) {
 		e := handedOver(t, v)
 		e.closeIssue(1)
@@ -174,6 +179,7 @@ func TestAReopenedIssueStartsTheItemAnew(t *testing.T) {
 
 // The close and the new acceptance reach the loop together.
 func TestAClosedAndReopenedIssueIsProcessedInOrder(t *testing.T) {
+	t.Parallel()
 	forVersions(t, func(t *testing.T, v int) {
 		e := handedOver(t, v)
 		e.closeIssue(1)
@@ -187,6 +193,7 @@ func TestAClosedAndReopenedIssueIsProcessedInOrder(t *testing.T) {
 }
 
 func TestAReacceptedIssueWaitsForTheSessionInFlight(t *testing.T) {
+	t.Parallel()
 	forVersions(t, func(t *testing.T, v int) {
 		e := newReactEnv(t, repairOff())
 		if v != 0 {
@@ -214,6 +221,7 @@ func TestAReacceptedIssueWaitsForTheSessionInFlight(t *testing.T) {
 }
 
 func TestAMergeByAPersonEndsTheItemInEitherOrder(t *testing.T) {
+	t.Parallel()
 	for _, v := range []int{3, 0} {
 		for _, mergeFirst := range []bool{true, false} {
 			t.Run(fmt.Sprintf("v%d merge first %v", v, mergeFirst), func(t *testing.T) {
@@ -242,6 +250,7 @@ func TestAMergeByAPersonEndsTheItemInEitherOrder(t *testing.T) {
 }
 
 func TestAFailedRemovalOfTheLabelIsTriedAgainByTime(t *testing.T) {
+	t.Parallel()
 	e := handedOver(t, 0)
 	e.tracker.Fail(errors.New("GitHub is down"))
 	e.closeIssue(1)
@@ -261,6 +270,7 @@ func TestAFailedRemovalOfTheLabelIsTriedAgainByTime(t *testing.T) {
 }
 
 func TestClosedItemsAreWatchedNoLonger(t *testing.T) {
+	t.Parallel()
 	e := handedOver(t, 0)
 	watched := func() []int {
 		got, err := e.store.WatchedItems(e.ctx, repo)

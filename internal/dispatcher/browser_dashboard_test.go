@@ -8,6 +8,7 @@ import (
 // On a wide screen all figures up to Disturbances are seen without scrolling,
 // with the switch Details off, as it is at first; Space turns it.
 func TestTheFiguresOfTheDashboardFitAWideWindow(t *testing.T) {
+	t.Parallel()
 	b := newDemoBrowser(t)
 	b.media("light", "reduce")
 	b.Call("Emulation.setDeviceMetricsOverride", map[string]any{

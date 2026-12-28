@@ -262,6 +262,7 @@ func number(f *float64) float64 {
 }
 
 func TestTheReportHasTheCountsRatesAndItemsOfWhatTheReaderMaySee(t *testing.T) {
+	t.Parallel()
 	w := newReportWorld(t)
 	w.scenario()
 
@@ -365,6 +366,7 @@ type commandReport struct {
 }
 
 func TestWhoSeesAllGetsTheNumbersOfTheCommand(t *testing.T) {
+	t.Parallel()
 	w := newReportWorld(t)
 	w.scenario()
 	w.disturbances()
@@ -440,6 +442,7 @@ func TestWhoSeesAllGetsTheNumbersOfTheCommand(t *testing.T) {
 // A bug issue names an item whose merge is taken back and which is merged again
 // later: the time counts from the last merge and is negative.
 func TestTheTimeFromMergeToReportCanBeNegative(t *testing.T) {
+	t.Parallel()
 	w := newReportWorld(t)
 	w.accept(ownMerged)
 	merge := func() {
@@ -462,6 +465,7 @@ func TestTheTimeFromMergeToReportCanBeNegative(t *testing.T) {
 }
 
 func TestAFigureOfTheReportWithoutDataIsNull(t *testing.T) {
+	t.Parallel()
 	w := newReportWorld(t)
 	_, body := w.report(w.readToken("owner", true), "")
 	for _, field := range []string{
@@ -476,6 +480,7 @@ func TestAFigureOfTheReportWithoutDataIsNull(t *testing.T) {
 }
 
 func TestAPeriodOfTheReportIsAtMost31Days(t *testing.T) {
+	t.Parallel()
 	w := newReportWorld(t)
 	token := w.readToken("owner", false)
 	for path, want := range map[string]int{
@@ -500,6 +505,7 @@ func TestAPeriodOfTheReportIsAtMost31Days(t *testing.T) {
 }
 
 func TestALinkedPersonReadsTheirReport(t *testing.T) {
+	t.Parallel()
 	e := newWebEnv(t)
 	if err := e.store.CreateUser(e.ctx, "alice"); err != nil {
 		t.Fatal(err)
@@ -519,6 +525,7 @@ func TestALinkedPersonReadsTheirReport(t *testing.T) {
 }
 
 func TestRequestsForOneReportReadTheLogOnce(t *testing.T) {
+	t.Parallel()
 	w := newReportWorld(t)
 	var reads atomic.Int32
 	w.server.readPeriod = func(ctx context.Context, s *store.Store, reader store.Reader, users map[string]string,
@@ -547,6 +554,7 @@ func TestRequestsForOneReportReadTheLogOnce(t *testing.T) {
 
 // A merge and a handover of before the period are not listed as those of it.
 func TestAnItemOfTheReportNamesTheMergeAndTheHandoversOfThePeriod(t *testing.T) {
+	t.Parallel()
 	w := newReportWorld(t)
 	w.accept(ownMerged)
 	w.add(&ownMerged, store.SourceDispatcher, flow.EventMergeDone, `{}`)
@@ -583,6 +591,7 @@ func TestAnItemOfTheReportNamesTheMergeAndTheHandoversOfThePeriod(t *testing.T) 
 }
 
 func TestTheReportHasTheEndedReleasesTheReaderSees(t *testing.T) {
+	t.Parallel()
 	w := newReportWorld(t)
 	release := func(name string, number int, to string) {
 		ref := store.ItemRef{Repo: name, Number: number, Kind: store.KindRelease}

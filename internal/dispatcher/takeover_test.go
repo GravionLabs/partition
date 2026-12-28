@@ -84,6 +84,7 @@ func (e *webEnv) takenOverPayloads(r string, number int) []string {
 }
 
 func TestTakeOverNeedsTheRoleOperator(t *testing.T) {
+	t.Parallel()
 	e := newPeopleEnv(t, Options{})
 	own := `{"by":"owner","via":"web"}`
 	other := `{"by":"owner","owner":"guest","via":"web"}`
@@ -136,6 +137,7 @@ func TestTakeOverNeedsTheRoleOperator(t *testing.T) {
 }
 
 func TestAnItemThePersonMayNotSeeIsAsOneThatDoesNotExist(t *testing.T) {
+	t.Parallel()
 	e := newPeopleEnv(t, Options{})
 	e.item(otherRepo, 10, "guest", "default", 7, flow.StepImplement)
 	token := e.access("owner", "hand")
@@ -150,6 +152,7 @@ func TestAnItemThePersonMayNotSeeIsAsOneThatDoesNotExist(t *testing.T) {
 }
 
 func TestATakeOverRefusesABadRequest(t *testing.T) {
+	t.Parallel()
 	e := newPeopleEnv(t, Options{})
 	e.item(repo, 10, "owner", "default", 7, flow.StepImplement)
 	bearer := "Bearer " + e.access("owner", "hand")
@@ -189,6 +192,7 @@ func TestATakeOverRefusesABadRequest(t *testing.T) {
 }
 
 func TestATakeOverTakesTheTokenFromTheHeaderOnly(t *testing.T) {
+	t.Parallel()
 	e := newPeopleEnv(t, Options{})
 	e.item(repo, 10, "owner", "default", 7, flow.StepImplement)
 	token := e.access("owner", "hand")
@@ -214,6 +218,7 @@ func TestATakeOverTakesTheTokenFromTheHeaderOnly(t *testing.T) {
 }
 
 func TestARefusedTakeOverHasAFixedCode(t *testing.T) {
+	t.Parallel()
 	e := newPeopleEnv(t, Options{})
 	token := e.access("owner", "hand")
 	handover := `{"action":{"kind":"` + string(flow.ActionHandover) + `","reason":"budget"}}`
@@ -255,6 +260,7 @@ func TestARefusedTakeOverHasAFixedCode(t *testing.T) {
 }
 
 func TestTheStateSaysWhatTheFlowOfAnItemAllows(t *testing.T) {
+	t.Parallel()
 	e := newPeopleEnv(t, Options{})
 	cases := []struct {
 		name       string
@@ -292,6 +298,7 @@ func TestTheStateSaysWhatTheFlowOfAnItemAllows(t *testing.T) {
 // A take-over of the web app does what that of the command line does: the
 // session ends and the item is handed over.
 func TestATakeOverFromTheWebAppHandsTheItemOver(t *testing.T) {
+	t.Parallel()
 	w := newWebEnvWith(t, Options{RepoUsers: map[string]string{repo: "owner"}})
 	e := newReactOn(t, w.env, repairOff())
 	if err := e.store.LinkAccount(e.ctx, "owner", "a-owner"); err != nil {
@@ -322,6 +329,7 @@ func TestATakeOverFromTheWebAppHandsTheItemOver(t *testing.T) {
 }
 
 func TestTheTakeOverIsOnTheWebListenerOnly(t *testing.T) {
+	t.Parallel()
 	e := newPeopleEnv(t, Options{})
 	e.item(repo, 10, "owner", "default", 7, flow.StepImplement)
 	worker := e.worker("owner", "w", 1)

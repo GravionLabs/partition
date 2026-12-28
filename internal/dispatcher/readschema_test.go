@@ -52,6 +52,7 @@ func payloadOf(t *testing.T, f fields) map[string]any {
 }
 
 func TestTheStreamSendsEveryTypeOfTheDispatcherAsItsSchemaSays(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, readOptions())
 	runStream(t, e)
 	e.token("owner", "mac", repo)
@@ -88,6 +89,7 @@ func TestTheStreamSendsEveryTypeOfTheDispatcherAsItsSchemaSays(t *testing.T) {
 
 // The events the store writes, so that the types are those of the dispatcher.
 func TestTheStreamSendsASlotLimitAndARemovedSettingAsItsSchemaSays(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, readOptions())
 	runStream(t, e)
 	e.worker("owner", "mac", 2, repo)
@@ -147,6 +149,7 @@ func fieldPaths(f fields, at string, out map[string]bool) {
 }
 
 func TestTheSchemaOfAStreamEventHasTheFieldsOfTheDataAndNoOther(t *testing.T) {
+	t.Parallel()
 	raw, err := schema.FS.ReadFile("protocol/read-event.schema.json")
 	if err != nil {
 		t.Fatal(err)

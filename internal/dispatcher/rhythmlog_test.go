@@ -87,6 +87,7 @@ func jan(day, hour, minute int) time.Time {
 }
 
 func TestAnObservationOfADayStartsAtItsTimeOnEachDate(t *testing.T) {
+	t.Parallel()
 	e := newLogRhythm(t, flow.KindObserve, daily)
 	start := func(when time.Time, want int) {
 		t.Helper()
@@ -132,6 +133,7 @@ func TestAnObservationOfADayStartsAtItsTimeOnEachDate(t *testing.T) {
 }
 
 func TestARhythmOfADayKeepsItsTimeOverTheChangeToSummerTime(t *testing.T) {
+	t.Parallel()
 	berlin := config.Rhythm{EveryDays: 1, At: "02:00", TimeZone: "Europe/Berlin"}
 	e := newRhythmEnv(t)
 	e.list = nil
@@ -154,6 +156,7 @@ func TestARhythmOfADayKeepsItsTimeOverTheChangeToSummerTime(t *testing.T) {
 }
 
 func TestOneLogRhythmStartAfterTheDispatcherWasDown(t *testing.T) {
+	t.Parallel()
 	for kind, result := range map[string]string{flow.KindObserve: nothingSeen, flow.KindLearn: nothingLearned} {
 		t.Run(kind, func(t *testing.T) {
 			e := newLogRhythm(t, kind, daily)
@@ -192,6 +195,7 @@ func (e *rhythmEnv) rhythmHostless(t *testing.T) {
 }
 
 func TestThePeriodOfAnObservation(t *testing.T) {
+	t.Parallel()
 	const day = 24 * time.Hour
 	e := newReactEnv(t, ReactorOptions{TaskPolicy: configured})
 	since := func(r config.Rhythm) time.Duration {
@@ -235,6 +239,7 @@ func TestThePeriodOfAnObservation(t *testing.T) {
 }
 
 func TestAStartByRhythmIsGivenThePeriodSinceTheLast(t *testing.T) {
+	t.Parallel()
 	for kind, result := range map[string]string{flow.KindObserve: nothingSeen, flow.KindLearn: nothingLearned} {
 		t.Run(kind, func(t *testing.T) {
 			e := newLogRhythm(t, kind, daily)
@@ -254,6 +259,7 @@ func TestAStartByRhythmIsGivenThePeriodSinceTheLast(t *testing.T) {
 }
 
 func TestALogRhythmStartsNothingWhileSomethingHoldsItBack(t *testing.T) {
+	t.Parallel()
 	due := jan(3, 2, 0)
 	pause := func(name string) func(e *rhythmEnv, kind string) {
 		return func(e *rhythmEnv, kind string) {
@@ -342,6 +348,7 @@ func TestALogRhythmStartsNothingWhileSomethingHoldsItBack(t *testing.T) {
 }
 
 func TestALogRhythmSkipsAPeriodInWhichNothingHappened(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		kind, reason string
 		// idle is what happens in a period that is skipped.
@@ -376,6 +383,7 @@ func TestALogRhythmSkipsAPeriodInWhichNothingHappened(t *testing.T) {
 }
 
 func TestALearnTaskHasCostLimits(t *testing.T) {
+	t.Parallel()
 	e := newReactEnv(t, ReactorOptions{TaskPolicy: configured})
 	start := func(allow bool) error {
 		_, _, err := StartTask(e.ctx, e.store, flow.Builtin(), TaskRequest{

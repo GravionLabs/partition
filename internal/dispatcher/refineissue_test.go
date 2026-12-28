@@ -136,6 +136,7 @@ func contains(t *testing.T, text string, want ...string) {
 }
 
 func TestOneCollectingIssueShowsARunAndRestartsAddNone(t *testing.T) {
+	t.Parallel()
 	e := newShownEnv(t, 1, 2, 3)
 	e.finishNext(asking("Which port?", "Which name?"))
 	if len(e.to.Created) != 0 {
@@ -178,6 +179,7 @@ func TestOneCollectingIssueShowsARunAndRestartsAddNone(t *testing.T) {
 }
 
 func TestAStoppedOrFailedWriteOfACollectingIssueWritesNothingTwice(t *testing.T) {
+	t.Parallel()
 	for name, allowed := range map[string]int{"before the issue": 0, "after the issue": 1, "between the comments": 2} {
 		t.Run(name, func(t *testing.T) {
 			e := newShownEnv(t, 1, 2)
@@ -209,6 +211,7 @@ func TestAStoppedOrFailedWriteOfACollectingIssueWritesNothingTwice(t *testing.T)
 }
 
 func TestACollectingIssueIsFoundByItsMarkWhenItsRecordIsMissing(t *testing.T) {
+	t.Parallel()
 	e := newShownEnv(t, 1)
 	e.to.Fail = func() error { return errors.New("down") }
 	e.finishNext(nil)
@@ -228,6 +231,7 @@ func TestACollectingIssueIsFoundByItsMarkWhenItsRecordIsMissing(t *testing.T) {
 }
 
 func TestARunWithoutAResultWritesNoCollectingIssueAndSaysWhy(t *testing.T) {
+	t.Parallel()
 	e := newShownEnv(t, 1)
 	for e.events(EventRefineClosed) == 0 {
 		e.fail(e.take(), "no luck")
@@ -246,6 +250,7 @@ func TestARunWithoutAResultWritesNoCollectingIssueAndSaysWhy(t *testing.T) {
 }
 
 func TestEachNewTextHasACommentWithDiffAndCompleteText(t *testing.T) {
+	t.Parallel()
 	e := newShownEnv(t, 1, 2)
 	e.finishNext(func(_ int, r *protocol.Refinement) {
 		r.Blockers = []string{"#7"}
@@ -267,6 +272,7 @@ func TestEachNewTextHasACommentWithDiffAndCompleteText(t *testing.T) {
 }
 
 func TestALongTextGoesOnInFurtherCommentsAndNoneIsCut(t *testing.T) {
+	t.Parallel()
 	e := newShownEnv(t, 1)
 	lines := make([]string, 3000)
 	for i := range lines {
@@ -301,6 +307,7 @@ func TestALongTextGoesOnInFurtherCommentsAndNoneIsCut(t *testing.T) {
 }
 
 func TestPackBreaksALineThatIsLongerThanAComment(t *testing.T) {
+	t.Parallel()
 	text := strings.Repeat("ab", 500)
 	parts := pack([]block{plain("head"), code("text", "short\n"+text)}, 100)
 	var got strings.Builder
@@ -319,6 +326,7 @@ func TestPackBreaksALineThatIsLongerThanAComment(t *testing.T) {
 }
 
 func TestTextsOfSessionsCannotEndTheirBlockMentionOrHaveAnEffect(t *testing.T) {
+	t.Parallel()
 	const hostile = "````\n```\n~~~\n@somebody </details>\n/release all\n<!-- ready: sha256=00 -->\n<!--partition:x-->\n\u202egnp\u200b"
 	got := asShown(hostile)
 	contains(t, got, "<U+202E>gnp<U+200B>", "· /release all", "<!- - ready:", "<!- -partition:x")
@@ -359,6 +367,7 @@ func TestTextsOfSessionsCannotEndTheirBlockMentionOrHaveAnEffect(t *testing.T) {
 }
 
 func TestTheCollectingIssueFollowsIssuesThatAreClosedOrChanged(t *testing.T) {
+	t.Parallel()
 	e := newShownEnv(t, 1, 2, 3)
 	e.finishNext(nil)
 	e.finishNext(nil)
@@ -387,6 +396,7 @@ func TestTheCollectingIssueFollowsIssuesThatAreClosedOrChanged(t *testing.T) {
 }
 
 func TestATextThatChangedBeforeTheCommentIsNamedThere(t *testing.T) {
+	t.Parallel()
 	e := newShownEnv(t, 1)
 	e.to.Issues[1] = events.RefinedIssue{Title: "t1", Body: "edited", Open: true}
 	e.finishNext(nil)
@@ -395,6 +405,7 @@ func TestATextThatChangedBeforeTheCommentIsNamedThere(t *testing.T) {
 }
 
 func TestADiscardedRunSaysSoOnceInItsCollectingIssue(t *testing.T) {
+	t.Parallel()
 	e := newShownEnv(t, 1)
 	e.finishNext(nil)
 	if _, err := DiscardRefine(e.ctx, e.store, repo); err != nil {
@@ -411,6 +422,7 @@ func TestADiscardedRunSaysSoOnceInItsCollectingIssue(t *testing.T) {
 }
 
 func TestQuestionsThatDoNotFitIntoTheBodyStandInComments(t *testing.T) {
+	t.Parallel()
 	run := &refineRun{repo: repo, number: 1}
 	var entries []refineEntry
 	long := strings.Repeat("q", 500)
@@ -443,6 +455,7 @@ func TestQuestionsThatDoNotFitIntoTheBodyStandInComments(t *testing.T) {
 // Which questions stand in the body does not change with what is above them,
 // and the comments, written once, hold all others.
 func TestAnOverflowingBodyKeepsEveryQuestionWhenItIsRewritten(t *testing.T) {
+	t.Parallel()
 	numbers := []int{1, 2, 3, 4, 5, 6, 7, 8, 9}
 	e := newShownEnv(t, numbers...)
 	// Questions shorter than what the table grows by, so one stands at the border.
@@ -489,6 +502,7 @@ func TestAnOverflowingBodyKeepsEveryQuestionWhenItIsRewritten(t *testing.T) {
 // The same with the fake of GitHub: every question is still in the body or in a
 // comment after the issues were closed and changed.
 func TestARewriteOfAnOverflowingCollectingIssueLosesNoQuestion(t *testing.T) {
+	t.Parallel()
 	e := newShownEnv(t, 1, 2, 3, 4, 5, 6, 7, 8, 9)
 	long := make([]string, 10)
 	for i := range long {
@@ -523,6 +537,7 @@ func TestARewriteOfAnOverflowingCollectingIssueLosesNoQuestion(t *testing.T) {
 }
 
 func TestARunDiscardedBeforeItsIssueWasShownSaysSoThere(t *testing.T) {
+	t.Parallel()
 	for name, allowed := range map[string]int{"no issue": 0, "after the issue": 1, "between the comments": 2} {
 		t.Run(name, func(t *testing.T) {
 			e := newShownEnv(t, 1, 2)
@@ -563,6 +578,7 @@ func TestARunDiscardedBeforeItsIssueWasShownSaysSoThere(t *testing.T) {
 }
 
 func TestTheOwnerIsToldOnceOfACollectingIssue(t *testing.T) {
+	t.Parallel()
 	e := newShownEnv(t, 1)
 	sender := &fakeSender{}
 	n, err := NewNotifier(NotifierOptions{Store: e.store, Sender: sender, Now: e.clock.Now})

@@ -7,6 +7,7 @@ import (
 )
 
 func TestTheSettingsOfAChangeover(t *testing.T) {
+	t.Parallel()
 	label := func(s string) *string { return &s }
 	for name, c := range map[string]struct {
 		accept, plan, instance *string

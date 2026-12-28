@@ -12,6 +12,7 @@ import (
 )
 
 func TestAWorkerHoldsAnIssueAndATaskOfOneNumber(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, readOptions())
 	runStream(t, e)
 	token := e.worker("owner", "mac", 2, repo)
@@ -48,6 +49,7 @@ func TestAWorkerHoldsAnIssueAndATaskOfOneNumber(t *testing.T) {
 }
 
 func TestTheReactionLoopKeepsAnIssueAndATaskOfOneNumberApart(t *testing.T) {
+	t.Parallel()
 	e := newReactEnv(t, ReactorOptions{})
 	task := store.ItemRef{Repo: repo, Number: 7, Kind: store.KindTask}
 	if err := e.tracker.Accept(e.ctx, ref(7)); err != nil {

@@ -124,6 +124,7 @@ func (e *rhythmEnv) status() protocol.ReadRhythm {
 const day = 24 * time.Hour
 
 func TestAReviewStartsOnceWhenItsRhythmIsDue(t *testing.T) {
+	t.Parallel()
 	e := newRhythmEnv(t)
 	first := monthly.First(start)
 	if n := e.at(first.Add(-time.Minute)); n != 0 {
@@ -151,6 +152,7 @@ func TestAReviewStartsOnceWhenItsRhythmIsDue(t *testing.T) {
 }
 
 func TestARhythmCountsFromAReviewStartedByHand(t *testing.T) {
+	t.Parallel()
 	e := newRhythmEnv(t)
 	e.react()
 	if _, err := e.review(false, e.clock.Now()); err != nil {
@@ -169,6 +171,7 @@ func TestARhythmCountsFromAReviewStartedByHand(t *testing.T) {
 }
 
 func TestARhythmReviewThatFailedIsNotStartedAgainAtOnce(t *testing.T) {
+	t.Parallel()
 	e := newRhythmEnv(t)
 	e.react()
 	began := monthly.First(start)
@@ -183,6 +186,7 @@ func TestARhythmReviewThatFailedIsNotStartedAgainAtOnce(t *testing.T) {
 }
 
 func TestOneMissedStartIsMadeUpFor(t *testing.T) {
+	t.Parallel()
 	e := newRhythmEnv(t)
 	// The rhythm was seen, then nothing ran for twenty weeks.
 	e.react()
@@ -198,6 +202,7 @@ func TestOneMissedStartIsMadeUpFor(t *testing.T) {
 }
 
 func TestARhythmStartsNothingWhileSomethingHoldsItBack(t *testing.T) {
+	t.Parallel()
 	due := func(e *rhythmEnv) time.Time { return monthly.First(start) }
 	for name, test := range map[string]struct {
 		code, reason string
@@ -267,6 +272,7 @@ func TestARhythmStartsNothingWhileSomethingHoldsItBack(t *testing.T) {
 }
 
 func TestARhythmSkipsABaseThatWasReviewed(t *testing.T) {
+	t.Parallel()
 	e := newRhythmEnv(t)
 	e.react()
 	// By hand: its commit is read while it runs.
@@ -298,6 +304,7 @@ func TestARhythmSkipsABaseThatWasReviewed(t *testing.T) {
 }
 
 func TestReviewsOfARhythmRunOneAtATimeInTheOrderTheyBecameDue(t *testing.T) {
+	t.Parallel()
 	e := newRhythmEnv(t)
 	e.token("owner", "mac2", otherRepo)
 	// The other one, whose name comes first, is due later.
@@ -323,6 +330,7 @@ func TestReviewsOfARhythmRunOneAtATimeInTheOrderTheyBecameDue(t *testing.T) {
 }
 
 func TestARhythmThatCannotReadGitHubTriesAgainLater(t *testing.T) {
+	t.Parallel()
 	e := newRhythmEnv(t)
 	e.react()
 	e.gh.err = errors.New("down")
@@ -343,6 +351,7 @@ func TestARhythmThatCannotReadGitHubTriesAgainLater(t *testing.T) {
 }
 
 func TestARhythmSetAnewCountsFromThen(t *testing.T) {
+	t.Parallel()
 	e := newRhythmEnv(t)
 	e.react()
 	list := e.list
@@ -361,6 +370,7 @@ func TestARhythmSetAnewCountsFromThen(t *testing.T) {
 }
 
 func TestTheStateShowsTheRhythmsOfTheReader(t *testing.T) {
+	t.Parallel()
 	file, err := new(config.File).WithStored(config.Stored{Repos: []config.Repo{
 		{Repo: repo, Base: "main", User: "owner", Rhythms: map[string]config.Rhythm{flow.KindProjectReview: monthly}},
 		{Repo: otherRepo, Base: "main", User: "someone", Rhythms: map[string]config.Rhythm{flow.KindProjectReview: monthly}},

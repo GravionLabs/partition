@@ -34,6 +34,7 @@ func setCostLimits(ctx context.Context, s *store.Store, kind string, limits Cost
 // A change of the tier and budget of a kind holds for the next task, without a
 // restart.
 func TestATaskStartedAfterAChangeHasIt(t *testing.T) {
+	t.Parallel()
 	e := settingsEnv(t)
 	path := filepath.Join(t.TempDir(), "partition.yaml")
 	if err := os.WriteFile(path, []byte("flows: {standard: {flow: default}}\nroutes: [{policy: standard}]\n"), 0o600); err != nil {
@@ -80,6 +81,7 @@ func TestATaskStartedAfterAChangeHasIt(t *testing.T) {
 }
 
 func TestTheSettingsOfTasksAndBackupAreChangedByAdmins(t *testing.T) {
+	t.Parallel()
 	e := settingsEnv(t)
 	admin := e.access("owner", "boss")
 	operator := e.access("guest", "hand")
@@ -140,6 +142,7 @@ func TestTheSettingsOfTasksAndBackupAreChangedByAdmins(t *testing.T) {
 }
 
 func TestTheDispatcherRecordsWhetherItHasABackupCommand(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, Options{})
 	if got, err := BackupCommandConfigured(e.ctx, e.store); err != nil || got != nil {
 		t.Fatalf("before a start: %v %v", got, err)

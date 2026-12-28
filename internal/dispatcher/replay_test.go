@@ -90,6 +90,7 @@ func newReplayEnv(t *testing.T) (*reactEnv, *replayHost, *marks) {
 }
 
 func TestAReplayRunWritesEachBranchIssueAndReleaseOnce(t *testing.T) {
+	t.Parallel()
 	e, host, m := newReplayEnv(t)
 	startRun(t, e, 2)
 	host.fail = errors.New("GitHub is down")
@@ -118,6 +119,7 @@ func TestAReplayRunWritesEachBranchIssueAndReleaseOnce(t *testing.T) {
 }
 
 func TestAReleaseThatEndsOnARetryStopsTheReplayRun(t *testing.T) {
+	t.Parallel()
 	e, _, m := newReplayEnv(t)
 	startRun(t, e, 1)
 	m.fail = errors.New("GitHub is down")
@@ -139,6 +141,7 @@ func TestAReleaseThatEndsOnARetryStopsTheReplayRun(t *testing.T) {
 }
 
 func TestAReplayRunThatStopsWritesNothingOfTheItemsBehind(t *testing.T) {
+	t.Parallel()
 	ended := fmt.Errorf("%w: the issue is closed", events.ErrReleaseEnded)
 	for name, retried := range map[string]bool{"at the first write": false, "on a retry": true} {
 		t.Run(name, func(t *testing.T) {
@@ -173,6 +176,7 @@ func TestAReplayRunThatStopsWritesNothingOfTheItemsBehind(t *testing.T) {
 }
 
 func TestAReplayRunGoesOnOnceAnOpenReleaseIsWritten(t *testing.T) {
+	t.Parallel()
 	e, host, m := newReplayEnv(t)
 	startRun(t, e, 2)
 	m.fail = errors.New("GitHub is down")
@@ -192,6 +196,7 @@ func TestAReplayRunGoesOnOnceAnOpenReleaseIsWritten(t *testing.T) {
 }
 
 func TestAPauseHoldsAReplayRunBack(t *testing.T) {
+	t.Parallel()
 	e, host, _ := newReplayEnv(t)
 	startRun(t, e, 1)
 	if _, _, err := e.store.Pause(e.ctx, "", "update", "admin"); err != nil {
@@ -204,6 +209,7 @@ func TestAPauseHoldsAReplayRunBack(t *testing.T) {
 }
 
 func TestAReplayRunStopsWithoutTheSandboxMark(t *testing.T) {
+	t.Parallel()
 	e, host, _ := newReplayEnv(t)
 	startRun(t, e, 1)
 	e.sandbox(false)
@@ -247,6 +253,7 @@ func replayed(t *testing.T) *reactEnv {
 }
 
 func TestAPullRequestOfAReplayRunIsNotMergedIntoAnotherBranch(t *testing.T) {
+	t.Parallel()
 	e := replayed(t)
 	review := e.take()
 	e.finishCosting(review, `{"verdict":"approve","commit":"`+headA+`","findings":[],`+evidence+`}`, 0.5)
@@ -258,6 +265,7 @@ func TestAPullRequestOfAReplayRunIsNotMergedIntoAnotherBranch(t *testing.T) {
 }
 
 func TestAPullRequestOfAReplayRunIsMergedIntoItsBranchAndEndsTheRun(t *testing.T) {
+	t.Parallel()
 	e := replayed(t)
 	e.host.Retarget(repo, 12, "partition/replay-first-1")
 	review := e.take()
@@ -282,6 +290,7 @@ func TestAPullRequestOfAReplayRunIsMergedIntoItsBranchAndEndsTheRun(t *testing.T
 }
 
 func TestNoMergeOfAReplayRunOnceTheSandboxMarkIsGone(t *testing.T) {
+	t.Parallel()
 	e := replayed(t)
 	e.host.Retarget(repo, 12, "partition/replay-first-1")
 	review := e.take()

@@ -40,6 +40,7 @@ func (e *reactEnv) mergeByHand() {
 // Items run on every version, and none of them knows the reason: each hands
 // over at once, without a session, a timer or another try.
 func TestEveryVersionHandsOverAPullRequestThatChangesWorkflowFiles(t *testing.T) {
+	t.Parallel()
 	for _, f := range flow.Builtin().All() {
 		if f.Name() != "default" {
 			continue
@@ -84,6 +85,7 @@ func TestEveryVersionHandsOverAPullRequestThatChangesWorkflowFiles(t *testing.T)
 }
 
 func TestFilesThatCannotBeReadMergeNothingAndAreReadAgain(t *testing.T) {
+	t.Parallel()
 	e := newReactEnv(t, ReactorOptions{})
 	review := e.toReview()
 	e.host.FailFiles(errors.New("HTTP 502"))
@@ -102,6 +104,7 @@ func TestFilesThatCannotBeReadMergeNothingAndAreReadAgain(t *testing.T) {
 }
 
 func TestTheMergeAsksWhetherAPersonHasToDoIt(t *testing.T) {
+	t.Parallel()
 	host := &stubHost{reads: []events.PullState{open(headA, "success")}, person: changesCI}
 	typ, o := (&Reactor{host: host}).merge(context.Background(), ref(7), approvedA)
 	if typ != flow.EventMergeRefused || o.Reason != flow.RefusedWorkflowFiles || o.Error != changesCI || len(host.merged) != 0 {
@@ -116,6 +119,7 @@ func TestTheMergeAsksWhetherAPersonHasToDoIt(t *testing.T) {
 
 // What the merge of a person closes after a pull request was left to them.
 func TestTheCloseAfterAPersonInAHandover(t *testing.T) {
+	t.Parallel()
 	t.Run("the setting is off", func(t *testing.T) {
 		e := newReactEnv(t, ReactorOptions{})
 		e.leftToAPerson()

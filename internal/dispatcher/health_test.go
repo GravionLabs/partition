@@ -206,7 +206,7 @@ func TestHealthOfAStoreThatAnswers(t *testing.T) {
 
 func TestHealthOfALateStoreIsFailingAndDoesNotHang(t *testing.T) {
 	t.Parallel()
-	server, err := New(Options{Store: unreachableStore(t), RequestTimeout: 200 * time.Millisecond})
+	server, err := New(Options{Store: unreachableStore(t), RequestTimeout: 2 * time.Second})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -214,7 +214,8 @@ func TestHealthOfALateStoreIsFailingAndDoesNotHang(t *testing.T) {
 		<-ctx.Done()
 		return ctx.Err()
 	}
-	// Half of the time of a request: the answer is the health, not the
+	// The store has half of the time of a request, a second here, so that a busy
+	// machine does not use up the rest: the answer is the health, not the
 	// timeout page.
 	status, body := ask(t, server.Handler())
 	if status != http.StatusServiceUnavailable || body != `[{"name":"store","state":"failing"}]` {

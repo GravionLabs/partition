@@ -29,6 +29,7 @@ func (e *reactEnv) deletions(kind string) int {
 var deletion12 = []fake.BranchDeletion{{Repo: repo, Pull: 12}}
 
 func TestAMergeDeletesTheBranchOnce(t *testing.T) {
+	t.Parallel()
 	e := deleting(t)
 	e.merge7()
 	e.react()
@@ -38,6 +39,7 @@ func TestAMergeDeletesTheBranchOnce(t *testing.T) {
 }
 
 func TestWithoutTheSettingAMergeDeletesNoBranch(t *testing.T) {
+	t.Parallel()
 	e := newReactEnv(t, ReactorOptions{})
 	e.merge7()
 	if got := e.host.BranchDeletions(); len(got) != 0 || e.deletions(events.TrackerWrite) != 0 {
@@ -46,6 +48,7 @@ func TestWithoutTheSettingAMergeDeletesNoBranch(t *testing.T) {
 }
 
 func TestAKeptBranchIsNamedAndNotTriedAgain(t *testing.T) {
+	t.Parallel()
 	e := deleting(t)
 	e.host.KeepBranches("it is protected")
 	e.merge7()
@@ -59,6 +62,7 @@ func TestAKeptBranchIsNamedAndNotTriedAgain(t *testing.T) {
 }
 
 func TestAFailedDeletionHoldsNothingUpAndIsTriedAgain(t *testing.T) {
+	t.Parallel()
 	e := deleting(t)
 	e.host.FailBranchDeletions(errors.New("GitHub is down"))
 	e.merge7()
@@ -84,6 +88,7 @@ func TestAFailedDeletionHoldsNothingUpAndIsTriedAgain(t *testing.T) {
 // A close and a deletion that fail wait each for itself: the one that is done
 // leaves the wait of the other.
 func TestADoneDeletionLeavesTheWaitOfAFailedClose(t *testing.T) {
+	t.Parallel()
 	e := deleting(t)
 	review := e.toReview()
 	e.checks(events.ConclusionSuccess)
@@ -98,6 +103,7 @@ func TestADoneDeletionLeavesTheWaitOfAFailedClose(t *testing.T) {
 }
 
 func TestAMergeByAPersonDeletesTheBranch(t *testing.T) {
+	t.Parallel()
 	e := deleting(t)
 	e.approve(e.toReview(), headA)
 	if err := e.host.Checks(e.ctx, repo, 12, events.ConclusionSuccess); err != nil {
@@ -114,6 +120,7 @@ func TestAMergeByAPersonDeletesTheBranch(t *testing.T) {
 }
 
 func TestADeletionSwitchedOffSinceItWasAskedForDeletesNothing(t *testing.T) {
+	t.Parallel()
 	on := true
 	e := newReactEnv(t, ReactorOptions{DeleteBranches: func(string) bool { return on }})
 	e.host.FailBranchDeletions(errors.New("GitHub is down"))

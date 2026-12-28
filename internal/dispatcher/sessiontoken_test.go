@@ -138,6 +138,7 @@ func (e *env) holdsNoToken() {
 }
 
 func TestAJobCarriesATokenForItsRole(t *testing.T) {
+	t.Parallel()
 	e, g := newTokenEnv(t)
 	worker := e.worker("owner", "laptop", 4, repo)
 	for i, c := range []struct{ role, schema, access string }{
@@ -160,6 +161,7 @@ func TestAJobCarriesATokenForItsRole(t *testing.T) {
 }
 
 func TestOnlyTheHolderOfTheLeaseGetsANewToken(t *testing.T) {
+	t.Parallel()
 	e, _ := newTokenEnv(t)
 	holder := e.worker("owner", "laptop", 2, repo)
 	other := e.worker("owner", "server", 2, repo)
@@ -197,6 +199,7 @@ func TestOnlyTheHolderOfTheLeaseGetsANewToken(t *testing.T) {
 }
 
 func TestAJobWaitsWhenGitHubGivesNoToken(t *testing.T) {
+	t.Parallel()
 	e, g := newTokenEnv(t)
 	worker := e.worker("owner", "laptop", 4, repo)
 	e.enqueueRole(1, "implement", "pull_request")
@@ -231,6 +234,7 @@ func TestAJobWaitsWhenGitHubGivesNoToken(t *testing.T) {
 }
 
 func TestWithoutASessionAppAJobCarriesNoToken(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, Options{})
 	worker := e.worker("owner", "laptop", 1, repo)
 	e.enqueue(1)

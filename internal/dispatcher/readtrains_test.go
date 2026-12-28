@@ -38,6 +38,7 @@ func (e *reactEnv) itemTrain(token string, number int) *protocol.ReadItemTrain {
 }
 
 func TestTheReadSideNamesTheTrainsThatRunAndWait(t *testing.T) {
+	t.Parallel()
 	e := newReadTrainEnv(t, 2)
 	e.host.TrainRunning(true)
 	e.boarded(7, 12, headA)
@@ -75,6 +76,7 @@ func TestTheReadSideNamesTheTrainsThatRunAndWait(t *testing.T) {
 }
 
 func TestAnItemThatLeftATrainSaysWhy(t *testing.T) {
+	t.Parallel()
 	e := newReadTrainEnv(t, 2)
 	e.host.TrainRed(headA, headB)
 	e.boarded(7, 12, headA)
@@ -103,6 +105,7 @@ func TestAnItemThatLeftATrainSaysWhy(t *testing.T) {
 }
 
 func TestTheReportGivesTheMedianWaitForATrain(t *testing.T) {
+	t.Parallel()
 	e := newReadTrainEnv(t, 3)
 	e.boarded(7, 12, headA)
 	e.settle()
@@ -125,6 +128,7 @@ func TestTheReportGivesTheMedianWaitForATrain(t *testing.T) {
 }
 
 func TestAnItemThatTheTrainRefusesSaysWhy(t *testing.T) {
+	t.Parallel()
 	e := newReadTrainEnv(t, 2)
 	e.host.NoTrainCI()
 	e.boarded(7, 12, headA)
@@ -136,6 +140,7 @@ func TestAnItemThatTheTrainRefusesSaysWhy(t *testing.T) {
 }
 
 func TestAnItemWhoseMergeTheHostRefusesSaysWhy(t *testing.T) {
+	t.Parallel()
 	e := newReadTrainEnv(t, 1)
 	e.host.TrainRunning(true)
 	e.boarded(7, 12, headA)
@@ -155,6 +160,7 @@ func TestAnItemWhoseMergeTheHostRefusesSaysWhy(t *testing.T) {
 }
 
 func TestAnItemAtItsMergeThatIsOnNoTrainYetSaysSo(t *testing.T) {
+	t.Parallel()
 	item := store.ItemState{Ref: ref(7), Pull: 12, Step: flow.StepMerge, MergeTrain: true}
 	if got := itemTrain(nil, item); got == nil || *got != (protocol.ReadItemTrain{}) {
 		t.Errorf("at the merge %+v", got)
@@ -166,6 +172,7 @@ func TestAnItemAtItsMergeThatIsOnNoTrainYetSaysSo(t *testing.T) {
 }
 
 func TestAPullRequestThatAnotherHandMergedOrRetargetedSaysSo(t *testing.T) {
+	t.Parallel()
 	e := newReadTrainEnv(t, 2)
 	e.host.TrainRunning(true)
 	e.boarded(7, 12, headA)
@@ -196,6 +203,7 @@ func TestAPullRequestThatAnotherHandMergedOrRetargetedSaysSo(t *testing.T) {
 }
 
 func TestTheNotesOfATrainAreBounded(t *testing.T) {
+	t.Parallel()
 	var d trainData
 	for pull := range trainNotes + 5 {
 		d.note(pull+1, "h", 0, "why", start.Add(time.Duration(pull)*time.Second))
@@ -206,6 +214,7 @@ func TestTheNotesOfATrainAreBounded(t *testing.T) {
 }
 
 func TestARepositoryThatMergesDirectlyShowsNothingAboutTrains(t *testing.T) {
+	t.Parallel()
 	e := newReactOn(t, newEnv(t, readOptions()), ReactorOptions{})
 	// The approval comes before the checks, so the item waits in the step merge.
 	e.approve(e.toReview(), headA)

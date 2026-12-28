@@ -10,6 +10,7 @@ import (
 )
 
 func TestAChangeOfASettingIsShownToWhoMaySeeItsScope(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, readOptions())
 	runStream(t, e)
 	twoUsers(e)
