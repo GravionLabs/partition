@@ -28,7 +28,7 @@ func TestThePromptsFitANarrowPage(t *testing.T) {
 			} else {
 				p.openWide(theme)
 			}
-			p.text()
+			p.checkEditor()
 			p.versions(width == 400)
 			p.question()
 			b.NoPolicyViolation()
@@ -42,7 +42,7 @@ type promptsPage struct {
 	axe, at, name string
 }
 
-func (p *promptsPage) check(view string) {
+func (p *promptsPage) checkView(view string) {
 	p.t.Helper()
 	p.Screenshot("settings-prompts-" + view + "-" + p.name)
 	p.Expect(view+": nothing scrolls sideways"+p.at, `document.documentElement.scrollWidth <= innerWidth
@@ -96,7 +96,7 @@ func (p *promptsPage) openNarrow(theme string) {
 	p.t.Helper()
 	p.open(demoPage{path: "/settings/prompts", ready: `document.querySelector('app-prompt-list a') !== null`}, theme)
 	p.Expect("the list comes first"+p.at, `document.querySelector('app-prompts .prompt') === null`)
-	p.check("list")
+	p.checkView("list")
 	p.pick()
 	p.Expect("the prompt takes the place of the list"+p.at, `document.querySelector('app-prompt-list') === null`)
 	p.Eval(`document.querySelector('app-prompts a.back').click()`)
@@ -110,9 +110,9 @@ func (p *promptsPage) pick() {
 	p.Until("the picked prompt"+p.at, fmt.Sprintf(`location.pathname === '/settings/prompts/%s' && %s`, demoPrompt, promptReady), 30*time.Second)
 }
 
-// text checks the editor: its styles apply, the placeholders of the prompt are
+// checkEditor checks the editor: its styles apply, the placeholders of the prompt are
 // marked, and Tab leaves it.
-func (p *promptsPage) text() {
+func (p *promptsPage) checkEditor() {
 	p.t.Helper()
 	p.Until("Markdown is colored"+p.at, `[...document.querySelectorAll('app-prompt-text .cm-line span')].some((n) => getComputedStyle(n).fontWeight === '600' && n.textContent.includes('Work'))`, 10*time.Second)
 	p.Expect("only the placeholders are marked"+p.at, `(() => {
@@ -121,7 +121,7 @@ func (p *promptsPage) text() {
 			&& document.querySelector('app-prompt-text .cm-content').textContent.includes('{this}');
 	})()`)
 	p.numbered("app-prompt-text")
-	p.check("text")
+	p.checkView("text")
 	p.Eval(`document.querySelector('app-prompt-text .cm-content').focus()`)
 	p.Press("Tab", 9)
 	p.Expect("Tab leaves the editor"+p.at, `document.activeElement.textContent.trim() === 'Save prompt'`)
@@ -145,7 +145,7 @@ func (p *promptsPage) versions(narrow bool) {
 	p.Expect("one column when narrow"+p.at, fmt.Sprintf(`(document.querySelector('app-prompt-versions .cm-mergeView') === null) || !%t`, narrow))
 	p.Expect("what changed is colored"+p.at, `[...document.querySelectorAll('app-prompt-versions .cm-changedLine, app-prompt-versions .cm-insertedLine')]
 		.some((n) => getComputedStyle(n).backgroundColor !== 'rgba(0, 0, 0, 0)')`)
-	p.check("versions")
+	p.checkView("versions")
 }
 
 // question checks the difference in the dialog before a change.
@@ -154,5 +154,5 @@ func (p *promptsPage) question() {
 	p.Eval(`[...document.querySelectorAll('app-prompt-versions button')].find((n) => n.textContent.includes('Bring back')).click()`)
 	p.Until("the question"+p.at, `document.querySelector('.hx-dialog app-prompt-diff .cm-content') !== null`, 10*time.Second)
 	p.numbered(".hx-dialog")
-	p.check("question")
+	p.checkView("question")
 }
