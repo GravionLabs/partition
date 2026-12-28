@@ -21,7 +21,7 @@
 #        verify.sh --changed --light [<base>]
 #                                       the light check of a pull request that goes by
 #                                       the merge train: what --pull selects, without a
-#                                       database and without containers; what it leaves
+#                                       database, containers and the race detector; what it leaves
 #                                       out is left to the train, and it says what. In
 #                                       doubt everything runs, as without --light
 #        verify.sh --part <part> [...]  one part of any of these: dispatcher
@@ -278,8 +278,11 @@ if [[ ${#beside[@]} -eq 0 && ${#alone[@]} -eq 0 && ${#only[@]} -eq 0 ]]; then
 fi
 
 unset PARTITION_TEST_DATABASE_URL
+race=(-race)
 if ((light)); then
+	race=()
 	echo "verify: the light check starts no database and no containers: tests that need one are skipped and left to the merge train"
+	echo "verify: the light check runs the Go tests without the race detector, which the merge train uses"
 elif docker info >/dev/null 2>&1 && docker compose version >/dev/null 2>&1; then
 	# A run that was killed did not remove its containers (docs/gate.md).
 	go run ./scripts/leftovers || echo "verify: could not remove what stopped test runs left behind" >&2
@@ -306,16 +309,16 @@ fi
 # (docs/gate.md), and the wait counts against its time limit.
 failed=0
 if [[ ${#beside[@]} -gt 0 ]]; then
-	go test -race -timeout 30m "${beside[@]}" || failed=1
+	go test ${race[@]+"${race[@]}"} -timeout 30m "${beside[@]}" || failed=1
 fi
 # The packages of which only some tests run, one after the other, so that those
 # with containers are alone here too.
 for entry in ${only[@]+"${only[@]}"}; do
 	package=${entry%%=*} limit=30m
 	[[ "$package" != ./deploy ]] || limit=60m
-	go test -race -timeout "$limit" -run "${entry#*=}" "$package" || failed=1
+	go test ${race[@]+"${race[@]}"} -timeout "$limit" -run "${entry#*=}" "$package" || failed=1
 done
 if [[ ${#alone[@]} -gt 0 ]]; then
-	go test -race -timeout 60m -p 1 "${alone[@]}" || failed=1
+	go test ${race[@]+"${race[@]}"} -timeout 60m -p 1 "${alone[@]}" || failed=1
 fi
 exit "$failed"

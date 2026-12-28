@@ -33,7 +33,12 @@ func (c *Client) RequiredChecks(ctx context.Context, repo string, number int, he
 	if err != nil || len(names) == 0 {
 		return p.Conclusion(), nil
 	}
-	return p.required(p.withLight(names)), nil
+	out := p.required(p.withLight(names))
+	if out == events.ConclusionSuccess && p.stepped && p.Gate == "" {
+		// Only a commit status says verify, and no step of CI tested the head.
+		return "", nil
+	}
+	return out, nil
 }
 
 // withLight are the required checks with the light one in place of the whole

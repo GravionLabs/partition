@@ -91,10 +91,15 @@ func TestAGreenTrainMergesAllAndDeletesItsBranch(t *testing.T) {
 	e := newTrainEnv(t, 2)
 	e.boarded(7, 12, headA)
 	e.wantMerged()
+	// The first has only the light check, the second the whole gate of CI.
+	e.host.SetGate(repo, 12, events.GateLight, events.ConclusionSuccess)
 	e.boarded(8, 13, headB)
 	e.settle()
 	e.wantMerged(12, 13)
 	e.wantNoBranches()
+	if got := e.host.Verified(); len(got) != 1 || got[0].Commit != headA || got[0].Run == "" || got[0].Merges != 0 {
+		t.Errorf("verified %+v, want only %s with the run of the train, before the first merge", got, headA)
+	}
 	if got := e.host.Builds(); len(got) != 1 {
 		t.Errorf("builds %v, want one", got)
 	}
