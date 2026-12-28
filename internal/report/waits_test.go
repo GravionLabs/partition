@@ -23,22 +23,16 @@ func (w *world) judge(m int) {
 func (w *world) recorded(m int, item store.ItemRef, job int64, reason string) {
 	w.t.Helper()
 	w.now = minute(m)
-	w.must(w.store.AppendWait(w.ctx, store.JobWaiting{
+	w.must(w.appendWait(store.JobWaiting{
 		Job: job, Repo: item.Repo, Number: item.Number, Kind: item.Kind, Reason: reason, At: w.now,
 	}))
 }
 
-// lastJob is the id of the job that was added last.
-func (w *world) lastJob() int64 {
+// newestJob is the id of the job that was added last.
+func (w *world) newestJob() int64 {
 	w.t.Helper()
-	records, err := w.store.Records(w.ctx, minute(0), minute(1000), "", eventTypes, "x", nil, taskTypes, reviewQuery)
+	id, err := w.lastJob()
 	w.must(err)
-	var id int64
-	for _, jobs := range records.Jobs {
-		for _, j := range jobs {
-			id = max(id, j.ID)
-		}
-	}
 	return id
 }
 
@@ -54,12 +48,12 @@ func sumOf(all map[string]Seconds) (out Seconds) {
 func waited(w *world) {
 	w.accept(0, ref(1))
 	w.queue(0, ref(1), flow.RoleImplement)
-	first := w.lastJob()
+	first := w.newestJob()
 	w.recorded(2, ref(1), first, protocol.WaitNoWorkerSeen)
 	w.recorded(5, ref(1), first, protocol.WaitNoFreeSlot)
 	w.run(10, 20)
 	w.queue(20, ref(1), flow.RoleReview)
-	review := w.lastJob()
+	review := w.newestJob()
 	w.recorded(21, ref(1), review, protocol.WaitPaused)
 	w.recorded(24, ref(1), review, protocol.WaitQueued)
 	w.run(26, 30)
@@ -114,7 +108,7 @@ func TestTheWaitsOfAnItemAreSplitByTheRecordedReason(t *testing.T) {
 }
 
 func TestTheTimeInWhichTheQueueWasNotJudgedIsUnknown(t *testing.T) {
-	w := newWorld(t)
+	w := newStoreWorld(t)
 	w.accept(0, ref(1))
 	w.queue(0, ref(1), flow.RoleImplement)
 	// Judged at 1 and 2, then not until 7, then not any more.
@@ -136,16 +130,13 @@ func TestTheReasonsOfTwoPeriodsBesideEachOther(t *testing.T) {
 	w := newWorld(t)
 	waited(w)
 	// The second period has an item that waited for one reason only.
+	first, w := w, newWorld(t)
 	w.accept(100, ref(2))
 	w.queue(100, ref(2), flow.RoleImplement)
-	w.recorded(100, ref(2), w.lastJob(), protocol.WaitSlotLimit)
+	w.recorded(100, ref(2), w.newestJob(), protocol.WaitSlotLimit)
 	w.run(104, 110)
 	w.mergeByPartition(120, ref(2))
-	c := (func() Comparison {
-		c, err := Compare(w.ctx, w.store, minute(0), minute(60), minute(60), minute(200), "")
-		w.must(err)
-		return c
-	})()
+	c := compareWorlds(first, w, 0, 60, 60, 200)
 
 	find := func(all []ReasonValues, reason string) ReasonValues {
 		for _, r := range all {

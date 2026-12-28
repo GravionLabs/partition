@@ -184,6 +184,9 @@ type ReactorOptions struct {
 	Rhythms RhythmHost
 	// Replays writes the branches and issues of replay runs; nil writes none.
 	Replays ReplayHost
+	// Version is that of the running binary; an update of the instance goes on
+	// only with it (updateworkers.go).
+	Version string
 	// Now is the clock of the timers, of those runs and of the rhythms; nil is
 	// time.Now.
 	Now func() time.Time
@@ -225,9 +228,12 @@ type Reactor struct {
 	milestoneNext map[string]time.Time
 	onDefault     map[string]bool
 	now           func() time.Time
-	sweep         time.Duration
-	pause         time.Duration
-	log           *slog.Logger
+	// started is when this loop was made, version that of the binary.
+	started time.Time
+	version string
+	sweep   time.Duration
+	pause   time.Duration
+	log     *slog.Logger
 
 	closeIssues func(repo string) bool
 	// deleteBranches is ReactorOptions.DeleteBranches.
@@ -333,7 +339,7 @@ func NewReactor(opts ReactorOptions) (*Reactor, error) {
 	}
 	r := &Reactor{
 		store: opts.Store, flows: opts.Flows, route: opts.Route, tasks: opts.TaskPolicy, tracker: opts.Tracker, host: opts.CodeHost,
-		trains: opts.Trains, trainCI: map[string]time.Time{}, now: opts.Now, sweep: opts.Sweep, pause: opts.ConflictPause, log: opts.Logger,
+		trains: opts.Trains, version: opts.Version, trainCI: map[string]time.Time{}, now: opts.Now, sweep: opts.Sweep, pause: opts.ConflictPause, log: opts.Logger,
 		closeIssues: opts.CloseIssues, protectedPaths: opts.ProtectedPaths, requiredChecksOnly: opts.RequiredChecksOnly, deleteBranches: opts.DeleteBranches, closed: opts.Closed, retries: map[timedWrite]retry{}, mergeWaits: map[string]mergeWait{},
 		flakyIssues: opts.FlakyIssues, issues: opts.Issues, flakyRetries: map[flakyCheck]retry{},
 		redBaseRepos: opts.RedBaseRepos, redRepairRepos: opts.RedRepairRepos, redRepairs: opts.RedRepairs,
@@ -371,6 +377,7 @@ func NewReactor(opts ReactorOptions) (*Reactor, error) {
 	if r.now == nil {
 		r.now = time.Now
 	}
+	r.started = r.now()
 	if r.flows == nil {
 		r.flows = flow.Builtin()
 	}
@@ -447,7 +454,7 @@ func (r *Reactor) Run(ctx context.Context) {
 // dependency alerts and
 // starts or drops the tasks of red bases, starts the sessions of conflicting
 // release pull requests, notes for the items that wait for their checks that
-// their base has moved, starts the tasks whose rhythm is due, the planning
+// their base has moved, asks the next worker for the version of an update, starts the tasks whose rhythm is due, the planning
 // tasks that are asked for, the refine runs that are due and the tasks of the
 // refine runs and writes the proposals that are due, then
 // processes every item with an event after its processed position, a merge
@@ -477,7 +484,7 @@ func (r *Reactor) Loop() *Loop {
 
 // processAll is one pass of ProcessAll.
 func (r *Reactor) processAll(ctx context.Context) error {
-	failed := errors.Join(r.fireTimers(ctx), r.reportFlaky(ctx), r.reportAlerts(ctx), r.redBases(ctx), r.redRepairsDue(ctx), r.syncReleases(ctx), r.checkOnboards(ctx), r.startPlans(ctx), r.runReplay(ctx), r.cleanReplays(ctx), r.scheduleRefines(ctx), r.advanceRefines(ctx), r.noteWaits(ctx), r.observePatterns(ctx), r.startRhythms(ctx), r.propose(ctx), r.writeBreakdowns(ctx), r.startBreakdowns(ctx), r.measureProposals(ctx), r.finishReleases(ctx), r.startMilestones(ctx), r.followBlockers(ctx), r.noteBaseMoves(ctx))
+	failed := errors.Join(r.fireTimers(ctx), r.reportFlaky(ctx), r.reportAlerts(ctx), r.redBases(ctx), r.redRepairsDue(ctx), r.syncReleases(ctx), r.checkOnboards(ctx), r.startPlans(ctx), r.runReplay(ctx), r.cleanReplays(ctx), r.scheduleRefines(ctx), r.advanceRefines(ctx), r.noteWaits(ctx), r.observePatterns(ctx), r.startRhythms(ctx), r.propose(ctx), r.writeBreakdowns(ctx), r.startBreakdowns(ctx), r.measureProposals(ctx), r.finishReleases(ctx), r.startMilestones(ctx), r.followBlockers(ctx), r.noteBaseMoves(ctx), r.updateWorkers(ctx))
 	items, err := r.store.ItemsBehind(ctx)
 	if err != nil {
 		return errors.Join(failed, err)

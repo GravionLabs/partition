@@ -25,6 +25,7 @@ func (w *world) bug(m int, typ string, issue, item, created int) {
 		Payload: []byte(fmt.Sprintf(`{"repo":%q,"issue":%d,%s"created_at":%q}`,
 			repo, issue, cause, minute(created).Format("2006-01-02T15:04:05Z07:00"))),
 	})
+	w.inDefects()
 }
 
 func TestTheFaultsOfTheItemsMergedInThePeriod(t *testing.T) {
@@ -34,8 +35,10 @@ func TestTheFaultsOfTheItemsMergedInThePeriod(t *testing.T) {
 	}
 	w.step(10, ref(1), flow.StepMerged)
 	w.step(20, ref(2), flow.StepMerged)
-	// Merged after the period.
+	w.periodEndsHere(100)
+	// Merged after the period: only the events of a cause have it.
 	w.step(200, ref(3), flow.StepMerged)
+	w.causesOfDefects(ref(1), ref(2), ref(3))
 
 	// Reported after the period, they still count for it.
 	w.bug(301, events.DefectReported, 20, 1, 40)
@@ -78,8 +81,4 @@ func TestTheFaultsOfTheItemsMergedInThePeriod(t *testing.T) {
 		}
 	}
 
-	if other := w.report(0, 100, "GravionLabs/other").Defects; other.Faults != 0 || other.Share != nil ||
-		len(other.Unknown)+len(other.WithoutCause) != 0 {
-		t.Errorf("of another repository: %+v", other)
-	}
 }

@@ -237,7 +237,7 @@ func (d *startedDispatcher) startSessionOf(binary string, flags ...string) (*exe
 	script := "#!/bin/sh\necho > '" + d.dir + "/started'\nwhile [ ! -e '" + d.dir + "/go' ]; do sleep 0.05; done\n" +
 		`echo '{"branch":"b","head_commit":"0123456789012345678901234567890123456789"}' > "$PARTITION_RESULT"` + "\n"
 	config := fmt.Sprintf("slots: 1\ngrace: 200ms\nrepositories: %s/Source/{owner}/{repo}\ndispatcher_fingerprint: %s\nharnesses:\n  - {harness: claude, accounts: [a], command: %s}\n",
-		d.dir, d.print, harness)
+		d.dir, d.print, harness) + os.Getenv("WORKER_TEST_CONFIG")
 	workerConfig, tokenFile := filepath.Join(d.dir, "worker.yaml"), filepath.Join(d.dir, "token")
 	for path, content := range map[string]string{harness: script, workerConfig: config, tokenFile: token.String()} {
 		mode := os.FileMode(0o600)
@@ -279,6 +279,8 @@ func (d *startedDispatcher) startSessionOf(binary string, flags ...string) (*exe
 	gh := newGhFake(t)
 	w.Env = append(os.Environ(), gh.path(), "TMPDIR="+temp, "GIT_CONFIG_GLOBAL="+os.DevNull, "GIT_CONFIG_SYSTEM="+os.DevNull)
 	w.Stdout, w.Stderr = out, out
+	// A worker that went back is another process, which holds the output.
+	w.WaitDelay = 10 * time.Second
 	if err := w.Start(); err != nil {
 		t.Fatal(err)
 	}

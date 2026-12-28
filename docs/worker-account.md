@@ -272,7 +272,7 @@ A [`partition update`](updating.md#update-with-one-command) of yours no longer r
 
 `<version>` is the one the dispatcher has; without `--version` it is the latest release. To go back, `~/.local/bin/partition update --back`, then `~/.local/bin/partition restart --pid-file $XDG_RUNTIME_DIR/partition-worker-server-account/worker.pid`. When a release changes the unit, repeat its `sudo install` of [step 7](#7-files-binary-and-token-of-the-worker) and run `systemctl --user daemon-reload` as the account.
 
-The worker can also [follow the version of its dispatcher](worker.md#follow-the-version-of-the-dispatcher): it has the binary of its own that this needs.
+The worker can also [follow the version of its dispatcher](worker.md#follow-the-version-of-the-dispatcher): it has the binary of its own that this needs. Then one command [updates it with the dispatcher](updating.md#update-every-machine-with-one-command).
 
 ## Back to your own worker
 

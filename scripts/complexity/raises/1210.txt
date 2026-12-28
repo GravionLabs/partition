@@ -1,0 +1,2 @@
+lines-go +1500 the owner decided on 2026-12-28 that lines are no longer counted: #1210 takes the count away, until then it must not turn a merge train red
+words-docs +3000 the same

@@ -3,6 +3,8 @@ package dispatcher
 import (
 	"context"
 	"errors"
+	"fmt"
+	"log/slog"
 	"net/http"
 	"slices"
 	"strings"
@@ -103,11 +105,6 @@ func (e *rhythmEnv) reviewed(cost float64) {
 	}
 }
 
-func (e *rhythmEnv) notes(code string) int {
-	e.t.Helper()
-	return e.count(`SELECT count(*) FROM events WHERE type = 'rhythm.noted' AND payload->>'code' = $1`, code)
-}
-
 func (e *rhythmEnv) status() protocol.ReadRhythm {
 	e.t.Helper()
 	all, err := RhythmStatuses(e.ctx, e.store, func(kind string) []config.RepoRhythm {
@@ -158,82 +155,171 @@ func TestAReviewStartsOnceWhenItsRhythmIsDueAlsoOverARestart(t *testing.T) {
 	}
 }
 
+// memoryRhythms are the rhythms on a store in memory.
+type memoryRhythms struct {
+	*memoryStore
+	schedule rhythmSchedule
+	list     []config.RepoRhythm
+	others   map[string][]config.RepoRhythm
+	gh       *rhythmGitHub
+}
+
+func newMemoryRhythms(t *testing.T) *memoryRhythms {
+	t.Helper()
+	m := &memoryRhythms{memoryStore: newMemoryStore(t), others: map[string][]config.RepoRhythm{},
+		gh: &rhythmGitHub{heads: map[string]string{repo: headA, otherRepo: headA}}}
+	m.schedule = rhythmSchedule{store: m, limits: m.limits(), startTask: m.startTask,
+		host: m.gh, now: m.clock.Now, log: slog.New(slog.DiscardHandler), retries: map[string]retry{},
+		input: func(_ context.Context, kind, _ string, since, now time.Time) (string, error) {
+			return fmt.Sprintf("%s from %s to %s", kind, since.Format(time.RFC3339), now.Format(time.RFC3339)), nil
+		}}
+	return m
+}
+
+func (m *memoryRhythms) settings() rhythmRepos { return rhythmRepos{list: &m.list, others: m.others} }
+
+// at looks twice at a time and returns the number of tasks of a kind then.
+func (m *memoryRhythms) at(kind string, at time.Time) int {
+	m.t.Helper()
+	m.to(at)
+	for range 2 {
+		if err := m.schedule.run(m.t.Context(), m.settings()); err != nil {
+			m.t.Fatal(err)
+		}
+	}
+	return len(m.of(kind))
+}
+
+func (m *memoryRhythms) of(kind string) []store.FlowTask {
+	return must(m.FlowTasks(m.t.Context(), kind, "", ""))(m.t)
+}
+
+// notes are the notes of the log that match.
+func (m *memoryRhythms) notes(match func(rhythmNote) bool) (n int) {
+	m.t.Helper()
+	for _, ev := range m.events(EventRhythm) {
+		var note rhythmNote
+		if m.read(ev, &note); match(note) {
+			n++
+		}
+	}
+	return n
+}
+
+func (m *memoryRhythms) heldBy(code string) int {
+	m.t.Helper()
+	return m.notes(func(n rhythmNote) bool { return n.Note == noteHeld && n.Code == code })
+}
+
+func (m *memoryRhythms) skips() int {
+	m.t.Helper()
+	return m.notes(func(n rhythmNote) bool { return n.Note == noteSkipped })
+}
+
+// status is that of the only rhythm.
+func (m *memoryRhythms) status() protocol.ReadRhythm {
+	m.t.Helper()
+	all := must(rhythmStatuses(m.t.Context(), m, m.limits(), m.settings().Rhythms, m.clock.Now()))(m.t)
+	if len(all) != 1 {
+		m.t.Fatalf("statuses %+v", all)
+	}
+	return all[0]
+}
+
 func TestARhythmSkipsABaseThatWasReviewed(t *testing.T) {
 	t.Parallel()
-	e := newRhythmEnv(t)
-	e.react()
+	const kind = flow.KindProjectReview
+	m := newMemoryRhythms(t)
+	m.list = []config.RepoRhythm{{Repo: repo, Rhythm: monthly}}
+	m.at(kind, start)
 	// By hand: its commit is read while it runs.
-	if _, err := e.review(false, e.clock.Now()); err != nil {
+	if _, _, err := m.startTask(t.Context(), TaskRequest{Kind: kind, Repo: repo}); err != nil {
 		t.Fatal(err)
 	}
-	e.react()
-	e.reviewed(1)
-	due := monthly.After(e.clock.Now())
-	for range 3 {
-		if n := e.at(due); n != 1 {
+	m.at(kind, start)
+	m.end(flow.StepDone, 1)
+	due := monthly.After(start)
+	for minute := range 3 {
+		if n := m.at(kind, due.Add(time.Duration(minute)*time.Minute)); n != 1 {
 			t.Fatalf("%d reviews of an unchanged base", n)
 		}
-		due = due.Add(time.Minute)
 	}
-	if n := e.count(`SELECT count(*) FROM events WHERE type = 'rhythm.noted' AND payload->>'note' = 'skipped'`); n != 1 {
+	if n := m.skips(); n != 1 {
 		t.Errorf("the skip is recorded %d times", n)
 	}
-	skippedAt := due.Add(-3 * time.Minute)
-	got := e.status()
-	if !got.NextDue.Equal(monthly.After(skippedAt)) || !strings.Contains(got.Skipped, "main has no commit since") {
+	got := m.status()
+	if !got.NextDue.Equal(monthly.After(due)) || !strings.Contains(got.Skipped, "main has no commit since") {
 		t.Errorf("status %+v", got)
 	}
 	// The next time the base has moved on.
-	e.gh.heads[repo] = headB
-	if n := e.at(got.NextDue); n != 2 {
+	m.gh.heads[repo] = headB
+	if n := m.at(kind, got.NextDue); n != 2 {
 		t.Fatalf("%d reviews once the base moved", n)
 	}
 }
 
 func TestReviewsOfARhythmRunOneAtATimeInTheOrderTheyBecameDue(t *testing.T) {
 	t.Parallel()
-	e := newRhythmEnv(t)
-	e.token("owner", "mac2", otherRepo)
+	const kind = flow.KindProjectReview
+	m := newMemoryRhythms(t)
 	// The other one, whose name comes first, is due later.
-	e.list = []config.RepoRhythm{
+	m.list = []config.RepoRhythm{
 		{Repo: otherRepo, Rhythm: config.Rhythm{EveryWeeks: 4, At: "03:00", TimeZone: "UTC"}},
 		{Repo: repo, Rhythm: monthly},
 	}
-	e.react()
+	m.at(kind, start)
 	late := start.Add(3 * day)
-	if n := e.at(late); n != 1 {
-		t.Fatalf("%d reviews at once", n)
+	if n := m.at(kind, late); n != 1 || m.of(kind)[0].Ref.Repo != repo {
+		t.Fatalf("at once: %+v", m.of(kind))
 	}
-	if got := e.tasks()[0].Ref.Repo; got != repo {
-		t.Fatalf("the first is of %s", got)
-	}
-	if n := e.notes(protocol.RhythmWaiting); n != 1 {
+	if n := m.heldBy(protocol.RhythmWaiting); n != 1 {
 		t.Errorf("waiting is recorded %d times", n)
 	}
-	e.reviewed(1)
-	if n := e.at(late.Add(time.Hour)); n != 2 || e.tasks()[1].Ref.Repo != otherRepo {
-		t.Fatalf("after the first ended: %+v", e.tasks())
+	m.end(flow.StepDone, 1)
+	if n := m.at(kind, late.Add(time.Hour)); n != 2 || m.of(kind)[1].Ref.Repo != otherRepo {
+		t.Fatalf("after the first ended: %+v", m.of(kind))
 	}
 }
 
 func TestARhythmThatCannotReadGitHubTriesAgainLater(t *testing.T) {
 	t.Parallel()
-	e := newRhythmEnv(t)
-	e.react()
-	e.gh.err = errors.New("down")
+	const kind = flow.KindProjectReview
+	m := newMemoryRhythms(t)
+	m.list = []config.RepoRhythm{{Repo: repo, Rhythm: monthly}}
+	m.at(kind, start)
+	m.gh.err = errors.New("down")
 	at := monthly.First(start)
-	e.at(at)
-	reads := e.gh.reads
-	e.at(at.Add(time.Second))
-	if e.gh.reads != reads {
-		t.Errorf("read again at once")
+	m.at(kind, at)
+	reads := m.gh.reads
+	m.at(kind, at.Add(time.Second))
+	if reads == 0 || m.gh.reads != reads {
+		t.Errorf("%d reads, %d before", m.gh.reads, reads)
 	}
-	if n := e.notes(protocol.RhythmUnread); n != 1 {
+	if n := m.heldBy(protocol.RhythmUnread); n != 1 {
 		t.Errorf("recorded %d times", n)
 	}
-	e.gh.err = nil
-	if n := e.at(at.Add(2 * time.Minute)); n != 1 {
+	m.gh.err = nil
+	if n := m.at(kind, at.Add(2*time.Minute)); n != 1 {
 		t.Fatalf("%d reviews once GitHub answers", n)
+	}
+}
+
+func TestAStartThatIsRefusedIsNotedOnceAndTriedAgain(t *testing.T) {
+	t.Parallel()
+	m := newMemoryRhythms(t)
+	m.others[flow.KindObserve] = []config.RepoRhythm{{Repo: repo, Rhythm: daily}}
+	m.at(flow.KindObserve, start)
+	m.session(ref(1), nil)
+	m.refuse = errors.New("no policy")
+	if n := m.at(flow.KindObserve, jan(3, 2, 0)); n != 0 || m.heldBy(protocol.RhythmRefused) != 1 {
+		t.Fatalf("%d tasks, refused %d times", n, m.heldBy(protocol.RhythmRefused))
+	}
+	if got := m.status(); got.Code != protocol.RhythmRefused || got.Reason != "no policy" {
+		t.Errorf("status %+v", got)
+	}
+	m.refuse = nil
+	if n := m.at(flow.KindObserve, jan(3, 2, 1)); n != 1 {
+		t.Fatalf("%d tasks once nothing refuses", n)
 	}
 }
 
@@ -273,6 +359,9 @@ func TestWhenARhythmIsDue(t *testing.T) {
 	// The rhythm was seen at start, 2 January 10:00.
 	seen := []rhythmNote{{Note: noteSet, Repo: repo, At: start, Rhythm: &monthly}}
 	first := jan(3, 2, 0)
+	// Summer time begins on 31 March 2030: 02:00 is skipped, so it is 03:00.
+	berlin := config.Rhythm{EveryDays: 1, At: "02:00", TimeZone: "Europe/Berlin"}
+	march := func(day, hour int) time.Time { return time.Date(2030, 3, day, hour, 0, 0, 0, time.UTC) }
 	other := ended(1, flow.StepDone, "", jan(5, 12, 0), jan(5, 13, 0))
 	other.Ref.Repo = otherRepo
 	upperCase := ended(1, flow.StepDone, "", jan(5, 12, 0), jan(5, 13, 0))
@@ -300,6 +389,9 @@ func TestWhenARhythmIsDue(t *testing.T) {
 		"the latest of all":       {flow.KindProjectReview, monthly, append(slices.Clone(seen), rhythmNote{Note: noteSkipped, Repo: repo, At: jan(9, 2, 0)}), []store.FlowTask{ended(1, flow.StepDone, "", jan(5, 12, 0), jan(5, 13, 0))}, jan(10, 0, 0), jan(37, 2, 0)},
 		"a review past midnight":  {flow.KindProjectReview, monthly, nil, []store.FlowTask{ended(1, flow.StepDone, "", jan(5, 23, 0), jan(6, 1, 0))}, jan(7, 0, 0), jan(34, 2, 0)},
 		"a log kind by its start": {flow.KindObserve, daily, nil, []store.FlowTask{ended(1, flow.StepDone, "", jan(5, 23, 0), jan(6, 1, 0))}, jan(6, 1, 30), jan(6, 2, 0)},
+		"a late one, each day":    {flow.KindObserve, daily, seen, []store.FlowTask{ended(1, flow.StepDone, startedAt(jan(3, 7, 0)), jan(3, 7, 0), jan(3, 8, 0))}, jan(3, 9, 0), jan(4, 2, 0)},
+		"into summer time":        {flow.KindObserve, berlin, nil, []store.FlowTask{ended(1, flow.StepDone, "", march(30, 1), march(30, 1))}, march(30, 2), march(31, 1)},
+		"in summer time":          {flow.KindObserve, berlin, nil, []store.FlowTask{ended(1, flow.StepDone, "", march(31, 1), march(31, 1))}, march(31, 2), march(32, 0)},
 		"one of a pattern":        {flow.KindObserve, monthly, seen, []store.FlowTask{ended(1, flow.StepDone, causePattern+"1", jan(5, 12, 0), jan(5, 13, 0))}, jan(6, 0, 0), first},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -435,6 +527,14 @@ func TestWhichCostLimitsRunsPass(t *testing.T) {
 				t.Errorf("%q, want %q", got, c.want)
 			}
 		})
+	}
+}
+
+func TestADroppedTaskIsNoRunButItsCostCounts(t *testing.T) {
+	t.Parallel()
+	counted, week := countedRuns([]store.TaskRun{{Ref: ref(2), Step: flow.StepDropped, RecentUSD: 3}, {Ref: ref(1), Step: flow.StepDone, RecentUSD: 4}})
+	if len(counted) != 1 || counted[0].Ref != ref(1) || week != 7 {
+		t.Errorf("runs %+v, $%v", counted, week)
 	}
 }
 

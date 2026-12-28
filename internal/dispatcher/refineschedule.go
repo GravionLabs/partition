@@ -13,6 +13,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"strconv"
 	"strings"
 	"time"
@@ -38,6 +39,30 @@ type scheduleSettings interface {
 	refineSettings
 	RefineTrigger(repo string) (config.RefineTrigger, bool)
 	Accepting(repo string) bool
+}
+
+// refineScheduleStore is what the refine runs that start by themselves read and
+// write; *store.Store is one.
+type refineScheduleStore interface {
+	repoEventStore
+	appendStore
+	// RepoSettingHistory returns the values a setting of a repository had, the
+	// oldest first.
+	RepoSettingHistory(ctx context.Context, repo, name string) ([]store.SettingValue, error)
+	Pauses(ctx context.Context) (store.Pauses, error)
+	CostDay(ctx context.Context) (*store.CostDay, error)
+}
+
+// refineSchedule starts the refine runs that are due.
+type refineSchedule struct {
+	store refineScheduleStore
+	// start is startRefine for the issues with the label.
+	start func(ctx context.Context, set refineSettings, repo string, why refineRecord) (StartedRefine, error)
+	now   func() time.Time
+	log   *slog.Logger
+	// retries holds the wait of each repository whose run that was due could
+	// not start.
+	retries map[string]retry
 }
 
 // refineFacts are what the settings and the log say of the runs of one
@@ -321,7 +346,7 @@ func pausedReason(pauses store.Pauses, repo string) string {
 }
 
 // readRefineFacts reads what due decides from.
-func readRefineFacts(ctx context.Context, s *store.Store, set scheduleSettings, repo string) (refineFacts, error) {
+func readRefineFacts(ctx context.Context, s refineScheduleStore, set scheduleSettings, repo string) (refineFacts, error) {
 	f := refineFacts{repo: repo}
 	if f.trigger, f.on = set.RefineTrigger(repo); !f.on {
 		return f, nil
@@ -371,7 +396,7 @@ func readRefineFacts(ctx context.Context, s *store.Store, set scheduleSettings, 
 
 // readRefineHolds reads what can hold the runs of a repository back, in the
 // order of blocked, and no further once something does.
-func readRefineHolds(ctx context.Context, s *store.Store, set scheduleSettings, repo string) (refineHolds, error) {
+func readRefineHolds(ctx context.Context, s refineScheduleStore, set scheduleSettings, repo string) (refineHolds, error) {
 	h := refineHolds{repo: repo, accepting: set.Accepting(repo)}
 	_, h.refining = set.Refinement(repo)
 	for _, read := range []func() error{
@@ -395,29 +420,25 @@ func readRefineHolds(ctx context.Context, s *store.Store, set scheduleSettings, 
 	return h, nil
 }
 
-// scheduleRefines starts the runs that are due.
-func (r *Reactor) scheduleRefines(ctx context.Context) error {
-	if r.refine == nil {
-		return nil
-	}
-	ctx, set := r.pin(ctx)
+// run starts the runs of the repositories that are due.
+func (r refineSchedule) run(ctx context.Context, set scheduleSettings, repos []string) error {
 	var failed error
-	for _, repo := range set.Repositories() {
-		if wait, ok := r.scheduleRetries[repo]; ok && r.now().Before(wait.at) {
+	for _, repo := range repos {
+		if wait, ok := r.retries[repo]; ok && r.now().Before(wait.at) {
 			continue
 		}
-		if err := r.scheduleRefine(ctx, set, repo); err != nil {
-			wait := min(max(2*r.scheduleRetries[repo].wait, closeRetry), closeRetryMax)
-			r.scheduleRetries[repo] = retry{at: r.now().Add(wait), wait: wait}
+		if err := r.runRepo(ctx, set, repo); err != nil {
+			wait := min(max(2*r.retries[repo].wait, closeRetry), closeRetryMax)
+			r.retries[repo] = retry{at: r.now().Add(wait), wait: wait}
 			failed = errors.Join(failed, fmt.Errorf("the refine run of %s that is due: %w", repo, err))
 			continue
 		}
-		delete(r.scheduleRetries, repo)
+		delete(r.retries, repo)
 	}
 	return failed
 }
 
-func (r *Reactor) scheduleRefine(ctx context.Context, set scheduleSettings, repo string) error {
+func (r refineSchedule) runRepo(ctx context.Context, set scheduleSettings, repo string) error {
 	now := r.now()
 	facts, err := readRefineFacts(ctx, r.store, set, repo)
 	if err != nil {
@@ -433,13 +454,13 @@ func (r *Reactor) scheduleRefine(ctx context.Context, set scheduleSettings, repo
 		return err
 	}
 	if blocked := holds.blocked(); blocked != "" {
-		return r.skipRefines(ctx, due.skips(repo, now, blocked))
+		return r.skip(ctx, due.skips(repo, now, blocked))
 	}
 	why := refineRecord{By: refineByMark}
 	if byTime {
 		why = refineRecord{By: refineByTime, Day: due.day}
 	}
-	done, err := startRefine(ctx, r.store, r.refine, set, repo, nil, why)
+	done, err := r.start(ctx, set, repo, why)
 	// A person started one in between.
 	if errors.Is(err, ErrRefineOpen) {
 		return nil
@@ -451,10 +472,10 @@ func (r *Reactor) scheduleRefine(ctx context.Context, set scheduleSettings, repo
 		r.log.Info("refine run started", "repo", repo, "run", done.Run, "by", why.By, "issues", len(done.Taken))
 		return nil
 	}
-	return r.skipRefines(ctx, due.skips(repo, now, ""))
+	return r.skip(ctx, due.skips(repo, now, ""))
 }
 
-func (r *Reactor) skipRefines(ctx context.Context, skips []refineSkip) error {
+func (r refineSchedule) skip(ctx context.Context, skips []refineSkip) error {
 	for _, skip := range skips {
 		repo := skip.record.Repo
 		r.log.Info("no refine run", "repo", repo, "by", skip.record.By, "reason", skip.record.Reason)
@@ -467,7 +488,7 @@ func (r *Reactor) skipRefines(ctx context.Context, skips []refineSkip) error {
 
 // describeNextRefine says in lines when the next run of a repository starts by
 // itself, or why none does.
-func describeNextRefine(ctx context.Context, s *store.Store, set scheduleSettings, repo string, now time.Time) (string, error) {
+func describeNextRefine(ctx context.Context, s refineScheduleStore, set scheduleSettings, repo string, now time.Time) (string, error) {
 	name, ok := set.Name(repo)
 	if !ok {
 		return "Next run: none; the store does not hold the repository.\n", nil

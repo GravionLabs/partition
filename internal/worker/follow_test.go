@@ -119,6 +119,80 @@ func TestARefusedVersionIsLookedAtAgainAfterAWhileAndAnotherOneAtOnce(t *testing
 	waitFor(t, "no refusal", func() bool { return f.dispatcher.lastRegistration().RefusedVersion == nil })
 }
 
+// A person starts the update again: the dispatcher asked for nothing meanwhile
+// and forgot the refusal, so the worker tries at once and says the same again.
+func TestAVersionThatIsAskedForAnewIsTriedAtOnce(t *testing.T) {
+	f := newFixture(t)
+	f.dispatcher.wanted = "1.2.0"
+	refusals := func() (n int) {
+		f.dispatcher.snapshot(func() {
+			for _, r := range f.dispatcher.registrations {
+				if r.RefusedVersion != nil {
+					n++
+				}
+			}
+		})
+		return n
+	}
+	var seen tries
+	second := make(chan int, 1) // the refusals told before the second attempt
+	runFollowing(t, f, Follow{Allowed: true, Try: func(_ context.Context, v string) error {
+		seen.add(v)
+		if len(seen.all()) == 2 {
+			second <- refusals()
+		}
+		return errors.New("refused")
+	}})
+	pulls := func() (n int) { f.dispatcher.snapshot(func() { n = len(f.dispatcher.pulls) }); return n }
+	waitFor(t, "first refusal", func() bool { return refusals() >= 1 })
+	signalOn(f.worker.settings.changed) // as when the kept worktrees are counted
+	waitFor(t, "the same refusal again", func() bool { return refusals() >= 2 })
+	f.dispatcher.snapshot(func() { f.dispatcher.wanted = "" })
+	before := pulls()
+	waitFor(t, "answers that ask for nothing", func() bool { return pulls() > before+2 })
+	f.dispatcher.snapshot(func() { f.dispatcher.wanted = "1.2.0" })
+	waitFor(t, "second attempt", func() bool { return len(seen.all()) == 2 })
+	told := <-second
+	waitFor(t, "second refusal", func() bool { return refusals() > told })
+	if got := seen.all(); len(got) != 2 {
+		t.Errorf("tried %v", got)
+	}
+}
+
+// The dispatcher takes a refusal as the answer to the turn that runs, so one of
+// the attempt before would stop the update that was started again.
+func TestARegistrationDuringANewAttemptDoesNotCarryTheOldRefusal(t *testing.T) {
+	f := newFixture(t)
+	f.dispatcher.wanted = "1.2.0"
+	began := make(chan struct{})
+	var seen tries
+	runFollowing(t, f, Follow{Allowed: true, Try: func(ctx context.Context, v string) error {
+		seen.add(v)
+		if len(seen.all()) == 1 {
+			return errors.New("no network")
+		}
+		close(began)
+		<-ctx.Done()
+		return ctx.Err()
+	}})
+	count := func() (pulls, registrations int) {
+		f.dispatcher.snapshot(func() { pulls, registrations = len(f.dispatcher.pulls), len(f.dispatcher.registrations) })
+		return pulls, registrations
+	}
+	waitFor(t, "first refusal", func() bool { return f.dispatcher.lastRegistration().RefusedVersion != nil })
+	f.dispatcher.snapshot(func() { f.dispatcher.wanted = "" })
+	before, _ := count()
+	waitFor(t, "answers that ask for nothing", func() bool { pulls, _ := count(); return pulls > before+2 })
+	f.dispatcher.snapshot(func() { f.dispatcher.wanted = "1.2.0" })
+	<-began
+	_, registered := count()
+	signalOn(f.worker.settings.changed) // as when a session leaves a worktree
+	waitFor(t, "registration during the attempt", func() bool { _, n := count(); return n > registered })
+	if r := f.dispatcher.lastRegistration().RefusedVersion; r != nil {
+		t.Errorf("the registration during the new attempt carries %+v", *r)
+	}
+}
+
 func TestTheRefusalPassesAfterTheInterval(t *testing.T) {
 	f := newFixture(t)
 	f.worker.timing.follow = time.Millisecond

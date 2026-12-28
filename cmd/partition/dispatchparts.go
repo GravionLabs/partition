@@ -201,7 +201,7 @@ func newIntakeReaders(ctx context.Context, gh *githubSettings, source *github.So
 func newDispatchReactor(gh *githubSettings, source *github.Source, s *dispatchStore, repos *dispatcher.StoredRepositories, blockedOf func([]string) ([]store.BlockedIssue, []string), logger *slog.Logger) (*dispatcher.Reactor, error) {
 	opts := dispatcher.ReactorOptions{
 		Store: s.Store, Repositories: func() dispatcher.ReactorRepositories { return repos.Current() },
-		Logger: logger, BlockedOf: blockedOf, Now: s.now,
+		Logger: logger, BlockedOf: blockedOf, Now: s.now, Version: version,
 	}
 	if gh != nil {
 		opts.Closed = source.Wake

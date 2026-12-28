@@ -3,7 +3,6 @@ package report
 import (
 	"bytes"
 	"encoding/json"
-	"fmt"
 	"strings"
 	"testing"
 
@@ -15,7 +14,7 @@ import (
 
 func (w *world) compare(from, to, otherFrom, otherTo int) Comparison {
 	w.t.Helper()
-	c, err := Compare(w.ctx, w.store, minute(from), minute(to), minute(otherFrom), minute(otherTo), "")
+	c, err := w.compared(minute(from), minute(to), minute(otherFrom), minute(otherTo))
 	w.must(err)
 	return c
 }
@@ -32,6 +31,7 @@ func TestTwoPeriodsBesideEachOther(t *testing.T) {
 	// The first hour delivers item 1, the second hands item 2 over and merges
 	// item 3 with one session of a known cost.
 	delivered(w)
+	w.periodEndsHere(60)
 	w.accept(60, ref(2))
 	w.end(65, w.start(61, ref(2), flow.RoleImplement), protocol.OutcomeCancelled, -1)
 	w.step(65, ref(2), flow.StepHandover)
@@ -73,7 +73,9 @@ func TestTwoPeriodsBesideEachOther(t *testing.T) {
 
 func TestAFigureNotKnownInAPeriodIsUnknownAndNotZero(t *testing.T) {
 	w := newWorld(t)
+	w.periodEndsHere(0)
 	delivered(w)
+	w.periodEndsHere(60)
 	// Nothing at all is recorded for the period before; the one after has
 	// events but merges nothing.
 	w.at(100, ref(9), events.SourceGitHub, events.ItemAccepted, `{"number":9}`)
@@ -118,14 +120,14 @@ func TestTenMergedItemsSayMore(t *testing.T) {
 func TestOverlappingPeriodsAreRefused(t *testing.T) {
 	w := newWorld(t)
 	for _, other := range [][2]int{{0, 60}, {-30, 1}, {59, 90}, {10, 20}, {-10, 70}} {
-		_, err := Compare(w.ctx, w.store, minute(0), minute(60), minute(other[0]), minute(other[1]), "")
+		_, err := w.compared(minute(0), minute(60), minute(other[0]), minute(other[1]))
 		if err == nil || !strings.Contains(err.Error(), "overlap") {
 			t.Errorf("%v: %v", other, err)
 		}
 	}
 	w.compare(0, 60, 60, 61)
 	w.compare(0, 60, -1, 0)
-	if _, err := Compare(w.ctx, w.store, minute(0), minute(60), minute(90), minute(80), ""); err == nil {
+	if _, err := w.compared(minute(0), minute(60), minute(90), minute(80)); err == nil {
 		t.Error("a period that ends before it starts was taken")
 	}
 }
@@ -134,12 +136,8 @@ func TestTheRedBasesOfTwoPeriods(t *testing.T) {
 	w := newWorld(t)
 	delivered(w)
 	base := func(m int, name, typ string) {
-		w.now = minute(m)
-		w.keys++
-		_, _, err := w.store.AppendEvent(w.ctx, store.NewEvent{
-			Source: events.SourceGitHub, Key: fmt.Sprintf("base/%d", w.keys), Type: typ, Payload: []byte(`{"repo":"` + name + `"}`),
-		})
-		w.must(err)
+		w.log(minute(m), store.NewEvent{Source: events.SourceGitHub, Type: typ, Payload: []byte(`{"repo":"` + name + `"}`)})
+		w.inRepoEvents()
 	}
 	const other, green = "GravionLabs/other", "GravionLabs/green"
 	base(10, other, events.BaseRed)

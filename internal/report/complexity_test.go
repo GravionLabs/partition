@@ -2,7 +2,6 @@ package report
 
 import (
 	"bytes"
-	"context"
 	"encoding/json"
 	"slices"
 	"strings"
@@ -16,15 +15,13 @@ import (
 // stored keeps the item with its flow, as the dispatcher does.
 func (w *world) stored(item store.ItemRef, name string, version int) {
 	w.t.Helper()
-	w.must(w.store.InTx(w.ctx, func(ctx context.Context, tx store.Tx) error {
-		return w.store.PutItem(ctx, tx, store.Item{Ref: item, FlowName: name, FlowVersion: version, Step: flow.StepNew})
-	}))
+	w.put(store.Item{Ref: item, FlowName: name, FlowVersion: version, Step: flow.StepNew})
 }
 
 // complexityWorld has, before minute 0, a draft item of another repository that
 // was handed over, and in the hour from there a merged item of partition and a
-// task of it.
-func complexityWorld(t *testing.T) *world {
+// task of it. earlier adds what else happened before minute 0.
+func complexityWorld(t *testing.T, earlier ...func(*world)) *world {
 	w := newWorld(t)
 	const forty = 40 * 24 * 60
 	old := store.ItemRef{Repo: repo, Number: 1}
@@ -35,6 +32,11 @@ func complexityWorld(t *testing.T) *world {
 	w.stored(draft, "draft", 1)
 	w.accept(-50, draft)
 	w.step(-40, draft, flow.StepHandover)
+
+	for _, add := range earlier {
+		add(w)
+	}
+	w.periodEndsHere(0)
 
 	mine := store.ItemRef{Repo: OwnRepo, Number: 3}
 	w.stored(mine, "default", 18)
@@ -52,6 +54,19 @@ func complexityWorld(t *testing.T) *world {
 	other := store.ItemRef{Repo: repo, Number: 4}
 	w.stored(other, "default", flow.Default{}.Version())
 	w.at(25, other, events.SourceGitHub, events.ItemAccepted, `{}`)
+
+	// The items active in the windows of the hour before minute 0 and of the
+	// hour from there: those of 30 days, and those of the hour.
+	handed := store.ActiveItem{Repo: repo, Flow: "draft", FlowVersion: 1}
+	inHour := []store.ActiveItem{
+		{Repo: OwnRepo, Flow: "default", FlowVersion: 18},
+		{Repo: repo, Flow: flow.KindPlan, FlowVersion: 1},
+		{Repo: repo, Flow: "default", FlowVersion: 17},
+	}
+	w.wereActive(minute(0).Add(-usedWithin), minute(0), handed)
+	w.wereActive(minute(-60), minute(0), handed)
+	w.wereActive(minute(60).Add(-usedWithin), minute(60), append(slices.Clone(inHour), handed)...)
+	w.wereActive(minute(0), minute(60), inHour...)
 	return w
 }
 
@@ -59,7 +74,7 @@ func TestComplexityOfAPeriodAndTheOneBefore(t *testing.T) {
 	t.Parallel()
 	w := complexityWorld(t)
 	r := w.report(0, 60, "")
-	w.must(r.ReadComplexity(w.ctx, w.store))
+	w.must(w.complexity(&r))
 	before, period := r.Complexity.Before, r.Complexity.Period
 
 	if !before.Since.Equal(minute(-60)) || !before.Until.Equal(minute(0)) {
@@ -125,12 +140,11 @@ func TestComplexityOfAPeriodAndTheOneBefore(t *testing.T) {
 
 func TestComplexityHasTheReleaseLeadAndConflictFiguresOfBothPeriods(t *testing.T) {
 	t.Parallel()
-	w := complexityWorld(t)
-	w.ended(repo, 5, -30, -20, flow.StepReleased)
+	w := complexityWorld(t, func(w *world) { w.ended(repo, 5, -30, -20, flow.StepReleased) })
 	w.ended(repo, 6, 5, 40, flow.StepReleased)
 	w.ended(repo, 7, 5, 50, flow.StepFailed)
 	r := w.report(0, 60, "")
-	w.must(r.ReadComplexity(w.ctx, w.store))
+	w.must(w.complexity(&r))
 	before, period := r.Complexity.Before.ReleaseSuccessRate, r.Complexity.Period.ReleaseSuccessRate
 	if before == nil || *before != 1 || period == nil || *period != 0.5 {
 		t.Errorf("release success rate %v, then %v, want 1 and 0.5", before, period)
@@ -152,7 +166,7 @@ func TestComplexityOfOneRepositoryStillCountsTheItemsOfAll(t *testing.T) {
 	t.Parallel()
 	w := complexityWorld(t)
 	r := w.report(0, 60, OwnRepo)
-	w.must(r.ReadComplexity(w.ctx, w.store))
+	w.must(w.complexity(&r))
 	got := r.Complexity.Period
 	if got.OwnItems != 1 || got.AllItems != 3 {
 		t.Errorf("own items %d of %d, want 1 of 3", got.OwnItems, got.AllItems)
@@ -165,9 +179,9 @@ func TestComplexityOfOneRepositoryStillCountsTheItemsOfAll(t *testing.T) {
 func TestComplexityOfAComparisonIsOfItsTwoPeriods(t *testing.T) {
 	t.Parallel()
 	w := complexityWorld(t)
-	c, err := Compare(w.ctx, w.store, minute(0), minute(60), minute(-60), minute(0), "")
+	c, err := w.compared(minute(0), minute(60), minute(-60), minute(0))
 	w.must(err)
-	w.must(c.ReadComplexity(w.ctx, w.store))
+	w.must(w.comparedComplexity(&c))
 	if c.Complexity.Before.AllItems != 1 || c.Complexity.Period.AllItems != 3 {
 		t.Errorf("items %d and %d, want 1 and 3", c.Complexity.Before.AllItems, c.Complexity.Period.AllItems)
 	}

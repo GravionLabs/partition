@@ -192,6 +192,9 @@
         "new": {
           "$ref": "#/$defs/value"
         },
+        "version": {
+          "$ref": "#/$defs/value"
+        },
         "until": {
           "$ref": "#/$defs/value"
         },

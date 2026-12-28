@@ -302,11 +302,11 @@ type Report struct {
 // Read reads the report of a period from the store; an empty repo means every
 // repository.
 func Read(ctx context.Context, s *store.Store, since, until time.Time, repo string) (Report, error) {
-	if !until.After(since) {
-		return Report{}, fmt.Errorf("the period ends at %s, not after its start %s", stamp(until), stamp(since))
+	if err := checkPeriod(since, until); err != nil {
+		return Report{}, err
 	}
 	records, err := s.Records(ctx, since, until, repo, eventTypes,
-		events.SourceGitHub, []string{events.BaseRed, events.BaseGreen, events.CheckFlaky}, taskTypes, reviewQuery)
+		events.SourceGitHub, repoTypes, taskTypes, reviewQuery)
 	if err != nil {
 		return Report{}, err
 	}

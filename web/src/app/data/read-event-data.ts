@@ -45,6 +45,8 @@ export type ReadEventData = {
   old?: ReadValue;
   new?: ReadValue;
   until?: ReadValue;
+  /** Of an update of the instance. */
+  version?: ReadValue;
   limit?: number;
   removed?: boolean;
   kind?: ReadValue;

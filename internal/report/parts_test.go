@@ -1,7 +1,6 @@
 package report
 
 import (
-	"context"
 	"encoding/json"
 	"math"
 	"reflect"
@@ -14,28 +13,11 @@ import (
 	"github.com/GravionLabs/partition/internal/store"
 )
 
-// queue asks for a session of an item at a minute, which no worker takes yet.
-func (w *world) queue(m int, item store.ItemRef, role string) {
-	w.t.Helper()
-	w.now = minute(m)
-	w.must(w.store.InTx(w.ctx, func(ctx context.Context, tx store.Tx) error {
-		_, err := w.store.EnqueueJob(ctx, tx, store.JobSpec{User: "owner", Item: item, Session: protocol.Session{
-			Role: role, Tier: "standard", Harness: "claude", Prompt: "p", Base: "main", Ref: "main",
-		}})
-		return err
-	}))
-}
-
 // run takes the job that waits at a minute and ends its session at another.
 func (w *world) run(from, to int) {
 	w.t.Helper()
 	w.now = minute(from)
-	job, err := w.store.ClaimJob(w.ctx, w.worker, store.Capabilities{FreeSlots: 2})
-	w.must(err)
-	if job == nil {
-		w.t.Fatal("no job")
-	}
-	w.end(to, job, protocol.OutcomeSucceeded, -1)
+	w.end(to, w.take(), protocol.OutcomeSucceeded, -1)
 }
 
 // wentAll runs item 1 through every part and item 2 through some of them, and
@@ -206,9 +188,7 @@ func TestTheCancelledJobOfAnItemWaitedUntilItWasDropped(t *testing.T) {
 	w.session(1, 2, ref(1))
 	w.queue(3, ref(1), flow.RoleReview)
 	w.now = minute(7)
-	w.must(w.store.InTx(w.ctx, func(ctx context.Context, tx store.Tx) error {
-		return w.store.DropJobTx(ctx, tx, ref(1))
-	}))
+	w.must(w.dropJob(w.now, ref(1)))
 	w.mergeByPartition(10, ref(1))
 	p := w.report(0, 60, "").item(t, 1).Parts
 	if p == nil || p.WorkerWaits["review"] != minutes(4) || p.NoJob != minutes(4) {
@@ -224,6 +204,7 @@ func TestThePartsOfTwoPeriodsBesideEachOther(t *testing.T) {
 	w.queue(6, ref(1), flow.RoleReview)
 	w.run(6, 8)
 	w.mergeByPartition(10, ref(1))
+	w.periodEndsHere(60)
 	w.accept(60, ref(2))
 	w.session(61, 71, ref(2))
 	w.mergeByPartition(80, ref(2))
