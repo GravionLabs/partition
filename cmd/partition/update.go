@@ -17,13 +17,15 @@ import (
 	"github.com/GravionLabs/partition/internal/update"
 )
 
-const updateUsage = "partition update [--version <v>] [--check] [--force] | partition update [--version <v>] [--force] [--limit <duration>] --restart <pid file>... | partition update --back"
+const updateUsage = "partition update [--version <v>] [--check] [--force] [--allow-unsigned] | partition update [--version <v>] [--force] [--allow-unsigned] [--limit <duration>] --restart <pid file>... | partition update --back"
 
 // The tests point these at a server and a binary of their own, the URL also at
 // the build of a binary. Empty, it is update.DefaultReleases.
 var (
 	releasesURL string
 	executable  = os.Executable
+	// signature is the check of releases; the tests trust keys of their own.
+	signature update.Signature
 )
 
 const restartHint = `Running partition processes still have the old version; nothing is restarted.
@@ -52,6 +54,7 @@ func updateCommand(args []string, stdout, stderr io.Writer) int {
 	check := flags.Bool("check", false, "only say what is installed and what is there")
 	back := flags.Bool("back", false, "exchange this binary and the one before")
 	force := flags.Bool("force", false, "replace a build of its own without a version")
+	unsigned := flags.Bool("allow-unsigned", false, "install a release from before the first signed one, without a check of who built it")
 	exchange := flags.Bool("restart", false, "then exchange the processes of the pid files that follow, in that order")
 	limit := flags.Duration("limit", update.DefaultLimit, "with --restart, how long a process may take to come up")
 	if err := flags.Parse(args); err != nil {
@@ -62,7 +65,7 @@ func updateCommand(args []string, stdout, stderr io.Writer) int {
 	flags.Visit(func(f *flag.Flag) { limited = limited || f.Name == "limit" })
 	misplaced := slices.ContainsFunc(pidFiles, func(a string) bool { return strings.HasPrefix(a, "-") })
 	if *exchange != (len(pidFiles) != 0) || misplaced || (limited && (!*exchange || *limit <= 0)) ||
-		(*exchange && (*check || *back)) || (*back && (*wanted != "" || *check || *force)) {
+		(*exchange && (*check || *back)) || (*back && (*wanted != "" || *check || *force || *unsigned)) {
 		fmt.Fprintln(stderr, "partition: usage: "+updateUsage)
 		return 2
 	}
@@ -84,32 +87,11 @@ func updateCommand(args []string, stdout, stderr io.Writer) int {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	updater := &update.Updater{Path: path, Installed: version, Releases: releasesURL, OS: runtime.GOOS, Arch: runtime.GOARCH}
+	updater := &update.Updater{Path: path, Installed: version, Releases: releasesURL, OS: runtime.GOOS, Arch: runtime.GOARCH,
+		Signature: signature, Unsigned: *unsigned}
 
 	if *back {
-		checked := os.Getenv(envDatabaseURL) != ""
-		if checked {
-			unknown, err := updater.Unrunnable(ctx)
-			if err != nil {
-				return fail(fmt.Errorf("%w; nothing is changed. A version without db pending does not check the schema: after a "+
-					"migration, restore what %s wrote before it. Without %s it goes back unchecked", err, backupName(), envDatabaseURL))
-			}
-			if len(unknown) != 0 {
-				return fail(fmt.Errorf("the version before cannot run on the database, which has the migrations %s, so nothing is changed. "+
-					"The backup is what %s wrote before them.\nTo go back: 1. stop the dispatcher and the workers; 2. restore that "+
-					"backup with pg_restore (docs/updating.md, \"The way back\"); 3. partition update --back; 4. start the dispatcher, "+
-					"then the workers", strings.Join(unknown, ", "), backupName()))
-			}
-		}
-		path, now, err := updater.Back(ctx)
-		if err != nil {
-			return fail(err)
-		}
-		fmt.Fprintf(stdout, "partition %s is back in %s; the one it replaced is kept as %s.previous.\n%s", now, path, path, restartHint)
-		if !checked {
-			fmt.Fprintf(stdout, "No database was checked, as %s is not set; a dispatcher refuses one it cannot run on.\n", envDatabaseURL)
-		}
-		return 0
+		return goBack(ctx, updater, stdout, fail)
 	}
 	// First, so that it is said also when nothing else can be read.
 	sayWithdrawn(ctx, updater, stdout)
@@ -178,6 +160,34 @@ func updateCommand(args []string, stdout, stderr io.Writer) int {
 		return fail(err)
 	}
 	return 1
+}
+
+// goBack puts the version before back, unless the database of the environment
+// is one it cannot run on. It checks no signature and needs no network.
+func goBack(ctx context.Context, updater *update.Updater, stdout io.Writer, fail func(error) int) int {
+	checked := os.Getenv(envDatabaseURL) != ""
+	if checked {
+		unknown, err := updater.Unrunnable(ctx)
+		if err != nil {
+			return fail(fmt.Errorf("%w; nothing is changed. A version without db pending does not check the schema: after a "+
+				"migration, restore what %s wrote before it. Without %s it goes back unchecked", err, backupName(), envDatabaseURL))
+		}
+		if len(unknown) != 0 {
+			return fail(fmt.Errorf("the version before cannot run on the database, which has the migrations %s, so nothing is changed. "+
+				"The backup is what %s wrote before them.\nTo go back: 1. stop the dispatcher and the workers; 2. restore that "+
+				"backup with pg_restore (docs/updating.md, \"The way back\"); 3. partition update --back; 4. start the dispatcher, "+
+				"then the workers", strings.Join(unknown, ", "), backupName()))
+		}
+	}
+	path, now, err := updater.Back(ctx)
+	if err != nil {
+		return fail(err)
+	}
+	fmt.Fprintf(stdout, "partition %s is back in %s; the one it replaced is kept as %s.previous.\n%s", now, path, path, restartHint)
+	if !checked {
+		fmt.Fprintf(stdout, "No database was checked, as %s is not set; a dispatcher refuses one it cannot run on.\n", envDatabaseURL)
+	}
+	return 0
 }
 
 // reasonOf is the reason of a withdrawn release, safe to print.

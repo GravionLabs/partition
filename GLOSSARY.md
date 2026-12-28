@@ -32,6 +32,14 @@ Names: command line `labels rename`, `settings repo set --old-labels-ended`; pro
 
 _Avoid_: migration, transition
 
+### Attestation
+
+An attestation is the signature of a release of partition: a signed statement of which workflow of which repository built a file, from which branch ([how it is checked](docs/updating.md#the-signature-of-a-release)).
+
+Names: command line `partition update --allow-unsigned`; protocol none; labels none; web app none.
+
+_Avoid_: checksum for it, notarization
+
 ### Candidate
 
 A candidate is the commit of a release, and what is built from it, that is tried before a person approves the release.

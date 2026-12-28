@@ -23,7 +23,9 @@ var (
 	// The commands that download a release and install the skill name the
 	// repository without a link.
 	releaseDownload = regexp.MustCompile(`gh release download --repo GravionLabs/partition\b`)
-	skillInstall    = regexp.MustCompile(`npx skills add GravionLabs/partition\b`)
+	// So do the options of gh attestation verify, which checks a release.
+	releaseCheck = regexp.MustCompile(`--(repo|signer-workflow) GravionLabs/partition(/\.github/workflows/release\.yml)?( |$|\\)`)
+	skillInstall = regexp.MustCompile(`npx skills add GravionLabs/partition\b`)
 	// The image a release publishes has a name with no link to it.
 	releaseImage = regexp.MustCompile(`\bghcr\.io/gravionlabs/partition\b([^\w/-]|$)`)
 	// A test in deploy/ imports a package of this module, whose path is the
@@ -46,6 +48,7 @@ func ownNames(text string) []string {
 		})
 		rest = siteLink.ReplaceAllString(rest, "")
 		rest = releaseDownload.ReplaceAllString(rest, "")
+		rest = releaseCheck.ReplaceAllString(rest, "")
 		rest = skillInstall.ReplaceAllString(rest, "")
 		rest = releaseImage.ReplaceAllString(rest, "$1")
 		rest = ownImport.ReplaceAllString(rest, "")
@@ -156,6 +159,8 @@ func TestOwnNames(t *testing.T) {
 		"[poimen](https://github.com/GravionLabs/poimen), a desktop app",
 		"Documentation: [gravionlabs.github.io/partition](https://gravionlabs.github.io/partition/)",
 		"gh release download --repo GravionLabs/partition --pattern x",
+		"gh attestation verify x --repo GravionLabs/partition \\",
+		"--signer-workflow GravionLabs/partition/.github/workflows/release.yml",
 		"npx skills add GravionLabs/partition --skill partition -g",
 		"image: ghcr.io/gravionlabs/partition:1.2.3",
 		"repo: acme/shop",

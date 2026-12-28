@@ -145,6 +145,22 @@ With the setup of [the guide](worker-account.md), a [worker account](worker-acco
 - The account is one for all repositories of the worker: a session can read the clones of the others, also those the token of its job does not cover.
 - Sessions that you start by hand run as you. A kernel or Docker fault that gives root ends the separation.
 
+## Releases and updates
+
+[`release.yml`](../.github/workflows/release.yml) signs what it releases, and [`partition update`](updating.md#the-signature-of-a-release) checks it.
+
+### Enforced
+
+- `partition update` installs a release from `v0.17.0` on only with a signature that is of the downloaded archive, of the repository of partition and of `release.yml` on `main`. Another repository, workflow, branch or file is refused, and so is a check that cannot be made. Nothing in the archive is run before.
+- A release from before is installed only with `--allow-unsigned`.
+
+### Not enforced
+
+- A signature says which workflow built a file from which commit, not that the code is good. A change of `release.yml`, or of anything it runs, that reaches `main` is signed too: who can merge to `main` decides what is signed. The jobs that build use no cache of GitHub Actions, so nothing of an earlier run gets into a signed file.
+- `--back` checks nothing: it trusts the file beside the binary, and so whoever can write that directory.
+- A first install by hand is checked only when you run [`gh attestation verify`](updating.md#the-signature-of-a-release). The image of the dispatcher is not signed, and the binaries are not signed or notarized for macOS.
+- An installed `partition` that was replaced on the machine checks what its replacement likes.
+
 ## Display
 
 A display, such as `partition status`, the web app or a coding agent over `partition mcp`, shows what happens.
