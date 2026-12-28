@@ -59,3 +59,15 @@ func TestTheReasonOfAMissingEvidenceIsBounded(t *testing.T) {
 		t.Errorf("handover %+v", h)
 	}
 }
+
+// A read that found no answer does not hold up the review: only a conflict that
+// is known is solved first.
+func TestAReadWithoutAnAnswerStartsTheReview(t *testing.T) {
+	item := flow.Item{Repo: "o/r", Number: 7, Step: flow.StepReview, State: json.RawMessage(`{"branch":"b","pull":12,"head":"` + commitA + `","read":9}`)}
+	d := flow.Default{}.Decide(item, flow.Event{Position: 10, Source: flow.SourceDispatcher, Type: flow.EventPullRead,
+		Payload: json.RawMessage(`{"request":9,"pull":12,"head":"` + commitA + `","conflict":false,"error":"the code host does not know yet"}`)},
+		flow.DefaultPolicy("owner", "main"))
+	if len(d.Jobs) != 1 || d.Jobs[0].Role != flow.RoleReview {
+		t.Errorf("decision %+v, want a review", d)
+	}
+}

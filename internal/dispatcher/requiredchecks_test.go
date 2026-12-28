@@ -40,7 +40,7 @@ func TestAMergeThatWaitsOnlyForTheRequiredChecks(t *testing.T) {
 			host := &stubHost{reads: []events.PullState{c.state}, required: c.required, requiredErr: c.err}
 			m := approvedA
 			m.requiredOnly = !c.off
-			typ, o := (&Reactor{host: host}).merge(context.Background(), store.ItemRef{Repo: repo, Number: 7}, m)
+			typ, o := merger{host: host}.merge(context.Background(), store.ItemRef{Repo: repo, Number: 7}, m)
 			if typ != c.typ || o.Reason != c.reason || host.requiredAsked != c.asked {
 				t.Errorf("merge = %s %+v after %d reads of the required checks", typ, o, host.requiredAsked)
 			}
@@ -58,7 +58,7 @@ func TestAFailedMergeIsJudgedByTheRequiredChecksToo(t *testing.T) {
 	host := &stubHost{reads: []events.PullState{open(headA, "")}, required: "success", mergeErr: errors.New("HTTP 502")}
 	m := approvedA
 	m.requiredOnly = true
-	typ, o := (&Reactor{host: host}).merge(context.Background(), store.ItemRef{Repo: repo, Number: 7}, m)
+	typ, o := merger{host: host}.merge(context.Background(), store.ItemRef{Repo: repo, Number: 7}, m)
 	if typ != flow.EventMergeFailed || o.Error != "HTTP 502" {
 		t.Errorf("merge = %s %+v, want the failure", typ, o)
 	}

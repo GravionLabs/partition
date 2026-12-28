@@ -83,7 +83,7 @@ func TestTheJobsAreReadOnlyForARedCheck(t *testing.T) {
 		reads int
 	}{"red": {red, 1}, "green": {green, 0}, "pending": {pending, 0}, "conflicting": {conflicting, 0}, "another head": {moved, 0}} {
 		host := &stubHost{reads: []events.PullState{c.state}}
-		(&Reactor{host: host}).merge(context.Background(), store.ItemRef{Repo: repo, Number: 7}, approvedA)
+		merger{host: host}.merge(context.Background(), store.ItemRef{Repo: repo, Number: 7}, approvedA)
 		if host.jobsAsked != c.reads {
 			t.Errorf("%s: %d reads of the jobs, want %d", name, host.jobsAsked, c.reads)
 		}
