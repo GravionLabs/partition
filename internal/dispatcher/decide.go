@@ -168,7 +168,7 @@ func (r *Reactor) withStoredPrompts(ctx context.Context, tx store.Tx, policy flo
 func sessionOf(job flow.Job) protocol.Session {
 	return protocol.Session{
 		Role: job.Role, Prompt: job.Prompt, Ref: job.Ref, Base: job.Base, Tier: job.Tier,
-		Harness: job.Harness, Model: job.Model, ResultSchema: job.ResultSchema, NoTools: job.NoTools,
+		Harness: job.Harness, Model: job.Model, ResultSchema: job.ResultSchema,
 	}
 }
 

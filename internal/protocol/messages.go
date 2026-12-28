@@ -105,9 +105,6 @@ type Harness struct {
 	// names them only for a harness whose model it lets the store choose.
 	Tiers   []string `json:"tiers,omitempty"`
 	Efforts []string `json:"efforts,omitempty"`
-	// NoTools says that the worker runs a session without tools (Session.NoTools)
-	// with this harness. A worker that does not say so gets no such job.
-	NoTools bool `json:"no_tools,omitempty"`
 }
 
 // MaxVersionLength bounds the version of a worker or dispatcher, in characters.
@@ -252,19 +249,6 @@ type Session struct {
 	Harness      string `json:"harness"`
 	Model        string `json:"model,omitempty"`
 	ResultSchema string `json:"result_schema"`
-	// NoTools asks for a session without tools; nil is a session as usual.
-	NoTools *NoTools `json:"no_tools,omitempty"`
-}
-
-// NoTools are the limits of a session without tools (docs/worker.md). Such a
-// session has no tool, no MCP server, nothing of the machine in its context and
-// no GitHub token, and its result is read from the output of the harness.
-type NoTools struct {
-	// MaxCostUSD is the most the session may spend.
-	MaxCostUSD float64 `json:"max_cost_usd"`
-	// TimeLimitSeconds is the longest it may run; a shorter limit of the worker
-	// holds instead.
-	TimeLimitSeconds int `json:"time_limit_seconds"`
 }
 
 // Lease identifies the lease a request belongs to.

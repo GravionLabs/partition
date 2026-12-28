@@ -274,8 +274,6 @@ type Job struct {
 	// PartVersions are the versions of the stored PromptParts that were added
 	// to Prompt, by name.
 	PartVersions map[string]int64 `json:"part_versions,omitempty"`
-	// NoTools asks for a session without tools, see protocol.Session.NoTools.
-	NoTools *protocol.NoTools `json:"no_tools,omitempty"`
 }
 
 // Bounds of Job.Priority.
@@ -424,9 +422,6 @@ func Check(item Item, policy Policy, d Decision) error {
 		if j.Role == "" || j.Prompt == "" || j.Ref == "" || j.Base == "" || j.Tier == "" ||
 			j.Harness == "" || j.ResultSchema == "" || j.User == "" {
 			return fmt.Errorf("flow: job %q lacks a field", j.Role)
-		}
-		if n := j.NoTools; n != nil && (n.MaxCostUSD <= 0 || n.TimeLimitSeconds <= 0) {
-			return fmt.Errorf("flow: job %q without tools needs a limit of its cost and one of its time", j.Role)
 		}
 		if j.Priority < 0 || j.Priority > PriorityLast {
 			return fmt.Errorf("flow: job %q has the priority %d, want %d to %d", j.Role, j.Priority, PriorityFirst, PriorityLast)
