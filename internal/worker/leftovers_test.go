@@ -229,7 +229,7 @@ func TestOnlyWhatEarlierRunsOfThisWorkerLeftIsEndedAtTheStart(t *testing.T) {
 		"without a mark":           sleeperIn(t, f.trace),
 		"with a mark of no worker": sleeperIn(t, f.trace, "v1/"+id),
 	}
-	f.worker.sweepProcesses(f.worker.inForce().places)
+	f.worker.sweepProcesses(f.worker.config.places())
 	for name, s := range map[string]sleeper{"stale": stale, "before the exchange": exchanged, "nested": nested} {
 		if !s.ended() {
 			t.Errorf("%s: still runs", name)
@@ -358,7 +358,7 @@ func TestARemovalThatFailsIsReportedAndTriedAgain(t *testing.T) {
 	// What a person starts there afterwards is not of the session.
 	d.fail = ""
 	d.containers = []fakeObject{{name: "later", project: "other", dir: tree, created: time.Now().Add(time.Hour)}}
-	f.worker.repos.sweep(context.Background(), f.worker.inForce().places)
+	f.worker.repos.sweep(context.Background(), f.worker.config.places())
 	if got, want := d.took(), []string{"container db", "volume data"}; !slices.Equal(got, want) {
 		t.Errorf("removed %q, want %q", got, want)
 	}
@@ -389,7 +389,7 @@ func TestWhatStartsAfterAFailedListingIsLeft(t *testing.T) {
 			f := newFixture(t)
 			d := &fakeDocker{fail: "ps --all --quiet --no-trunc"}
 			f.worker.repos.docker = d.run
-			places := f.worker.inForce().places
+			places := f.worker.config.places()
 			tree, err := f.worker.repos.prepare(context.Background(), job("ok"), places)
 			if err != nil {
 				t.Fatal(err)
@@ -436,7 +436,7 @@ func TestADockerThatDoesNotAnswerIsAskedOnceInASweep(t *testing.T) {
 		calls++
 		return d.run(ctx, args...)
 	}
-	places := f.worker.inForce().places
+	places := f.worker.config.places()
 	var markers []string
 	for _, lease := range []string{"lease-1", "lease-2", "lease-3"} {
 		next := job("ok")
@@ -486,7 +486,7 @@ func TestARetryForContainersLeavesAKeptWorktreeAlone(t *testing.T) {
 	// The person takes it up.
 	git(t, trees[0], "switch", "-q", "-c", "mine")
 	d.fail = ""
-	f.worker.repos.sweep(context.Background(), f.worker.inForce().places)
+	f.worker.repos.sweep(context.Background(), f.worker.config.places())
 	if got := git(t, trees[0], "rev-parse", "--abbrev-ref", "HEAD"); got != "mine" {
 		t.Errorf("HEAD is %s", got)
 	}
@@ -503,7 +503,7 @@ func TestTheStartRemovesTheContainersOfAnEarlierRun(t *testing.T) {
 			if !own {
 				f.worker.repos.worker = "another"
 			}
-			tree, err := f.worker.repos.prepare(context.Background(), job("ok"), f.worker.inForce().places)
+			tree, err := f.worker.repos.prepare(context.Background(), job("ok"), f.worker.config.places())
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -517,7 +517,7 @@ func TestTheStartRemovesTheContainersOfAnEarlierRun(t *testing.T) {
 			d := &fakeDocker{containers: []fakeObject{{name: "db", project: "mine", dir: tree.Path, created: time.Now()}}}
 			f.worker.repos.docker = d.run
 
-			places := f.worker.inForce().places
+			places := f.worker.config.places()
 			f.worker.sweepProcesses(places)
 			f.worker.repos.sweep(context.Background(), places)
 			if own {

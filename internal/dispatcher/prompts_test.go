@@ -10,6 +10,7 @@ import (
 
 	"github.com/GravionLabs/partition/internal/flow"
 	"github.com/GravionLabs/partition/internal/protocol"
+	"github.com/GravionLabs/partition/internal/store"
 )
 
 // implementText and reviewText are prompts that hold what their role needs.
@@ -73,8 +74,8 @@ func TestOnlyThePromptEditorRoleChangesAPrompt(t *testing.T) {
 		"admin":              e.access("owner", "boss"),
 		"operator":           e.access("owner", "hand"),
 		"admin and operator": e.access("owner", "boss", "hand"),
-		// The sign-in a command line keeps, which a session could read.
-		"the client of the command line": e.issuer.Token("a-owner", e.clock.Now(),
+		// A program may keep such a token in a file a session can read.
+		"another client": e.issuer.Token("a-owner", e.clock.Now(),
 			map[string]any{"roles": []string{"quill"}, "azp": "cli"}),
 	} {
 		if status, body := e.changePrompt(token, "implement", 0, &text); status != http.StatusForbidden || body != `{"error":"no_right"}` {
@@ -168,9 +169,10 @@ func TestAPromptThatCannotServeIsRefusedWithTheReason(t *testing.T) {
 	}{
 		{"implement", &empty, "the prompt is empty"},
 		{"implement", &lacking, "lacks {base}, {branch}, {repo}"},
-		// What a flow appends to a prompt is no role.
-		{"evidence", &lacking, "there is no role"},
-		{"check", &lacking, "there is no role"},
+		{"nothing", &lacking, "there is no prompt of this name"},
+		// What a flow adds asks for what the flow reads.
+		{"evidence", &lacking, "does not ask for evidence, criterion, met, test, path of the result"},
+		{"repeat-review", &lacking, "lacks {base}, {commit}"},
 	} {
 		status, body := e.changePrompt(editor, c.role, 0, c.text)
 		if status != http.StatusBadRequest || !strings.Contains(body, protocol.RefusedInvalidValue) || !strings.Contains(body, c.want) {
@@ -232,5 +234,99 @@ func TestAStoredPromptReachesTheNextJob(t *testing.T) {
 	// The item keeps the policy it was accepted with.
 	if n := e.count(`SELECT count(*) FROM items WHERE policy->'prompts'->>'review' LIKE 'Stored%' OR policy ? 'prompt_versions'`); n != 0 {
 		t.Error("the stored prompt is written into the item")
+	}
+}
+
+// What the flow adds is stored like the prompt of a role and reaches the next
+// job of an item accepted before, which names its version.
+func TestAStoredPartReachesTheNextJob(t *testing.T) {
+	e := newWebEnv(t)
+	loop := newReactOn(t, e.env, ReactorOptions{Route: fixedRoute("default", flow.DefaultPolicy("owner", "main"))})
+	if err := e.store.LinkAccount(e.ctx, "owner", "a-owner"); err != nil {
+		t.Fatal(err)
+	}
+	editor := e.access("owner", "quill")
+	if err := loop.tracker.Accept(e.ctx, ref(7)); err != nil {
+		t.Fatal(err)
+	}
+	loop.react()
+	first := loop.take()
+	text := "Stored: give `kind`."
+	stored := e.prompted(editor, "kind", 0, &text)
+	if stored.Part == nil || !slices.Equal(stored.Part.Roles, []string{"review"}) || !slices.Equal(stored.Fields, []string{"kind"}) {
+		t.Errorf("the part %+v", stored)
+	}
+	if err := loop.host.Push(loop.ctx, ref(7), 12, headA, "agent/7-delivery"); err != nil {
+		t.Fatal(err)
+	}
+	loop.finish(first, `{"number":12,"head_commit":"`+headA+`"}`)
+	loop.react()
+	review := loop.take()
+	if !strings.Contains(review.Session.Prompt, "\nStored: give `kind`.\n") || strings.Contains(review.Session.Prompt, "## Kind of a finding") {
+		t.Errorf("the review got:\n%s", review.Session.Prompt)
+	}
+	version := strconv.FormatInt(stored.Revision, 10)
+	if n := e.count(`SELECT count(*) FROM river_job WHERE id = $1 AND args->'part_versions'->>'kind' = $2 AND NOT args ? 'prompt_version'`,
+		review.JobID, version); n != 1 {
+		t.Error("the job does not record the version")
+	}
+	if n := e.count(`SELECT count(*) FROM events WHERE type = 'job.leased' AND payload->'part_versions'->>'kind' = $1`, version); n != 1 {
+		t.Error("the lease event does not record the version")
+	}
+}
+
+func TestAPromptSaysWhetherTheBuiltInTextChangedSinceItWasStored(t *testing.T) {
+	e := settingsEnv(t)
+	editor := e.access("owner", "quill")
+	text := implementText("Stored")
+	now := e.prompted(editor, "implement", 0, &text)
+	if now.DefaultChanged == nil || *now.DefaultChanged || now.Default != flow.DefaultPrompts()["implement"] {
+		t.Errorf("stored over the text of now: changed %v", now.DefaultChanged)
+	}
+	// Stored by a version with another built-in text.
+	newer := implementText("Newer")
+	if err := e.store.SetPrompt(e.ctx, "implement", &newer, "another", "owner", nil); err != nil {
+		t.Fatal(err)
+	}
+	list := e.prompts(editor, "")
+	i := slices.IndexFunc(list.Prompts, func(p protocol.Prompt) bool { return p.Role == "implement" })
+	if p := list.Prompts[i]; p.DefaultChanged == nil || !*p.DefaultChanged || p.Default != "" {
+		t.Errorf("stored over another text: %+v", p)
+	}
+	// A version from before did not record what it stored over.
+	if _, err := e.store.SetSetting(e.ctx, store.SettingScope{}, store.PromptSetting("implement"), []byte(`"Old {repo}"`), "owner", nil); err != nil {
+		t.Fatal(err)
+	}
+	old := e.prompts(editor, "implement").Prompts[0]
+	if old.DefaultChanged != nil || old.Texts[0].Text != "Old {repo}" {
+		t.Errorf("stored before: %+v", old)
+	}
+	if removed := e.prompted(editor, "implement", old.Revision, nil); removed.DefaultChanged != nil {
+		t.Errorf("removed: %+v", removed)
+	}
+}
+
+// The text for a conflict is not used while fix has a text of its own and none
+// is stored for the conflict.
+func TestTheTextOfAConflictSaysWhenThatOfFixIsUsed(t *testing.T) {
+	e := settingsEnv(t)
+	editor := e.access("owner", "quill")
+	yields := func() bool { return e.prompts(editor, "conflict").Prompts[0].Part.Yields }
+	if yields() {
+		t.Error("without a stored text")
+	}
+	fix := "Fix {repo} {item} {base} {branch} {pull} {findings}"
+	stored := e.prompted(editor, "fix", 0, &fix)
+	if !yields() {
+		t.Error("with a stored text of fix the conflict still has its own")
+	}
+	e.prompted(editor, "conflict", 0, &fix)
+	if yields() {
+		t.Error("the stored text of the conflict is not used")
+	}
+	e.prompted(editor, "conflict", e.prompts(editor, "conflict").Prompts[0].Revision, nil)
+	e.prompted(editor, "fix", stored.Revision, nil)
+	if yields() {
+		t.Error("after the text of fix was removed")
 	}
 }

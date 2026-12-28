@@ -41,10 +41,6 @@ type NotifyScan struct {
 	// Refinement is that of a collecting issue of a refine run, RefineShown
 	// the type of the event that says it was written.
 	Refinement, RefineShown string
-	// SecretScanning is that of new secret scanning alerts of a repository,
-	// SecretsOpen the type of the event that records them. Its case has the
-	// number 0: it is of no issue.
-	SecretScanning, SecretsOpen string
 	// Idle is that of an idle time (EventIdleStarted).
 	Idle string
 	// BaseRed and BaseGreen are the reasons of a red phase of a base and of its
@@ -194,20 +190,9 @@ func collectHandovers(ctx context.Context, tx pgx.Tx, scan NotifyScan, after, en
 }
 
 // collectRecorded adds the cases of what the dispatcher recorded between the
-// positions: secret scanning alerts, reverts of a red base and idle times.
+// positions: reverts of a red base and idle times.
 func collectRecorded(ctx context.Context, tx Tx, scan NotifyScan, after, end int64) error {
 	now := utc(scan.Now)
-	if _, err := tx.Exec(ctx, `
-		INSERT INTO notify_cases (key, reason, repo, number, created_at)
-		SELECT 'secrets/' || e.position, $1, e.payload->>'repo', 0, $2
-		FROM event_stream s JOIN events e ON e.position = s.event_position
-		WHERE s.position > $3 AND s.position <= $4 AND e.created_at >= $5 AND e.source = $6 AND e.type = $7
-			AND e.payload->'new' > '0'::jsonb
-		ORDER BY s.position
-		ON CONFLICT (key) DO NOTHING`,
-		scan.SecretScanning, now, after, end, utc(scan.HandoverSince), SourceDispatcher, scan.SecretsOpen); err != nil {
-		return err
-	}
 	for _, told := range [][2]string{{scan.Reverted, scan.RevertDone}, {scan.RevertAsks, scan.RevertAsked}} {
 		if _, err := tx.Exec(ctx, `
 			INSERT INTO notify_cases (key, reason, repo, number, created_at)

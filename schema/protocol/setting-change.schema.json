@@ -46,7 +46,7 @@
         "repo": false,
         "user": false,
         "worker": false,
-        "value": { "anyOf": [{ "type": "null" }, { "$ref": "setting.schema.json#/$defs/workerDefaults" }] }
+        "value": { "anyOf": [{ "type": "null" }, { "$ref": "setting.schema.json#/$defs/workerSettings" }] }
       }
     },
     {

@@ -34,7 +34,6 @@ type WorkerState struct {
 	// does not follow settings, and Revision the one that holds.
 	Applied  *int64
 	Revision int64
-	MaxSlots int
 	Refused  []protocol.RefusedSetting
 	// Harnesses are those of the last registration.
 	Harnesses []protocol.Harness
@@ -54,7 +53,7 @@ func scanWorker(row pgx.CollectableRow, schedules map[WorkerName]Schedule, limit
 	var w WorkerState
 	var raw, refused, preconditions, harnesses []byte
 	if err := row.Scan(&w.User, &w.Name, &w.Tags, &w.Slots, &w.Used, &w.LastSeen, &raw, &w.Version, &w.id,
-		&w.Applied, &w.MaxSlots, &refused, &w.Revision, &w.UserDisabled,
+		&w.Applied, &refused, &w.Revision, &w.UserDisabled,
 		&w.KeptWorktrees, &w.KeptBytes, &preconditions, &harnesses); err != nil {
 		return w, err
 	}

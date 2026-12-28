@@ -889,17 +889,17 @@ func TestTheControlRoomInABrowser(t *testing.T) {
 		&& location.pathname === '/settings/workers'`, 10*time.Second)
 	policy("on the workers")
 
-	// The admin changes a path of a worker and is told what follows, then sees
-	// all workers and their defaults.
+	// The admin changes the time limit of a worker, then sees all workers
+	// and their defaults.
 	size(1440, 900)
 	b.Call("Page.navigate", map[string]any{"url": app.URL + "/settings/workers/owner/mac/schedule"})
 	form = `document.querySelector('form[aria-label="Settings of owner / mac"]')`
 	b.Until("the settings of the worker", form+` !== null`, 30*time.Second)
-	typeIn("repositories", "src/{owner}/{repo}")
+	typeIn("time_limit", "2h")
 	b.Eval(form + `.querySelector('button[type="submit"]').click()`)
-	b.Until("the question before a path changes", dialogs(1), 5*time.Second)
-	b.Expect("what happens to clones and worktrees is said",
-		`document.querySelector('[role="dialog"] .follows').textContent.includes('Nothing at the old one is moved or deleted')`)
+	b.Until("the question before a setting changes", dialogs(1), 5*time.Second)
+	b.Expect("what changes is said",
+		`document.querySelector('[role="dialog"]').textContent.includes('Time limit: 2h')`)
 	b.Eval(dialogButton("Change") + `.click()`)
 	b.Until("the own value", dialogs(0)+` && `+form+`.textContent.includes('own value of the worker')`, 10*time.Second)
 	// What is shown of this page and of all workers, without a violation of the

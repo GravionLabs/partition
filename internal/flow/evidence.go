@@ -1,19 +1,10 @@
 package flow
 
 import (
-	_ "embed" // for evidencePrompt
 	"encoding/json"
 	"fmt"
 	"strings"
 )
-
-// evidencePrompt is added to the prompt of every review from v6 on. It is no
-// part of the policy: a policy with a review prompt of its own gets it too, so
-// the rule never judges a review that was not asked. It also holds the shape,
-// for a worker that does not name the field yet.
-//
-//go:embed prompts/evidence.md
-var evidencePrompt string
 
 const (
 	// maxCriterion and maxUnproven bound, in characters, what of a review goes
@@ -41,12 +32,13 @@ func (f DefaultV6) Decide(item Item, ev Event, policy Policy) Decision {
 }
 
 // evidenceScope asks a review of v6 for its evidence, and tells the second one
-// why the first did not count.
-func (d *decider) evidenceScope() string {
-	text := "\n" + strings.TrimSpace(evidencePrompt) + "\n"
+// why the first did not count. A policy with a review prompt of its own gets it
+// too, so the rule never judges a review that was not asked. The text also holds
+// the shape, for a worker that does not name the field yet.
+func (d *decider) evidenceScope(job *Job) string {
+	text := "\n" + d.part(job, partEvidence) + "\n"
 	if d.st.Unproven != "" {
-		text += "\nA review approved this pull request before, and that did not count: " + d.st.Unproven +
-			". Review it anew and do not rely on that approval. If yours does not count either, a person has to look.\n"
+		text += "\n" + d.part(job, partEvidenceAgain, "{reason}", d.st.Unproven) + "\n"
 	}
 	return text
 }

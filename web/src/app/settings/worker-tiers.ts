@@ -10,13 +10,14 @@ import {
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { alone } from './field-error';
-import { HxButton, HxField, HxForm, HxSelect } from '@gravionlabs/helix-ui';
+import { HxButton, HxField, HxForm, HxInput, HxSelect } from '@gravionlabs/helix-ui';
 import type { ReadSetting, ReadWorker } from '../data/read';
 import { StateStore } from '../data/state.store';
 import { DocLink } from '../doc-link';
 import { rowStyles } from './setting-form';
 import { type Refusal, SettingSave } from './setting-save';
 import {
+  builtInTier,
   type Choice,
   chosenTiers,
   type TierField,
@@ -27,6 +28,7 @@ import {
 } from './tier-values';
 import {
   appliesTier,
+  builtInSource,
   changed,
   heldHint,
   hiddenDefaultHint,
@@ -41,12 +43,12 @@ const fields: { field: TierField; label: string }[] = [
 ];
 
 /**
- * The model and effort per harness and tier of one worker, or without a worker the defaults: a
- * selection of what the workers offer, and the form that changes it.
+ * The model and effort per harness and tier of one worker, or without a worker the defaults, and
+ * the form that changes them.
  */
 @Component({
   selector: 'app-worker-tiers',
-  imports: [FormsModule, DocLink, HxButton, HxField, HxForm, HxSelect, SettingSave],
+  imports: [FormsModule, DocLink, HxButton, HxField, HxForm, HxInput, HxSelect, SettingSave],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [
     rowStyles,
@@ -63,7 +65,9 @@ const fields: { field: TierField; label: string }[] = [
       hx-field {
         max-width: 100%;
       }
+      input,
       hx-select {
+        box-sizing: border-box;
         width: 14rem;
         max-width: 100%;
       }
@@ -97,13 +101,24 @@ const fields: { field: TierField; label: string }[] = [
                 "
                 [group]="!mayChange()"
               >
-                @if (mayChange()) {
+                @if (mayChange() && f.field === 'model') {
+                  <input
+                    hx-input
+                    autocomplete="off"
+                    spellcheck="false"
+                    [id]="'model-' + row.harness + '-' + row.tier"
+                    [attr.aria-label]="'Model of ' + row.harness + ', tier ' + row.tier"
+                    [ngModel]="value(row, 'model')"
+                    [ngModelOptions]="alone"
+                    (ngModelChange)="choose(row, 'model', $event ?? '')"
+                  />
+                } @else if (mayChange()) {
                   <hx-select
                     [inputId]="f.field + '-' + row.harness + '-' + row.tier"
                     [ariaLabel]="f.label + ' of ' + row.harness + ', tier ' + row.tier"
                     optionLabel="label"
                     optionValue="value"
-                    [options]="options(row, f.field)"
+                    [options]="options(row)"
                     [ngModel]="value(row, f.field)"
                     [ngModelOptions]="alone"
                     (ngModelChange)="choose(row, f.field, $event ?? '')"
@@ -128,8 +143,8 @@ const fields: { field: TierField; label: string }[] = [
       </form>
     } @else {
       <p>
-        {{ name() ? 'The worker names' : 'No worker names' }} no models, so the settings change
-        neither model nor effort. See the
+        {{ name() ? 'The worker names' : 'No worker names' }} no harness whose model and effort the
+        settings change. See the
         <app-doc-link
           name="docs/worker.md"
           section="model-and-effort"
@@ -198,10 +213,9 @@ export class WorkerTiers {
     return this.next()?.[row.harness]?.[row.tier]?.[field] ?? '';
   }
 
-  /** Only what the worker offers; a value set before that it does not offer can only be left. */
-  protected options(row: TierRow, field: TierField): { label: string; value: string }[] {
-    const offered = field === 'model' ? row.models : row.efforts;
-    return offered.map((value) => ({ label: value, value }));
+  /** The efforts the harness knows; one set before that it does not know can only be left. */
+  protected options(row: TierRow): { label: string; value: string }[] {
+    return row.efforts.map((value) => ({ label: value, value }));
   }
 
   protected isOwn(row: TierRow, field: TierField): boolean {
@@ -212,28 +226,35 @@ export class WorkerTiers {
     const defaults = this.defaults();
     if (this.name() && defaults === undefined) {
       return {
-        value: 'the default for all workers, else worker.yaml',
+        value: 'the default for all workers, else the built-in one',
         source: 'not shown',
       };
     }
     const held = this.name() && defaults?.tiers?.[row.harness]?.[row.tier]?.[field];
     return held
       ? { value: held, source: 'defaults for all workers' }
-      : { value: 'what worker.yaml says', source: 'worker.yaml' };
+      : { value: this.builtIn(row, field), source: builtInSource };
+  }
+
+  /** What holds where neither the worker nor the defaults have a value. */
+  private builtIn({ harness, tier }: TierRow, field: TierField): string {
+    const model =
+      this.own()?.[harness]?.[tier]?.model ?? this.defaults()?.tiers?.[harness]?.[tier]?.model;
+    return builtInTier(harness, tier, field, !!model);
   }
 
   protected hint(row: TierRow, field: TierField): string {
     const own = this.own()?.[row.harness]?.[row.tier]?.[field];
-    const offered = field === 'model' ? row.models : row.efforts;
-    const left = (value: string) => (offered.includes(value) ? '' : ', which is not offered');
+    const known = (value: string) => field === 'model' || row.efforts.includes(value);
+    const left = (value: string) => (known(value) ? '' : ', which is not offered');
     if (!this.name()) {
       return own
         ? `Default for all workers: ${own}${left(own)}`
-        : 'In force: what each worker.yaml says, from worker.yaml';
+        : unsetHint(undefined, this.builtIn(row, field));
     }
     const worker = this.worker();
     const tier = appliesTier(worker, row.harness, row.tier, field);
-    const applied = (value: string) => (offered.includes(value) || !worker ? tier : false);
+    const applied = (value: string) => (known(value) || !worker ? tier : false);
     if (own) {
       return `${heldHint(own, 'own value of the worker', applied(own))}${left(own)}`;
     }
@@ -244,11 +265,12 @@ export class WorkerTiers {
     const held = defaults?.tiers?.[row.harness]?.[row.tier]?.[field];
     return held
       ? heldHint(tierText({ [field]: held }), 'from the defaults for all workers', applied(held))
-      : unsetHint(worker);
+      : unsetHint(worker, this.builtIn(row, field));
   }
 
   protected choose(row: TierRow, field: TierField, value: string): void {
     const { harness, tier } = row;
+    value = value.trim();
     this.choices.update((all) => [
       ...all.filter((c) => c.harness !== harness || c.tier !== tier || c.field !== field),
       { harness, tier, field, value },

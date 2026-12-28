@@ -1,30 +1,18 @@
 # partition worker --dispatcher <url> --token-file <file> --config <file>
-# See docs/worker.md. This file holds no secret.
+# See docs/worker.md. This file holds no secret, and only what belongs to this
+# machine. Slots, shares, the time limit, the grace and the model and effort of
+# each tier are set on the page of the worker in the web app or with
+# partition settings worker; without them the worker has one slot.
 
 # Sent with register; name the machine by its role.
 name: server
 # Matched against the needs:<tag> labels of an item.
 tags: [linux]
-# Sessions at once.
-slots: 2
-# The settings of the store (partition settings worker) count before slots,
-# shares, lend, time_limit, grace, repositories and worktree_dir of this file;
-# see docs/worker.md. max_slots bounds their slots; root is the folder below
-# which their paths must lie, without it each is refused.
-# max_slots: 4
-# root: ~/Source
 # A session takes over only a default list of variables, such as PATH and HOME
 # (docs/worker.md). inherit adds names, for example of a toolchain that is not
 # at its usual place or of a login that exists only as a variable; all hands
 # over the whole environment, for one release.
 # inherit: [CARGO_HOME, JAVA_HOME, DOCKER_HOST]
-# Divides the slots among repositories; without it any job fills any slot.
-# lend (default true) lets an idle share be used by the others. See
-# docs/worker.md, and update the dispatcher before the workers. With slots: 4:
-# shares:
-#   - {repo: acme/shop, slots: 2}
-#   - {repo: acme/website, slots: 2}
-# lend: true
 # Where clones live; a missing one is cloned with gh. Two workers on one
 # machine need folders of their own, since each removes leftover worktrees.
 repositories: ~/Source/{owner}/{repo}
@@ -35,10 +23,6 @@ dispatcher_fingerprint: sha256:0000000000000000000000000000000000000000000000000
 # repositories to leave out.
 # session_logs: off
 # session_logs_except: [acme/private]
-# A session running longer is stopped and reported failed.
-time_limit: 1h
-# How long running sessions may finish after Ctrl-C.
-grace: 10m
 
 harnesses:
   - harness: claude
@@ -46,18 +30,3 @@ harnesses:
     # A session is unattended: without a permission mode claude denies what it
     # would ask about.
     args: [--permission-mode, auto]
-    # The models the settings of the store may choose for a tier (partition
-    # settings worker); without the key the store changes neither model nor
-    # effort.
-    # models: [sonnet, opus]
-    # The model of a tier, used when a job names none, and its effort, passed
-    # as --effort. Without effort the settings of claude of the user on this
-    # machine decide, which can differ per machine and per model. A tier with
-    # effort may not have --effort in its args or in those of the harness.
-    tiers:
-      standard:
-        model: sonnet
-        effort: medium
-      strong:
-        model: opus
-        effort: high

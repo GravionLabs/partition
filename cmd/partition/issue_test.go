@@ -145,9 +145,9 @@ func TestIssueReadyCheckLeavesAMarkOfAnAppToTheDispatcher(t *testing.T) {
 // missingWarning is what both commands print for an issue without any part.
 const missingWarning = "A session that delivers code will miss:\n" +
 	"  " + github.MissingCriteria + "\n  " + github.MissingTouches + "\n" +
-	"  " + github.MissingLevel + "\n  " + github.MissingSize + "\n"
+	"  " + github.MissingTests + "\n  " + github.MissingLevel + "\n"
 
-const wholeIssue = "## Acceptance criteria\n\n1. It works.\n\nTouches: internal/\nLevel: low\nSize: M\n"
+const wholeIssue = "## Acceptance criteria\n\n1. It works.\n\nTouches: internal/\nTests: the runs themselves\nLevel: low\n"
 
 func TestIssueReadyCheckNamesTheMissingPartsAndKeepsItsExitStatus(t *testing.T) {
 	h := newIssueHub(t)

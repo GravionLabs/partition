@@ -11,8 +11,9 @@ import (
 // RefinedTexts returns, for the issues of a repository that a task of the flow
 // refined, the hash of the title and text its latest result read. flowName is
 // that of the flow, requested the type of the event that starts its task, done
-// the step of one that gave a result.
-func (s *Store) RefinedTexts(ctx context.Context, repo, flowName, requested, done string) (map[string]string, error) {
+// the step of one that gave a result. A result of the verdict closed refined
+// nothing and does not count.
+func (s *Store) RefinedTexts(ctx context.Context, repo, flowName, requested, done, closed string) (map[string]string, error) {
 	ctx, cancel := s.bound(ctx)
 	defer cancel()
 	rows, err := s.pool.Query(ctx, `
@@ -21,7 +22,8 @@ func (s *Store) RefinedTexts(ctx context.Context, repo, flowName, requested, don
 		JOIN events res ON res.item_repo = i.repo AND res.item_kind = i.kind AND res.item_number = i.number AND res.type = $6
 		WHERE lower(i.repo) = lower($1) AND i.kind = $2 AND i.flow_name = $3 AND i.step = $5
 			AND req.payload->>'input' IS NOT NULL AND res.payload->'result'->>'text_sha256' IS NOT NULL
-		ORDER BY res.position`, repo, KindTask, flowName, requested, done, EventJobResult)
+			AND res.payload->'result'->>'verdict' IS DISTINCT FROM $7
+		ORDER BY res.position`, repo, KindTask, flowName, requested, done, EventJobResult, closed)
 	if err != nil {
 		return nil, err
 	}

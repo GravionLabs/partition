@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/GravionLabs/partition/internal/config"
 	"github.com/GravionLabs/partition/internal/protocol"
 )
 
@@ -44,7 +45,16 @@ func (claudeCode) check(h Harness) error {
 }
 
 // efforts are the levels of claude --effort.
-func (claudeCode) efforts() []string { return []string{"low", "medium", "high", "xhigh", "max"} }
+func (claudeCode) efforts() []string { return config.HarnessEfforts(harnessClaude) }
+
+// tiers name the models by their short names, which follow the newest of a kind.
+func (claudeCode) tiers() map[string]Tier {
+	return map[string]Tier{
+		"fast":     {Model: "haiku", Effort: "low"},
+		"standard": {Model: "sonnet"},
+		"strong":   {Model: "opus"},
+	}
+}
 
 func (claudeCode) fixes(h Harness, tier string) (model, effort bool) {
 	args := h.Tiers[tier].Args

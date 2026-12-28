@@ -31,8 +31,6 @@ type WebOptions struct {
 	Issuer       string
 	IssuerOrigin string
 	ClientID     string
-	// CLIClientID is the client of partition login, empty without one.
-	CLIClientID string
 	// DocsURL is the address of the documentation the app links into; empty
 	// switches the links off.
 	DocsURL string
@@ -48,9 +46,6 @@ type WebOptions struct {
 func webConfigHandler(opts *WebOptions) http.HandlerFunc {
 	return func(w http.ResponseWriter, _ *http.Request) {
 		config := map[string]string{"issuer": opts.Issuer, "client_id": opts.ClientID}
-		if opts.CLIClientID != "" {
-			config["cli_client_id"] = opts.CLIClientID
-		}
 		if opts.DocsURL != "" {
 			config["docs_url"] = opts.DocsURL
 		}
@@ -125,9 +120,7 @@ func (s *Server) webHandler(opts *WebOptions) http.Handler {
 		mux.HandleFunc("GET "+protocol.PathRepositories, s.repositoriesHandler(opts.Verifier))
 		mux.HandleFunc("GET "+protocol.PathRepositoryCheck, s.repositoryCheckHandler(opts.Verifier))
 		mux.HandleFunc("GET "+protocol.PathPrompts, s.promptsHandler(opts))
-		mux.HandleFunc("GET "+protocol.PathAllowedPaths, s.allowedPathsHandler(opts))
 		// The writes of a person (ADR 0007).
-		mux.HandleFunc("POST "+protocol.PathAllowedPaths, s.allowPathsHandler(opts))
 		mux.HandleFunc("POST "+protocol.PathPrompts, s.changePromptHandler(opts))
 		mux.HandleFunc("POST "+protocol.PathTakeOver, s.takeOverHandler(opts.Verifier))
 		mux.HandleFunc("POST "+protocol.PathSettings, s.changeSettingHandler(opts.Verifier))

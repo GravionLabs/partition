@@ -81,7 +81,8 @@ describe('the links of the web app into the documentation', () => {
     expect(entries.length).toBe([...(list ?? '').matchAll(/^ {2}'/gm)].length);
     expect(entries.length).toBeGreaterThan(20);
     expect(entries.map(([, , section]) => broken('figures', section)).filter(Boolean)).toEqual([]);
-    const general = ['median-and-85th-percentile', 'better-worse-and-little-change', 'figures-that-are-easily-confused'];
+    // Sections that are no figure of the app; "complexity" is about figures of `partition report` only.
+    const general = ['median-and-85th-percentile', 'better-worse-and-little-change', 'figures-that-are-easily-confused', 'complexity'];
     expect(sections('figures').filter((s) => !general.includes(s)).sort()).toEqual(
       entries.map(([, , section]) => section!).sort(),
     );

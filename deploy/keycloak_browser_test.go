@@ -49,8 +49,6 @@ var (
 	loginForm   = formWith(`id="kc-form-login"`)
 	setupForm   = formWith(`id="kc-totp-settings-form"`)
 	otpForm     = formWith(`id="kc-otp-login-form"`)
-	consentForm = formWith(`action="[^"]*/login-actions/consent`)
-	hiddenField = regexp.MustCompile(`type="hidden"[^>]*name="([^"]+)"[^>]*value="([^"]*)"`)
 	formAction  = regexp.MustCompile(`action="([^"]+)"`)
 	setupSecret = regexp.MustCompile(`name="totpSecret"[^>]*value="([^"]+)"`)
 )
@@ -70,23 +68,18 @@ type browser struct {
 	at *url.URL
 }
 
-// newBrowser is a new browser. With plainCookies as the jar it sends Secure
-// cookies over the HTTP of the stand-in.
-func newBrowser(t *testing.T, jar http.CookieJar, web string) *browser {
+// newBrowser is a new browser. It sends Secure cookies over the HTTP of the
+// stand-in.
+func newBrowser(t *testing.T, web string) *browser {
 	t.Helper()
-	own, err := cookiejar.New(nil)
+	jar, err := cookiejar.New(nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, plain := jar.(plainCookies); plain {
-		jar = plainCookies{own}
-	} else {
-		jar = own
-	}
 	b := &browser{t: t}
-	b.client = &http.Client{Jar: jar, Timeout: 30 * time.Second,
+	b.client = &http.Client{Jar: plainCookies{jar}, Timeout: 30 * time.Second,
 		CheckRedirect: func(r *http.Request, _ []*http.Request) error {
-			if web != "" && strings.HasPrefix(r.URL.String(), web) {
+			if strings.HasPrefix(r.URL.String(), web) {
 				b.code = r.URL.Query().Get("code")
 				return http.ErrUseLastResponse
 			}
@@ -120,7 +113,7 @@ func (b *browser) post(address string, form url.Values) string {
 }
 
 // walk fills in the pages of a sign-in until one is none of them, and names
-// what was asked for: "password", "otp setup", "otp" and "consent". Each is
+// what was asked for: "password", "otp setup" and "otp". Each is
 // answered once, so a page that comes back ends the walk.
 func (b *browser) walk(page string, who *person) (string, []string) {
 	b.t.Helper()
@@ -138,13 +131,6 @@ func (b *browser) walk(page string, who *person) (string, []string) {
 			step, tag = "otp setup", setupForm.FindStringSubmatch(page)
 		case otpForm.MatchString(page):
 			step, tag = "otp", otpForm.FindStringSubmatch(page)
-		case consentForm.MatchString(page):
-			step, tag = "consent", consentForm.FindStringSubmatch(page)
-			// The page names the request it asks about in a hidden field.
-			answer = url.Values{"accept": {"Yes"}}
-			for _, field := range hiddenField.FindAllStringSubmatch(page, -1) {
-				answer.Set(field[1], html.UnescapeString(field[2]))
-			}
 		default:
 			return page, asked
 		}

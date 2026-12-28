@@ -53,7 +53,7 @@ func (c Config) preconditions(ctx context.Context, fence Fence, in inForce) []pr
 	if gh.program == "" {
 		gh.program = "gh"
 	}
-	login, mark := gh.check(ctx, in.places.Repositories, in.shares)
+	login, mark := gh.check(ctx, c.Repositories, in.shares)
 	out := []protocol.Precondition{login, mark, checkDispatcher(hostSystem(), fence.DispatcherDir, os.LookupEnv)}
 	for i := range out {
 		if r := []rune(out[i].Reason); len(r) > protocol.MaxPreconditionReason {

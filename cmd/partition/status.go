@@ -153,6 +153,7 @@ func onlyRepo(state protocol.ReadState, repo string) protocol.ReadState {
 	state.BlockedIssues = slices.DeleteFunc(state.BlockedIssues, func(i protocol.ReadBlockedIssue) bool { return other(i.Repo) })
 	state.UnreadRepos = slices.DeleteFunc(state.UnreadRepos, other)
 	state.UnreadableRepos = slices.DeleteFunc(state.UnreadableRepos, func(r protocol.ReadUnreadableRepo) bool { return other(r.Repo) })
+	state.UntoldReleases = slices.DeleteFunc(state.UntoldReleases, func(r protocol.ReadUntoldRelease) bool { return other(r.Repo) })
 	state.Pauses = slices.DeleteFunc(state.Pauses, func(p protocol.ReadPause) bool { return p.Repo != "" && other(p.Repo) })
 	state.Tasks = slices.DeleteFunc(state.Tasks, func(t protocol.ReadTask) bool { return other(t.Repo) })
 	state.Releases = slices.DeleteFunc(state.Releases, func(r protocol.ReadRelease) bool { return other(r.Repo) })
@@ -432,16 +433,11 @@ func printStatus(w io.Writer, state protocol.ReadState) error {
 		fmt.Fprintf(&out, "Idle since %s: released issues wait for a person or a blocker\n\n", since(i.Since))
 		section("Holding up", holders)
 	}
-	var unreadable []string
-	for _, r := range state.UnreadableRepos {
-		reason := clean(r.Reason)
-		if r.Branch != "" {
-			reason += ": " + clean(r.Branch)
-		}
-		unreadable = append(unreadable, fmt.Sprintf("%s\t%s\tsince %s\t%s", clean(r.Repo), clean(r.Code), since(r.Since), reason))
-	}
-	if len(unreadable) > 0 {
+	if unreadable := unreadableRows(state.UnreadableRepos, since); len(unreadable) > 0 {
 		section("Repositories that cannot be read", unreadable)
+	}
+	if untold := untoldRows(state.UntoldReleases, since); len(untold) > 0 {
+		section("Release pull requests that need a person, without a comment", untold)
 	}
 	printCostLimit(&out, state.CostLimit)
 	if len(releases) > 0 {
@@ -494,6 +490,30 @@ func pausedRows(pauses []protocol.ReadPause, since func(time.Time) string) []str
 			reason += " (everything)"
 		}
 		rows = append(rows, fmt.Sprintf("%s\tsince %s\tby %s\t%s", scope, since(p.Since), clean(p.By), reason))
+	}
+	return rows
+}
+
+// unreadableRows are a row for each repository that cannot be read.
+func unreadableRows(repos []protocol.ReadUnreadableRepo, since func(time.Time) string) []string {
+	var rows []string
+	for _, r := range repos {
+		reason := clean(r.Reason)
+		if r.Branch != "" {
+			reason += ": " + clean(r.Branch)
+		}
+		rows = append(rows, fmt.Sprintf("%s\t%s\tsince %s\t%s", clean(r.Repo), clean(r.Code), since(r.Since), reason))
+	}
+	return rows
+}
+
+// untoldRows are a row for each release pull request whose comment for a person
+// cannot be written, with what it would have said.
+func untoldRows(releases []protocol.ReadUntoldRelease, since func(time.Time) string) []string {
+	var rows []string
+	for _, r := range releases {
+		rows = append(rows, fmt.Sprintf("%s\t%s\tsince %s\t%s (%s)", clean(fmt.Sprintf("%s#%d", r.Repo, r.Pull)),
+			clean(r.Code), since(r.Since), clean(r.Text), clean(r.Reason)))
 	}
 	return rows
 }

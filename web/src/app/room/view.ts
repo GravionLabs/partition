@@ -147,8 +147,7 @@ export function repositories(state: ReadState, selected: string): string[] {
     ...(state.blocked_issues ?? []),
     ...(state.releases ?? []).filter((r) => r.open && r.needs_person),
     ...(state.tasks ?? []).filter((t) => t.step === 'failed'),
-    ...(state.red_bases ?? []),
-    ...(state.unreadable_repos ?? []),
+    ...[state.red_bases ?? [], state.untold_releases ?? [], state.unreadable_repos ?? []].flat(),
   ].map((entry) => entry.repo);
   return [...new Set([...all, ...(state.unread_repos ?? []), selected])].filter(Boolean).sort();
 }

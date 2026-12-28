@@ -18,6 +18,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/GravionLabs/partition/internal/events"
 )
@@ -26,8 +27,63 @@ const (
 	alertsMarkStart = "<!-- partition:dependency-alerts numbers="
 	alertsMarkEnd   = " -->"
 	// alertsBodyMax leaves room below the 65536 characters of an issue body.
-	alertsBodyMax = 60000
+	alertsBodyMax   = 60000
+	dependencyLabel = "dependencies"
+	// The bounds of the text of an advisory or a repository in the issue.
+	dependencyTextMax  = 200
+	dependencyFilesMax = 50
 )
+
+// ignorable says whether a rune shows nothing or changes what is around it.
+func ignorable(r rune) bool {
+	return !unicode.IsPrint(r) || unicode.In(r, unicode.Other_Default_Ignorable_Code_Point, unicode.Variation_Selector)
+}
+
+// data writes text of an advisory or a repository as a code span on one line:
+// without control and invisible characters, without a way to open an HTML
+// comment, and cut.
+func data(text string) string {
+	text = strings.Map(func(r rune) rune {
+		if unicode.IsSpace(r) {
+			return ' '
+		}
+		if ignorable(r) {
+			return -1
+		}
+		return r
+	}, text)
+	for strings.Contains(text, "<!") {
+		text = strings.ReplaceAll(text, "<!", "< !")
+	}
+	if r := []rune(text); len(r) > dependencyTextMax {
+		text = string(r[:dependencyTextMax])
+	}
+	return events.Code(text)
+}
+
+// touches is the Touches: line of the files. A name that the line can not
+// hold, as one with a space or a comma, is counted instead of named.
+func touches(files []string, of string) string {
+	var named []string
+	for _, f := range files {
+		if len(named) == dependencyFilesMax {
+			break
+		}
+		if f == "" || len(f) > dependencyTextMax || strings.Contains(f, "<!") ||
+			strings.ContainsFunc(f, func(r rune) bool { return r == ' ' || r == ',' || r == '`' || ignorable(r) }) {
+			continue
+		}
+		named = append(named, "`"+f+"`")
+	}
+	line := "Touches: " + strings.Join(named, ", ")
+	if len(named) == 0 {
+		line = "Touches: (no file could be named)"
+	}
+	if rest := len(files) - len(named); rest > 0 {
+		line += fmt.Sprintf("\n\n%s that this line does not name: %d.", of, rest)
+	}
+	return line
+}
 
 // How to add what a read of the alerts misses.
 const (

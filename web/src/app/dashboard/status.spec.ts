@@ -72,6 +72,14 @@ const failedTask = {
   sessions_used: 1,
   flow: { name: 'observe', version: 1 },
 };
+const untold = {
+  repo: 'acme/shop',
+  pull: 90,
+  text: 'A person has to resolve it.',
+  code: 'forbidden' as const,
+  reason: 'GitHub refuses the comment',
+  since: days(1),
+};
 const reached = {
   day: '2026-12-22',
   time_zone: 'UTC',
@@ -101,6 +109,7 @@ describe('the status', () => {
   it.each<[string, Partial<ReadState>, TargetCard[]]>([
     ['a handover', { items: [handedOver] }, []],
     ['a failed task', { tasks: [failedTask] }, []],
+    ['a release pull request nobody was told about', { untold_releases: [untold] }, []],
     ['a missed target', {}, [missed]],
     ['a pause of the instance', { pauses: [{ by: 'alice', since: days(1) }] }, []],
     ['a pause of new items', { pauses: [{ kind: 'new_items', by: 'alice', since: days(1) }] }, []],
