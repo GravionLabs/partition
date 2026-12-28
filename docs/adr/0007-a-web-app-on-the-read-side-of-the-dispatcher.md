@@ -50,15 +50,16 @@ The read tokens of the read side stay for programs, such as poimen and `partitio
 
 **Amendment of 2026-12-23** (owner decision, [ADR 0010](0010-which-settings-live-in-the-file-and-which-in-the-store.md)): "Hand over to poimen" is no longer the only write. The web app also writes the settings that live in the store, never `partition.yaml`. `partition-admin` writes every one of them, `partition-operator` those of their own repositories and workers. The token stays in a header, and an account without a link writes nothing.
 
-**Amendment of 2026-12-24** (Proposed, issue #363): the web listener also takes three writes that were commands on `server` only, so that the web app and other programs can offer them.
+**Amendment of 2026-12-24** (Accepted, issue #363): the web listener also takes four writes that were commands on `server` only, so that the web app and other programs can offer them.
 
 - Pause and unpause, with a reason: the instance with `partition-admin`, a repository also with `partition-operator` when it is the person's own.
 - The limit of the slots of a worker, with an end, and its removal: `partition-operator` for their own workers, with `partition-admin` too for every worker.
 - Giving a handed-over item back, with the rights of "Hand over to poimen".
+- The priority of an issue, high, normal or low: `partition-admin` for every issue, `partition-operator` for those of their own repositories.
 
 Each uses the code of its command, changes nothing when refused, and its event names the person and `"via":"web"`. The token stays in a header, and an account without a link writes nothing.
 
-**Amendment of 2026-12-24** (Proposed, issue #364): a person also signs in at the command line, so that `partition mcp` changes what that person may change. The owner decided on 2026-12-24 that the server acts with the roles of the person; a write token of partition was not taken, since it would be a second system of rights beside the roles.
+**Amendment of 2026-12-24** (taken back, issue #364): a person also signs in at the command line, so that `partition mcp` changes what that person may change. The owner decided on 2026-12-24 that the server acts with the roles of the person; a write token of partition was not taken, since it would be a second system of rights beside the roles.
 
 - `partition login` uses the device flow (RFC 8628) at a second public client of the provider, `web.cli_client_id`, with the same audience and without the password flow. `GET /config.json` names both clients. The dispatcher checks nothing new: issuer, audience and roles, not the client.
 - The refresh token is kept in a file with mode 0600, the access token in memory. A replaced refresh token is stored before anything else, under a lock of the file.
@@ -66,7 +67,7 @@ Each uses the code of its command, changes nothing when refused, and its event n
 - The tools that change something exist only with `partition mcp --write` and a sign-in: pause and unpause, the slots of a worker, giving an item back, the cost limit and the schedules. Repositories and labels are left out: with them an agent could get issues accepted or releases run, which cannot be taken back.
 - An agent reads text of others, which could ask it to change something. So each tool changes one thing and is marked as changing, for the harness to ask the person. That question is the guard; partition cannot enforce it.
 
-**Note of 2026-12-27** (Proposed, issue #1146): the amendment above, of issue #364, is taken back. No recorded change came from the tools that change something, and they kept tokens on the machine of a person. `partition mcp` only reads, with a read token; `partition login`, `partition logout`, `--write` and `web.cli_client_id` are gone, and `GET /config.json` names one client. The operation is changed in the web app or on the command line of `server`. The dispatcher checks the tokens as before.
+**Note of 2026-12-27** (Accepted, issue #1146): the amendment above, of issue #364, is taken back. No recorded change came from the tools that change something, and they kept tokens on the machine of a person. `partition mcp` only reads, with a read token; `partition login`, `partition logout`, `--write` and `web.cli_client_id` are gone, and `GET /config.json` names one client. The operation is changed in the web app or on the command line of `server`. The dispatcher checks the tokens as before.
 
 **Amendment of 2026-12-25** (Proposed, issue #576): the web app also hands an issue to partition, as ready or to the refinement. Rights, the mark and what stays at the command line are in [ADR 0014](0014-what-a-person-may-do-in-the-web-app.md).
 
