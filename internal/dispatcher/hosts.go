@@ -35,11 +35,6 @@ type CodeHost interface {
 	// branch. It returns the reason of the refusal and why, both empty when the
 	// dispatcher may merge.
 	SyncNeedsPerson(ctx context.Context, repo string, number int, facts events.PullState, sync flow.SyncMerge) (string, string, error)
-	// MissingPictures says why the pull request with these facts may not be
-	// merged for the pictures the change of one of the paths needs, with the
-	// reason of the refusal: it links none, or one looked does not name. Both
-	// are empty when it may.
-	MissingPictures(ctx context.Context, repo string, number int, facts events.PullState, paths, looked []string) (reason, why string, err error)
 	// CarriesPictures says why the merge of the pull request would bring
 	// something of flow.PicturesBranch into its base, empty when it would not.
 	CarriesPictures(ctx context.Context, repo string, number int, facts events.PullState) (string, error)

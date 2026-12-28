@@ -242,14 +242,8 @@ func (s Sync) review(item Item, ev Event, st taskState, policy Policy) Decision 
 // whatever the policy says: the release branch keeps both heads.
 func (Sync) requestMerge(item Item, ev Event, st taskState, policy Policy) Decision {
 	st.Job, st.Request, st.RetryAt = nil, ev.Position, time.Time{}
-	gates := slices.Clone(mergeGates)
-	for _, gate := range policy.Gates {
-		if !slices.Contains(gates, gate) {
-			gates = append(gates, gate)
-		}
-	}
 	d := Task{Kind: KindSync}.to(item, ev, st, StepMerge)
-	d.Actions = []Action{{Kind: ActionMerge, Pull: st.Pull, Head: st.Head, Gates: gates, Method: "merge", Sync: st.Sync}}
+	d.Actions = []Action{{Kind: ActionMerge, Pull: st.Pull, Head: st.Head, Gates: slices.Clone(mergeGates), Method: "merge", Sync: st.Sync}}
 	return d
 }
 

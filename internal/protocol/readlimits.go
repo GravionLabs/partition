@@ -19,7 +19,6 @@ const (
 	LimitAmount = "amount" // a positive amount in USD
 	LimitTier   = "tier"
 	LimitChoice = "choice" // Choice, or left out
-	LimitList   = "list"   // paths
 	LimitTime   = "time"   // HH:MM
 	LimitZone   = "zone"   // an IANA time zone
 	LimitText   = "text"

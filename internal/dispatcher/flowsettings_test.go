@@ -25,7 +25,7 @@ func TestTheLimitsOfAFlowAreReadByOperatorsAndChangedByAdmins(t *testing.T) {
 		}
 	}
 	for value, key := range map[string]string{
-		`{"budget":0}`: "flows.standard.budget", `{"pictures":[]}`: "",
+		`{"budget":0}`: "flows.standard.budget", `{"pictures":["web/"]}`: "",
 		`{"roles":{"nobody":{"tier":"strong"}}}`: "flows.standard.roles.nobody.tier",
 	} {
 		status, out := e.change(admin, body(0, value))

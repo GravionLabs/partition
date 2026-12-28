@@ -97,6 +97,9 @@ func asSetting(set store.ChangedSetting) protocol.Setting {
 	if set.Scope.Repo != "" && set.Name == protocol.SettingRepository {
 		value = config.DropRemovedKeys(value)
 	}
+	if strings.HasPrefix(set.Name, protocol.SettingFlowPrefix) {
+		value = config.DropRemovedLimits(value)
+	}
 	if set.Name == protocol.SettingWorkerDefaults || set.Name == protocol.SettingWorker {
 		value = knownWorkerValues(value)
 	}

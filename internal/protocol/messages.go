@@ -343,22 +343,8 @@ type ResultResponse struct {
 type PullRequestResult struct {
 	Number     int    `json:"number"`
 	HeadCommit string `json:"head_commit"`
-	// Reproduction is what an implement session shows of a bug when its prompt
-	// asks for it. No result is refused for it, so it may have another shape on
-	// the wire.
-	Reproduction json.RawMessage `json:"reproduction,omitempty"`
 	// ConflictFiles are the files that conflicted, see WithConflictFiles.
 	ConflictFiles []string `json:"conflict_files,omitempty"`
-}
-
-// Reproduction is the test that fails without the fix of a bug, or why the bug
-// cannot be shown by a test.
-type Reproduction struct {
-	Test    string `json:"test,omitempty"`
-	Command string `json:"command,omitempty"`
-	// Failure is the failing line of the output of Command without the fix.
-	Failure string `json:"failure,omitempty"`
-	NoTest  string `json:"no_test,omitempty"`
 }
 
 // Finding is one point of a verdict.
@@ -459,9 +445,6 @@ type Evidence struct {
 	Path      string `json:"path,omitempty"`
 	Symbol    string `json:"symbol,omitempty"`
 	Note      string `json:"note,omitempty"`
-	// Pictures are the pictures of the pull request the review looked at, as
-	// links or paths on the branch of the pictures.
-	Pictures []string `json:"pictures,omitempty"`
 }
 
 // ReportEntry is one point of a report.

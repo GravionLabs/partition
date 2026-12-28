@@ -59,7 +59,6 @@ export interface StepTag {
 const stepIcons: Record<string, string> = {
   new: 'pi pi-plus-circle',
   implement: 'pi pi-code',
-  checks: 'pi pi-list-check',
   review: 'pi pi-eye',
   fix: 'pi pi-wrench',
   repair: 'pi pi-hammer',
@@ -334,7 +333,7 @@ export interface Board {
  * The order of today, for the steps no answer of GET /v1/flows places: those that
  * are not here follow these, by name. Handover is always last.
  */
-const stepOrder = ['new', 'implement', 'checks', 'review', 'fix', 'repair', 'merge'];
+const stepOrder = ['new', 'implement', 'review', 'fix', 'repair', 'merge'];
 
 function rank(step: string): number {
   if (step === 'handover') {
@@ -398,7 +397,6 @@ export function stepsInOrder(
 const stepWaits: Record<string, string> = {
   new: 'Waits to be started.',
   implement: 'Waits for its next session.',
-  checks: 'Waits for the checks.',
   review: 'Waits for its next session.',
   fix: 'Waits for its next session.',
   repair: 'Waits for its next session.',

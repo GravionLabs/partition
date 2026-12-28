@@ -181,7 +181,7 @@ func newDemoBrowser(t *testing.T) *demoBrowser {
 	}
 	// The flows and routes of deploy/demo/partition.yaml.
 	path := filepath.Join(t.TempDir(), "partition.yaml")
-	if err := os.WriteFile(path, []byte("flows:\n  standard:\n    flow: default\n    steps: { repair: off }\nroutes:\n  - {policy: standard}\n"), 0o600); err != nil {
+	if err := os.WriteFile(path, []byte("flows:\n  standard:\n    flow: default\nroutes:\n  - {policy: standard}\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	settings, err := config.Load(path, flow.Builtin())

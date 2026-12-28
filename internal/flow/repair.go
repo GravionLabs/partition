@@ -96,8 +96,7 @@ func repairCode(cause string) string {
 // and a used conflict budget. It gives the item back to where it stopped, or hands
 // it over with its diagnosis. It approves no code: what it pushed is reviewed.
 func (d *decider) mayRepair(cause string) bool {
-	return !d.reviewOff() && !slices.Contains(d.policy.StepsOff, StepRepair) &&
-		strings.TrimSpace(d.policy.Prompt(RoleRepair)) != "" &&
+	return strings.TrimSpace(d.policy.Prompt(RoleRepair)) != "" &&
 		d.st.RepairSessions < MaxRepairs && !slices.Contains(d.st.Repaired, cause)
 }
 
@@ -185,7 +184,7 @@ func (d *decider) disturbance() string {
 // instead, as without a repair, and the next item may look at the base.
 func (d *decider) unrepaired(how string) Decision {
 	rep := d.st.Repair
-	if rep.Cause != causeBase || d.reviewOff() {
+	if rep.Cause != causeBase {
 		return d.handover(repairCode(rep.Cause), rep.Reason+"; "+how)
 	}
 	d.st.Job, d.st.Repair, d.st.Cancelled = nil, nil, 0
@@ -204,7 +203,7 @@ func (d *decider) unrepaired(how string) Decision {
 // a new one.
 func (d *decider) repairLost() Decision {
 	const lost = "the lease of its repair session was lost"
-	if d.reviewOff() || d.st.RepairSessions >= MaxRepairs {
+	if d.st.RepairSessions >= MaxRepairs {
 		return d.unrepaired(lost)
 	}
 	return d.repairSession()
@@ -261,11 +260,6 @@ func (d *decider) repairVerdict(r sessionResult, summary string) Decision {
 
 // goOn returns the item to where it stopped.
 func (d *decider) goOn(rep *repairState, commit string) Decision {
-	// An implement session that still has to name its reproduction runs again:
-	// its pull request is no reason to go on to the review.
-	if d.st.Unreproduced != "" && rep.Stopped != nil && rep.Stopped.Role == RoleImplement {
-		return d.session(StepImplement, *rep.Stopped)
-	}
 	if d.st.Pull == 0 && !d.adoptOpened() {
 		// Only an implement session stops without a pull request.
 		if rep.Stopped == nil {

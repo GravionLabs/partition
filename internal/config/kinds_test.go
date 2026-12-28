@@ -15,7 +15,7 @@ func kindFile(routes ...Route) *File {
 		Routes:   routes,
 		policies: map[string]resolved{},
 	}
-	for _, name := range []string{"risky", "bug", "docs", "answers", "standard"} {
+	for _, name := range []string{"bug", "docs", "answers", "standard"} {
 		f.policies[name] = resolved{flow: name}
 	}
 	return f
@@ -23,28 +23,30 @@ func kindFile(routes ...Route) *File {
 
 func allKindRoutes() []Route {
 	return []Route{
-		{Label: "flow:docs", Policy: "docs"}, {Label: "flow:bug", Policy: "bug"}, {Label: "flow:risky", Policy: "risky"},
+		{Label: "flow:bug", Policy: "bug"},
 		{Label: LabelResearch, Policy: "answers"}, {Label: flow.LabelReview, Policy: "answers"}, {Policy: "standard"},
 	}
 }
 
-func TestTheStrictestKindLabelChoosesTheRoute(t *testing.T) {
-	for want, labels := range map[string][]string{
-		"risky": {"flow:docs", "flow:bug", "FLOW:Risky"},
-		"bug":   {"flow:docs", "flow:bug"},
-		"docs":  {"flow:docs"},
-	} {
-		f := kindFile(allKindRoutes()...)
-		if refusal := f.KindRefusal("acme/widgets", labels, false); refusal != "" {
-			t.Errorf("%q refused: %s", labels, refusal)
-		}
-		if got, _, _, err := f.Route("acme/widgets", labels); err != nil || got != want {
-			t.Errorf("%q: route %q, %v, want %q", labels, got, err, want)
+// flow:docs and flow:risky are no kinds: an issue with one is taken like one with
+// any label, by the first route that matches.
+func TestALabelThatIsNoKindIsTakenByItsRoutes(t *testing.T) {
+	for _, label := range []string{"flow:docs", "flow:risky", "FLOW:Risky", "enhancement"} {
+		for want, labels := range map[string][]string{
+			"standard": {label}, "bug": {label, "flow:bug"}, "answers": {label, LabelResearch},
+		} {
+			f := kindFile(allKindRoutes()...)
+			if refusal := f.KindRefusal("acme/widgets", labels, true); refusal != "" {
+				t.Errorf("%q refused: %s", labels, refusal)
+			}
+			if got, _, _, err := f.Route("acme/widgets", labels); err != nil || got != want {
+				t.Errorf("%q: route %q, %v, want %q", labels, got, err, want)
+			}
 		}
 	}
-	// The stricter kind without a route takes the default, not the weaker one.
+	// A route that names it is one of a label like any other.
 	f := kindFile(Route{Label: "flow:docs", Policy: "docs"}, Route{Policy: "standard"})
-	if got, _, _, err := f.Route("acme/widgets", []string{"flow:docs", "flow:bug"}); err != nil || got != "standard" {
+	if got, _, _, err := f.Route("acme/widgets", []string{"flow:docs"}); err != nil || got != "docs" {
 		t.Errorf("route %q, %v", got, err)
 	}
 }
@@ -65,17 +67,17 @@ func TestAReportKindGoesWithNoOtherKind(t *testing.T) {
 }
 
 func TestAKindWithoutARouteIsRefused(t *testing.T) {
-	bare := kindFile(Route{Repo: "acme/other", Label: "flow:risky", Policy: "risky"}, Route{Policy: "standard"})
+	bare := kindFile(Route{Repo: "acme/other", Label: LabelResearch, Policy: "answers"}, Route{Policy: "standard"})
 	// A route behind the default is never reached.
 	shadowed := kindFile(append([]Route{{Policy: "standard"}}, allKindRoutes()...)...)
 	for name, f := range map[string]*File{"without": bare, "shadowed": shadowed} {
-		for _, label := range []string{"flow:risky", LabelResearch, flow.LabelReview} {
+		for _, label := range []string{LabelResearch, flow.LabelReview} {
 			refusal := f.KindRefusal("acme/widgets", []string{label}, true)
 			if !strings.Contains(refusal, "no route") || !strings.Contains(refusal, label) {
 				t.Errorf("%s, %s: %q", name, label, refusal)
 			}
 		}
-		for _, label := range []string{"flow:bug", "flow:docs", "bug"} {
+		for _, label := range []string{"flow:bug", "bug"} {
 			if refusal := f.KindRefusal("acme/widgets", []string{label}, false); refusal != "" {
 				t.Errorf("%s, %s refused: %s", name, label, refusal)
 			}

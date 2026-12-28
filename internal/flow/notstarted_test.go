@@ -17,7 +17,7 @@ const billing = "The job was not started because recent account payments have fa
 func approvedRun(t *testing.T, f flow.Flow) (*run, flow.Decision) {
 	t.Helper()
 	r := reviewing(t, f)
-	return r, r.approvedNaming(`[]`)
+	return r, r.result(approves(commitA))
 }
 
 // refusedUnstarted refuses the merge of the decision for red checks that GitHub

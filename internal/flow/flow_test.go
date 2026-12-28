@@ -511,9 +511,6 @@ func withdrawnStartsNothing(t *testing.T, f flow.Flow) {
 }
 
 func TestGatesAreFoundByName(t *testing.T) {
-	if got := flow.GateNames(); !slices.Equal(got, []string{"approved-commit", "checks-green"}) {
-		t.Errorf("GateNames = %v", got)
-	}
 	cases := []struct {
 		names []string
 		facts flow.Facts
@@ -603,65 +600,11 @@ func TestAPolicyWithoutAPromptHandsOver(t *testing.T) {
 	}
 }
 
-// With review off no decision merges or starts a review or fix session,
-// whatever step the item is in.
-func TestReviewOffNeverMergesOrReviews(t *testing.T) {
-	for _, f := range []flow.Flow{flow.Default{}, flow.DefaultV17{}} {
-		t.Run("v"+strconv.Itoa(f.Version()), func(t *testing.T) { reviewOff(t, f) })
-	}
-}
-
-func reviewOff(t *testing.T, f flow.Flow) {
-	s := loadSuite(t, f)
-	policy := s.policy
-	policy.StepsOff = []string{flow.StepReview}
-	items := slices.Clone(s.contract.Items)
-	for _, seq := range s.sequences {
-		item := seq.Item
-		for _, st := range seq.Steps {
-			items = append(items, item)
-			item = flow.Apply(item, decide(f, item, st.Event, policy))
-		}
-	}
-	for i, item := range items {
-		for _, ev := range s.contract.Events {
-			d := f.Decide(item, ev, policy)
-			for _, j := range d.Jobs {
-				if j.Role != flow.RoleImplement {
-					t.Errorf("item %d (%s), %s at %d: a %s session", i, item.Step, ev.Type, ev.Position, j.Role)
-				}
-			}
-			for _, a := range d.Actions {
-				if a.Kind == flow.ActionMerge {
-					t.Errorf("item %d (%s), %s at %d: a merge", i, item.Step, ev.Type, ev.Position)
-				}
-			}
-		}
-	}
-}
-
 func must(data []byte, err error) []byte {
 	if err != nil {
 		panic(err)
 	}
 	return data
-}
-
-func TestAPolicyMayAddNoSecondCopyOfAGate(t *testing.T) {
-	p := flow.DefaultPolicy("owner", "main")
-	p.Gates = []string{flow.GateChecksGreen}
-	const head = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
-	item := flow.Item{
-		Repo: "o/r", Number: 7, Step: flow.StepMerge,
-		State: json.RawMessage(`{"pull":12,"head":"` + head + `","approved":"` + head + `"}`),
-	}
-	d := flow.Default{}.Decide(item, flow.Event{
-		Position: 2, Type: flow.EventChecksCompleted,
-		Payload: json.RawMessage(`{"pull":12,"head":"` + head + `","conclusion":"success"}`),
-	}, p)
-	if len(d.Actions) != 1 || !slices.Equal(d.Actions[0].Gates, []string{flow.GateChecksGreen, flow.GateApprovedCommit}) {
-		t.Errorf("actions %+v", d.Actions)
-	}
 }
 
 // The names of the failed checks change nothing a flow decides.

@@ -23,8 +23,6 @@ export type HandoverStep =
  */
 export const handoverSteps: Record<string, HandoverStep> = {
   person_merges: 'review_merge',
-  review_off: 'review_merge',
-  switched_off: 'review_merge',
   workflow_files: 'review_merge',
   protected_path: 'review_merge',
   merge_refused: 'open_pull',
@@ -44,7 +42,6 @@ export const handoverSteps: Record<string, HandoverStep> = {
   result_unusable: 'last_session',
   no_verdict: 'last_session',
   withdrawn: 'open_issue',
-  no_reproduction: 'open_issue',
   cost_limit: 'open_issue',
   pull_closed: 'give_back',
   report_withheld: 'advisory',

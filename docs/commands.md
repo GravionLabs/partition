@@ -300,8 +300,6 @@ Without a flag that changes something it prints every key of the policy with its
 | `--checks-timeout-minutes <n>` | the wait for the checks of an approved head, 1 to 10080 |
 | `--base-timeout-minutes <n>` | the wait for a red base to turn green, 1 to 10080 |
 | `--repeat-review <changes>` | the review after a fix looks at the findings and what changed since |
-| `--reproduction <required>` | a session shows that its test fails without the fix |
-| `--pictures <a,b>` | the paths whose change needs pictures |
 | `--tier <role>=<tier>` | the tier of a role; may be given several times |
 | `--default <key,...>` | set keys back to their default, such as `budget,roles.review.tier` |
 | `--config <file>` | `partition.yaml`, to refuse also what the flow of the policy does not know |
@@ -355,8 +353,6 @@ Without a flag that changes something it prints every key with its value and `de
 | `--flaky-issues` | create an issue for a flaky check; default `false` |
 | `--red-base-issues` | look into a base that turns red; default `false` |
 | `--red-base-repairs` | release the repair of a red base without a person; needs `--red-base-issues`; default `false` |
-| `--red-base-revert` | take back the merge that turned the base red when its repair takes too long; default `false` |
-| `--red-base-revert-after` | how many minutes the repair has; needs `--red-base-revert`; default 60 |
 | `--dependency-issues` | write issues for open dependency alerts; default `false` |
 | `--sandbox <on\|off>` | mark the repository as a sandbox of [replays](replay.md), or end the mark; default `off` |
 | `--proposals` | write proposals as issues; default `false` |

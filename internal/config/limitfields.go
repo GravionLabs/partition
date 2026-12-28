@@ -35,12 +35,6 @@ func (f *File) FlowLimitFields(policy string) (string, []protocol.ReadLimitKey) 
 	if _, known := r.fl.(flow.PolicyRepeatReview); known {
 		keys = append(keys, protocol.ReadLimitKey{Key: "repeat_review", Kind: protocol.LimitChoice, Choice: flow.RepeatReviewChanges})
 	}
-	if _, known := r.fl.(flow.PolicyReproduction); known {
-		keys = append(keys, protocol.ReadLimitKey{Key: "reproduction", Kind: protocol.LimitChoice, Choice: flow.ReproductionRequired})
-	}
-	if _, known := r.fl.(flow.PolicyPictures); known {
-		keys = append(keys, protocol.ReadLimitKey{Key: "pictures", Kind: protocol.LimitList})
-	}
 	for _, role := range r.fl.Roles() {
 		keys = append(keys, protocol.ReadLimitKey{Key: TierKey(role), Kind: protocol.LimitTier, Default: defaultTier(r.policy, role)})
 	}

@@ -32,16 +32,11 @@ type baseState struct {
 	// of GitHub Actions as PullState does.
 	states map[string]int
 	failed []events.FailedCheck
-	// passed are the names of the checks that passed.
-	passed []string
 }
 
 func (b *baseState) add(state, name, link string) {
 	state = strings.ToUpper(state)
 	b.states[state]++
-	if state == "SUCCESS" || state == "NEUTRAL" {
-		b.passed = append(b.passed, name)
-	}
 	if failedBase[state] {
 		b.failed = append(b.failed, events.FailedCheck{Name: name, URL: link})
 	}
@@ -73,11 +68,6 @@ func (c *Client) readBase(ctx context.Context, repo, branch string) (baseState, 
 	if err != nil {
 		return baseState{states: map[string]int{}}, err
 	}
-	return c.readChecks(ctx, repo, head)
-}
-
-// readChecks reads the checks of a commit with REST.
-func (c *Client) readChecks(ctx context.Context, repo, head string) (baseState, error) {
 	state := baseState{head: head, states: map[string]int{}}
 	checks, err := c.checkRuns(ctx, repo, state.head)
 	if err != nil {

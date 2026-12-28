@@ -31,7 +31,7 @@ const ways = (current: string, events: ReadEvent[], all = false) =>
 const states = (current: string, events: ReadEvent[]) =>
   Object.fromEntries(draw(current, events).nodes.map((n) => [n.id, n.state]));
 
-const normal = ['new', 'implement', 'review', 'fix', 'checks', 'merge', 'handover', 'merged'];
+const normal = ['new', 'implement', 'review', 'fix', 'merge', 'merged'];
 
 describe('diagram', () => {
   beforeEach(() => (position = 0));
@@ -113,12 +113,11 @@ describe('diagram', () => {
   });
 
   it('says skipped for a way of a skipped step, and marks the main way', () => {
-    const past = way('new', 'implement', 'checks');
-    expect(state('checks', past, 'implement', 'review')).toBe('skipped');
-    expect(state('checks', past, 'review', 'merge')).toBe('skipped');
-    expect(state('checks', past, 'merge', 'merged')).toBe('open');
-    expect(state('checks', past, 'implement', 'checks')).toBe('current');
-    const main = draw('checks', past).connections.filter((c) => c.main);
+    const past = way('new', 'implement', 'review', 'merge', 'merged');
+    expect(state('merged', past, 'review', 'fix')).toBe('skipped');
+    expect(state('merged', past, 'fix', 'review')).toBe('skipped');
+    expect(state('merged', past, 'merge', 'merged')).toBe('done');
+    const main = draw('merged', past).connections.filter((c) => c.main);
     expect(main.map((c) => `${c.from}>${c.to}`)).toEqual([
       'new>implement',
       'implement>review',
@@ -127,19 +126,11 @@ describe('diagram', () => {
     ]);
   });
 
-  it('says skipped for what a merged item did not go through and for a step passed by', () => {
+  it('says skipped for what a merged item did not go through', () => {
     const merged = way('new', 'implement', 'review', 'merge', 'merged');
     expect(states('merged', merged)).toMatchObject({
       merged: 'done',
       fix: 'skipped',
-      checks: 'skipped',
-      handover: 'skipped',
-    });
-    // Review is switched off: the item went past it, and may still be merged by a person.
-    expect(states('checks', way('new', 'implement', 'checks'))).toMatchObject({
-      review: 'skipped',
-      checks: 'current',
-      merge: 'open',
     });
   });
 
@@ -253,9 +244,9 @@ describe('diagram', () => {
     expect(ways('implement', retried)).not.toContain('implement>implement');
 
     position = 0;
-    const unreproduced = [...way('new', 'implement'), ...session(1, 'implement', 'succeeded')];
-    unreproduced.push(...session(2, 'implement'));
-    expect(ways('implement', unreproduced)).toContain('implement>implement');
+    const succeeded = [...way('new', 'implement'), ...session(1, 'implement', 'succeeded')];
+    succeeded.push(...session(2, 'implement'));
+    expect(ways('implement', succeeded)).toContain('implement>implement');
   });
 
   it('starts anew after a merge that was taken back, states and counts', () => {

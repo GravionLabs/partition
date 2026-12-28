@@ -137,12 +137,11 @@ flows:
       review:
         harness: claude
     # budget, conflict_budget, checks_timeout_minutes, base_timeout_minutes,
-    # repeat_review, reproduction, pictures and roles.<role>.tier are not keys
-    # of this file: they are in the store, per policy, and a change holds
-    # without a restart for items accepted after it. A key that is not set has
-    # the default of partition. See docs/configuration.md#limits-of-a-flow.
+    # repeat_review and roles.<role>.tier are not keys of this file: they are in
+    # the store, per policy, and a change holds without a restart for items
+    # accepted after it. A key that is not set has the default of partition. See
+    # docs/configuration.md#limits-of-a-flow.
     #   partition settings flow standard --budget 5 --tier review=strong --by alice
-    #   partition settings flow standard --pictures web/ --by alice
     # A file that still has one is refused; take it over with
     # `partition config import`.
   # To try the latest version on one repository: set version above to the one
@@ -150,10 +149,9 @@ flows:
   # and restart; items already started finish on their version.
   # trial:
   #   flow: default
-  # A bug fix shows that its test fails without the fix: add the policy bug and
-  # its route below, then
-  #   partition settings flow bug --reproduction required --by alice
-  # Only for default; see docs/flow.md.
+  # A policy of its own for bug fixes: add the policy bug and its route below,
+  # then set its limits, for example
+  #   partition settings flow bug --tier implement=strong --by alice
   # bug:
   #   flow: default
   # The review after a fix that looks only at the findings of the one before and

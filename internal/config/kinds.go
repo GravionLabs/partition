@@ -12,14 +12,12 @@ import (
 
 // The labels that choose a kind of work, besides flow.LabelReview.
 const (
-	LabelRisky    = "flow:risky"
 	LabelBug      = "flow:bug"
-	LabelDocs     = "flow:docs"
 	LabelResearch = "flow:research"
 )
 
-// kindLabels are the five, the stricter of the first three first.
-var kindLabels = []string{LabelRisky, LabelBug, LabelDocs, LabelResearch, flow.LabelReview}
+// kindLabels are the three.
+var kindLabels = []string{LabelBug, LabelResearch, flow.LabelReview}
 
 func hasLabel(labels []string, name string) bool {
 	return slices.ContainsFunc(labels, func(l string) bool { return strings.EqualFold(l, name) })
@@ -34,21 +32,6 @@ func kindsOf(labels []string) []string {
 		}
 	}
 	return out
-}
-
-// strictest drops the labels of the kinds a stricter one of the labels wins
-// over: flow:risky over flow:bug over flow:docs.
-func strictest(labels []string) []string {
-	var drop []string
-	switch {
-	case hasLabel(labels, LabelRisky):
-		drop = []string{LabelBug, LabelDocs}
-	case hasLabel(labels, LabelBug):
-		drop = []string{LabelDocs}
-	default:
-		return labels
-	}
-	return slices.DeleteFunc(slices.Clone(labels), func(l string) bool { return hasLabel(drop, l) })
 }
 
 // CostLimitRefusal says why a research or review issue without a usable line of
@@ -70,12 +53,13 @@ func (f *File) KindRefusal(repo string, labels []string, costLimit bool) string 
 	// Without its route the kind would be dropped, and the issue would get
 	// less than it asks.
 	kind := kinds[0]
-	if kind == LabelRisky || report(kind) {
-		if route := f.routeOf(repo, strictest(labels)); route == nil || !strings.EqualFold(route.Label, kind) {
-			return "no route of `partition.yaml` gives this repository's issues with the label `" + kind + "` their flow"
-		}
+	if !report(kind) {
+		return ""
 	}
-	if report(kind) && !costLimit {
+	if route := f.routeOf(repo, labels); route == nil || !strings.EqualFold(route.Label, kind) {
+		return "no route of `partition.yaml` gives this repository's issues with the label `" + kind + "` their flow"
+	}
+	if !costLimit {
 		return CostLimitRefusal
 	}
 	return ""

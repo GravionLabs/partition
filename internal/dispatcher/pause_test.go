@@ -132,31 +132,24 @@ func TestAPauseStopsAMergeThatWasAskedForBefore(t *testing.T) {
 
 func TestNoTimerHandsAnItemOverDuringAPause(t *testing.T) {
 	t.Parallel()
-	policy := flow.DefaultPolicy("owner", "main")
-	policy.StepsOff = []string{flow.StepReview}
-	e := newReactEnv(t, ReactorOptions{Route: fixedRoute("default", policy)})
-	e.accept()
+	e := newReactEnv(t, repairOff())
+	// The approved head waits for its checks.
+	e.approve(e.toReview(), headA)
 	e.react()
-	implement := e.take()
-	if err := e.host.Push(e.ctx, ref(7), 12, headA, "agent/7-delivery"); err != nil {
-		t.Fatal(err)
-	}
-	e.finish(implement, `{"number":12,"head_commit":"`+headA+`"}`)
-	e.react()
-	if e.step() != flow.StepChecks {
+	if e.step() != flow.StepMerge {
 		t.Fatalf("step %s", e.step())
 	}
 	e.pause("")
 	e.clock.Advance(3 * time.Hour)
 	e.react()
-	if e.step() != flow.StepChecks || e.events(store.EventTimerFired) != 0 || len(e.handovers()) != 0 {
+	if e.step() != flow.StepMerge || e.events(store.EventTimerFired) != 0 || len(e.handovers()) != 0 {
 		t.Fatalf("step %s, handovers %q", e.step(), e.handovers())
 	}
 	// The timer that was due fires, and the wait goes on for what was left of it.
 	e.unpause("")
 	e.react()
 	e.react()
-	if e.events(store.EventTimerFired) != 1 || e.step() != flow.StepChecks || len(e.handovers()) != 0 {
+	if e.events(store.EventTimerFired) != 1 || e.step() != flow.StepMerge || len(e.handovers()) != 0 {
 		t.Fatalf("step %s, %d timers fired, handovers %q", e.step(), e.events(store.EventTimerFired), e.handovers())
 	}
 	e.clock.Advance(time.Duration(flow.DefaultChecksTimeoutMinutes) * time.Minute)

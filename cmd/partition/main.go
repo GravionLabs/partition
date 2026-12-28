@@ -196,7 +196,7 @@ Commands:
                                  the same for the defaults of all workers
   settings flow <policy> [--budget <n>] [--conflict-budget <n>]
     [--checks-timeout-minutes <n>] [--base-timeout-minutes <n>]
-    [--repeat-review changes] [--reproduction required] [--pictures <a,b>]
+    [--repeat-review changes]
     [--tier <role>=<tier>] [--default <key,...>] [--config <file>]
     [--by <user>]                show or change the limits of a policy of flows;
                                  they apply to items accepted from then on
@@ -217,8 +217,7 @@ Commands:
                                  --accept-label, --skip-labels, --close-issues,
                                  --delete-branches,
                                  --flaky-issues, --red-base-issues,
-                                 --red-base-repairs, --red-base-revert,
-                                 --red-base-revert-after,
+                                 --red-base-repairs,
                                  --dependency-issues, --proposals,
                                  --sandbox on|off,
                                  --observe-patterns,

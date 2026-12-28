@@ -17,12 +17,6 @@ func (d *decider) withAdded(job *Job, role, text string, replace *strings.Replac
 	if d.delivers && role == RoleImplement {
 		added += "\n" + d.part(job, partCheck) + "\n"
 	}
-	if d.reproduces() && role == RoleImplement {
-		added += d.implementReproduction(job)
-	}
-	if d.needsPictures() && (role == RoleImplement || role == RoleFix) {
-		added += "\n" + d.part(job, partPictures) + "\n"
-	}
 	work, push := text, ""
 	if at := strings.LastIndex(text, pushHeading); at >= 0 && added != "" {
 		work, push = text[:at], text[at:]

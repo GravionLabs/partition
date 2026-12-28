@@ -36,7 +36,7 @@ func (d *decider) mergeEvent() Decision {
 // and no read is in flight, and the wait has not ended.
 func (d *decider) awaitsChecks() bool {
 	return d.st.Request == 0 && d.st.Read == 0 && d.st.Approved != "" && d.st.Checks == "" &&
-		!d.st.Deadline.IsZero() && !d.st.Expired && !d.reviewOff()
+		!d.st.Deadline.IsZero() && !d.st.Expired
 }
 
 // baseMoved asks whether the approved head, waiting for its checks, conflicts

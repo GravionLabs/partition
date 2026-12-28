@@ -47,8 +47,6 @@ type Step struct {
 	// OtherRoles are roles whose session an item may get in this step instead
 	// of that of Role.
 	OtherRoles []string `json:"other_roles,omitempty"`
-	// Optional says that a policy may switch the step off.
-	Optional bool `json:"optional,omitempty"`
 }
 
 // AnyStep as Transition.From stands for every step but the one the transition
@@ -101,17 +99,14 @@ func (Default) Describe() Description {
 	t := []Transition{
 		mainWay(StepNew, StepImplement, "the item is accepted"),
 		mainWay(StepImplement, StepReview, "the session opened a pull request"),
-		way(StepImplement, StepChecks, "the session opened a pull request and review is off"),
 		mainWay(StepReview, StepMerge, "the review approved the head"),
 		way(StepReview, StepFix, "the review asked for changes or the pull request conflicts with its base"),
 		way(StepFix, StepReview, "the session pushed a commit, or for the first time in a row changed nothing"),
-		way(StepChecks, StepHandover, "the checks ended or timed out; a person decides on the merge"),
 		mainWay(StepMerge, StepMerged, "the pull request is merged"),
 		trouble(StepReview, StepMerged, personMerged),
 		trouble(StepFix, StepMerged, personMerged),
-		trouble(StepChecks, StepMerged, personMerged),
-		trouble(StepMerge, StepReview, "the pull request has a new head, or its approval does not name every picture"),
-		trouble(StepMerge, StepFix, "a check failed, the pull request conflicts with its base or lacks pictures its policy needs"),
+		trouble(StepMerge, StepReview, "the pull request has a new head"),
+		trouble(StepMerge, StepFix, "a check failed or the pull request conflicts with its base"),
 		trouble(AnyStep, StepHandover, "the flow cannot go on, or the item is taken back"),
 		handoverClosed,
 
@@ -119,7 +114,7 @@ func (Default) Describe() Description {
 		trouble(StepReview, StepRepair, "two sessions in a row failed or the conflict budget is used"),
 		trouble(StepFix, StepRepair, "two sessions in a row failed or the conflict budget is used"),
 		trouble(StepMerge, StepRepair, "the base is red, the merge failed, the checks did not finish or the conflict budget is used"),
-		trouble(StepRepair, StepImplement, "the repair session says go on and there is no pull request, or no reproduction was named yet"),
+		trouble(StepRepair, StepImplement, "the repair session says go on and there is no pull request"),
 		trouble(StepRepair, StepReview, "the item goes on with a head no review approved"),
 		trouble(StepRepair, StepFix, "the item goes on with the fix it stopped at"),
 		trouble(StepRepair, StepMerge, "the item goes on with the approved head"),
@@ -127,7 +122,7 @@ func (Default) Describe() Description {
 
 		// A closed item is of the kind end, so the handover from every step does
 		// not cover it.
-		trouble(StepClosed, StepHandover, "the issue was accepted again and review is off or the item cannot go on"),
+		trouble(StepClosed, StepHandover, "the issue was accepted again and the item cannot go on"),
 	}
 	// A person gives a handed-over item back; a closed one is accepted again.
 	for _, from := range []string{StepHandover, StepClosed} {
@@ -138,16 +133,11 @@ func (Default) Describe() Description {
 		t = append(t,
 			trouble(from, StepImplement, cause+" and has no pull request"),
 			trouble(from, StepReview, cause+" and has a pull request"),
-			trouble(from, StepChecks, cause+" and review is off"),
 			trouble(from, StepMerged, personMerged),
 		)
 	}
 	t = append(t,
 		trouble(StepMerge, StepImplement, again+", the pull request closed"),
-		trouble(StepMerge, StepChecks, again+", review is off"),
-		// With a policy that asks for a reproduction: the one way that stays in
-		// its step, and the pull request the step then already has.
-		trouble(StepImplement, StepImplement, "the result names no reproduction of the bug: one more session is told what is missing"),
 		trouble(StepImplement, StepMerged, personMerged),
 		trouble(StepHandover, StepMerge, "the item is given back after GitHub did not start a check: the approval still counts"),
 		trouble(StepFix, StepHandover, "two fix sessions in a row changed nothing after a review asked for changes"),
@@ -157,10 +147,9 @@ func (Default) Describe() Description {
 		Steps: []Step{
 			{Name: StepNew, Kind: StepKindStart},
 			{Name: StepImplement, Kind: StepKindSession, Role: RoleImplement},
-			{Name: StepReview, Kind: StepKindSession, Role: RoleReview, Optional: true},
+			{Name: StepReview, Kind: StepKindSession, Role: RoleReview},
 			{Name: StepFix, Kind: StepKindSession, Role: RoleFix},
-			{Name: StepRepair, Kind: StepKindSession, Role: RoleRepair, Optional: true},
-			{Name: StepChecks, Kind: StepKindWait},
+			{Name: StepRepair, Kind: StepKindSession, Role: RoleRepair},
 			{Name: StepMerge, Kind: StepKindMerge},
 			stepHandover,
 			{Name: StepMerged, Kind: StepKindEnd},

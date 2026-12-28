@@ -15,7 +15,7 @@ func TestNotesChangeNoDecisionAndReachNoSession(t *testing.T) {
 	withNotes := func(result string) string { return strings.TrimSuffix(result, "}") + notes }
 	decide := func(result string) flow.Decision {
 		r, _ := newRunOf(t, flow.Default{}, narrowPolicy())
-		r.implemented("")
+		r.implemented()
 		r.reviewed()
 		return r.result(result)
 	}
@@ -29,7 +29,7 @@ func TestNotesChangeNoDecisionAndReachNoSession(t *testing.T) {
 	}
 
 	r, _ := newRunOf(t, flow.Default{}, narrowPolicy())
-	r.implemented("")
+	r.implemented()
 	r.reviewed()
 	fix := job(t, r.result(withNotes(sendsBack(commitA, "the sum is off by one"))), flow.RoleFix)
 	for role, prompt := range map[string]string{"fix": fix.Prompt, "review": r.fixed(commitB).Prompt} {

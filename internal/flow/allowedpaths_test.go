@@ -13,7 +13,7 @@ const permission = `{"by":"owner","via":"web","body_sha256":"x","at":"2030-01-02
 func leftForPaths(t *testing.T, f flow.Flow) *run {
 	t.Helper()
 	r, _ := newRunOf(t, f, flow.DefaultPolicy("owner", "main"))
-	r.implemented("")
+	r.implemented()
 	r.reviewed()
 	r.refused(r.result(approves(commitA)), flow.RefusedProtectedPath)
 	if r.item.Step != flow.StepHandover {
@@ -65,7 +65,7 @@ func TestThePermissionMergesNothingAReviewDidNotSee(t *testing.T) {
 	})
 	t.Run("another handover", func(t *testing.T) {
 		r, _ := newRunOf(t, flow.Default{}, flow.DefaultPolicy("owner", "main"))
-		r.implemented("")
+		r.implemented()
 		r.reviewed()
 		r.refused(r.result(approves(commitA)), flow.RefusedWorkflowFiles)
 		if d := r.event(flow.EventPathsAllowed, permission); d.Step != flow.StepHandover || merges(d) {

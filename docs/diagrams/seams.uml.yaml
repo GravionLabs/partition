@@ -59,9 +59,6 @@ classes:
         name: CarriesPictures
         params: repo, number, facts
       - visibility: +
-        name: MissingPictures
-        params: repo, number, facts, paths, looked
-      - visibility: +
         name: Merge
         params: repo, number, head, method
       - visibility: +

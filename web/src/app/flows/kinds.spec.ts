@@ -11,8 +11,8 @@ const kinds: string[] =
   schema.properties.flows.items.properties.versions.items.properties.steps.items.properties.kind
     .enum;
 
-const look = (kind: string, name = 'some', optional?: boolean) =>
-  kindOf({ name, kind, optional } as ReadFlowVersion['steps'][number]);
+const look = (kind: string, name = 'some') =>
+  kindOf({ name, kind } as ReadFlowVersion['steps'][number]);
 
 describe('the kind of a step', () => {
   it('has a color, an icon and a word of its own for every kind of the protocol', () => {
@@ -32,7 +32,6 @@ describe('the kind of a step', () => {
       icon: 'pi pi-circle',
       shape: 'card',
       kind,
-      optional: undefined,
     });
   });
 
@@ -43,9 +42,5 @@ describe('the kind of a step', () => {
     expect(new Set(looks.map((l) => l.icon)).size).toBe(4);
     // The name of a step is no icon of another kind.
     expect(look('merge', 'review').icon).toBe('pi pi-code-branch');
-  });
-
-  it('says that a step is optional', () => {
-    expect(look('session', 'review', true).optional).toBe(true);
   });
 });

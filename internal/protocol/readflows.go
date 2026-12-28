@@ -40,8 +40,6 @@ type ReadFlowStep struct {
 	// OtherRoles are roles whose session an item may get in this step instead
 	// of that of Role.
 	OtherRoles []string `json:"other_roles,omitempty"`
-	// Optional says that a policy may switch the step off.
-	Optional bool `json:"optional,omitempty"`
 }
 
 // ReadFlowTransition is one way from a step to another. From "*" is every
@@ -67,7 +65,4 @@ type ReadRoute struct {
 	Flow   string `json:"flow"`
 	// Version is the version new items start on.
 	Version int `json:"version"`
-	// StepsOff are the steps switched off, Gates the additional gates.
-	StepsOff []string `json:"steps_off"`
-	Gates    []string `json:"gates"`
 }

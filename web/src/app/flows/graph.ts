@@ -14,12 +14,17 @@ function normalSteps(flow: ReadFlowVersion): Set<string> {
   return new Set(flow.transitions.filter((t) => !t.disturbance).flatMap((t) => [t.from, t.to]));
 }
 
+/** The steps with a session, of which one may be off the normal way, as a repair is. */
+function sessionSteps(flow: ReadFlowVersion): Set<string> {
+  return new Set(flow.steps.filter((s) => s.kind === 'session').map((s) => s.name));
+}
+
 /** Of a transition, the steps the graph draws it from. */
 function drawnWays(flow: ReadFlowVersion, all: boolean): (t: Transition) => string[] {
   const normal = normalSteps(flow);
-  const optional = new Set(flow.steps.filter((s) => s.optional).map((s) => s.name));
-  // An optional step off the normal way would stand alone without the ways to and from it.
-  const aside = (name: string) => optional.has(name) && !normal.has(name);
+  const sessions = sessionSteps(flow);
+  // A session off the normal way would stand alone without the ways to and from it.
+  const aside = (name: string) => sessions.has(name) && !normal.has(name);
   return (t) =>
     fromSteps(flow, t.from, t.to).filter(
       (from) => all || !t.disturbance || aside(from) || aside(t.to),
@@ -27,18 +32,17 @@ function drawnWays(flow: ReadFlowVersion, all: boolean): (t: Transition) => stri
 }
 
 /**
- * A flow as a diagram. It has the steps of the normal way and those a policy may switch off, with
- * their ways, and with `all` every step and way. It shows no run: nothing in it has a state.
+ * A flow as a diagram. It has the steps of the normal way and those with a session, with their
+ * ways, and with `all` every step and way. It shows no run: nothing in it has a state.
  */
 export function graph(flow: ReadFlowVersion, all = false): Diagram {
-  const optional = new Set(flow.steps.filter((s) => s.optional).map((s) => s.name));
   const normal = normalSteps(flow);
   const drawnFrom = drawnWays(flow, all);
   const ways = new Map<string, HxFlowConnection>();
   const ids = new Set(flow.steps.filter((s) => all || normal.has(s.name)).map((s) => s.name));
-  optional.forEach((name) => ids.add(name));
+  sessionSteps(flow).forEach((name) => ids.add(name));
   for (const t of flow.transitions) {
-    // A way of an optional step may lead to a step that is otherwise not drawn.
+    // A way of a session off the normal way may lead to a step that is otherwise not drawn.
     for (const from of drawnFrom(t)) {
       ids.add(from).add(t.to);
       const pair = JSON.stringify([from, t.to]);

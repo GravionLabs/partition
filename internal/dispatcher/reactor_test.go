@@ -89,10 +89,11 @@ func fixedRoute(name string, policy flow.Policy) func(string, []string) (string,
 	return func(string, []string) (string, int, flow.Policy, error) { return name, 0, policy, nil }
 }
 
-// repairOff routes to the default flow without its step repair.
+// repairOff routes to the default flow with a policy whose prompt for a repair
+// is blank, so that none starts.
 func repairOff() ReactorOptions {
 	policy := flow.DefaultPolicy("owner", "main")
-	policy.StepsOff = []string{flow.StepRepair}
+	policy.Prompts = map[string]string{flow.RoleRepair: " "}
 	return ReactorOptions{Route: fixedRoute("default", policy)}
 }
 
@@ -838,7 +839,6 @@ func TestAnItemKeepsThePolicyItWasAcceptedWith(t *testing.T) {
 
 	changed := flow.DefaultPolicy("owner", "release/next")
 	changed.Tier = "cheap"
-	changed.StepsOff = []string{flow.StepReview}
 	changed.Roles = map[string]flow.RoleOverride{
 		flow.RoleImplement: {Model: "new-model"}, flow.RoleReview: {Model: "new-model"},
 	}

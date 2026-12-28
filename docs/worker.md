@@ -123,7 +123,7 @@ A YAML file; an unknown field is refused. Example: [`deploy/worker.example.yaml`
 | Key | Type | Default | Meaning |
 | :-- | :-- | :-- | :-- |
 | `name` | string | `worker` | sent with `register`, informational |
-| `tags` | list of strings | none | matched against the `needs:<tag>` labels; `browser` also against the jobs of a policy with [pictures](flow.md#pictures-of-a-change) |
+| `tags` | list of strings | none | matched against the `needs:<tag>` labels |
 | `inherit` | list of strings or `all` | none | names of variables a session takes over [beyond the default](#environment-of-a-session), or `all` of them |
 | `repositories` | string | required | where clones live, with `{owner}` and `{repo}`; `~/` is the home directory |
 | `worktree_dir` | string | `.worktrees` | worktree directory inside a clone |
