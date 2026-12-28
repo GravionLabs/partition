@@ -136,6 +136,15 @@ export class Linked {
         }
       </div>
     </hx-page-header>
+    <p>
+      <a
+        class="all"
+        routerLink="/releases/all"
+        [queryParams]="filter.repo() ? { repo: filter.repo() } : {}"
+        queryParamsHandling="replace"
+        >All releases</a
+      >
+    </p>
     @if (store.state(); as state) {
       @if (settings.failed()) {
         <p role="alert">
