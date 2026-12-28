@@ -1,2 +1,0 @@
-lines-go +6 needs-refinement is a default skip label and may be the refine label all the same
-words-docs +44 needs-refinement is a default skip label and may be the refine label all the same
