@@ -70,6 +70,8 @@ A state is an `hx-tag`. Its color is the `severity`, its icon a class of PrimeIc
 | Done      | `success`          | `pi pi-check`       | Done      |
 | Dropped   | `secondary`        | `pi pi-stop-circle` | Dropped   |
 
+The cards of the board use the states Running, Needs you, Paused and Waiting of this table, the first of these that applies ([web-app.md](web-app.md#the-board)).
+
 A task that failed has the tag "Failed" of the outcome of a session.
 
 ### Ended release

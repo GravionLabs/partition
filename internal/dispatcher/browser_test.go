@@ -238,19 +238,25 @@ func TestTheControlRoomInABrowser(t *testing.T) {
 	b.Expect("no sideways scrolling of the groups", `document.documentElement.scrollWidth <= 400`)
 	b.Screenshot("board-grouped-narrow.png")
 
-	// A cell without a card is a thin line, however high its lane is.
+	// Without a grouping the board is one column per step, without lanes. Grouped,
+	// a cell without a card is a thin line, however high its lane is.
 	widen(1280)
-	b.Call("Page.navigate", map[string]any{"url": app.URL + "/board?repo=" + otherRepo})
-	b.Until("the board of one card", `document.querySelectorAll('app-board li').length === 1`, 30*time.Second)
-	b.Expect("an empty cell is thin", `(() => {
-		const cell = document.querySelector('app-board section[aria-label="Running"] .cell');
-		return cell.getBoundingClientRect().height <= 2 && cell.getBoundingClientRect().width > 100;
-	})()`)
-	b.Screenshot("board-one-card.png")
 	b.Call("Page.navigate", map[string]any{"url": app.URL + "/board"})
 	b.Until("the whole board", `document.querySelectorAll('app-board li').length === 200`, 30*time.Second)
-	b.Expect("an empty cell beside a high one is thin", `[...document.querySelectorAll('app-board .cell.empty')].length > 0
-		&& [...document.querySelectorAll('app-board .cell.empty')].every((c) => c.getBoundingClientRect().height <= 2)`)
+	b.Expect("a column per step and no lanes", `(() => {
+		const headings = [...document.querySelectorAll('app-board .board > h2')];
+		const cells = [...document.querySelectorAll('app-board .board > .cell')];
+		return !document.querySelector('app-board .lane') && headings.length === 2 && cells.length === 2
+			&& cells.every((c, i) => Math.abs(c.getBoundingClientRect().left - headings[i].getBoundingClientRect().left) < 1);
+	})()`)
+	b.Call("Page.navigate", map[string]any{"url": app.URL + "/board?group=repo"})
+	b.Until("the lanes", `document.querySelectorAll('app-board .lane').length === 2
+		&& document.querySelectorAll('app-board li').length === 200`, 30*time.Second)
+	b.Expect("an empty cell beside a high one is thin", `(() => {
+		const cells = [...document.querySelectorAll('app-board .cell.empty')];
+		return cells.length > 0 && cells.every((c) => c.getBoundingClientRect().height <= 2 && c.getBoundingClientRect().width > 100);
+	})()`)
+	b.Screenshot("board-grouped.png")
 
 	// The address of an item opens it, also after a reload that signs in anew.
 	b.Call("Page.navigate", map[string]any{"url": app.URL + "/items/" + repo + "/1"})

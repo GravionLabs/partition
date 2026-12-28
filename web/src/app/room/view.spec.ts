@@ -1,17 +1,9 @@
 import { item, state } from '../../testing/dispatcher';
 import { needsYou } from './needs';
 import { relative } from './time';
-import type { ReadFlows } from '../data/read';
 import { blockerLinks } from './waits-for';
-import {
-  board,
-  idleRows,
-  poimenLink,
-  repositories,
-  room,
-  silent,
-  stepsInOrder,
-} from './view';
+import { board } from './board-view';
+import { idleRows, poimenLink, repositories, room, silent } from './view';
 import { waitReason } from './wait-reason';
 
 const lease = (number: number, since: string) => ({
@@ -128,7 +120,7 @@ describe('room', () => {
       blockers: ['acme/shop#3', 'other/lib#7'],
       route: ['/items', 'acme', 'shop', '4'],
     });
-    expect(board(snapshot, '').columns[0].waiting[0].line).toBe('Waits for #3, other/lib#7.');
+    expect(board(snapshot, '').columns[0].cards[0].row.line).toBe('Waits for #3, other/lib#7.');
     expect(poimenLink(snapshot.items[0])).toBeUndefined();
     expect(blockerLinks('acme/shop', row.blockers!)).toEqual([
       { text: '#3', href: 'https://github.com/acme/shop/issues/3' },
@@ -189,160 +181,6 @@ describe('room', () => {
   });
 });
 
-describe('board', () => {
-  const job = (number: number, since: string) => ({
-    job: `job-${number}`,
-    repo: 'acme/shop',
-    number,
-    user: 'alice',
-    role: 'implement',
-    since,
-    reason: 'paused',
-  });
-  const numbers = (cards: { number: number }[]) => cards.map((c) => c.number);
-
-  it('puts an item in Running exactly when a session of it holds a lease', () => {
-    for (const step of ['implement', 'checks', 'merge', 'handover']) {
-      const items = [item(1, step), item(2, step)];
-      const [column] = board(
-        state(1, { items, leases: [lease(2, '2026-12-22T09:00:00Z')] }),
-        '',
-      ).columns;
-
-      expect(numbers(column.running), step).toEqual([2]);
-      expect(numbers(column.waiting), step).toEqual([1]);
-    }
-  });
-
-  it('keeps a lease of another repository away from an item', () => {
-    const items = [{ ...item(2), repo: 'acme/app' }];
-    const [column] = board(
-      state(1, { items, leases: [lease(2, '2026-12-22T09:00:00Z')] }),
-      '',
-    ).columns;
-
-    expect(column.running).toEqual([]);
-  });
-
-  it('orders Waiting by the longest wait, and Running by the start', () => {
-    const [column] = board(
-      state(1, {
-        items: [1, 2, 3, 4, 5].map((n) => item(n)),
-        leases: [lease(1, '2026-12-22T09:00:00Z'), lease(2, '2026-12-22T08:00:00Z')],
-        // Item 3 has no job: the state does not say since when it waits.
-        waiting_jobs: [job(4, '2026-12-22T09:00:00Z'), job(5, '2026-12-22T07:00:00Z')],
-      }),
-      '',
-    ).columns;
-
-    expect(numbers(column.running)).toEqual([2, 1]);
-    expect(numbers(column.waiting)).toEqual([5, 4, 3]);
-  });
-
-  it('says for every step without a job what it waits for', () => {
-    const words = (step: string) =>
-      board(state(1, { items: [item(1, step)] }), '').columns[0].waiting[0].line;
-
-    expect(words('merge')).toBe('Waits for the merge.');
-    expect(words('handover')).toBe('Waits for a person.');
-    expect(words('constructor')).toBe('Waits in the step constructor.');
-  });
-
-  it('gives an answered report no card', () => {
-    const shown = board(state(1, { items: [item(1, 'done')] }), '');
-
-    expect(shown.columns).toEqual([]);
-    expect(shown.inactive).toBe(1);
-  });
-
-  it('does not count a handover of a replay run as closed or taken back', () => {
-    const items = [{ ...item(1, 'handover'), inactive: 'replay_run' }];
-    const shown = board(state(1, { items }), '');
-
-    expect(shown.columns).toEqual([]);
-    expect(shown.inactive).toBe(0);
-  });
-
-  it('narrows the cards of both lanes to a repository', () => {
-    const items = [item(1), { ...item(2), repo: 'acme/app' }, { ...item(3), repo: 'acme/app' }];
-    const leases = [{ ...lease(2, '2026-12-22T09:00:00Z'), repo: 'acme/app' }];
-    const [column] = board(state(1, { items, leases }), 'acme/app').columns;
-
-    expect(numbers(column.running)).toEqual([2]);
-    expect(numbers(column.waiting)).toEqual([3]);
-  });
-});
-
-describe('stepsInOrder', () => {
-  const flows = (named: Record<string, string[][]>): ReadFlows => ({
-    version: 1,
-    flows: Object.entries(named).map(([name, versions]) => ({
-      name,
-      latest: versions.length,
-      versions: versions.map((steps, i) => ({
-        version: i + 1,
-        steps: steps.map((step) => ({ name: step, kind: 'wait' as const })),
-        transitions: [],
-      })),
-    })),
-    routes: [],
-  });
-  const all = flows({
-    default: [
-      ['implement', 'checks', 'merge'],
-      ['implement', 'repair', 'checks', 'merge'],
-    ],
-    report: [['triage', 'implement', 'publish']],
-  });
-  const v = (name: string, version: number) => ({ name, version });
-
-  it('merges the flows of the items, the latest version first', () => {
-    const steps = ['merge', 'publish', 'checks', 'triage', 'repair', 'implement'];
-    const used = [v('report', 1), v('default', 1), v('default', 2), v('default', 2)];
-
-    expect(stepsInOrder(steps, all, used)).toEqual([
-      'triage',
-      'implement',
-      'publish',
-      'repair',
-      'checks',
-      'merge',
-    ]);
-  });
-
-  it('takes the version the items follow', () => {
-    expect(stepsInOrder(['checks', 'repair'], all, [v('default', 1)])).toEqual([
-      'checks',
-      'repair',
-    ]);
-    expect(stepsInOrder(['checks', 'repair'], all, [v('default', 2)])).toEqual([
-      'repair',
-      'checks',
-    ]);
-  });
-
-  it('puts an unnamed handover after a step a flow names for a person', () => {
-    const named = flows({ default: [['implement', 'approval']] });
-    named.flows[0].versions[0].steps[1].kind = 'person';
-
-    expect(stepsInOrder(['handover', 'approval'], named, [v('default', 1)])).toEqual([
-      'approval',
-      'handover',
-    ]);
-  });
-
-  it('keeps the order of today for what no flow names, handover last', () => {
-    const used = [v('unknown', 1)];
-
-    expect(stepsInOrder(['handover', 'zebra', 'merge', 'fix'], all, used)).toEqual([
-      'fix',
-      'merge',
-      'zebra',
-      'handover',
-    ]);
-  });
-});
-
 describe('priority in the waiting lists', () => {
   const waiting = () =>
     state(10, {
@@ -381,8 +219,8 @@ describe('priority in the waiting lists', () => {
     expect(rows[5].priority).toBe('low');
   });
 
-  it('does the same in the Waiting lane of the board', () => {
-    const cards = board(waiting(), '').columns[0].waiting;
+  it('does the same for the waiting cards of the board', () => {
+    const cards = board(waiting(), '').columns[0].cards.map((c) => c.row);
 
     expect(cards.map((c) => c.number)).toEqual([3, 5, 2, 4, 1]);
     expect(cards[0]).toMatchObject({ priority: 'high', raisedBy: 'acme/shop#9' });
@@ -460,7 +298,7 @@ describe('an item that waits for a red base', () => {
       [1, 'Waits for the red base of acme/shop.'],
       [2, 'Waits for the merge.'],
     ]);
-    expect(board(waits(), '').columns[0].waiting.map((c) => [c.number, c.line])).toEqual([
+    expect(board(waits(), '').columns[0].cards.map((c) => [c.row.number, c.row.line])).toEqual([
       [1, 'Waits for the red base of acme/shop.'],
       [2, 'Waits for the merge.'],
     ]);
@@ -577,7 +415,7 @@ describe('the tag of the step', () => {
     const rows = [
       ...needsYou(s, '', 0),
       ...idleRows(s, ''),
-      ...board(s, '').columns.flatMap((c) => [...c.running, ...c.waiting]),
+      ...board(s, '').columns.flatMap((c) => c.cards.map((card) => card.row)),
     ];
 
     expect(rows.length).toBe(4);
@@ -593,7 +431,9 @@ describe('the items without a job', () => {
       rows.map((r) => [r.number, r.line]).sort(([a], [b]) => Number(a) - Number(b));
 
     const listed = room(s, '').waiting;
-    expect(lines(listed)).toEqual(lines(board(s, '').columns.flatMap((c) => c.waiting)));
+    expect(lines(listed)).toEqual(
+      lines(board(s, '').columns.flatMap((c) => c.cards.map((card) => card.row))),
+    );
     expect(listed.length).toBe(steps.length);
     expect(listed[5]).toMatchObject({
       line: 'Waits for the merge.',
