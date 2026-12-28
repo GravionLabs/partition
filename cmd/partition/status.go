@@ -281,7 +281,7 @@ func printStatus(w io.Writer, state protocol.ReadState) error {
 	queued := func(j protocol.ReadWaitingJob) string {
 		text := fmt.Sprintf("%s session waits for a worker since %s", clean(j.Role), since(j.Since))
 		if j.Reason != "" {
-			text += ": " + waitText(clean(j.Reason))
+			text += ": " + waitText(clean(j.Reason), j.OpenItemsBound)
 		}
 		if j.RepairsRedBase {
 			text += ", ahead: it repairs a red base"
@@ -602,14 +602,18 @@ func blockerNames(repo string, blockers []string) string {
 }
 
 // waitText words the reasons of a waiting job that a code alone does not say;
-// another one is shown as it is.
-func waitText(reason string) string {
+// another one is shown as it is. bound is the protocol.OpenItems code of the
+// job, if any.
+func waitText(reason, bound string) string {
 	switch reason {
 	case protocol.WaitUserDisabled:
 		return "its user is switched off (" + reason + ")"
 	case protocol.WaitNotGranted:
 		return "the repository is not granted to its user (" + reason + ")"
 	case protocol.WaitOpenItemsLimit:
+		if bound == protocol.OpenItemsAll {
+			return "its repository has twice as many items in work as its limit, with those that wait for their merge (" + reason + ")"
+		}
 		return "its repository has as many items in work as its limit (" + reason + ")"
 	}
 	return reason

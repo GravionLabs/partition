@@ -336,12 +336,7 @@ func (r *Reactor) decide(ctx context.Context, tx store.Tx, f flow.Flow, policy f
 			if a.Kind == flow.ActionCloseRelease && item.Ref.Kind != store.KindRelease {
 				return fmt.Errorf("only a release may %s", a.Kind)
 			}
-			id := fmt.Sprintf("write/%s/%d/%d", item.Ref, ev.Position, i)
-			body, merr := json.Marshal(map[string]any{"id": id, "action": json.RawMessage(action)})
-			if merr != nil {
-				return merr
-			}
-			err = r.appendTx(ctx, tx, item.Ref, events.TrackerWrite, id, body)
+			err = r.requestWrite(ctx, tx, item.Ref, fmt.Sprintf("write/%s/%d/%d", item.Ref, ev.Position, i), action)
 		}
 		if err != nil {
 			return err
@@ -350,6 +345,11 @@ func (r *Reactor) decide(ctx context.Context, tx store.Tx, f flow.Flow, policy f
 	// After the close, so that a deletion never holds it up.
 	if item.Ref.Kind == store.KindIssue && d.Step == flow.StepMerged && in.Step != flow.StepMerged && set.DeleteBranches(item.Ref.Repo) {
 		if err := r.requestBranchDeletion(ctx, tx, item.Ref, ev); err != nil {
+			return err
+		}
+	}
+	if item.Ref.Kind == store.KindIssue {
+		if err := r.requestFullGate(ctx, tx, item, in.Step, d, ev.Position); err != nil {
 			return err
 		}
 	}
@@ -362,6 +362,15 @@ func (r *Reactor) decide(ctx context.Context, tx store.Tx, f flow.Flow, policy f
 		r.log.Info("step changed", "item", item.Ref.String(), "from", in.Step, "to", d.Step)
 	}
 	return nil
+}
+
+// requestWrite asks for a write to the tracker, after the commit.
+func (r *Reactor) requestWrite(ctx context.Context, tx store.Tx, ref store.ItemRef, id string, action json.RawMessage) error {
+	body, err := json.Marshal(map[string]any{"id": id, "action": action})
+	if err != nil {
+		return err
+	}
+	return r.appendTx(ctx, tx, ref, events.TrackerWrite, id, body)
 }
 
 // claim answers a claim of an item on a name in its repository, or ends the one

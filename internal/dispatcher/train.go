@@ -623,6 +623,7 @@ func (r *Reactor) mergeCar(ctx context.Context, d *trainData, q train.Decision) 
 	otherBase := ""
 	err := r.store.HoldItem(ctx, car.Item, func(ctx context.Context, held store.Held) error {
 		m := r.guarded(held, car.Item, pendingMerge{mergeRequest: car.Request, key: car.Key})
+		m.trainRun = d.testedBy(q)
 		m.moved = func(ctx context.Context) (bool, error) {
 			state, err := r.host.PullFacts(ctx, d.repo, q.Pull)
 			if err != nil {

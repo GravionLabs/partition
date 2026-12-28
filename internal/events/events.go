@@ -445,7 +445,32 @@ type PullState struct {
 	BaseRef string
 	// ChangedFiles is the number of files the pull request changes.
 	ChangedFiles int
+	// Gate says which step of CI has tested Head: GateFull, GateLight or empty
+	// while neither has. It is empty for every repository but OwnRepo.
+	Gate string
 }
+
+// OwnRepo is the repository of partition, the only one whose CI has two steps
+// (docs/gate.md, "The two steps").
+const OwnRepo = "GravionLabs/partition"
+
+// The values of PullState.Gate, by the check of CI that says so.
+const (
+	// GateLight: the check CheckLight passed, and CI has not ended CheckFull. A
+	// merge train has to run the whole gate before the merge.
+	GateLight = "light"
+	// GateFull: CI ended the check CheckFull, whatever came of it. A commit
+	// status of that name does not count: the dispatcher sets it for a train.
+	GateFull = "full"
+)
+
+// The names of the checks of the two steps, and the label that starts the whole
+// gate on a pull request.
+const (
+	CheckLight    = "light"
+	CheckFull     = "verify"
+	LabelFullGate = "partition:full-gate"
+)
 
 // PullText is what a pull request says, and where it is from and into.
 type PullText struct {

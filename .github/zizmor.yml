@@ -11,9 +11,10 @@ rules:
   self-repository:
     ignore:
       - candidate.yml
+      - full-gate.yml
       - release.yml
-  # The jobs select, gate and verify of ci.yml upload and publish nothing, also when release.yml and candidate.yml
-  # call it: they build their archives in jobs of their own.
+  # The jobs select, gate and verify of ci.yml upload and publish nothing, also when release.yml, candidate.yml and
+  # full-gate.yml call it: the first two build their archives in jobs of their own.
   cache-poisoning:
     ignore:
       - ci.yml

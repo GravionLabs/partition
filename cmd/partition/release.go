@@ -195,7 +195,7 @@ func printRelease(w io.Writer, item store.Item, test *store.WaitingJob) error {
 	case item.Step == flow.StepNew:
 		fmt.Fprintln(w, "  waits for: the dispatcher")
 	case test != nil:
-		fmt.Fprintf(w, "  waits for: a worker for %s: %s\n", clean(st.Waiting), clean(waitText(test.Reason)))
+		fmt.Fprintf(w, "  waits for: a worker for %s: %s\n", clean(st.Waiting), clean(waitText(test.Reason, "")))
 	default:
 		fmt.Fprintf(w, "  waits for: %s\n", clean(st.Waiting))
 	}

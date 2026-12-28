@@ -13,7 +13,7 @@ import { pauseRefusals } from "../pause/pause-rules";
 import { handoverSteps } from "../room/handover-action";
 import { handoverSentences, mergeRefusals, ruleCodes } from "../room/reason";
 import { unreadableSentences } from "../room/unreadable";
-import { waitReason } from "../room/view";
+import { waitReason } from "../room/wait-reason";
 import { kindSentences } from "../tasks/tasks";
 import { limitRefusals } from "../settings/limit-form";
 import { notListed } from "../settings/repository-add-form";
