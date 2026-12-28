@@ -13,6 +13,9 @@ import (
 
 const (
 	deliveriesRoute = "/app/hook/deliveries"
+	// deliveriesQuota is a name of its own: a limit of the log does not hold
+	// back the tokens of the installations.
+	deliveriesQuota = "app/deliveries"
 	deliveriesPages = 10
 	// deliveriesBefore is how long before its start the log is read: a change
 	// between the start and the first round of the reader is then in one of the
@@ -37,17 +40,21 @@ type loggedDelivery struct {
 // and a delivery handled twice adds no event, as keys are those of the change.
 type deliveryLog struct {
 	every time.Duration
-	// since bounds how far back a read goes; last is the newest delivery that
-	// was handled or left out.
+	// since bounds how far back a read goes; last is the newest delivery seen.
 	since time.Time
 	last  int64
 	// empty says that the log had no delivery once, which is logged.
 	empty bool
 	// names are the repositories by id, as a listed delivery has only that.
 	names map[int64]string
-	// failing is the delivery that failed last, since when it does.
-	failing      int64
-	failingSince time.Time
+	// failing are the deliveries to try again.
+	failing []failingDelivery
+}
+
+// failingDelivery is a delivery that failed, first at since.
+type failingDelivery struct {
+	loggedDelivery
+	since time.Time
 }
 
 // UseDeliveries makes Run also read the delivery log of the app at this
@@ -84,38 +91,49 @@ func (s *Source) watchDeliveries(ctx context.Context) {
 	}
 }
 
-// readDeliveries handles the deliveries that are new since the last call, the
-// oldest first. It stops at one that fails, which the next call begins with.
+// readDeliveries handles the deliveries that are new since the last call and
+// those that failed. A failed one holds up no other: the handler reads the
+// state of GitHub, so the order does not matter.
 func (s *Source) readDeliveries(ctx context.Context) error {
 	fresh, err := s.newDeliveries(ctx)
 	if err != nil {
 		return err
 	}
-	log := s.deliveries
+	log, now := s.deliveries, s.client.now()
+	todo := log.failing
 	for _, d := range slices.Backward(fresh) {
-		err := s.handleListed(ctx, d)
-		var limit *RateLimitError
-		switch {
-		case err == nil:
-		case ctx.Err() != nil || errors.As(err, &limit):
-			return err
-		default:
-			if log.failing != d.ID {
-				log.failing, log.failingSince = d.ID, s.client.now()
-			}
-			err = fmt.Errorf("delivery %d (%s %s): %w", d.ID, d.Event, d.Action, err)
-			if s.client.now().Sub(log.failingSince) < deliveryGivenUp {
-				return err
-			}
-			s.logger.Error("a delivery is left to the reader", "error", err)
-		}
+		todo = append(todo, failingDelivery{loggedDelivery: d, since: now})
 		log.last = d.ID
 	}
-	return nil
+	log.failing = nil
+	var failures []error
+	for i, d := range todo {
+		err := s.handleListed(ctx, d.loggedDelivery)
+		if err == nil {
+			continue
+		}
+		var limit *RateLimitError
+		limited := errors.As(err, &limit)
+		if ctx.Err() != nil || limited && limit.Quota == deliveriesQuota {
+			log.failing = append(log.failing, todo[i:]...)
+			return err
+		}
+		err = fmt.Errorf("delivery %d (%s %s): %w", d.ID, d.Event, d.Action, err)
+		if now.Sub(d.since) >= deliveryGivenUp {
+			s.logger.Error("a delivery is left to the reader", "error", err)
+			continue
+		}
+		log.failing = append(log.failing, d)
+		// The client logs the limit of a repository.
+		if !limited {
+			failures = append(failures, err)
+		}
+	}
+	return errors.Join(failures...)
 }
 
-// newDeliveries lists the deliveries after the last handled one, the newest
-// first, as the log does.
+// newDeliveries lists the deliveries after the last seen one, the newest first,
+// as the log does.
 func (s *Source) newDeliveries(ctx context.Context) ([]loggedDelivery, error) {
 	log := s.deliveries
 	var fresh []loggedDelivery
@@ -199,14 +217,12 @@ func (s *Source) handleListed(ctx context.Context, d loggedDelivery) error {
 	return nil
 }
 
-// delivery reads the delivery log with the token of the app itself. Its quota
-// has a name of its own, so its rate limit does not hold back the tokens of
-// the installations.
+// delivery reads the delivery log with the token of the app itself.
 func (c *Client) delivery(ctx context.Context, r request) (answer, error) {
 	jwt, err := c.jwt()
 	if err != nil {
 		return answer{}, err
 	}
-	r.method, r.bearer, r.tokenName, r.quota = http.MethodGet, jwt, "app:deliveries", "app/deliveries"
+	r.method, r.bearer, r.tokenName, r.quota = http.MethodGet, jwt, "app:deliveries", deliveriesQuota
 	return c.send(ctx, r)
 }

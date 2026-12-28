@@ -111,9 +111,9 @@ var usedActions = map[string][]string{
 	"check_run":     {"completed"},
 }
 
-// handler returns what a delivery does, nil for one that is ignored. For an
-// item and for checks a payload only says where to look: both are read again.
-// A pull request event carries all of its change.
+// handler returns what a delivery does, nil for one that is ignored. A payload
+// only says where to look: all is read again, so the order of deliveries does
+// not matter.
 func (s *Source) handler(event, repo string, d delivery) func(context.Context) error {
 	if !slices.Contains(usedActions[event], d.Action) {
 		return nil
@@ -127,10 +127,8 @@ func (s *Source) handler(event, repo string, d delivery) func(context.Context) e
 	switch {
 	case event == "issues", event == "issue_comment":
 		return item()
-	case event == "pull_request" && d.PullRequest != nil && d.Action == "closed":
-		return func(ctx context.Context) error { return s.observeClosed(ctx, ViaWebhook, repo, *d.PullRequest) }
-	case event == "pull_request" && d.PullRequest != nil:
-		return func(ctx context.Context) error { return s.observeHead(ctx, ViaWebhook, repo, *d.PullRequest) }
+	case event == "pull_request" && d.PullRequest != nil && d.PullRequest.Number > 0:
+		return func(ctx context.Context) error { return s.observePull(ctx, ViaWebhook, repo, d.PullRequest.Number) }
 	case event == "check_suite" && d.CheckSuite != nil:
 		return s.checks(repo, *d.CheckSuite)
 	case event == "check_run" && d.CheckRun != nil:

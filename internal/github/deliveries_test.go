@@ -121,6 +121,7 @@ func deliveriesSource(t *testing.T) (*fake, *hook, *Source, *memory) {
 	f := newFake(t)
 	f.ready(body7)
 	f.pulls(pullJSON(9, "open", sha1))
+	f.set("/pulls/9", pullJSON(9, "open", sha1))
 	f.set("/commits/"+sha1+"/check-suites?per_page=100", m{"check_suites": []m{
 		{"status": "completed", "conclusion": "success", "latest_check_runs_count": 2},
 	}})
@@ -254,16 +255,16 @@ func TestAFailedReadLosesNoDelivery(t *testing.T) {
 			if err := s.readDeliveries(context.Background()); err == nil {
 				t.Fatal("no error")
 			}
-			// The later one does not pass the one that failed.
-			equal(t, log.keys())
 			h.fail = nil
 			readDeliveries(t, s)
-			equal(t, log.keys(), opened9, "checks.completed "+repo+"#9/checks/"+sha1+"/success")
+			if keys := log.keys(); len(keys) != 2 || !slices.Contains(keys, opened9) {
+				t.Errorf("events %v", keys)
+			}
 		})
 	}
 }
 
-func TestADeliveryThatKeepsFailingHoldsTheOthersUpForAWhileOnly(t *testing.T) {
+func TestADeliveryThatKeepsFailingHoldsUpNoOther(t *testing.T) {
 	f, h, s, log := deliveriesSource(t)
 	h.add(t, 1, "issues", repoID, "issues_labeled.json")
 	h.add(t, 2, "pull_request", repoID, "pull_request_opened.json")
@@ -276,12 +277,67 @@ func TestADeliveryThatKeepsFailingHoldsTheOthersUpForAWhileOnly(t *testing.T) {
 	if err := s.readDeliveries(context.Background()); err == nil {
 		t.Fatal("no error")
 	}
+	equal(t, log.keys(), opened9)
 	f.advance(deliveryGivenUp - time.Second)
 	if err := s.readDeliveries(context.Background()); err == nil {
 		t.Fatal("given up too early")
 	}
+	f.advance(time.Second)
+	readDeliveries(t, s)
+	h.fail = nil
+	readDeliveries(t, s)
+	equal(t, log.keys(), opened9)
+}
+
+// The reader saw the second head, and only then the delivery of the first one
+// is handled, as after a start.
+func TestAnOldDeliveryDoesNotSetAHeadBack(t *testing.T) {
+	f, h, s, log := deliveriesSource(t)
+	f.pulls(pullJSON(9, "open", sha2))
+	f.set("/pulls/9", pullJSON(9, "open", sha2))
+	f.set("/commits/"+sha2+"/check-suites?per_page=100", m{"check_suites": []m{}})
+	if err := s.reconcilePulls(context.Background(), repo); err != nil {
+		t.Fatal(err)
+	}
+	want := "pull_request.opened " + repo + "#9/head/" + sha2
+	equal(t, log.keys(), want)
+	h.add(t, 1, "pull_request", repoID, "pull_request_opened.json")
+	readDeliveries(t, s)
+	equal(t, log.keys(), want)
+}
+
+func TestAStartReadsTheLogFromShortlyBefore(t *testing.T) {
+	f, h, s, log := deliveriesSource(t)
+	h.add(t, 1, "issues", repoID, "issues_labeled.json")
+	f.advance(2 * time.Minute)
+	h.add(t, 2, "pull_request", repoID, "pull_request_opened.json")
+	f.advance(time.Minute)
+	s.UseDeliveries(time.Hour)
+	readDeliveries(t, s)
+	equal(t, log.keys(), opened9)
+}
+
+// The repository of the delivery is limited, not the log.
+func TestARateLimitOfARepositoryDoesNotStopTheLog(t *testing.T) {
+	f, h, s, log := deliveriesSource(t)
+	h.add(t, 1, "pull_request", repoID, "pull_request_opened.json")
+	serveLog := h.serve
+	limited := true
+	f.override = func(w http.ResponseWriter, r *http.Request) bool {
+		if limited && strings.HasSuffix(r.URL.Path, "/pulls/9") {
+			w.Header().Set("Retry-After", "60")
+			w.WriteHeader(http.StatusTooManyRequests)
+			return true
+		}
+		return serveLog(w, r)
+	}
+	err := s.readDeliveries(context.Background())
+	if wait := s.wait(err, time.Second); wait != time.Second {
+		t.Errorf("the log waits %s after %v", wait, err)
+	}
 	equal(t, log.keys())
-	f.advance(2 * time.Second)
+	limited = false
+	f.advance(61 * time.Second)
 	readDeliveries(t, s)
 	equal(t, log.keys(), opened9)
 }

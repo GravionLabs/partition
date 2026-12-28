@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"maps"
 	"net/http"
 	"slices"
 	"testing"
@@ -23,6 +25,20 @@ func withdrawn(hash string) string {
 	return "item.withdrawn " + repo + "#7/withdrawn/" + hash
 }
 
+// deliverPull posts an event of a pull request that GitHub then answers with.
+func deliverPull(t *testing.T, f *fake, s *Source, action string, pr m) {
+	t.Helper()
+	pr = maps.Clone(pr)
+	pr["state"] = "open"
+	if action == "closed" {
+		pr["state"] = "closed"
+	}
+	f.set(fmt.Sprintf("/pulls/%v", pr["number"]), pr)
+	if code := deliver(t, s, "pull_request", m{"action": action, "repository": m{"full_name": repo}, "pull_request": pr}, secret); code != http.StatusOK {
+		t.Fatalf("code %d", code)
+	}
+}
+
 func TestTheAuthorOfAPullRequestIsInItsEvent(t *testing.T) {
 	f := newFake(t)
 	s, log := newSource(t, f)
@@ -32,6 +48,7 @@ func TestTheAuthorOfAPullRequestIsInItsEvent(t *testing.T) {
 		`"repo":{"full_name":"`+repo+`"}},"base":{"ref":"main"}}}`), &delivery); err != nil {
 		t.Fatal(err)
 	}
+	f.set("/pulls/9", delivery["pull_request"])
 	if code := deliver(t, s, "pull_request", delivery, secret); code != http.StatusOK {
 		t.Fatalf("code %d", code)
 	}
@@ -45,6 +62,7 @@ func TestWebhookAndReaderGiveOneEvent(t *testing.T) {
 	f := newFake(t)
 	f.ready(body7, "needs:macos", "needs:docker")
 	f.pulls(pullJSON(9, "open", sha1))
+	f.set("/pulls/9", pullJSON(9, "open", sha1))
 	f.set("/commits/"+sha1+"/check-suites?per_page=100", m{"check_suites": []m{
 		{"status": "completed", "conclusion": "success", "latest_check_runs_count": 2},
 		{"status": "queued", "conclusion": nil, "latest_check_runs_count": 0},
@@ -268,7 +286,7 @@ func TestPullRequestLifecycle(t *testing.T) {
 		t.Errorf("closed pull requests were read %d times, want 2", n)
 	}
 	// The webhook of the merge is the same event.
-	deliver(t, s, "pull_request", m{"action": "closed", "repository": m{"full_name": repo}, "pull_request": merged}, secret)
+	deliverPull(t, f, s, "closed", merged)
 	if len(log.keys()) != 5 {
 		t.Errorf("events = %q", log.keys())
 	}
@@ -279,7 +297,7 @@ func TestAForkPullRequestBelongsToNoItem(t *testing.T) {
 	s, log := newSource(t, f)
 	fork := pullJSON(9, "open", sha1)
 	fork["head"] = m{"sha": sha1, "ref": "feat/7-x", "repo": m{"full_name": "stranger/sandbox"}}
-	deliver(t, s, "pull_request", m{"action": "opened", "repository": m{"full_name": repo}, "pull_request": fork}, secret)
+	deliverPull(t, f, s, "opened", fork)
 	if len(log.events) != 1 || log.events[0].Item != nil {
 		t.Errorf("events = %+v", log.events)
 	}
@@ -293,11 +311,11 @@ func TestAPullRequestOfATaskBelongsToNoItem(t *testing.T) {
 	pr := pullJSON(9, "open", sha1)
 	pr["head"] = m{"sha": sha1, "ref": "agent/task-16", "repo": m{"full_name": repo}}
 	pr["body"] = "Closes #4"
-	deliver(t, s, "pull_request", m{"action": "opened", "repository": m{"full_name": repo}, "pull_request": pr}, secret)
+	deliverPull(t, f, s, "opened", pr)
 	pr["head"] = m{"sha": sha2, "ref": "agent/task-16", "repo": m{"full_name": repo}}
-	deliver(t, s, "pull_request", m{"action": "synchronize", "repository": m{"full_name": repo}, "pull_request": pr}, secret)
+	deliverPull(t, f, s, "synchronize", pr)
 	pr["merged"] = true
-	deliver(t, s, "pull_request", m{"action": "closed", "repository": m{"full_name": repo}, "pull_request": pr}, secret)
+	deliverPull(t, f, s, "closed", pr)
 
 	equal(t, log.keys(),
 		"pull_request.opened "+repo+"#9/head/"+sha1,
@@ -324,11 +342,11 @@ func TestAPullRequestIntoAnotherBranchBelongsToNoItem(t *testing.T) {
 			s.UseBases(func(string) string { return "release/next" })
 			pr := pullJSON(9, "open", sha1)
 			pr["base"] = m{"ref": base}
-			deliver(t, s, "pull_request", m{"action": "opened", "repository": m{"full_name": repo}, "pull_request": pr}, secret)
+			deliverPull(t, f, s, "opened", pr)
 			deliver(t, s, "check_suite", "check_suite_completed.json", secret)
-			deliver(t, s, "pull_request", m{"action": "closed", "repository": m{"full_name": repo}, "pull_request": pr}, secret)
+			deliverPull(t, f, s, "closed", pr)
 			pr["merged"] = true
-			deliver(t, s, "pull_request", m{"action": "closed", "repository": m{"full_name": repo}, "pull_request": pr}, secret)
+			deliverPull(t, f, s, "closed", pr)
 
 			equal(t, log.keys(),
 				"pull_request.opened "+repo+"#9/head/"+sha1,
@@ -381,7 +399,7 @@ func TestAPullRequestGoesByTheBaseOfItsItem(t *testing.T) {
 			s.UseItems(&knownItems{bases: map[int]string{7: c.accepted}})
 			pr := pullJSON(9, "open", sha1)
 			pr["base"] = m{"ref": c.into}
-			deliver(t, s, "pull_request", m{"action": "opened", "repository": m{"full_name": repo}, "pull_request": pr}, secret)
+			deliverPull(t, f, s, "opened", pr)
 			if len(log.events) != 1 || (log.events[0].Item != nil) != c.delivers {
 				t.Errorf("events = %+v", log.events)
 			}
@@ -486,6 +504,7 @@ func TestWebhookAcknowledgesAndIgnores(t *testing.T) {
 func TestWebhookAnswers500WhenTheAppendFails(t *testing.T) {
 	f := newFake(t)
 	s, log := newSource(t, f)
+	f.set("/pulls/9", pullJSON(9, "open", sha1))
 	log.fail = true
 	if code := deliver(t, s, "pull_request", "pull_request_opened.json", secret); code != http.StatusInternalServerError {
 		t.Errorf("code %d, want 500", code)
