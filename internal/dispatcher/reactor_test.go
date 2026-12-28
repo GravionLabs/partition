@@ -225,7 +225,7 @@ func TestTheReactionLoopDeliversAnItemWithoutGitHub(t *testing.T) {
 	e.none()
 
 	item := e.itemState(7)
-	if item.Step != flow.StepMerged || item.SessionsUsed != 2 || item.FlowName != "default" || item.FlowVersion != 19 {
+	if item.Step != flow.StepMerged || item.SessionsUsed != 2 || item.FlowName != "default" || item.FlowVersion != 20 {
 		t.Errorf("item %+v", item)
 	}
 	if got := e.host.Merges(); !reflect.DeepEqual(got, []fake.Merge{{Repo: repo, Pull: 12, Head: headB, Method: "squash"}}) {
@@ -317,7 +317,7 @@ func TestASessionItsWorkerStoppedRunsAgainWithoutCounting(t *testing.T) {
 		}
 		e.react()
 	}
-	if item := e.itemState(7); item.Step != flow.StepImplement || item.SessionsUsed != 1 || item.FlowVersion != 19 {
+	if item := e.itemState(7); item.Step != flow.StepImplement || item.SessionsUsed != 1 || item.FlowVersion != 20 {
 		t.Errorf("item after two cancelled sessions: %+v", item)
 	}
 	e.finish(e.take(), `{"number":12,"branch":"agent/7-delivery","head_commit":"`+headA+`"}`)

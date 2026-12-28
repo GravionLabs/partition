@@ -23,6 +23,8 @@ const (
 	CodeSessionsCancelled = "sessions_cancelled"
 	// CodeResultUnusable: the result of a session cannot be read or lacks what the flow needs.
 	CodeResultUnusable = "result_unusable"
+	// CodeBlocked: an implement session says that it cannot deliver, and why.
+	CodeBlocked = "blocked"
 	// CodeCriteriaUnproven: two approvals did not show that every criterion is met.
 	CodeCriteriaUnproven = "criteria_unproven"
 	// CodeNothingFixed: two fix sessions in a row left the head a review asked
@@ -74,6 +76,7 @@ var HandoverCodes = []string{
 	CodeSessionFailed,
 	CodeSessionsCancelled,
 	CodeResultUnusable,
+	CodeBlocked,
 	CodeCriteriaUnproven,
 	CodeNothingFixed,
 	CodeRepairEscalated,

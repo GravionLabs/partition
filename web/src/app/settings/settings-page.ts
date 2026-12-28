@@ -33,9 +33,12 @@ import { Ago } from '../room/ago';
 import { injectNow } from '../room/page';
 import { CostLimitForm } from './cost-limit-form';
 import { LabelForm } from './label-form';
+import { LastChange } from './last-change';
+import { FixedLabels } from './fixed-labels';
+import { columnStyles } from './form-columns';
 import { Prompts } from './prompts';
-import { browserZone } from '../room/format';
-import { fixedLabels, instanceLabels } from './labels';
+import { browserZone, dollars } from '../room/format';
+import { instanceLabels } from './labels';
 import { RepositoryAddForm } from './repository-add-form';
 import { type Group, type Place, repositoryPath, repositoryPlace } from './repository-groups';
 import { RepositoryList } from './repository-list';
@@ -107,6 +110,8 @@ const keyOf = (s: { name: string; repo?: string; user?: string; worker?: string 
   imports: [
     Ago,
     CostLimitForm,
+    FixedLabels,
+    LastChange,
     HxButton,
     HxDialog,
     HxField,
@@ -129,6 +134,7 @@ const keyOf = (s: { name: string; repo?: string; user?: string; worker?: string 
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [
     rowStyles,
+    columnStyles,
     `
       :host {
         display: flex;
@@ -153,17 +159,6 @@ const keyOf = (s: { name: string; repo?: string; user?: string; worker?: string 
         padding: 0;
         list-style: none;
       }
-      h3 {
-        margin: var(--h-space-4) 0 var(--h-space-1);
-        font-size: var(--h-font-size-sm);
-      }
-      dt {
-        margin-top: var(--h-space-2);
-        font-weight: 600;
-      }
-      dd {
-        margin: 0;
-      }
     `,
   ],
   template: `
@@ -185,28 +180,12 @@ const keyOf = (s: { name: string; repo?: string; user?: string; worker?: string 
         <ng-template hxSettingItem let-item>
           @if (item.id === 'cost') {
             @if (cards.cost; as card) {
-              <hx-field label="In force" hint="What holds now" group>
-                <ul class="value">
-                  @for (line of card.lines; track $index) {
-                    <li>{{ line }}</li>
-                  }
-                </ul>
-              </hx-field>
-              <hx-field label="Last change" hint="Who set it, and when" group>
-                <span class="changed">
-                  @if (card.setting.at; as at) {
-                    Changed by {{ card.setting.by }},
-                    <app-ago [at]="at" [now]="now()" />
-                  } @else {
-                    Never changed.
-                  }
-                </span>
-              </hx-field>
               <app-cost-limit-form
                 [setting]="card.setting"
                 [timeZone]="timeZone"
                 (answered)="take($event)"
               />
+              <app-last-change [setting]="card.setting" [now]="now()" />
             } @else {
               <hx-field
                 label="In force"
@@ -220,35 +199,28 @@ const keyOf = (s: { name: string; repo?: string; user?: string; worker?: string 
                 </ul>
               </hx-field>
             }
+            @if (spent(); as line) {
+              <p>{{ line }}</p>
+            }
           } @else if (item.id === 'labels') {
             @if (cards.labels; as labels) {
-              @for (card of labels; track card.name) {
-                <app-label-form
-                  [setting]="card"
-                  [repositories]="cards.instanceRepositories"
-                  [now]="now()"
-                  (answered)="take($event)"
-                />
-              }
+              <div class="columns">
+                @for (card of labels; track card.name) {
+                  <app-label-form
+                    [setting]="card"
+                    [repositories]="cards.instanceRepositories"
+                    [now]="now()"
+                    (answered)="take($event)"
+                  />
+                }
+              </div>
             } @else {
               <p>
                 Read-only: only an admin is shown the accept label and the skip labels of the
                 instance, and only an admin changes them.
               </p>
             }
-            <h3>Labels with a fixed name</h3>
-            <p>
-              Whatever the accept label is, an issue also needs the ready mark for its current text
-              (<code>partition issue ready</code>).
-            </p>
-            <dl>
-              @for (label of fixedLabels; track label.name) {
-                <dt>
-                  <code>{{ label.name }}</code>
-                </dt>
-                <dd>{{ label.use }}</dd>
-              }
-            </dl>
+            <app-fixed-labels />
           } @else if (item.id === 'flows' || item.id === 'tasks') {
             <app-limits-page [page]="item.id" [address]="address()" (picked)="open($event)" />
           } @else if (item.id === 'prompts') {
@@ -432,7 +404,6 @@ export class SettingsPage {
   private readonly api = inject(Api);
   protected readonly store = inject(StateStore);
   protected readonly now = injectNow();
-  protected readonly fixedLabels = fixedLabels;
   protected readonly timeZone = browserZone();
   private readonly me = inject(Me);
   /** Who the person is; a refusal of a write elsewhere does not take the settings away. */
@@ -501,6 +472,16 @@ export class SettingsPage {
       'daily_cost_limit',
       limit ? { usd: limit.limit_usd, time_zone: limit.time_zone } : null,
     );
+  });
+
+  /** What the day has cost so far; the state tells it only where there is a limit. */
+  protected readonly spent = computed(() => {
+    const limit = this.store.state()?.cost_limit;
+    if (!limit) {
+      return '';
+    }
+    const amount = dollars(limit.spent_usd);
+    return `Spent today so far: ${limit.sessions_without_cost ? 'at least ' : ''}${amount}`;
   });
 
   /** The state of the rhythm of project reviews of a repository. */
@@ -710,19 +691,17 @@ export class SettingsPage {
             order: 1100,
           }),
           this.registry.registerPage(
-            page({ id: costPage, group: general, title: titles[costPage], order: 1 }, [
-              'Cost limit of the day',
-              'cost',
-              'Limit in USD a day',
-            ]),
+            page(
+              { id: costPage, group: general, title: titles[costPage], order: 1, wide: true },
+              ['Cost limit of the day', 'cost', 'Limit in USD a day'],
+            ),
           ),
           this.registry.registerPage(this.repositoriesView(general)),
           this.registry.registerPage(
-            page({ id: labelsPage, group: general, title: titles[labelsPage], order: 3 }, [
-              'Labels of the instance',
-              'labels',
-              'Accept label and skip labels',
-            ]),
+            page(
+              { id: labelsPage, group: general, title: titles[labelsPage], order: 3, wide: true },
+              ['Labels of the instance', 'labels', 'Accept label and skip labels'],
+            ),
           ),
           this.registry.registerPage(
             page(

@@ -824,6 +824,7 @@ describe('ItemPage', () => {
     ['budget_used', 'Read the last findings', '/items/acme/shop/42#last-review'],
     ['session_failed', 'Open the last session', '/items/acme/shop/42#last-session'],
     ['withdrawn', 'Open issue #42', `${github}/issues/42`],
+    ['blocked', 'Open issue #42', `${github}/issues/42`],
     ['report_withheld', 'Open a security advisory', `${github}/security/advisories/new`],
   ])('has the step of %s as its main action, beside the others', async (code, label, href) => {
     dispatcher.snapshot = state(16, { items: [solving(code)] });

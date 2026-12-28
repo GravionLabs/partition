@@ -444,8 +444,8 @@ describe('ControlRoom', () => {
     await settle();
     const card = (number: number) =>
       element.querySelector(`app-board a[data-key="acme/shop#${number}"]`)!;
-    expect(card(3).querySelector('hx-tag.paused')!.textContent!.trim()).toBe('Paused');
-    expect(card(4).querySelector('hx-tag.paused')).toBeNull();
+    expect(card(3).querySelector('hx-tag.state')!.textContent!.trim()).toBe('Paused');
+    expect(card(4).querySelector('hx-tag.state')!.textContent!.trim()).toBe('Waiting');
   });
 
   it('gives the exact time on hover and to screen readers', async () => {
