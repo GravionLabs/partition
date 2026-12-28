@@ -234,9 +234,9 @@ _Avoid_: owner (the user of the item, who may be the user of the repository), au
 
 ### Items in work limit
 
-The items in work limit is how many items of a repository may be in work before partition starts no new one; 0 starts none.
+The items in work limit is how many items of a repository, without those that only wait for their merge, may be in work before partition starts no new one; 0 starts none.
 
-Names: command line `settings repo set --open-items-limit`; protocol `open_items_limit`, also the reason a job waits; labels none; web app "Items in work".
+Names: command line `settings repo set --open-items-limit`; protocol `open_items_limit`, also the reason a job waits, and `open_items_bound`; labels none; web app "Items in work".
 
 _Avoid_: slot limit (which is that of a worker), pause of new items (which starts none for a while, whatever the limit)
 

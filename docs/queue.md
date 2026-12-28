@@ -147,8 +147,12 @@ partition settings repo set acme/website --inherit open-items-limit --by alice  
 The web app has it on the page of the repository, under Labels, as "Items in work".
 
 - With as many items in work as the limit, no new issue is started. Reviews, fixes, conflicts, merges and tasks go on.
-- An item is in work from its first session until it is merged, handed over or taken back. One that was started goes on, also above a limit that was lowered, and one a person gives back.
+- An item is in work from its first session until it is merged, handed over or taken back.
+- An item at the step `merge`, which only waits for its merge, does not count. It counts again once it is back at an earlier step, such as `fix` or `review`.
+- All items in work together, those at `merge` included, are at most twice the limit: at that number no new issue is started either. So a limit of 5 allows 5 items that are built or reviewed, and 10 with those at `merge`.
+- While the base of the repository is [red](#the-repair-of-a-red-base), items at `merge` count against the limit too, as nothing is merged then.
+- An item that was started goes on, also above a limit that was lowered, and one a person gives back.
 - It holds from the next pull of a worker, without a restart.
-- A job that waits for it names [`open_items_limit`](read.md#why-a-job-waits) as its reason.
+- A job that waits for it names [`open_items_limit`](read.md#why-a-job-waits) as its reason; `open_items_bound` says which of the two numbers holds it back, and the web app and `partition status` say it in words.
 
 Many open pull requests change the same files, and each merge can bring the others into conflict; fewer at a time mean fewer sessions that only solve conflicts.

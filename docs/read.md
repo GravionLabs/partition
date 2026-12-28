@@ -785,7 +785,7 @@ A waiting job names the tags it `needs` and a `reason`, the first of these that 
 | `daily_cost_limit` | the known [cost of the day](#cost-of-the-day) has reached its limit |
 | `user_disabled` | its user is [switched off](running.md#take-a-right-away) |
 | `not_granted` | its repository is not granted to its user |
-| `open_items_limit` | its repository has as many items in work as [its limit](queue.md#limit-the-items-in-work), and no session of the item was started yet |
+| `open_items_limit` | its repository is at a bound of [its items in work](queue.md#limit-the-items-in-work), named in `open_items_bound`, and no session of the item was started yet |
 | `no_worker` | no worker of its user, not revoked, may work in its repository |
 | `no_worker_seen` | none of them was seen in the last two minutes |
 | `no_worker_with_tags` | none of those has every tag the job needs |
@@ -793,6 +793,8 @@ A waiting job names the tags it `needs` and a `reason`, the first of these that 
 | `accounts_at_limit` | none of those has an account of the job's harness that is not at its limit, also when none runs that harness |
 | `slot_limit` | only a [limit of the slots](#slot-limits) keeps the job from one of them |
 | `queued` | none of the above: the job was just queued, waits for another job of its item, or is held by its [replay run](replay.md#one-session-at-a-time-up-to-the-limit) |
+
+With `open_items_limit`, `open_items_bound` is `places` when as many items as the limit take a place, and `all` when all items in work, those that only wait for their merge included, are twice the limit. When both hold it is `places`. It is left out with another reason, and by a dispatcher of an older version of partition.
 
 The reason is judged by the rules of the claim on what each worker last reported. A worker that restricts its pulls to some repositories says so only when it pulls, so that is not part of it. Overlapping `Touches:` only change the order of the jobs and are no reason.
 
