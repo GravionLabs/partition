@@ -29,9 +29,10 @@ import { injectNow, injectRepoFilter } from "../room/page";
 import { FilterSelect } from "../room/filter-select";
 import { RepoFilter } from "../room/repo-filter";
 import { readEvery } from "../room/today";
+import { costSeries, timeSeries, useSeries } from "./chart-series";
 import { injectDetails } from "./details";
 import { FigureSection } from "./figure-section";
-import { type Days, periods, quiet, ranges, shares } from "./figures";
+import { type Days, localDay, periods, quiet, ranges } from "./figures";
 import { itemsLink } from "./items-link";
 import { type Figures, topCards, TopCards } from "./top-cards";
 import { disturbances, type Figure, quality, releaseCards } from "./quality";
@@ -44,12 +45,6 @@ import { type ItemsLink, TrendChart } from "./trend-chart";
 
 /** A period as a request names it. */
 type Range = ReturnType<typeof ranges>["current"];
-
-const hours = (seconds: number | null) =>
-  seconds === null ? null : Math.round(seconds / 360) / 10;
-
-const cents = (usd: number | null) =>
-  usd === null ? null : Math.round(usd * 100) / 100;
 
 /** The figures of the last 7, 30 or 90 days, for all repositories or one. */
 @Component({
@@ -421,6 +416,11 @@ export class DashboardPage {
       .map((answer) => answer.read_at)
       .reduce((a, b) => (Date.parse(b) < Date.parse(a) ? b : a));
   });
+  /** The current day of the browser, which moves with the clock. */
+  private readonly today = computed(() => {
+    this.now();
+    return localDay(Date.now());
+  });
   protected readonly cards = computed(() => {
     const figures = this.figures();
     return figures
@@ -429,6 +429,7 @@ export class DashboardPage {
           repo: this.filter.repo(),
           items: this.items(),
           report: this.report.value()?.now ?? null,
+          today: this.today(),
         })
       : [];
   });
@@ -480,27 +481,9 @@ export class DashboardPage {
       },
     ];
   });
-  protected readonly costs = computed(() => [
-    {
-      label: "Known cost",
-      // The dispatcher sums without rounding; a chart shows whole cents.
-      values: this.figures()?.trends.days.map((d) => cents(d.cost.usd)) ?? [],
-    },
-  ]);
-  protected readonly times = computed(() => {
-    const days = this.figures()?.trends.days ?? [];
-    return [
-      { label: "Working", values: days.map((d) => hours(d.working_seconds)) },
-      { label: "Waiting", values: days.map((d) => hours(d.waiting_seconds)) },
-    ];
-  });
-  protected readonly use = computed(() => {
-    const trends = this.figures()?.trends;
-    return (trends?.workers ?? []).map((worker) => ({
-      label: `${worker.user} / ${worker.name}`,
-      values: shares(worker, trends!.read_at),
-    }));
-  });
+  protected readonly costs = computed(() => costSeries(this.figures()?.trends.days ?? []));
+  protected readonly times = computed(() => timeSeries(this.figures()?.trends.days ?? []));
+  protected readonly use = computed(() => useSeries(this.figures()?.trends));
   protected period(days: string): void {
     void this.router.navigate([], {
       queryParams: { days: days === String(periods[0]) ? null : Number(days) },

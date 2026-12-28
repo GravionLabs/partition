@@ -1,38 +1,17 @@
 import {
-  CSP_NONCE,
   ChangeDetectionStrategy,
   Component,
-  DestroyRef,
-  ElementRef,
-  afterNextRender,
   computed,
   effect,
   forwardRef,
   inject,
-  signal,
   untracked,
 } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, type Params, Router } from '@angular/router';
-import { helixGridTheme } from '@gravionlabs/helix-ag-grid';
 import { HxEmptyState, HxPageHeader } from '@gravionlabs/helix-ui';
-import { AgGridAngular } from 'ag-grid-angular';
-import {
-  CellStyleModule,
-  ClientSideRowModelApiModule,
-  ClientSideRowModelModule,
-  type ColDef,
-  ColumnApiModule,
-  ColumnAutoSizeModule,
-  type GridApi,
-  type GridReadyEvent,
-  type Module,
-  RenderApiModule,
-  RowApiModule,
-  RowAutoHeightModule,
-  type RowClickedEvent,
-  ScrollApiModule,
-} from 'ag-grid-community';
+import { Grid } from '../grid/grid';
+import { type GridColumn, type GridSort, nextSort } from '../grid/grid-model';
 import { Me } from '../data/me';
 import { StateStore } from '../data/state.store';
 import { number } from '../room/format';
@@ -40,9 +19,9 @@ import { injectRepoFilter } from '../room/page';
 import { RepoFilter } from '../room/repo-filter';
 import { itemPage } from '../room/view';
 import { readChoice, type SortField, sortFields } from './choice';
-import { blockColumn, ItemsCell } from './items-cell';
-import { ItemsGridHeader, ItemsHeading } from './items-heading';
-import { type Option, ItemsView } from './items-view';
+import { ItemsFilter } from './items-filter';
+import { ItemsValue } from './items-value';
+import { headers, type Option, ItemsView } from './items-view';
 import { entry, fitting, type ItemEntry } from './list';
 import { readPeriod } from './period';
 import { PeriodItems } from './period-items';
@@ -52,9 +31,6 @@ const pageSize = 50;
 
 /** The choice "Mine" among the users. No user is named so: Postgres takes no NUL in a text. */
 const own = '\0mine';
-
-/** Narrower than this (60rem) a row is a block, and the headings stand above the grid. */
-const narrowBelow = 960;
 
 /** The widths of the columns as they start: a share of the rest, and the least. */
 const widths: Record<SortField, { flex: number; minWidth: number }> = {
@@ -68,23 +44,23 @@ const widths: Record<SortField, { flex: number; minWidth: number }> = {
   pull: { flex: 1, minWidth: 120 },
 };
 
-/** Numbers by their value, words by the alphabet; a pull request there is none of comes first. */
-function compare(a: unknown, b: unknown): number {
-  if (typeof a === 'string') {
-    return a.localeCompare(b as string);
-  }
-  return ((a as number | undefined) ?? -1) - ((b as number | undefined) ?? -1);
-}
-
 /**
  * Every item the person may see in one grid, the merged and closed ones too, searched, filtered
- * and sorted as the address says. A row opens the page of its item. The rows scroll; in a narrow
- * window a row is a block and the headings, which sort and filter, stand above the grid. With a
+ * and sorted as the address says. A row opens the page of its item. The rows scroll within the grid
+ * (grid/grid.ts). With a
  * period in the address the page lists the items of it instead (period-items.ts).
  */
 @Component({
   selector: 'app-items-page',
-  imports: [AgGridAngular, HxEmptyState, HxPageHeader, ItemsHeading, PeriodItems, RepoFilter],
+  imports: [
+    Grid,
+    HxEmptyState,
+    HxPageHeader,
+    ItemsFilter,
+    ItemsValue,
+    PeriodItems,
+    RepoFilter,
+  ],
   providers: [{ provide: ItemsView, useExisting: forwardRef(() => ItemsPage) }],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styleUrl: './items-page.css',
@@ -108,35 +84,25 @@ function compare(a: unknown, b: unknown): number {
       @if (!entries().length) {
         <hx-empty-state icon="pi pi-list" [title]="empty()" />
       } @else {
-        @if (narrow()) {
-          <div class="headings" role="group" aria-label="Sort and filter">
-            @for (field of fields; track field) {
-              <app-items-heading [field]="field" />
-            }
-          </div>
-        }
-        <ag-grid-angular
-          aria-label="Items"
-          [class.none]="!rows().length"
-          [theme]="theme"
-          [modules]="modules"
-          [styleNonce]="nonce"
-          [columnDefs]="columns"
-          [defaultColDef]="defaults"
-          [rowData]="rows()"
-          [getRowId]="rowId"
-          [headerHeight]="narrow() ? 0 : undefined"
-          [suppressCellFocus]="true"
-          [tabIndex]="-1"
-          [suppressHeaderFocus]="true"
-          [suppressNoRowsOverlay]="true"
-          [suppressColumnVirtualisation]="true"
-          [suppressDragLeaveHidesColumns]="true"
-          [ensureDomOrder]="true"
-          [animateRows]="false"
-          (gridReady)="ready($event)"
-          (rowClicked)="open($event)"
-        />
+        <app-grid
+          label="Items"
+          [fill]="true"
+          [columns]="columns"
+          [rows]="rows()"
+          [rowKey]="rowKey"
+          [sort]="sort()"
+          [choice]="choice()"
+          [start]="start"
+          (sortChange)="toggleSort($event)"
+          (picked)="open($event)"
+        >
+          <ng-template #cell let-row let-field="field">
+            <app-items-value [row]="row" [field]="field" />
+          </ng-template>
+          <ng-template #filter let-field>
+            <app-items-filter [field]="field" />
+          </ng-template>
+        </app-grid>
         @if (!rows().length) {
           <hx-empty-state icon="pi pi-list" [title]="empty()" />
         }
@@ -151,28 +117,6 @@ export class ItemsPage extends ItemsView {
   private readonly route = inject(ActivatedRoute);
   protected readonly filter = injectRepoFilter();
   protected readonly number = number;
-  protected readonly fields = sortFields;
-  // Quartz names a light color scheme of its own, which would draw the focus rings and the
-  // scrollbars of the browser light in the dark theme too.
-  protected readonly theme = helixGridTheme.withParams({
-    browserColorScheme: 'inherit',
-    cellHorizontalPadding: 8,
-  });
-  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
-  /** The style elements the grid adds carry the nonce of the content security policy. */
-  protected readonly nonce = inject(CSP_NONCE, { optional: true }) ?? undefined;
-  protected readonly modules: Module[] = [
-    ClientSideRowModelModule,
-    ClientSideRowModelApiModule,
-    CellStyleModule,
-    ColumnApiModule,
-    ColumnAutoSizeModule,
-    RenderApiModule,
-    RowApiModule,
-    RowAutoHeightModule,
-    ScrollApiModule,
-  ];
-
   private readonly query = toSignal(this.route.queryParamMap, {
     initialValue: this.route.snapshot.queryParamMap,
   });
@@ -223,44 +167,19 @@ export class ItemsPage extends ItemsView {
     };
   });
 
-  protected readonly narrow = signal(false);
-  protected readonly defaults: ColDef<ItemEntry> = {
-    cellRenderer: ItemsCell,
-    headerComponent: ItemsGridHeader,
-    resizable: true,
-    sortable: true,
-    autoHeight: true,
-    autoHeaderHeight: true,
-    // A renderer also shows what is not the value of its column.
-    equals: () => false,
-  };
-  /**
-   * The definitions never change, so widths and order stay: new ones would give each column its
-   * `flex` and its place again. The width of the page only shows and hides columns.
-   */
-  protected readonly columns: ColDef<ItemEntry>[] = [
-    ...sortFields.map((field) => ({
-      colId: field,
-      field,
-      comparator: compare,
-      ...widths[field],
-    })),
-    // Its heading is not shown: the headings stand above the grid.
-    {
-      colId: blockColumn,
-      headerName: 'Item',
-      headerComponent: null,
-      autoHeaderHeight: false,
-      flex: 1,
-      initialHide: true,
-      sortable: false,
-    },
-  ];
-  protected readonly rowId = ({ data }: { data: ItemEntry }) => data.key;
-
-  private readonly api = signal<GridApi<ItemEntry> | null>(null);
-  /** The page an address names, to be scrolled to once. */
-  private start = this.choice().page;
+  protected readonly columns: GridColumn<ItemEntry>[] = sortFields.map((field) => ({
+    field,
+    header: headers[field],
+    bare: field === 'number' || field === 'title',
+    ...widths[field],
+  }));
+  protected readonly rowKey = (row: ItemEntry) => row.key;
+  protected readonly sort = computed<GridSort | null>(() => {
+    const { sort, order } = this.choice();
+    return sort ? { field: sort, dir: order === 1 ? 'asc' : 'desc' } : null;
+  });
+  /** The first row of the page an old address names, to be scrolled to once. */
+  protected readonly start = (this.choice().page - 1) * pageSize;
   /** What `write` collects for one navigation: a choice changes several things at once. */
   private pending: Params | null = null;
 
@@ -273,71 +192,6 @@ export class ItemsPage extends ItemsView {
       this.store.state();
       untracked(() => void this.me.read());
     });
-    // A narrow window shows the block in place of the columns.
-    effect(() => {
-      const api = this.api();
-      const narrow = this.narrow();
-      if (!api || api.isDestroyed()) {
-        return;
-      }
-      untracked(() => {
-        api.setColumnsVisible([...sortFields], !narrow);
-        api.setColumnsVisible([blockColumn], narrow);
-      });
-    });
-    // The sorting of the address, and other rows are read from the first one on.
-    effect(() => {
-      const api = this.api();
-      const { sort, order } = this.choice();
-      if (!api || api.isDestroyed()) {
-        return;
-      }
-      untracked(() => {
-        api.applyColumnState({
-          state: sort ? [{ colId: sort, sort: order === 1 ? 'asc' : 'desc' }] : [],
-          defaultState: { sort: null },
-        });
-        if (api.getDisplayedRowCount()) {
-          api.ensureIndexVisible(0, 'top');
-        }
-      });
-    });
-
-    const host = this.host;
-    const destroyed = inject(DestroyRef);
-    afterNextRender(() => {
-      if (typeof ResizeObserver === 'undefined') {
-        return;
-      }
-      const observer = new ResizeObserver(() => {
-        // A page that is not laid out has no width.
-        if (host.clientWidth) {
-          this.narrow.set(host.clientWidth < narrowBelow);
-        }
-      });
-      observer.observe(host);
-      destroyed.onDestroy(() => observer.disconnect());
-    });
-  }
-
-  protected ready(event: GridReadyEvent<ItemEntry>): void {
-    this.api.set(event.api);
-    // The browser lets Tab reach an element that only scrolls; the scrollbars of the grid are
-    // such ones, and nothing of them shows the focus. The rows scroll with their links.
-    for (const scroller of this.host.querySelectorAll('[class*="scroll-viewport"]')) {
-      scroller.setAttribute('tabindex', '-1');
-    }
-    // After the sorting and the rows are in place.
-    const first = (this.start - 1) * pageSize;
-    this.start = 1;
-    if (first) {
-      setTimeout(() => {
-        const count = event.api.isDestroyed() ? 0 : event.api.getDisplayedRowCount();
-        if (count) {
-          event.api.ensureIndexVisible(Math.min(first, count - 1), 'top');
-        }
-      });
-    }
   }
 
   options(name: 'step' | 'user' | 'priority'): Option[] {
@@ -361,43 +215,13 @@ export class ItemsPage extends ItemsView {
     }
   }
 
-  toggleSort(field: SortField): void {
-    const { sort, order } = this.choice();
-    if (sort !== field) {
-      this.change({ sort: field, dir: null });
-    } else if (order === 1) {
-      this.change({ dir: 'desc' });
-    } else {
-      this.change({ sort: null, dir: null });
-    }
+  protected toggleSort(field: string): void {
+    const next = nextSort(this.sort(), field);
+    this.change({ sort: next?.field ?? null, dir: next?.dir === 'desc' ? 'desc' : null });
   }
 
-  moveColumn(field: SortField, by: 1 | -1): void {
-    const api = this.api();
-    const shown = api?.getAllDisplayedColumns().map((c) => c.getColId()) ?? [];
-    const from = shown.indexOf(field);
-    const to = from + by;
-    // In a narrow window the column is not shown and has no place to leave.
-    if (api && from >= 0 && to >= 0 && to < shown.length) {
-      // The hidden column of a narrow window is the last one, behind every place here.
-      const all = api.getColumnState().map((c) => c.colId);
-      api.moveColumns([field], all.indexOf(shown[to]));
-    }
-  }
-
-  widenColumn(field: SortField, by: number): void {
-    const api = this.api();
-    const column = api?.getColumn(field);
-    if (column) {
-      api!.setColumnWidths([{ key: field, newWidth: column.getActualWidth() + by }]);
-    }
-  }
-
-  protected open({ data, event }: RowClickedEvent<ItemEntry>): void {
-    // A link of the row, such as that of the pull request, goes its own way.
-    if (data && !(event?.target as Element | null)?.closest('a')) {
-      void this.router.navigate(itemPage(data.repo, data.number), { queryParamsHandling: 'preserve' });
-    }
+  protected open(row: ItemEntry): void {
+    void this.router.navigate(itemPage(row.repo, row.number), { queryParamsHandling: 'preserve' });
   }
 
   /** A change of the search, a filter or the sorting starts at the first row. */

@@ -136,6 +136,7 @@
      "TestTheItemsInABrowser",
      "TestTheOpenStreamsOfAPersonAreLimited",
      "TestThePromptsFitANarrowPage",
+     "TestTheTimelineStandsBesideTheDiagram",
      "TestTheUpdateOfPartitionInABrowser",
      "TestTheUpdateOfTheWorkersIsStartedAgainByKeyboard",
      "TestWebHandlerServesTheEmbeddedFiles"]}

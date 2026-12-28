@@ -194,7 +194,7 @@ describe('the list of items', () => {
   it('has each filter in the heading of its column, and the repository above the grid', async () => {
     await render('/items');
 
-    const heading = (id: string) => clean(field(id).closest('app-items-heading')!.querySelector('button')!);
+    const heading = (id: string) => clean(field(id).closest('app-grid-heading')!.querySelector('button')!);
     expect(heading('number')).toBe('Number');
     expect(heading('search')).toBe('Title');
     expect(heading('step')).toBe('Step');
@@ -290,12 +290,12 @@ describe('the list of items', () => {
     );
     try {
       await render('/items');
-      Object.defineProperty(page(), 'clientWidth', { value: 400, configurable: true });
+      Object.defineProperty(page().querySelector('app-grid')!, 'clientWidth', { value: 400, configurable: true });
       resized();
       await settle();
       await settle();
 
-      expect(page().querySelectorAll('.headings app-items-heading')).toHaveLength(8);
+      expect(page().querySelectorAll('.headings app-grid-heading')).toHaveLength(8);
       const block = clean(rowOf('acme/shop#12').querySelector('[col-id="item"]')!);
       for (const part of ['#12', 'Add a search field', 'Repository acme/shop', 'User alice',
         'Step merged', 'Priority Normal', 'Sessions 3', 'Pull request#120']) {
@@ -320,7 +320,7 @@ describe('the list of items', () => {
         constructor(private readonly callback: () => void) {}
         // The grid observes elements of its own.
         observe(target: Element) {
-          if (target.localName === 'app-items-page') {
+          if (target.localName === 'app-grid') {
             resized = this.callback;
           }
         }
@@ -331,7 +331,7 @@ describe('the list of items', () => {
     try {
       await render('/items');
       const resize = async (to: number) => {
-        Object.defineProperty(page(), 'clientWidth', { value: to, configurable: true });
+        Object.defineProperty(page().querySelector('app-grid')!, 'clientWidth', { value: to, configurable: true });
         resized();
         await settle();
         await settle();
@@ -527,6 +527,30 @@ describe('the list of items', () => {
 
     expect(params().has('page')).toBe(false);
     expect(shown()[0]).toBe('#1');
+  });
+
+  it.each<[string, () => Promise<void>]>([
+    ['search', () => search('Item')],
+    ['filter', () => pick('user', 'alice')],
+    ['repository', () => go('/items?repo=acme%2Fshop')],
+  ])('reads from the first row after another %s, with no column sorted', async (_, choose) => {
+    await render('/items?page=3', many());
+    expect(shown()).not.toContain('#2000');
+
+    await choose();
+
+    expect(shown()[0]).toBe('#2000');
+  });
+
+  it('keeps the place in the list with a new state', async () => {
+    await render('/items?page=3', many());
+
+    dispatcher.stream.send(event(11, 'item.step_changed', { to: 'review' }, 1900));
+    await settle();
+    await settle();
+
+    expect(clean(rowOf('acme/shop#1900').querySelector('[col-id="step"]')!)).toBe('review');
+    expect(shown()).not.toContain('#2000');
   });
 
   it('says so when there is no item', async () => {

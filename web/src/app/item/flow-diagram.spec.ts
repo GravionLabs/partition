@@ -14,12 +14,15 @@ import { FETCH } from '../data/api';
 import { Follower } from '../data/follower';
 import type { ReadEvent } from '../data/read';
 import { flowsEvery } from '../data/flows';
+import { roomyFrom } from './wide';
 
 let dispatcher: Dispatcher;
 let fixture: ComponentFixture<App>;
 let element: HTMLElement;
 let wide: boolean;
 let resized: () => void;
+/** Whether the window has room for the panel of the timeline too. */
+let roomy: boolean;
 /** What watches a size: jsdom lays nothing out, so a change is reported by hand. */
 let observers: { callback: () => void; watched: Set<Element> }[];
 
@@ -98,6 +101,9 @@ const past = [
 /** A wide window, the observers of sizes and a dispatcher that knows the flows. */
 function stubBrowser(): void {
   wide = true;
+  roomy = false;
+  const listeners: (() => void)[] = [];
+  resized = () => listeners.forEach((listener) => listener());
   // jsdom has none, and the graph library watches the size of its nodes.
   observers = [];
   vi.stubGlobal(
@@ -121,12 +127,12 @@ function stubBrowser(): void {
   window.matchMedia = (query: string) =>
     ({
       get matches() {
-        return query.startsWith('(min-width') && wide;
+        return query === roomyFrom ? wide && roomy : query.startsWith('(min-width') && wide;
       },
       media: query,
       addEventListener: (_: string, listener: () => void) => {
         if (query.startsWith('(min-width')) {
-          resized = listener;
+          listeners.push(listener);
         }
       },
       removeEventListener: () => undefined,
