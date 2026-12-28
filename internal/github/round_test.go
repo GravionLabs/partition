@@ -191,9 +191,22 @@ func TestARateLimitOfOneRepositoryIsNoFailureOfTheOthers(t *testing.T) {
 	f.pulls()
 	f.copies()
 	const limited = "GravionLabs/b"
-	// The others wait until the limit cancels them.
+	// The others wait until the limit cancels them, and the limit is answered
+	// only after each of those beside it has begun: has sent its first call.
+	begun := make(chan struct{}, len(severalRepos))
 	f.hold = func(r *http.Request) {
-		if strings.HasPrefix(r.URL.Path, "/repos/") && !strings.HasPrefix(r.URL.Path, "/repos/"+limited+"/") {
+		switch {
+		case strings.HasPrefix(r.URL.Path, "/repos/"+limited+"/issues"):
+			for range readsAtOnce - 1 {
+				select {
+				case <-begun:
+				case <-time.After(10 * time.Second):
+					t.Error("the reads beside the limited one did not begin")
+					return
+				}
+			}
+		case strings.HasPrefix(r.URL.Path, "/repos/") && !strings.HasPrefix(r.URL.Path, "/repos/"+limited+"/"):
+			begun <- struct{}{}
 			select {
 			case <-r.Context().Done():
 			case <-time.After(10 * time.Second):
