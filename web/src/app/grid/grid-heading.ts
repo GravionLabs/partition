@@ -23,6 +23,14 @@ const step = 20;
       min-width: 0;
       font-weight: normal;
     }
+    /* A long name breaks in a narrow column instead of being cut off. */
+    button {
+      max-width: 100%;
+      text-align: start;
+      white-space: normal;
+      /* Between words only. */
+      overflow-wrap: normal;
+    }
     /* Level with the text of the buttons that sort. */
     .alone {
       padding: var(--h-space-2) var(--h-space-3);

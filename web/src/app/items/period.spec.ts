@@ -57,7 +57,10 @@ const shown = () => rows().map((r) => r.getAttribute('data-item')!);
 const count = () => clean(page().querySelector('[role="status"]')!);
 const address = () => TestBed.inject(Router).url;
 const header = (title: string) =>
-  [...page().querySelectorAll<HTMLElement>('th button')].find((b) => clean(b).startsWith(title))!;
+  [...page().querySelectorAll<HTMLElement>('button[data-sort]')].find((b) =>
+    clean(b).startsWith(title),
+  )!;
+const rowOf = (marker: Element) => marker.closest<HTMLElement>('.ag-row')!;
 
 describe('the items of a period', () => {
   beforeEach(() => {
@@ -124,14 +127,14 @@ describe('the items of a period', () => {
       ],
     });
     await render(path());
-    const row = clean(rows()[0].closest('tr')!);
+    const row = clean(rowOf(rows()[0]));
     for (const text of [
       'Show the delivery date in the cart',
       '1 h',
-      'Sessions3',
+      '3',
       '$1.50',
       '1 without a cost',
-      'Review rounds2',
+      '2',
       'Merge taken back, 1 handover, 2 conflicts, 1 lost lease',
     ]) {
       expect(row).toContain(text);
@@ -168,31 +171,55 @@ describe('the items of a period', () => {
     },
   );
 
-  it('writes the range of a page with German figures with a German browser', async () => {
-    vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['de-DE']);
-    vi.spyOn(navigator, 'language', 'get').mockReturnValue('de-DE');
+  it('has the columns of an item, and the title as a link to it', async () => {
+    dispatcher.report = report({
+      items: [reportItem({ number: 101, outcome: 'merged', lead_seconds: null, cost_usd: null })],
+    });
+    await render(path());
+    expect([...page().querySelectorAll('button[data-sort]')].map(clean)).toEqual([
+      'Number',
+      'Title',
+      'Repository',
+      'Outcome',
+      'Lead time',
+      'Sessions',
+      'Known cost',
+      'Review rounds',
+    ]);
+    const row = rowOf(rows()[0]);
+    expect(clean(row.querySelector('[col-id="lead"]')!)).toBe('None');
+    expect(clean(row.querySelector('[col-id="cost"]')!)).toBe('missing');
+    expect(row.querySelector('a.title')!.getAttribute('href')).toContain('/items/acme/shop/101');
+  });
+
+  it('has the items without a title last, both ways', async () => {
+    dispatcher.report = report({
+      items: [101, 102].map((number) => reportItem({ number })),
+    });
+    await render(path());
+    const numbers = () => shown().map((key) => Number(key.split('#')[1]));
+    header('Title').click();
+    await settle();
+    expect(numbers()).toEqual([101, 102]);
+    header('Title').click();
+    await settle();
+    expect(numbers()).toEqual([101, 102]);
+  });
+
+  it('has all items in one grid without pages, also from the address of a page', async () => {
     dispatcher.report = report({
       items: Array.from({ length: 1234 }, (_, i) => reportItem({ number: i + 1 })),
     });
-    await render(path());
-    const range = () => clean(page().querySelector('.range')!);
+    await render(`${path()}&page=3`);
 
-    expect(count()).toBe('1.234 items');
-    expect(range()).toBe('1 - 50 of 1.234');
-    // The report of Helix, which writes 1234, is off.
-    expect(page().querySelector('.hx-paginator-report')).toBeNull();
-
-    page().querySelector<HTMLButtonElement>('button[aria-label="Next page"]')!.click();
-    await settle();
-    expect(range()).toBe('51 - 100 of 1.234');
+    expect(count()).toBe('1,234 items');
+    expect(page().querySelector('app-grid')!.classList).toContain('fill');
+    expect(page().querySelector('hx-paginator, .hx-paginator')).toBeNull();
   });
 
   it('opens the item of a row', async () => {
     await render(path({ outcome: 'merged' }));
-    rows()
-      .find((r) => r.getAttribute('data-item') === 'acme/shop#101')!
-      .closest('tr')!
-      .click();
+    rowOf(rows().find((r) => r.getAttribute('data-item') === 'acme/shop#101')!).click();
     // The code of the page of an item is loaded first.
     await vi.dynamicImportSettled();
     await settle();

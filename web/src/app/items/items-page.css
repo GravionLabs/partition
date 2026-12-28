@@ -7,12 +7,12 @@
   min-height: 0;
   overflow-wrap: anywhere;
 }
-/* The list of a period lays itself out. */
-:host.of-period {
-  display: block;
-}
 :host > * {
   flex: none;
+}
+/* The list of a period lays itself out, in what the window leaves it. */
+:host > app-period-items {
+  flex: 1 0 auto;
 }
 /* The grid fills what is left; with no row the message below it has the room. */
 :host > app-grid.fill {
