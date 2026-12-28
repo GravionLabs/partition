@@ -148,6 +148,8 @@ The rule of ADR 0003 stays beside it: an issue that changes what is merged witho
 
 **Note of 2026-12-27, proposed** (#941, [ADR 0017](0017-what-partition-starts-and-merges-without-a-person.md#what-changes-in-other-adrs)): repairs of a red base are also released in a repository that names no protected paths; workflow files stay with a person.
 
+**Note of 2026-12-28** (#1163, [ADR 0019](0019-a-new-product-starts-from-a-template.md)): the template is removed, so `templates/` is no longer in the table or among the paths never merged.
+
 **Preconditions for sessions.** The path rule binds what the dispatcher does. Before step 2:
 
 - workers use a login that is not the owner's; a ruleset lets only the app and the owner update the base and `main`, and that login cannot change the ruleset,

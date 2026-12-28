@@ -80,12 +80,6 @@ func TestAChangeReachesWhatItCanAffect(t *testing.T) {
 		{name: "the linter", files: []string{".golangci.yml"}, web: "none", tests: []string{"scripts/lint"}, exactlyTests: true},
 		// scripts/ is compared with the reference of environment variables.
 		{name: "the baseline of the linter", files: []string{"scripts/lint-baseline.txt"}, web: "none", tests: []string{"docs"}, exactlyTests: true},
-		{name: "a file of a template", files: []string{"templates/cli/go.mod.tmpl"}, web: "none",
-			tests: []string{"docs", "internal/template", "templates"}, exactlyTests: true},
-		{name: "a removed file of a template", files: []string{"templates/cli/gone.tmpl"}, web: "none",
-			tests: []string{"docs", "internal/template"}, exactlyTests: true},
-		{name: "the ADR with the files of a template", files: []string{"docs/adr/0019-a-new-product-starts-from-a-template.md"}, web: "none",
-			tests: []string{"docs", "internal/template", "scripts/complexity"}, exactlyTests: true},
 		{name: "fixtures", files: []string{"testdata/flow/one.json"}, web: "none",
 			tests: []string{"internal/flow"}, exactlyTests: true},
 	} {

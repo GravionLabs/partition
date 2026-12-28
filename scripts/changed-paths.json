@@ -49,7 +49,6 @@
     {"paths": ["docs/issues.md"], "tests": ["internal/github", "internal/dispatcher"], "why": "their tests read its example and its table of lines"},
     {"paths": ["internal/flow/*.go", "internal/github/codehost.go"], "tests": ["docs"], "why": "the reasons of the handover guide are compared with these sources"},
     {"paths": ["internal/dispatcher/*.go", "internal/events/*.go"], "tests": ["docs"], "why": "the class diagram of docs/architecture.md is compared with these sources"},
-    {"paths": ["templates/", "docs/adr/0019-a-new-product-starts-from-a-template.md"], "tests": ["internal/template"], "why": "its test renders the templates, runs the gate of the result and compares the files with the table of the ADR"},
     {"paths": ["skills/"], "tests": ["docs", "cmd/partition"], "why": "links, names and commands of the skill are checked"},
     {"paths": ["site/"], "tests": ["docs"], "why": "tests of docs/ read pages of the site"},
     {"paths": ["site/public/favicon.svg"], "tests": ["internal/web"], "why": "compared with the icon of the web app"},
@@ -72,7 +71,7 @@
     {"paths": ["docs/agents-md-refs/workflows.md", ".github/zizmor.yml", ".gitleaks.toml"], "tests": ["scripts/select"], "why": "a test compares the tools of CI with their configuration and with how that reference for agents runs them"},
     {"paths": ["AGENTS.md"], "tests": ["docs"], "why": "tests of docs/ check its size, its links, the names in it and that it names its reference files"},
     {"paths": ["docs/agents-md-refs/documents.md"], "tests": ["internal/flow"], "why": "a test checks that it names the command that writes the diagrams"},
-    {"paths": [".agents/", "docs/adr/", "deploy/", "templates/", "internal/store/migrations/", "web/src/app/auth/", "web/package.json", "web/package-lock.json", "site/package.json", "site/package-lock.json", "internal/dispatcher/testdata/"], "tests": ["docs"], "why": "a test looks that each protected file is there, also after a move"},
+    {"paths": [".agents/", "docs/adr/", "deploy/", "internal/store/migrations/", "web/src/app/auth/", "web/package.json", "web/package-lock.json", "site/package.json", "site/package-lock.json", "internal/dispatcher/testdata/"], "tests": ["docs"], "why": "a test looks that each protected file is there, also after a move"},
     {"paths": ["scripts/", ".github/"], "tests": ["docs"], "why": "docs/ compares their environment variables with its reference"}
   ],
   "starts": [

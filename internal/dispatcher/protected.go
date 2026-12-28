@@ -30,7 +30,7 @@ var protectedPaths = []string{
 	"internal/github/syncmerge.go", "internal/github/requiredchecks.go", "internal/github/ready.go",
 	"internal/github/tracker.go", "internal/github/own.go", "internal/github/release.go", "internal/dispatcher/issuerelease.go",
 	// The gate and CI.
-	"scripts/verify.sh", "scripts/select", ".github", "templates",
+	"scripts/verify.sh", "scripts/select", ".github",
 	// Access: the sign-in, the tokens, the environment and the guard of a session.
 	"internal/webauth", "internal/pinned", "web/src/app/auth",
 	"internal/github/auth.go", "internal/github/sessiontoken.go", "internal/dispatcher/sessiontoken.go",
@@ -66,9 +66,8 @@ const maxProtectedNamed = 10
 
 // neverMergedPaths are those no Touches: line lets the dispatcher merge a
 // change of: the workflow files, the ADRs that decide the
-// list of protected paths, that list, the gate and the templates, whose workflow
-// files every product made from them runs (ADR 0019).
-var neverMergedPaths = []string{".github/workflows/", "docs/adr/", "internal/dispatcher/protected.go", "scripts/verify.sh", "templates/"}
+// list of protected paths, that list and the gate.
+var neverMergedPaths = []string{".github/workflows/", "docs/adr/", "internal/dispatcher/protected.go", "scripts/verify.sh"}
 
 func neverMerged(name string) bool { return covered(neverMergedPaths, name) }
 
