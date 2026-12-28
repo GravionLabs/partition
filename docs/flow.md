@@ -347,7 +347,7 @@ From v12 on the dispatcher leaves some merges of its own repository to a person,
   | What | Paths |
   | :-- | :-- |
   | merge | the files with the checks of a merge, of a release and of a revert, the required checks, the ready mark and the list itself, in `internal/dispatcher/`, `internal/github/` and `internal/flow/` |
-  | gate and CI | `scripts/verify.sh`, `scripts/select/`, `.github/`, `templates/` |
+  | gate and CI | `scripts/verify.sh`, `scripts/select/`, `.github/` |
   | access | `internal/webauth/`, `internal/pinned/`, `web/src/app/auth/`; the files with the tokens of the GitHub App and of sessions, and with the environment and the guard of a session |
   | machines | `deploy/`, `internal/update/`, `internal/store/migrations/` |
   | dependencies | `go.mod`, `go.sum`, `package.json` and the lock files, in every folder |
@@ -356,7 +356,7 @@ From v12 on the dispatcher leaves some merges of its own repository to a person,
 - **Tests.** A test file (`*_test.go`, `*.spec.ts`) may be added and changed, also in these folders. One that is removed or renamed counts as protected, whatever its path.
 - **The configured paths** of `repositories.<owner/repo>.protected_paths` in `partition.yaml` are protected too, in any repository; in that of partition they add to the list above and take nothing from it.
 - **Covered.** A protected path is merged when the `Touches:` line of the accepted text names it or a directory above it. A name of the whole repository, such as `.`, covers nothing, and there are no patterns. The paths are those of the text at acceptance; a changed text is [accepted anew](issues.md) with its own.
-- **Never merged**, whatever the line says, in partition's repository: workflow files, `docs/adr/`, the file of the list, `scripts/verify.sh` and `templates/`, the files a new product starts from, whose workflow files every such product runs. A configured path of another repository is merged when the line covers it.
+- **Never merged**, whatever the line says, in partition's repository: workflow files, `docs/adr/`, the file of the list and `scripts/verify.sh`. A configured path of another repository is merged when the line covers it.
 - **The files** are read right before the merge, after the check for [workflow files](github-app.md#workflow-files) and from the same pages of GitHub. A renamed file counts with both paths. When the list cannot be read, nothing is merged and the merge is asked for again like a failed call; a list GitHub cuts off goes to a person.
 - **The handover** has the code `protected_path` and names up to ten of the paths ([what to do](handover.md#protected_path)). Once a person has merged the pull request, the item ends as `merged`.
 
