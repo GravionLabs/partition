@@ -48,6 +48,7 @@ func (e *reactEnv) steps() [2]string {
 }
 
 func TestARedBaseIsRepairedByOneItemWhileTheOtherWaits(t *testing.T) {
+	t.Parallel()
 	e := twoWaiting(t)
 	e.checksOf(12, events.ConclusionFailure)
 	e.checksOf(13, events.ConclusionFailure)
@@ -98,6 +99,7 @@ func TestARedBaseIsRepairedByOneItemWhileTheOtherWaits(t *testing.T) {
 
 // Two reactions at the same time ask for the claim, and one gets it.
 func TestTwoItemsAtTheSameTimeGetOneClaim(t *testing.T) {
+	t.Parallel()
 	e := twoWaiting(t)
 	e.checksOf(12, events.ConclusionFailure)
 	e.checksOf(13, events.ConclusionFailure)
@@ -120,6 +122,7 @@ func TestTwoItemsAtTheSameTimeGetOneClaim(t *testing.T) {
 }
 
 func TestADiagnosisOfTheBaseKeepsTheOthersWaiting(t *testing.T) {
+	t.Parallel()
 	e := twoWaiting(t)
 	e.checksOf(12, events.ConclusionFailure)
 	e.checksOf(13, events.ConclusionFailure)
@@ -143,6 +146,7 @@ func TestADiagnosisOfTheBaseKeepsTheOthersWaiting(t *testing.T) {
 }
 
 func TestARepairNoWorkerTookFreesTheBaseWhenItsIssueIsTakenBack(t *testing.T) {
+	t.Parallel()
 	e := twoWaiting(t)
 	e.checksOf(12, events.ConclusionFailure)
 	e.checksOf(13, events.ConclusionFailure)
@@ -159,6 +163,7 @@ func TestARepairNoWorkerTookFreesTheBaseWhenItsIssueIsTakenBack(t *testing.T) {
 
 // What a repair pushes is merged only after a review of exactly that commit.
 func TestWhatARepairPushedIsReviewedBeforeTheMerge(t *testing.T) {
+	t.Parallel()
 	e := newReactEnv(t, ReactorOptions{})
 	review := e.toReview()
 	e.host.FailMerges(errors.New("HTTP 405"), false)
@@ -191,6 +196,7 @@ func TestWhatARepairPushedIsReviewedBeforeTheMerge(t *testing.T) {
 
 // An item that started on version 4 keeps it, and gets no repair.
 func TestAnItemOnV4OnlyWaitsForARedBase(t *testing.T) {
+	t.Parallel()
 	e := newReactEnv(t, ReactorOptions{})
 	if err := e.store.InTx(e.ctx, func(ctx context.Context, tx store.Tx) error {
 		return e.store.PutItem(ctx, tx, store.Item{Ref: ref(7), FlowName: "default", FlowVersion: 4, Step: flow.StepNew})

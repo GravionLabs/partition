@@ -57,6 +57,7 @@ func (e *reactEnv) hook() *hookHost {
 }
 
 func TestAWithdrawnItemStartsNothingAndAnAcceptanceWaitsForItsSession(t *testing.T) {
+	t.Parallel()
 	e := newReactEnv(t, ReactorOptions{})
 	review := e.toReview()
 	e.withdraw()
@@ -92,6 +93,7 @@ func TestAWithdrawnItemStartsNothingAndAnAcceptanceWaitsForItsSession(t *testing
 }
 
 func TestASessionNoWorkerHasTakenIsDropped(t *testing.T) {
+	t.Parallel()
 	e := newReactEnv(t, ReactorOptions{})
 	e.accept()
 	e.react()
@@ -110,6 +112,7 @@ func TestASessionNoWorkerHasTakenIsDropped(t *testing.T) {
 }
 
 func TestAMergeAskedForBeforeAWithdrawalIsNotDone(t *testing.T) {
+	t.Parallel()
 	// The withdrawal reaches the log after the merge was asked for, during the
 	// read right before the call.
 	ready := func(t *testing.T) (*reactEnv, *hookHost, *store.ClaimedJob) {
@@ -175,6 +178,7 @@ func TestAMergeAskedForBeforeAWithdrawalIsNotDone(t *testing.T) {
 
 // An item a person has starts anew when its issue is accepted again.
 func TestANewAcceptanceOfAHandedOverItemStartsItAnew(t *testing.T) {
+	t.Parallel()
 	e := newReactEnv(t, repairOff())
 	e.handOver(flow.RoleReview)
 	e.withdraw()

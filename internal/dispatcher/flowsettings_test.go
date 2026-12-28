@@ -10,6 +10,7 @@ import (
 )
 
 func TestTheLimitsOfAFlowAreReadByOperatorsAndChangedByAdmins(t *testing.T) {
+	t.Parallel()
 	e := settingsEnv(t)
 	admin := e.access("owner", "boss")
 	operator := e.access("guest", "hand")

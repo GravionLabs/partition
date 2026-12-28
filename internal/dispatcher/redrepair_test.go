@@ -33,6 +33,7 @@ func repairNamed(issue string) string {
 }
 
 func TestTheAnswerOfTheTaskOfARedBaseNamesItsRepair(t *testing.T) {
+	t.Parallel()
 	for _, tt := range []struct {
 		name, issue string
 		want        []string
@@ -57,6 +58,7 @@ func TestTheAnswerOfTheTaskOfARedBaseNamesItsRepair(t *testing.T) {
 }
 
 func TestThePromptAsksForTheRepairAndTheStateSaysIt(t *testing.T) {
+	t.Parallel()
 	e := newReactEnv(t, ReactorOptions{TaskPolicy: configured, RedBaseRepos: []string{repo}})
 	e.base(events.BaseRed, headA, 0)
 	e.react()
@@ -69,6 +71,7 @@ func TestThePromptAsksForTheRepairAndTheStateSaysIt(t *testing.T) {
 }
 
 func TestTheTaskOfARedPhaseThatIsOverNamesNoRepair(t *testing.T) {
+	t.Parallel()
 	e := newReactEnv(t, ReactorOptions{TaskPolicy: configured, RedBaseRepos: []string{repo}})
 	red := e.base(events.BaseRed, headA, 0)
 	e.react()
@@ -83,6 +86,7 @@ func TestTheTaskOfARedPhaseThatIsOverNamesNoRepair(t *testing.T) {
 }
 
 func TestARepairSessionOfTheBaseNamesItsRepair(t *testing.T) {
+	t.Parallel()
 	e := twoWaiting(t)
 	e.base(events.BaseRed, headA, 0)
 	e.checksOf(12, events.ConclusionFailure)
@@ -95,6 +99,7 @@ func TestARepairSessionOfTheBaseNamesItsRepair(t *testing.T) {
 }
 
 func TestTheRepairSessionOfARedPhaseThatIsOverNamesNoRepair(t *testing.T) {
+	t.Parallel()
 	e := twoWaiting(t)
 	red := e.base(events.BaseRed, headA, 0)
 	e.checksOf(12, events.ConclusionFailure)
@@ -111,6 +116,7 @@ func TestTheRepairSessionOfARedPhaseThatIsOverNamesNoRepair(t *testing.T) {
 
 // The session of an item may see a red base before the log has its phase.
 func TestARepairSessionStartedBeforeTheRedPhaseIsSeenNamesItsRepair(t *testing.T) {
+	t.Parallel()
 	e := twoWaiting(t)
 	e.checksOf(12, events.ConclusionFailure)
 	e.react()
@@ -124,6 +130,7 @@ func TestARepairSessionStartedBeforeTheRedPhaseIsSeenNamesItsRepair(t *testing.T
 }
 
 func TestARedBaseThatLastsIsToldOnceAndThenItsEnd(t *testing.T) {
+	t.Parallel()
 	e := newNotifyEnv(t)
 	base := func(typ, commit string, after int64) int64 {
 		t.Helper()

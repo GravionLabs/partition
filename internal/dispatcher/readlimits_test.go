@@ -39,6 +39,7 @@ func limitKey(t *testing.T, sub protocol.ReadLimitSubject, name string) protocol
 
 // Each key says who set it: not who changed another key of the same setting.
 func TestTheLimitsSayDefaultsAndWhoSetEachKey(t *testing.T) {
+	t.Parallel()
 	e := settingsEnv(t)
 	admin := e.access("owner", "boss")
 	other := e.access("guest", "boss")
@@ -75,6 +76,7 @@ func TestTheLimitsSayDefaultsAndWhoSetEachKey(t *testing.T) {
 }
 
 func TestTheLimitsNeedARole(t *testing.T) {
+	t.Parallel()
 	e := settingsEnv(t)
 	if status, _ := e.limits(e.access("guest")); status != http.StatusForbidden {
 		t.Errorf("without a role: %d", status)
@@ -82,6 +84,7 @@ func TestTheLimitsNeedARole(t *testing.T) {
 }
 
 func TestTheLimitFieldsOfAPolicyFollowItsFlow(t *testing.T) {
+	t.Parallel()
 	file := fileWithPolicy(t, "flows: {standard: {flow: default}, old: {flow: default, version: 1}}\nroutes: [{policy: standard}]\n")
 	stored, err := file.WithStored(config.Stored{Limits: map[string]protocol.FlowLimits{
 		"old": {Pictures: []string{"web/"}},

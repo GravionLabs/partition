@@ -16,6 +16,7 @@ import (
 // The totals, the trends and the report answer for 90 days. The test names how
 // long each read of such a log takes (go test -v).
 func TestAPeriodOf90DaysIsAnswered(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, readOptions())
 	if err := e.store.CreateUser(e.ctx, "owner"); err != nil {
 		t.Fatal(err)

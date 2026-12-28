@@ -50,6 +50,7 @@ func versionsIn(e *env, typ string) []string {
 }
 
 func TestTheStateShowsTheVersions(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, Options{Version: "0.3.0"})
 	for name, version := range map[string]string{"new": `"0.3.0"`, "behind": `"0.2.0"`, "old": ""} {
 		if status := registerAs(e, e.token("owner", name, repo), version); status != http.StatusOK {
@@ -92,6 +93,7 @@ func TestTheStateShowsTheVersions(t *testing.T) {
 }
 
 func TestAWorkerVersionIsRecordedOncePerChange(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, Options{Version: "0.3.0"})
 	token := e.token("owner", "mac", repo)
 	// An old worker first, then an update, a restart, another update, the same
@@ -108,6 +110,7 @@ func TestAWorkerVersionIsRecordedOncePerChange(t *testing.T) {
 }
 
 func TestRegisterRefusesAVersionThatIsNoShortText(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, Options{})
 	token := e.token("owner", "mac", repo)
 	for name, version := range map[string]string{
@@ -130,6 +133,7 @@ func TestRegisterRefusesAVersionThatIsNoShortText(t *testing.T) {
 }
 
 func TestEachStartRecordsTheVersionOfTheDispatcher(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, Options{Version: "0.3.0"})
 	for range 2 {
 		_, _, _, stop := serve(t, e)

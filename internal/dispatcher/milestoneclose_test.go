@@ -68,6 +68,7 @@ func (e *releaseEnv) unclosed(number int) string {
 }
 
 func TestAReleasedMilestoneIsClosedAndRecorded(t *testing.T) {
+	t.Parallel()
 	e := released(t, true)
 	e.pass()
 	e.closedMilestones(repo + "#3")
@@ -80,6 +81,7 @@ func TestAReleasedMilestoneIsClosedAndRecorded(t *testing.T) {
 }
 
 func TestWhatKeepsAMilestoneOpen(t *testing.T) {
+	t.Parallel()
 	open := doneMilestone(3, commitA)
 	open.Issues[0].Below[0].Closed = false
 	noFeature := doneMilestone(3, commitA)
@@ -129,6 +131,7 @@ func TestWhatKeepsAMilestoneOpen(t *testing.T) {
 }
 
 func TestWithoutAReleaseNoMilestoneIsClosed(t *testing.T) {
+	t.Parallel()
 	e := newMilestoneEnv(t, true)
 	e.host.SetLacking(repo, "")
 	e.host.SetMilestones(repo, doneMilestone(3, commitA))
@@ -137,6 +140,7 @@ func TestWithoutAReleaseNoMilestoneIsClosed(t *testing.T) {
 }
 
 func TestARepositoryWhereAPersonStartsReleasesClosesNoMilestone(t *testing.T) {
+	t.Parallel()
 	e := released(t, false)
 	e.pass()
 	e.closedMilestones()
@@ -146,6 +150,7 @@ func TestARepositoryWhereAPersonStartsReleasesClosesNoMilestone(t *testing.T) {
 }
 
 func TestAPausedMilestoneIsClosedAfterwards(t *testing.T) {
+	t.Parallel()
 	for name, scope := range map[string]string{"instance": "", "repository": repo} {
 		t.Run(name, func(t *testing.T) {
 			e := released(t, true)
@@ -167,6 +172,7 @@ func TestAPausedMilestoneIsClosedAfterwards(t *testing.T) {
 }
 
 func TestAMilestoneOfASwitchedOffRepositoryIsClosedAfterwards(t *testing.T) {
+	t.Parallel()
 	e := released(t, true)
 	on := e.opts
 	e.opts.ReleaseRepos, e.opts.MilestoneRepos = nil, nil
@@ -181,6 +187,7 @@ func TestAMilestoneOfASwitchedOffRepositoryIsClosedAfterwards(t *testing.T) {
 
 // The close asks nothing about who started the release.
 func TestAReleaseStartedByAnyoneClosesItsMilestones(t *testing.T) {
+	t.Parallel()
 	for name, start := range map[string]func(e *releaseEnv){
 		"the milestone": func(e *releaseEnv) { e.host.SetMilestones(repo, doneMilestone(3, commitA)); e.pass() },
 		"another milestone": func(e *releaseEnv) {
@@ -215,6 +222,7 @@ func TestAReleaseStartedByAnyoneClosesItsMilestones(t *testing.T) {
 }
 
 func TestWithAReleaseWorkflowTheMilestoneIsClosedAfterItsRun(t *testing.T) {
+	t.Parallel()
 	e, _, pull := preparedWith(t, flow.ReleaseSettings{ReleaseWorkflow: "release.yml"})
 	e.opts.ReleaseRepos, e.opts.MilestoneRepos = []string{repo}, []string{repo}
 	e.restart()
@@ -238,6 +246,7 @@ func TestWithAReleaseWorkflowTheMilestoneIsClosedAfterItsRun(t *testing.T) {
 }
 
 func TestALateIssueKeepsTheMilestoneOpenUntilItIsReleasedOrMoved(t *testing.T) {
+	t.Parallel()
 	late := func(merged bool) flow.Milestone {
 		m := doneMilestone(3, commitA)
 		issue := flow.MilestoneIssue{Repo: repo, Number: 8}
@@ -276,6 +285,7 @@ func TestALateIssueKeepsTheMilestoneOpenUntilItIsReleasedOrMoved(t *testing.T) {
 }
 
 func TestADoneMilestoneSaysWhyItIsStillOpenAfterAFailedRelease(t *testing.T) {
+	t.Parallel()
 	e := released(t, true)
 	e.ends(flow.StepFailed)
 	e.pass()
@@ -290,6 +300,7 @@ func TestADoneMilestoneSaysWhyItIsStillOpenAfterAFailedRelease(t *testing.T) {
 }
 
 func TestAFailedCloseIsTriedAgainAndHoldsNothingUp(t *testing.T) {
+	t.Parallel()
 	e := released(t, true)
 	// The base holds something new for milestone 4, which starts a release.
 	e.host.SetLacking(repo, "", commitB)
@@ -316,6 +327,7 @@ func TestAFailedCloseIsTriedAgainAndHoldsNothingUp(t *testing.T) {
 }
 
 func TestAMilestoneIsClosedOncePerRelease(t *testing.T) {
+	t.Parallel()
 	e := released(t, true)
 	e.pass()
 	e.restart()

@@ -10,6 +10,7 @@ import (
 )
 
 func TestAPullLogsThatAJobOnFastRunsOnStandard(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, Options{})
 	token := e.worker("owner", "laptop", 1, repo)
 	err := e.store.InTx(e.ctx, func(ctx context.Context, tx store.Tx) error {

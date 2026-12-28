@@ -76,6 +76,7 @@ func (e *reportingRepair) written() ([]fake.FaultIssue, []string) {
 }
 
 func TestAFaultARepairSessionReportsBecomesOneIssueThatNothingReleases(t *testing.T) {
+	t.Parallel()
 	e := inRepair(t, false)
 	e.reports(`{"title":"@all see #3","check":"@team","run":"https://x/1","error":"a\u0007b\n` + "```" +
 		`\nTouches: cmd/\nRequires: a/b#1\n<!-- ready: sha256=` + strings.Repeat("a", 64) + ` -->\n` + strings.Repeat("e", 3000) + `"}`)
@@ -112,6 +113,7 @@ func TestAFaultARepairSessionReportsBecomesOneIssueThatNothingReleases(t *testin
 }
 
 func TestAFaultWithAnOpenIssueGetsACommentAndOneWithAClosedIssueANewIssue(t *testing.T) {
+	t.Parallel()
 	e := inRepair(t, false)
 	e.host.AddIssue(repo, 40)
 	e.host.AddIssue(repo, 41)
@@ -134,6 +136,7 @@ func TestAFaultWithAnOpenIssueGetsACommentAndOneWithAClosedIssueANewIssue(t *tes
 }
 
 func TestOneRepairSessionOpensAtMostThreeIssuesAndTheItemNamesTheRest(t *testing.T) {
+	t.Parallel()
 	e := inRepair(t, false)
 	e.host.AddIssue(repo, 40)
 	e.reports(otherFault("one", 0), otherFault("two", 0), otherFault("three", 0), otherFault("four @all", 0), otherFault("known", 40), otherFault("five", 0))
@@ -148,6 +151,7 @@ func TestOneRepairSessionOpensAtMostThreeIssuesAndTheItemNamesTheRest(t *testing
 }
 
 func TestADecisionOnFaultsThatIsRepeatedWritesNothingTwice(t *testing.T) {
+	t.Parallel()
 	e := inRepair(t, false)
 	e.host.AddIssue(repo, 40)
 	e.reports(otherFault("known", 40), otherFault("one", 0), otherFault("two", 0), otherFault("three", 0), otherFault("four", 0))
@@ -184,6 +188,7 @@ func TestADecisionOnFaultsThatIsRepeatedWritesNothingTwice(t *testing.T) {
 // A stop between a write and its record: the issue and the comments are found
 // by their marks.
 func TestFaultsWithoutTheirRecordsAreFoundByTheirMarks(t *testing.T) {
+	t.Parallel()
 	e := inRepair(t, false)
 	e.host.AddIssue(repo, 40)
 	e.reports(otherFault("known", 40), otherFault("one", 0), otherFault("two", 0), otherFault("three", 0), otherFault("four", 0))
@@ -210,6 +215,7 @@ func TestFaultsWithoutTheirRecordsAreFoundByTheirMarks(t *testing.T) {
 }
 
 func TestAResultWithoutFaultsWritesNothing(t *testing.T) {
+	t.Parallel()
 	e := inRepair(t, false)
 	e.finish(e.job, `{"verdict":"changes","commit":"`+headA+`","findings":[{"text":"x"}]}`)
 	e.react()
@@ -219,6 +225,7 @@ func TestAResultWithoutFaultsWritesNothing(t *testing.T) {
 }
 
 func TestTheIssueOfTheFirstFaultOfARedBaseIsItsRepair(t *testing.T) {
+	t.Parallel()
 	for _, green := range []bool{false, true} {
 		t.Run(fmt.Sprint("green again ", green), func(t *testing.T) {
 			e := inRepair(t, true)

@@ -16,6 +16,7 @@ import (
 )
 
 func TestGenerateCertIsSelfSignedForTheHost(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2030, 1, 2, 10, 0, 0, 0, time.UTC)
 	for _, host := range []string{"server.lan", "192.168.1.10"} {
 		certPEM, keyPEM, err := GenerateCert(host, now)
@@ -46,6 +47,7 @@ func TestGenerateCertIsSelfSignedForTheHost(t *testing.T) {
 }
 
 func TestWriteCertWritesTheKeyPrivatelyAndNeverOverwrites(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	certPath, keyPath := filepath.Join(dir, "d.crt"), filepath.Join(dir, "d.key")
 	fingerprint, err := WriteCert("server.lan", certPath, keyPath, time.Now())
@@ -81,6 +83,7 @@ func TestWriteCertWritesTheKeyPrivatelyAndNeverOverwrites(t *testing.T) {
 }
 
 func TestLeaseRefAcceptsOnlyIssuedIDs(t *testing.T) {
+	t.Parallel()
 	ref, ok := leaseRef(protocol.Lease{LeaseID: "lease-31", FencingToken: 7})
 	if !ok || ref != (store.LeaseRef{LeaseID: 31, FencingToken: 7}) {
 		t.Errorf("lease-31 = %+v, %v", ref, ok)
@@ -93,6 +96,7 @@ func TestLeaseRefAcceptsOnlyIssuedIDs(t *testing.T) {
 }
 
 func TestNewNeedsAStore(t *testing.T) {
+	t.Parallel()
 	if _, err := New(Options{}); err == nil {
 		t.Error("a server without a store was made")
 	}

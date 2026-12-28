@@ -135,6 +135,7 @@ func (e *proposeEnv) skipped(part string) {
 }
 
 func TestAProposalIsWrittenFromTheTemplateAndReleasesNothing(t *testing.T) {
+	t.Parallel()
 	e := newProposeEnv(t, ReactorOptions{})
 	if err := e.tracker.AcceptTouching(e.ctx, store.ItemRef{Repo: repo, Number: 7}, "internal/flow/", "docs/flow.md"); err != nil {
 		t.Fatal(err)
@@ -191,6 +192,7 @@ func TestAProposalIsWrittenFromTheTemplateAndReleasesNothing(t *testing.T) {
 }
 
 func TestTheFreeTextIsCut(t *testing.T) {
+	t.Parallel()
 	long := strings.Repeat("ä", proposalText+10)
 	if got := quotedText(long, proposalText); got != strings.Repeat("ä", proposalText)+" [cut]" {
 		t.Errorf("%d characters", len([]rune(got)))
@@ -198,6 +200,7 @@ func TestTheFreeTextIsCut(t *testing.T) {
 }
 
 func TestAFingerprintIsProposedOnceAndADeclinedOneNever(t *testing.T) {
+	t.Parallel()
 	e := newProposeEnv(t, ReactorOptions{})
 	e.report(entryJSON("fault", "one", "t", e.handedOver(7, "two reviews approved #7 without showing it; first: a")))
 	first := e.created(1)[0]
@@ -214,6 +217,7 @@ func TestAFingerprintIsProposedOnceAndADeclinedOneNever(t *testing.T) {
 }
 
 func TestADeclinedRedPhaseHoldsForThatPhaseOnly(t *testing.T) {
+	t.Parallel()
 	e := newProposeEnv(t, ReactorOptions{})
 	red := e.red("test")
 	e.report(entryJSON("fault", "red", "t", red))
@@ -229,6 +233,7 @@ func TestADeclinedRedPhaseHoldsForThatPhaseOnly(t *testing.T) {
 }
 
 func TestADeclinedFailedCheckDoesNotSilenceARedBase(t *testing.T) {
+	t.Parallel()
 	e := newProposeEnv(t, ReactorOptions{})
 	failed := e.event(events.SourceGitHub, events.ChecksCompleted, nil,
 		map[string]any{"failed_checks": []events.FailedCheck{{Name: "test"}}})
@@ -241,6 +246,7 @@ func TestADeclinedFailedCheckDoesNotSilenceARedBase(t *testing.T) {
 
 // The reasons as the flows write them, with another commit each time.
 func TestTheCommitOfAHandoverIsNotPartOfItsFingerprint(t *testing.T) {
+	t.Parallel()
 	const one, two = "1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b", "fedcba9876543210fedcba9876543210fedcba98"
 	for _, reason := range []string{
 		"the checks of %s did not finish within 30 minutes",
@@ -262,6 +268,7 @@ func TestTheCommitOfAHandoverIsNotPartOfItsFingerprint(t *testing.T) {
 }
 
 func TestAProposalWhoseMarkAPersonRemovedIsStillKnown(t *testing.T) {
+	t.Parallel()
 	e := newProposeEnv(t, ReactorOptions{})
 	red := e.red("test")
 	e.report(entryJSON("fault", "a", "t", red))
@@ -282,6 +289,7 @@ func TestAProposalWhoseMarkAPersonRemovedIsStillKnown(t *testing.T) {
 }
 
 func TestACompletedRedPhaseIsProposedAgainForALaterOne(t *testing.T) {
+	t.Parallel()
 	e := newProposeEnv(t, ReactorOptions{})
 	red := e.red("test")
 	e.report(entryJSON("fault", "red", "t", red))
@@ -303,6 +311,7 @@ func TestACompletedRedPhaseIsProposedAgainForALaterOne(t *testing.T) {
 }
 
 func TestACompletedProposalIsProposedAgainOnlyFromANewVersion(t *testing.T) {
+	t.Parallel()
 	e := newProposeEnv(t, ReactorOptions{})
 	started := func(version string) {
 		e.event(store.SourceDispatcher, store.EventDispatcherStarted, nil, map[string]string{"version": version})
@@ -321,6 +330,7 @@ func TestACompletedProposalIsProposedAgainOnlyFromANewVersion(t *testing.T) {
 }
 
 func TestNothingIsWrittenForARedPhaseATaskHandles(t *testing.T) {
+	t.Parallel()
 	e := newProposeEnv(t, ReactorOptions{RedBaseRepos: []string{repo}})
 	red := e.red("test")
 	e.react()
@@ -338,6 +348,7 @@ func (e *proposeEnv) green() {
 }
 
 func TestNothingIsWrittenForAHandoverOfARedPhaseATaskHandles(t *testing.T) {
+	t.Parallel()
 	for _, reason := range []string{
 		redHandover,
 		"the checks of " + headA + " failed, and the checks of the base main were red too and have not turned green; last: x",
@@ -355,6 +366,7 @@ func TestNothingIsWrittenForAHandoverOfARedPhaseATaskHandles(t *testing.T) {
 }
 
 func TestAHandoverAfterTheBaseTurnedGreenIsOfThePhaseOfItsRepairSession(t *testing.T) {
+	t.Parallel()
 	e := newProposeEnv(t, ReactorOptions{RedBaseRepos: []string{repo}})
 	e.red("test")
 	e.react()
@@ -368,6 +380,7 @@ func TestAHandoverAfterTheBaseTurnedGreenIsOfThePhaseOfItsRepairSession(t *testi
 }
 
 func TestADeclinedRedHandoverHoldsForItsPhaseOnly(t *testing.T) {
+	t.Parallel()
 	e := newProposeEnv(t, ReactorOptions{})
 	e.red("test")
 	e.report(entryJSON("fault", "a", "t", e.handedOver(7, redHandover)))
@@ -383,6 +396,7 @@ func TestADeclinedRedHandoverHoldsForItsPhaseOnly(t *testing.T) {
 }
 
 func TestNothingIsWrittenForACriterionThatHasAnIssue(t *testing.T) {
+	t.Parallel()
 	e := newProposeEnv(t, ReactorOptions{})
 	e.event(events.SourceGitHub, events.DefectReported, nil, events.Defect{Repo: repo, Issue: 40, Item: 7})
 	e.report(entryJSON("fault", "criterion", "t", e.handedOver(7, "stuck")))
@@ -391,6 +405,7 @@ func TestNothingIsWrittenForACriterionThatHasAnIssue(t *testing.T) {
 }
 
 func TestAFailedWriteIsTriedAgainAndGivesOneIssue(t *testing.T) {
+	t.Parallel()
 	e := newProposeEnv(t, ReactorOptions{})
 	e.tracker.Fail(errors.New("down"))
 	e.report(entryJSON("fault", "a", "t", e.handedOver(7, "stuck")))
@@ -403,6 +418,7 @@ func TestAFailedWriteIsTriedAgainAndGivesOneIssue(t *testing.T) {
 }
 
 func TestAStopBetweenTheWriteAndItsRecordWritesNoSecondProposal(t *testing.T) {
+	t.Parallel()
 	e := newProposeEnv(t, ReactorOptions{})
 	e.issues.cut = true
 	e.report(entryJSON("fault", "a", "t", e.handedOver(7, "stuck")))
@@ -427,6 +443,7 @@ type endedLabels struct {
 func (r endedLabels) ProposalLabels(repo string) []string { return r.file.ProposalLabels(repo) }
 
 func TestAProposalUnderTheOldNameIsFoundUntilTheChangeoverEnds(t *testing.T) {
+	t.Parallel()
 	for name, c := range map[string]struct {
 		ended bool
 		asked []string
@@ -454,12 +471,14 @@ func TestAProposalUnderTheOldNameIsFoundUntilTheChangeoverEnds(t *testing.T) {
 }
 
 func TestWithoutTheSettingThereIsNoProposal(t *testing.T) {
+	t.Parallel()
 	e := newProposeEnv(t, ReactorOptions{ProposalRepos: []string{"acme/other"}})
 	e.report(entryJSON("fault", "a", "t", e.handedOver(7, "stuck")))
 	e.created(0)
 }
 
 func TestWithTenOpenProposalsNoObservationStarts(t *testing.T) {
+	t.Parallel()
 	e := newProposeEnv(t, ReactorOptions{})
 	open := func(number int) {
 		e.event(store.SourceDispatcher, events.ProposalWritten, nil, proposalRecord{Repo: repo, Issue: number})
@@ -483,6 +502,7 @@ func TestWithTenOpenProposalsNoObservationStarts(t *testing.T) {
 }
 
 func TestWithTheSettingOffClosedProposalsLetAnObservationStart(t *testing.T) {
+	t.Parallel()
 	e := newProposeEnv(t, ReactorOptions{ProposalRepos: []string{"acme/other"}})
 	e.report(entryJSON("fault", "a", "t", e.handedOver(7, "stuck")))
 	// Written while the setting was on; one repository is no longer configured.
@@ -512,6 +532,7 @@ func TestWithTheSettingOffClosedProposalsLetAnObservationStart(t *testing.T) {
 }
 
 func TestAClosedProposalIsRecorded(t *testing.T) {
+	t.Parallel()
 	e := newProposeEnv(t, ReactorOptions{})
 	e.report(entryJSON("fault", "a", "t", e.handedOver(7, "stuck")))
 	p := e.created(1)[0]
@@ -524,6 +545,7 @@ func TestAClosedProposalIsRecorded(t *testing.T) {
 }
 
 func TestAProposalNamesTheConfiguredProtectedPaths(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		path   string
 		listed []string

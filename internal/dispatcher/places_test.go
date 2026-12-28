@@ -14,6 +14,7 @@ import (
 // The state gives each waiting job its place by the rules of the dispatcher for
 // the items in work, and names what a job is behind for its overlap.
 func TestTheStateHasThePlacesOfTheWaitingJobs(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, readOptions())
 	e.worker("owner", "mac", 2, repo)
 	for number, paths := range map[int][]string{1: {"a/"}, 2: {"a/b.go"}, 3: {"c/"}} {

@@ -15,6 +15,7 @@ import (
 )
 
 func TestARunningDispatcherFollowsTheRepositoriesOfTheStore(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, Options{})
 	e.token("owner", "mac", repo)
 	e.token("guest", "server", repo)

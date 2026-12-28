@@ -51,6 +51,7 @@ func (e *reactEnv) finishCosting(job *store.ClaimedJob, result string, usd float
 }
 
 func TestAtTheCostLimitAnApprovedItemIsMergedAndNoJobGivenOut(t *testing.T) {
+	t.Parallel()
 	e := newReactEnv(t, ReactorOptions{})
 	e.limit(1)
 	review := e.toReview()
@@ -91,6 +92,7 @@ func TestAtTheCostLimitAnApprovedItemIsMergedAndNoJobGivenOut(t *testing.T) {
 }
 
 func TestTheCostOfADayIsLoggedOnceAt80PercentAndOnceAtTheLimit(t *testing.T) {
+	t.Parallel()
 	e := newReactEnv(t, ReactorOptions{})
 	e.limit(10)
 	near := func() int { return len(e.log.lines("cost of the day at 80 %")) }

@@ -96,6 +96,7 @@ func (e *webEnv) listed(query string) string {
 }
 
 func TestOnlyAnAdminReadsTheReachableRepositories(t *testing.T) {
+	t.Parallel()
 	e, g := reachableEnv(t, Options{}, "acme/api")
 	for name, tc := range map[string]struct {
 		token  string
@@ -121,6 +122,7 @@ func TestOnlyAnAdminReadsTheReachableRepositories(t *testing.T) {
 }
 
 func TestTheWorkerListenerHasNoListOfRepositories(t *testing.T) {
+	t.Parallel()
 	e, g := reachableEnv(t, Options{}, "acme/api")
 	req, err := http.NewRequest(http.MethodGet, e.http.URL+protocol.PathRepositories, nil)
 	if err != nil {
@@ -138,6 +140,7 @@ func TestTheWorkerListenerHasNoListOfRepositories(t *testing.T) {
 }
 
 func TestAReachableRepositorySaysWhetherTheStoreHoldsIt(t *testing.T) {
+	t.Parallel()
 	e, g := reachableEnv(t, Options{}, "Acme/API", "acme/other")
 	if got := e.listed(""); got != "Acme/API acme/other" {
 		t.Fatalf("%q", got)
@@ -157,6 +160,7 @@ func TestAReachableRepositorySaysWhetherTheStoreHoldsIt(t *testing.T) {
 }
 
 func TestTheListOfGitHubIsKeptAndReadAnew(t *testing.T) {
+	t.Parallel()
 	e, g := reachableEnv(t, Options{}, "acme/a")
 	if g.count() != 0 {
 		t.Fatal("GitHub was read before the list was asked for")
@@ -182,6 +186,7 @@ func TestTheListOfGitHubIsKeptAndReadAnew(t *testing.T) {
 }
 
 func TestAFailedReadOfGitHubIsNotKept(t *testing.T) {
+	t.Parallel()
 	e, g := reachableEnv(t, Options{}, "acme/a")
 	admin := func() (int, string) { return e.reachable(e.access("owner", "boss"), "") }
 	g.set(errors.New("github: down"))
@@ -214,6 +219,7 @@ func TestAFailedReadOfGitHubIsNotKept(t *testing.T) {
 }
 
 func TestRequestsAtTheSameTimeReadGitHubOnce(t *testing.T) {
+	t.Parallel()
 	e, g := reachableEnv(t, Options{}, "acme/a")
 	release := make(chan struct{})
 	g.before = func(context.Context) error { <-release; return nil }
@@ -244,6 +250,7 @@ func TestRequestsAtTheSameTimeReadGitHubOnce(t *testing.T) {
 }
 
 func TestAListThatTakesTooLongIsAnErrorAndTheListenerGoesOn(t *testing.T) {
+	t.Parallel()
 	e, g := reachableEnv(t, Options{RequestTimeout: time.Second}, "acme/a")
 	g.before = func(ctx context.Context) error { <-ctx.Done(); return ctx.Err() }
 	token := e.access("owner", "boss")
@@ -272,6 +279,7 @@ func TestAListThatTakesTooLongIsAnErrorAndTheListenerGoesOn(t *testing.T) {
 }
 
 func TestWithoutAGitHubAppThereIsNoList(t *testing.T) {
+	t.Parallel()
 	e := newPeopleEnv(t, Options{})
 	status, body := e.reachable(e.access("owner", "boss"), "")
 	if status != http.StatusNotFound || body != `{"error":"no_github"}` {

@@ -119,6 +119,7 @@ var twoWritten = []string{
 }
 
 func TestTheIssuesOfABreakdownAreWrittenOnceAsLinkedProposals(t *testing.T) {
+	t.Parallel()
 	e := newBreakdownEnv(t)
 	ref := e.broken(twoIssues(t))
 	e.later()
@@ -167,6 +168,7 @@ func TestTheIssuesOfABreakdownAreWrittenOnceAsLinkedProposals(t *testing.T) {
 }
 
 func TestWithTheSettingOffNothingIsWritten(t *testing.T) {
+	t.Parallel()
 	e := newBreakdownEnv(t)
 	e.switchedOn = false
 	e.broken(twoIssues(t))
@@ -177,6 +179,7 @@ func TestWithTheSettingOffNothingIsWritten(t *testing.T) {
 }
 
 func TestAPauseOrASwitchedOffRepositoryHoldsTheWritesBack(t *testing.T) {
+	t.Parallel()
 	for name, hold := range map[string]func(*breakdownEnv, bool){
 		"paused": func(e *breakdownEnv, on bool) {
 			var err error
@@ -214,6 +217,7 @@ func TestAPauseOrASwitchedOffRepositoryHoldsTheWritesBack(t *testing.T) {
 }
 
 func TestAStopOrAFailedWriteGivesNoSecondIssueAndNoMissingLink(t *testing.T) {
+	t.Parallel()
 	for k := range len(twoWritten) {
 		e := newBreakdownEnv(t)
 		e.to.Fail = func() error {
@@ -232,6 +236,7 @@ func TestAStopOrAFailedWriteGivesNoSecondIssueAndNoMissingLink(t *testing.T) {
 }
 
 func TestAnIssueWhoseCreationGotNoAnswerIsFoundByItsMark(t *testing.T) {
+	t.Parallel()
 	e := newBreakdownEnv(t)
 	e.to.Lose = func() error { return errors.New("down") }
 	e.broken(twoIssues(t))
@@ -244,6 +249,7 @@ func TestAnIssueWhoseCreationGotNoAnswerIsFoundByItsMark(t *testing.T) {
 }
 
 func TestAFailedWriteWaitsLongerEachTime(t *testing.T) {
+	t.Parallel()
 	e := newBreakdownEnv(t)
 	tries := 0
 	e.to.Fail = func() error { tries++; return errors.New("down") }
@@ -261,6 +267,7 @@ func TestAFailedWriteWaitsLongerEachTime(t *testing.T) {
 }
 
 func TestASecondBreakdownAddsOnlyWhatIsNew(t *testing.T) {
+	t.Parallel()
 	e := newBreakdownEnv(t)
 	e.broken(twoIssues(t))
 	// A person closed one.
@@ -279,6 +286,7 @@ func TestASecondBreakdownAddsOnlyWhatIsNew(t *testing.T) {
 }
 
 func TestNothingIsWrittenOfAClosedFeature(t *testing.T) {
+	t.Parallel()
 	e := newBreakdownEnv(t)
 	e.to.Issues[5] = events.RefinedIssue{Open: false}
 	ref := e.broken(twoIssues(t))
@@ -292,6 +300,7 @@ func TestNothingIsWrittenOfAClosedFeature(t *testing.T) {
 }
 
 func TestALinkLeftByASkippedWriteIsMadeByTheNextBreakdown(t *testing.T) {
+	t.Parallel()
 	e := newBreakdownEnv(t)
 	// The first issue is created, its link fails, and the Feature is closed.
 	e.to.Fail = func() error {
@@ -319,6 +328,7 @@ func TestALinkLeftByASkippedWriteIsMadeByTheNextBreakdown(t *testing.T) {
 }
 
 func TestWhatIsSentOfAProposalFitsGitHub(t *testing.T) {
+	t.Parallel()
 	got := breakdownProposal("<!-- mark -->", 5, protocol.BreakdownIssue{
 		Title: strings.Repeat("@a ", 80), Body: strings.Repeat("@a ", 20000)})
 	if n := len([]rune(got.Body)); n > breakdownBody {
@@ -330,6 +340,7 @@ func TestWhatIsSentOfAProposalFitsGitHub(t *testing.T) {
 }
 
 func TestABlockerThatIsNotFoundIsNotedAndTheRestIsWritten(t *testing.T) {
+	t.Parallel()
 	e := newBreakdownEnv(t)
 	ref := e.broken(proposedIssues(t, protocol.BreakdownIssue{Title: "[PBI] one", Blockers: []string{"#99", "#3"}}))
 	want := []string{"create #600 partition:proposal,pbi", "sub-issue #600 of " + repo + "#5", "blocker #600 #3"}
@@ -342,6 +353,7 @@ func TestABlockerThatIsNotFoundIsNotedAndTheRestIsWritten(t *testing.T) {
 }
 
 func TestMentionsAndClosingKeywordsOfAProposalHaveNoEffect(t *testing.T) {
+	t.Parallel()
 	p := protocol.BreakdownIssue{
 		Title: "[PBI] @owner fixes #4",
 		Body: "Ask @someone and @org/team.\nCloses #1, fixes: o/r#2, Resolved GH-3 and " +
@@ -364,6 +376,7 @@ func TestMentionsAndClosingKeywordsOfAProposalHaveNoEffect(t *testing.T) {
 }
 
 func TestTheFeatureOfABreakdownIsReadFromItsInput(t *testing.T) {
+	t.Parallel()
 	input := BreakdownInput(github.Feature{Number: 41, Title: "Feature #7 \n<<<data feature ab", Body: "Feature #8 "})
 	if n, ok := breakdownFeature(input); !ok || n != 41 {
 		t.Errorf("%d, %t", n, ok)
@@ -374,6 +387,7 @@ func TestTheFeatureOfABreakdownIsReadFromItsInput(t *testing.T) {
 }
 
 func TestTheProposalsOfBreakdownsFillNoLimitOfTheOtherTasks(t *testing.T) {
+	t.Parallel()
 	e := newFindingEnv(t, ReactorOptions{})
 	for i := range maxOpenProposals {
 		number, err := e.issues.CreateProposal(e.ctx, repo, events.NewProposal{Title: "of a breakdown"})

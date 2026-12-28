@@ -152,6 +152,7 @@ func at(text string) func(*config.Repo) {
 func onLabel(r *config.Repo) { r.RefineOnLabel = true }
 
 func TestARefineRunStartsOnceADayAtItsTime(t *testing.T) {
+	t.Parallel()
 	// 12:00 in Berlin is 11:00 UTC in January.
 	e := newScheduleEnv(t, at("12:00 Europe/Berlin"))
 	e.wantShow("Next run: 2030-01-02 12:00 CET, by refine_at")
@@ -185,6 +186,7 @@ func (e *scheduleEnv) refineTasks() int {
 }
 
 func TestADayWithoutAnIssueToTakeStartsNoRunLater(t *testing.T) {
+	t.Parallel()
 	e := newScheduleEnv(t, at("11:00 UTC"))
 	e.to(0, 11, 0)
 	e.source = issues{labeled(3, "pbi")}
@@ -199,6 +201,7 @@ func TestADayWithoutAnIssueToTakeStartsNoRunLater(t *testing.T) {
 }
 
 func TestAMissedTimeOfTheSameDayIsMadeUpForOnceAndMissedDaysAreNot(t *testing.T) {
+	t.Parallel()
 	e := newScheduleEnv(t, at("11:00 UTC"), labeled(3, "pbi"))
 	// The dispatcher is stopped over three times of refine_at.
 	e.to(2, 17, 0)
@@ -219,6 +222,7 @@ func TestAMissedTimeOfTheSameDayIsMadeUpForOnceAndMissedDaysAreNot(t *testing.T)
 }
 
 func TestATimeSetAfterItPassedStartsTheNextDay(t *testing.T) {
+	t.Parallel()
 	e := newScheduleEnv(t, at("09:00 UTC"), labeled(3, "pbi"))
 	e.react()
 	if e.runs() != 0 {
@@ -232,6 +236,7 @@ func TestATimeSetAfterItPassedStartsTheNextDay(t *testing.T) {
 }
 
 func TestLabelsSetOneAfterTheOtherGoIntoOneRun(t *testing.T) {
+	t.Parallel()
 	e := newScheduleEnv(t, func(r *config.Repo) { onLabel(r); at("12:00 UTC")(r) })
 	e.wantShow("Next run: 2030-01-02 12:00 UTC, by refine_at", "A refine label set before then starts one")
 	e.change(func(r *config.Repo) { r.RefineAt = nil })
@@ -260,6 +265,7 @@ func TestLabelsSetOneAfterTheOtherGoIntoOneRun(t *testing.T) {
 }
 
 func TestALabelThatIsNotTakenIsDoneWith(t *testing.T) {
+	t.Parallel()
 	e := newScheduleEnv(t, onLabel, labeled(3, "feature"))
 	e.to(0, 10, 1)
 	e.label(3)
@@ -276,6 +282,7 @@ func TestALabelThatIsNotTakenIsDoneWith(t *testing.T) {
 }
 
 func TestALabelThatARunOfAPersonCoversStartsNothing(t *testing.T) {
+	t.Parallel()
 	e := newScheduleEnv(t, onLabel, labeled(3, "pbi"))
 	e.to(0, 10, 1)
 	e.label(3)
@@ -291,6 +298,7 @@ func TestALabelThatARunOfAPersonCoversStartsNothing(t *testing.T) {
 }
 
 func TestADiscardedRunIsNotStartedAgainForAnIssueItLeftOut(t *testing.T) {
+	t.Parallel()
 	e := newScheduleEnv(t, onLabel, labeled(3, "pbi"), labeled(4, "feature"))
 	e.to(0, 10, 1)
 	e.label(3)
@@ -304,6 +312,7 @@ func TestADiscardedRunIsNotStartedAgainForAnIssueItLeftOut(t *testing.T) {
 }
 
 func TestARunOfNamedIssuesLeavesTheLabelsOfTheOthers(t *testing.T) {
+	t.Parallel()
 	e := newScheduleEnv(t, onLabel, labeled(3, "pbi"), labeled(9, "pbi"))
 	e.to(0, 10, 1)
 	e.label(3)
@@ -350,6 +359,7 @@ var blockers = []struct {
 }
 
 func TestARunByLabelThatIsHeldBackStartsOnceThatIsOver(t *testing.T) {
+	t.Parallel()
 	for _, b := range blockers {
 		t.Run(b.name, func(t *testing.T) {
 			e := newScheduleEnv(t, onLabel, labeled(3, "pbi"), labeled(9, "pbi"))
@@ -372,6 +382,7 @@ func TestARunByLabelThatIsHeldBackStartsOnceThatIsOver(t *testing.T) {
 }
 
 func TestARunByTimeThatIsHeldBackWaitsForItsNextDay(t *testing.T) {
+	t.Parallel()
 	for _, b := range blockers {
 		t.Run(b.name, func(t *testing.T) {
 			e := newScheduleEnv(t, at("11:00 UTC"), labeled(3, "pbi"), labeled(9, "pbi"))
@@ -393,6 +404,7 @@ func TestARunByTimeThatIsHeldBackWaitsForItsNextDay(t *testing.T) {
 }
 
 func TestALabelSetBeforeRunsStartAfterLabelsStartsNothingByItself(t *testing.T) {
+	t.Parallel()
 	e := newScheduleEnv(t, func(*config.Repo) {}, labeled(3, "pbi"), labeled(4, "pbi"))
 	e.label(3)
 	e.wantShow("Next run: none by itself; refine_at is not set and refine_on_label is off.")
@@ -424,6 +436,7 @@ func TestALabelSetBeforeRunsStartAfterLabelsStartsNothingByItself(t *testing.T) 
 }
 
 func TestARunThatCannotBeReadIsTriedAgainLater(t *testing.T) {
+	t.Parallel()
 	e := newScheduleEnv(t, at("11:00 UTC"), labeled(3, "pbi"))
 	failing := &failingSource{}
 	e.reactor.refine = failing

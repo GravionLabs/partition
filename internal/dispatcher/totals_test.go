@@ -62,6 +62,7 @@ func (e *env) mergedItem(ref store.ItemRef) {
 }
 
 func TestTheTotalsAreOfWhatTheReaderMaySee(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, readOptions())
 	for _, user := range []string{"owner", "guest"} {
 		if err := e.store.CreateUser(e.ctx, user); err != nil {
@@ -126,6 +127,7 @@ func TestTheTotalsAreOfWhatTheReaderMaySee(t *testing.T) {
 }
 
 func TestAPeriodOfTheTotalsIsAtMost90Days(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, readOptions())
 	if err := e.store.CreateUser(e.ctx, "owner"); err != nil {
 		t.Fatal(err)
@@ -153,6 +155,7 @@ func TestAPeriodOfTheTotalsIsAtMost90Days(t *testing.T) {
 }
 
 func TestASignedInPersonReadsTheirTotals(t *testing.T) {
+	t.Parallel()
 	e := newWebEnv(t)
 	if err := e.store.CreateUser(e.ctx, "alice"); err != nil {
 		t.Fatal(err)
@@ -168,6 +171,7 @@ func TestASignedInPersonReadsTheirTotals(t *testing.T) {
 }
 
 func TestManyRequestsStartTheWorkOnce(t *testing.T) {
+	t.Parallel()
 	var cache totalsCache
 	var works atomic.Int32
 	now := func() time.Time { return start }

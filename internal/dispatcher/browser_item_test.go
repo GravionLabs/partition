@@ -11,6 +11,7 @@ import (
 // content panel of the item page, and the flow is fitted to it anew unless the
 // person moved the view. It needs what browser_demo_test.go needs.
 func TestTheDiagramFillsTheItemPage(t *testing.T) {
+	t.Parallel()
 	b := newDemoBrowser(t)
 	b.media("light", "reduce")
 	window := func(width, height int) {
@@ -85,6 +86,7 @@ func TestTheDiagramFillsTheItemPage(t *testing.T) {
 // the pointer reaches it, and the tooltip itself needs nothing the content
 // security policy of the app refuses. It needs what browser_demo_test.go needs.
 func TestAStepOfTheDiagramHasATooltip(t *testing.T) {
+	t.Parallel()
 	b := newDemoBrowser(t)
 	b.media("light", "reduce")
 	b.viewport(1440)

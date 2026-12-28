@@ -57,6 +57,7 @@ func takenBack(t *testing.T) (*reactEnv, *blockedSource) {
 }
 
 func TestAReleasedHandoverThatWaitsForABlockerLosesItsLabelWithoutAComment(t *testing.T) {
+	t.Parallel()
 	e, source := takenBack(t)
 	comments := e.comments()
 
@@ -72,6 +73,7 @@ func TestAReleasedHandoverThatWaitsForABlockerLosesItsLabelWithoutAComment(t *te
 }
 
 func TestAHandoverThatNoLongerWaitsOnlyForBlockersGetsItsLabelAgain(t *testing.T) {
+	t.Parallel()
 	e, source := takenBack(t)
 	comments := e.comments()
 
@@ -92,6 +94,7 @@ func TestAHandoverThatNoLongerWaitsOnlyForBlockersGetsItsLabelAgain(t *testing.T
 }
 
 func TestAnUnreadRepositoryDoesNotBringTheLabelBack(t *testing.T) {
+	t.Parallel()
 	e, source := takenBack(t)
 	source.blockers = []string{repo + "#3"}
 	e.react()
@@ -110,6 +113,7 @@ func TestAnUnreadRepositoryDoesNotBringTheLabelBack(t *testing.T) {
 }
 
 func TestAHandoverForAnotherReasonStaysWhenItsIssueHasABlocker(t *testing.T) {
+	t.Parallel()
 	source := &blockedSource{blockers: []string{repo + "#3"}}
 	opts := repairOff()
 	opts.BlockedOf = source.of
@@ -126,6 +130,7 @@ func TestAHandoverForAnotherReasonStaysWhenItsIssueHasABlocker(t *testing.T) {
 }
 
 func TestAReleasedHandoverStartsAnewOnceItIsAccepted(t *testing.T) {
+	t.Parallel()
 	e, source := takenBack(t)
 	source.blockers = []string{repo + "#3"}
 	e.react()
@@ -143,6 +148,7 @@ func TestAReleasedHandoverStartsAnewOnceItIsAccepted(t *testing.T) {
 }
 
 func TestAClosedIssueThatWaitedForABlockerIsNotMarkedAgain(t *testing.T) {
+	t.Parallel()
 	e, source := takenBack(t)
 	source.blockers = []string{repo + "#3"}
 	e.react()
@@ -158,6 +164,7 @@ func TestAClosedIssueThatWaitedForABlockerIsNotMarkedAgain(t *testing.T) {
 }
 
 func TestAFailedRemovalForABlockerIsTriedAgainByTime(t *testing.T) {
+	t.Parallel()
 	e, source := takenBack(t)
 	e.tracker.Fail(errors.New("github is down"))
 	source.blockers = []string{repo + "#3"}
@@ -175,6 +182,7 @@ func TestAFailedRemovalForABlockerIsTriedAgainByTime(t *testing.T) {
 }
 
 func TestAMarkThatFailedIsOverOnceTheLabelIsRemovedAgain(t *testing.T) {
+	t.Parallel()
 	e, source := takenBack(t)
 	source.blockers = []string{repo + "#3"}
 	e.react()
@@ -194,6 +202,7 @@ func TestAMarkThatFailedIsOverOnceTheLabelIsRemovedAgain(t *testing.T) {
 }
 
 func TestTheStateShowsAReleasedHandoverAsWaitingForItsBlockers(t *testing.T) {
+	t.Parallel()
 	var issues []store.BlockedIssue
 	opts := readOptions()
 	opts.BlockedOf = func([]string) ([]store.BlockedIssue, []string) { return issues, nil }
@@ -227,6 +236,7 @@ func TestTheStateShowsAReleasedHandoverAsWaitingForItsBlockers(t *testing.T) {
 }
 
 func TestAMergedItemWhoseLabelCameBackIsStillWatched(t *testing.T) {
+	t.Parallel()
 	source := &blockedSource{}
 	opts := repairOff()
 	opts.BlockedOf = source.of

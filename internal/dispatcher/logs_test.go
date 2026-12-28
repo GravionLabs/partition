@@ -11,6 +11,7 @@ import (
 )
 
 func TestLinesForTheViewerNameTheItem(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, Options{})
 	viewer := logstest.New(t)
 	shipper, err := logs.New(logs.Options{

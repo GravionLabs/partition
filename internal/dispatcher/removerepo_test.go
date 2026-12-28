@@ -20,6 +20,7 @@ import (
 )
 
 func TestOnlyAnAdminRemovesARepositoryAndItIsAddedAgainFromRevisionZero(t *testing.T) {
+	t.Parallel()
 	e := settingsEnv(t)
 	// One without items.
 	const repo = "acme/shop"
@@ -101,6 +102,7 @@ func storeRepository(t *testing.T, s *store.Store, r config.Repo, by string) {
 }
 
 func TestARepositoryWithOpenWorkIsNotRemoved(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, Options{})
 	e.token("owner", "mac", repo)
 	off := config.Repo{Repo: repo, Base: "main", User: "owner", Off: true}
@@ -174,6 +176,7 @@ func TestARepositoryWithOpenWorkIsNotRemoved(t *testing.T) {
 
 // A handover is open until its issue is closed.
 func TestAHandedOverItemWithItsIssueClosedDoesNotKeepItsRepository(t *testing.T) {
+	t.Parallel()
 	e := handedOver(t, 0)
 	storeRepository(t, e.store, config.Repo{Repo: repo, Base: "main", User: "owner", Off: true}, "owner")
 	if err := RemoveRepository(e.ctx, e.store, repo, "owner"); err == nil || !strings.Contains(err.Error(), "item 7 is in work") {
@@ -188,6 +191,7 @@ func TestAHandedOverItemWithItsIssueClosedDoesNotKeepItsRepository(t *testing.T)
 }
 
 func TestTheHistoryOfARemovedRepositoryStaysAndTheDispatcherGoesOn(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, Options{})
 	e.token("owner", "mac", repo)
 	path := filepath.Join(t.TempDir(), "partition.yaml")

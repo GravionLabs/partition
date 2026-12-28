@@ -13,6 +13,7 @@ import (
 // The event of a handover holds its code; the comment on the issue and the
 // reason of the read side stay the sentence alone.
 func TestTheRecordedHandoverHoldsTheCode(t *testing.T) {
+	t.Parallel()
 	e := slowEnv(t, nil)
 	var payload []byte
 	if err := e.pool.QueryRow(e.ctx, `SELECT payload FROM events WHERE type = $1 AND payload->'action'->>'kind' = $2`,
@@ -33,6 +34,7 @@ func TestTheRecordedHandoverHoldsTheCode(t *testing.T) {
 
 // A handover recorded before there were codes is still written to the tracker.
 func TestAHandoverWithoutACodeIsStillRead(t *testing.T) {
+	t.Parallel()
 	e := newReactEnv(t, ReactorOptions{})
 	if err := e.tracker.Accept(e.ctx, ref(7)); err != nil {
 		t.Fatal(err)
@@ -55,6 +57,7 @@ func TestAHandoverWithoutACodeIsStillRead(t *testing.T) {
 // The fingerprints of proposals come from the text of a handover, with a code
 // or without.
 func TestTheCodeChangesNoFingerprint(t *testing.T) {
+	t.Parallel()
 	evidence := func(action flow.Action) grounds {
 		t.Helper()
 		data, err := json.Marshal(write{ID: "w", Action: action})

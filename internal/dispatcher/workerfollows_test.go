@@ -19,6 +19,7 @@ import (
 // A worker of this release takes the settings of the store and says what it
 // applies.
 func TestAWorkerFollowsTheSettingsOfTheStore(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, Options{})
 	token := e.token("owner", "box", repo)
 	e.setting(store.SettingScope{}, protocol.SettingWorkerDefaults, `{"slots":3}`)

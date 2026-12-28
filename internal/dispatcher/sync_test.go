@@ -97,6 +97,7 @@ func (e *reactEnv) syncTasks() int {
 }
 
 func TestAConflictStartsOneSessionPerPullRequestAndPairOfHeads(t *testing.T) {
+	t.Parallel()
 	e := newReactEnv(t, syncOptions(0))
 	e.conflict(3, head(1), head(2))
 	e.react()
@@ -158,6 +159,7 @@ func TestAConflictStartsOneSessionPerPullRequestAndPairOfHeads(t *testing.T) {
 }
 
 func TestAPullRequestThatIsCleanAgainGetsNoSession(t *testing.T) {
+	t.Parallel()
 	e := newReactEnv(t, syncOptions(0))
 	e.conflict(3, head(1), head(2))
 	e.clean(3, 1)
@@ -166,6 +168,7 @@ func TestAPullRequestThatIsCleanAgainGetsNoSession(t *testing.T) {
 }
 
 func TestAPauseAndARestartStartNoSecondSession(t *testing.T) {
+	t.Parallel()
 	e := newReactEnv(t, syncOptions(0))
 	e.pause(repo)
 	e.conflict(3, head(1), head(2))
@@ -194,6 +197,7 @@ func TestAPauseAndARestartStartNoSecondSession(t *testing.T) {
 }
 
 func TestPastTheConflictBudgetAPersonIsAskedOnce(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct{ configured, budget int }{{0, flow.DefaultConflictBudget}, {2, 2}} {
 		t.Run(strconv.Itoa(tc.budget), func(t *testing.T) {
 			e := newReactEnv(t, syncOptions(tc.configured))
@@ -265,6 +269,7 @@ func TestPastTheConflictBudgetAPersonIsAskedOnce(t *testing.T) {
 // Every counted session counts, also one that ran again, and the last of the
 // budget is not run again.
 func TestALostSessionCountsAgainstTheConflictBudget(t *testing.T) {
+	t.Parallel()
 	e := newReactEnv(t, syncOptions(2))
 	e.conflict(3, head(1), head(2))
 	e.react()
@@ -299,6 +304,7 @@ func TestALostSessionCountsAgainstTheConflictBudget(t *testing.T) {
 }
 
 func TestAClosedReleasePullRequestGetsNoSessionAndNoStop(t *testing.T) {
+	t.Parallel()
 	e := newReactEnv(t, syncOptions(2))
 	e.conflict(3, head(1), head(2))
 	e.react()
@@ -331,6 +337,7 @@ func TestAClosedReleasePullRequestGetsNoSessionAndNoStop(t *testing.T) {
 }
 
 func TestAPullRequestWithoutAMergeOfBothHeadsIsToldOnce(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name string
 		lack int
@@ -392,6 +399,7 @@ func squashing() ReactorOptions {
 }
 
 func TestAnApprovedSolutionIsMergedWithAMergeCommitOnceItsChecksAreGreen(t *testing.T) {
+	t.Parallel()
 	e := newReactEnv(t, squashing())
 	review := e.toSyncReview()
 	s := review.Session
@@ -433,6 +441,7 @@ func TestAnApprovedSolutionIsMergedWithAMergeCommitOnceItsChecksAreGreen(t *test
 }
 
 func TestWhatASyncDoesNotMergeIsToldToAPerson(t *testing.T) {
+	t.Parallel()
 	const workflow = "pull request #21 changes `.github/workflows/ci.yml`"
 	green := func(e *reactEnv) { e.host.SyncChecks(repo, 21, events.ConclusionSuccess) }
 	for _, tc := range []struct {
@@ -487,6 +496,7 @@ func TestWhatASyncDoesNotMergeIsToldToAPerson(t *testing.T) {
 
 // The workflow files of the default branch come over with the merge.
 func TestWorkflowFilesOfTheDefaultBranchDoNotStopTheMergeOfASync(t *testing.T) {
+	t.Parallel()
 	e := newReactEnv(t, syncOptions(0))
 	e.conflict(3, head(1), head(2))
 	e.react()
@@ -505,6 +515,7 @@ func TestWorkflowFilesOfTheDefaultBranchDoNotStopTheMergeOfASync(t *testing.T) {
 }
 
 func TestASyncTakenBackWhileItsMergeWaitsMergesNothing(t *testing.T) {
+	t.Parallel()
 	e := newReactEnv(t, syncOptions(0))
 	e.verdict(e.toSyncReview(), "approve", head(5))
 	tasks, err := e.store.CauseTasks(e.ctx, repo, flow.KindSync, flow.EventTaskRequested, "")
@@ -526,6 +537,7 @@ func TestASyncTakenBackWhileItsMergeWaitsMergesNothing(t *testing.T) {
 // Only the flow of a sync may merge for a task, and no other flow may say that
 // its merge is that of a sync, which loosens the guard of workflow files.
 func TestOnlyTheFlowOfASyncMergesForATask(t *testing.T) {
+	t.Parallel()
 	merge := flow.Decision{Actions: []flow.Action{{Kind: flow.ActionMerge, Sync: &flow.SyncMerge{}}}}
 	if err := refuseWrites(store.KindTask, flow.Sync{}, merge); err != nil {
 		t.Error(err)

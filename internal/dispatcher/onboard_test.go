@@ -64,6 +64,7 @@ func (e *reactEnv) onboard(text events.PullText) (store.ItemRef, string) {
 }
 
 func TestAnOnboardTaskOpensOnePullRequestThatNoFlowReviewsOrMerges(t *testing.T) {
+	t.Parallel()
 	e := newReactEnv(t, ReactorOptions{TaskPolicy: configured})
 	ref, out := e.onboard(events.PullText{Base: "main", Title: "chore: onboard", Body: onboardBody,
 		Commits: []string{"chore: add the gate"}})
@@ -94,6 +95,7 @@ func TestAnOnboardTaskOpensOnePullRequestThatNoFlowReviewsOrMerges(t *testing.T)
 }
 
 func TestAnOnboardTaskRunsOncePerRepositoryAtATime(t *testing.T) {
+	t.Parallel()
 	e := newReactEnv(t, ReactorOptions{TaskPolicy: configured})
 	first, err := e.startOnboard("", false)
 	if err != nil {
@@ -105,6 +107,7 @@ func TestAnOnboardTaskRunsOncePerRepositoryAtATime(t *testing.T) {
 }
 
 func TestAPullRequestOfAnOnboardTaskThatIsNotAsAsked(t *testing.T) {
+	t.Parallel()
 	for name, c := range map[string]struct {
 		text events.PullText
 		want string
@@ -131,6 +134,7 @@ func TestAPullRequestOfAnOnboardTaskThatIsNotAsAsked(t *testing.T) {
 // A gate that fails does not keep the task from its pull request: the body
 // names it as failed and shows the end of its output.
 func TestAnOnboardPullRequestWithAGateThatFails(t *testing.T) {
+	t.Parallel()
 	body := strings.ReplaceAll(onboardBody, gatePassedSection,
 		"## Result of the gate\n`scripts/verify.sh`: failed (exit status 1)\n```\n--- FAIL: TestX\n```\n")
 	e := newReactEnv(t, ReactorOptions{TaskPolicy: configured})
@@ -163,6 +167,7 @@ func (f failingPulls) PullText(ctx context.Context, repo string, number int) (ev
 }
 
 func TestAFailedReadOfTheOnboardPullRequestIsTriedAgain(t *testing.T) {
+	t.Parallel()
 	fails := 1
 	host := &failingPulls{fails: &fails}
 	e := newReactEnv(t, ReactorOptions{TaskPolicy: configured, Onboard: host})
@@ -193,6 +198,7 @@ func TestAFailedReadOfTheOnboardPullRequestIsTriedAgain(t *testing.T) {
 }
 
 func TestTheCostLimitsOfAnOnboardTask(t *testing.T) {
+	t.Parallel()
 	e := newReactEnv(t, ReactorOptions{TaskPolicy: configured})
 	run := func(cause string, allow bool, usd float64) error {
 		t.Helper()
@@ -278,6 +284,7 @@ func (missingPulls) PullText(context.Context, string, int) (events.PullText, err
 }
 
 func TestAnOnboardPullRequestThatIsNotThereIsSaidOnce(t *testing.T) {
+	t.Parallel()
 	e := newReactEnv(t, ReactorOptions{TaskPolicy: configured, Onboard: missingPulls{}})
 	if _, out := e.onboard(events.PullText{}); !strings.Contains(out, "there is no such pull request") {
 		t.Errorf("%s", out)

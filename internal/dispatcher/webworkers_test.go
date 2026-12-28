@@ -51,6 +51,7 @@ func (e *webEnv) newToken(token, action, user, name string) protocol.WorkerChang
 }
 
 func TestOnlyAnAdminChangesWorkers(t *testing.T) {
+	t.Parallel()
 	e := workersEnv(t)
 	before := e.events()
 	for name, token := range map[string]string{
@@ -80,6 +81,7 @@ func TestOnlyAnAdminChangesWorkers(t *testing.T) {
 }
 
 func TestAddingAWorkerShowsTheTokenAndTheStepsOnce(t *testing.T) {
+	t.Parallel()
 	e := workersEnv(t)
 	admin := e.access("owner", "boss")
 	req, err := http.NewRequestWithContext(e.ctx, http.MethodPost, e.web.URL+protocol.PathWorkers,
@@ -145,6 +147,7 @@ func TestAddingAWorkerShowsTheTokenAndTheStepsOnce(t *testing.T) {
 }
 
 func TestANameIsTakenUntilTheWorkerIsRemoved(t *testing.T) {
+	t.Parallel()
 	e := workersEnv(t)
 	admin := e.access("owner", "boss")
 	first := e.newToken(admin, "add", "owner", "laptop")
@@ -195,6 +198,7 @@ func TestANameIsTakenUntilTheWorkerIsRemoved(t *testing.T) {
 }
 
 func TestWithoutAListenerNoTokenIsMade(t *testing.T) {
+	t.Parallel()
 	e := newPeopleEnv(t, Options{})
 	admin := e.access("owner", "boss")
 	before := e.events()
@@ -220,6 +224,7 @@ func (e *webEnv) trendWorkers(token string) []string {
 }
 
 func TestAWorkerWithARunningSessionStaysAndARemovedOneKeepsItsHistory(t *testing.T) {
+	t.Parallel()
 	e := workersEnv(t)
 	admin := e.access("owner", "boss")
 	added := e.newToken(admin, "add", "owner", "laptop")

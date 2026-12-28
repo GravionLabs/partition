@@ -67,6 +67,7 @@ func (e *shownEnv) closeReason() string {
 }
 
 func TestOnlyALineOfItsOwnReleases(t *testing.T) {
+	t.Parallel()
 	for name, c := range map[string]struct {
 		text    string
 		all     bool
@@ -121,6 +122,7 @@ func TestOnlyALineOfItsOwnReleases(t *testing.T) {
 }
 
 func TestAQuoteACodeBlockAndAnEditedCommentReleaseNothing(t *testing.T) {
+	t.Parallel()
 	e := releaseShown(t, nil, 1)
 	writes := e.to.Writes
 	e.answer(1, "> /release all")
@@ -141,6 +143,7 @@ func TestAQuoteACodeBlockAndAnEditedCommentReleaseNothing(t *testing.T) {
 }
 
 func TestAReleaseWritesTextBlockersReleaseAndLabelsInOrder(t *testing.T) {
+	t.Parallel()
 	e := releaseShown(t, func(_ int, r *protocol.Refinement) { r.Blockers = []string{"#7", "#8"} }, 1, 2)
 	e.to.Blockers = map[int][]string{1: {"#7", "#9"}}
 	e.answer(1, "/release #1")
@@ -171,6 +174,7 @@ func TestAReleaseWritesTextBlockersReleaseAndLabelsInOrder(t *testing.T) {
 }
 
 func TestAFineIssueIsReleasedWithItsTextUnchangedAndTheRunEnds(t *testing.T) {
+	t.Parallel()
 	e := newShownEnv(t, 1)
 	e.to.Issues[1] = events.RefinedIssue{Title: "t1", Body: refinedBody, Open: true, Labels: []string{config.DefaultRefineLabel}}
 	e.releasing()
@@ -204,6 +208,7 @@ func foundClosed(number int, r *protocol.Refinement) {
 // The issue may be open again when the release comes, with a text nobody
 // checked. It also does not keep the run open.
 func TestAnIssueItsTaskFoundClosedIsNotReleasedAndDoesNotKeepTheRunOpen(t *testing.T) {
+	t.Parallel()
 	e := releaseShown(t, func(n int, r *protocol.Refinement) {
 		if n == 1 {
 			foundClosed(n, r)
@@ -222,6 +227,7 @@ func TestAnIssueItsTaskFoundClosedIsNotReleasedAndDoesNotKeepTheRunOpen(t *testi
 }
 
 func TestARunWhoseIssuesWereClosedOrFailedEndsByItself(t *testing.T) {
+	t.Parallel()
 	for name, failing := range map[string]bool{"all closed": false, "closed and failed": true} {
 		t.Run(name, func(t *testing.T) {
 			e := newShownEnv(t, 1, 2)
@@ -250,6 +256,7 @@ func TestARunWhoseIssuesWereClosedOrFailedEndsByItself(t *testing.T) {
 
 // A reopened issue has the same text, which no task has refined.
 func TestAnIssueItsTaskFoundClosedIsTakenAgain(t *testing.T) {
+	t.Parallel()
 	e := newShownEnv(t, 1)
 	e.finishNext(foundClosed)
 	if done := e.start(); done.Run != 2 || !slices.Equal(done.Taken, []int{1}) {
@@ -258,6 +265,7 @@ func TestAnIssueItsTaskFoundClosedIsTakenAgain(t *testing.T) {
 }
 
 func TestWhatCannotBeReleasedIsNamedWithItsReason(t *testing.T) {
+	t.Parallel()
 	e := releaseShown(t, func(n int, r *protocol.Refinement) {
 		switch n {
 		case 1:
@@ -280,6 +288,7 @@ func TestWhatCannotBeReleasedIsNamedWithItsReason(t *testing.T) {
 }
 
 func TestANewerVersionThanTheOneShownIsNotReleased(t *testing.T) {
+	t.Parallel()
 	e := releaseShown(t, nil, 1, 2)
 	before := e.clock.Now()
 	// The answers make version 2 of #1.
@@ -310,6 +319,7 @@ func TestANewerVersionThanTheOneShownIsNotReleased(t *testing.T) {
 }
 
 func TestAnIssueWithAnotherTitleOrTextIsNotOverwritten(t *testing.T) {
+	t.Parallel()
 	e := releaseShown(t, nil, 1, 2, 3)
 	for n, change := range map[int]func(*events.RefinedIssue){
 		1: func(i *events.RefinedIssue) { i.Title = "mine" },
@@ -333,6 +343,7 @@ func TestAnIssueWithAnotherTitleOrTextIsNotOverwritten(t *testing.T) {
 }
 
 func TestAnInteractiveIssueGetsNoAcceptLabelAndOtherLabelsComeOff(t *testing.T) {
+	t.Parallel()
 	e := releaseShown(t, nil, 1, 2)
 	e.releasing("needs-refinement")
 	for n, extra := range map[int][]string{1: {"interactive", "needs-refinement"}, 2: {"Needs-Refinement"}} {
@@ -357,6 +368,7 @@ func TestAnInteractiveIssueGetsNoAcceptLabelAndOtherLabelsComeOff(t *testing.T) 
 }
 
 func TestAnInterruptedReleaseIsFinishedAndWritesNothingTwice(t *testing.T) {
+	t.Parallel()
 	change := func(_ int, r *protocol.Refinement) { r.Blockers = []string{"#8"} }
 	setUp := func() (*shownEnv, int) {
 		e := releaseShown(t, change, 1)
@@ -397,6 +409,7 @@ func TestAnInterruptedReleaseIsFinishedAndWritesNothingTwice(t *testing.T) {
 }
 
 func TestACollectingIssueThatAPersonClosedDiscardsWhatIsLeft(t *testing.T) {
+	t.Parallel()
 	e := releaseShown(t, nil, 1, 2, 3)
 	e.answer(1, "/release #1")
 	writes := len(e.to.Log)
@@ -415,6 +428,7 @@ func TestACollectingIssueThatAPersonClosedDiscardsWhatIsLeft(t *testing.T) {
 }
 
 func TestAVersionThatAnswersMadeForAFailedIssueCountsOnlyOnceShown(t *testing.T) {
+	t.Parallel()
 	at := func(second int) time.Time { return time.Date(2026, 12, 25, 10, 0, second, 0, time.UTC) }
 	log := refineShown{
 		shown:    []refineShowRecord{{At: at(1), position: 1}, {At: at(3), position: 2, Rounds: 1}},
@@ -441,6 +455,7 @@ func TestAVersionThatAnswersMadeForAFailedIssueCountsOnlyOnceShown(t *testing.T)
 
 // A result of an earlier version may hold more parts than are allowed now.
 func TestASplitWithTooManyPartsIsNotReleased(t *testing.T) {
+	t.Parallel()
 	at := time.Date(2026, 12, 25, 10, 0, 0, 0, time.UTC)
 	result := &protocol.Refinement{Parts: make([]protocol.RefinementPart, protocol.MaxRefinementParts+1)}
 	log := refineShown{shown: []refineShowRecord{{At: at, position: 1}}}

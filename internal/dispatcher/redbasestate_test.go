@@ -12,6 +12,7 @@ import (
 )
 
 func TestTheStateNamesARedBaseAndTheItemThatWaitsForIt(t *testing.T) {
+	t.Parallel()
 	e := newReactOn(t, newEnv(t, readOptions()), repairOff())
 	for _, user := range []string{"admin", "guest"} {
 		if err := e.store.CreateUser(e.ctx, user); err != nil {

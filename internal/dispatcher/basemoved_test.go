@@ -62,6 +62,7 @@ func (e *reactEnv) deadline(number int) time.Time {
 }
 
 func TestAMergeByAnotherHandReadsEveryWaitingItemAndSolvesItsConflict(t *testing.T) {
+	t.Parallel()
 	e := newReactEnv(t, ReactorOptions{})
 	e.moreSlots()
 	e.waiting(7, 12)
@@ -107,6 +108,7 @@ func TestAMergeByAnotherHandReadsEveryWaitingItemAndSolvesItsConflict(t *testing
 }
 
 func TestAMergeOfTheDispatcherReadsTheWaitingItems(t *testing.T) {
+	t.Parallel()
 	e := newReactEnv(t, ReactorOptions{})
 	e.moreSlots()
 	e.waiting(7, 12)
@@ -135,6 +137,7 @@ func TestAMergeOfTheDispatcherReadsTheWaitingItems(t *testing.T) {
 }
 
 func TestSeveralMergesGiveOneReadAndUnknownIsNoConflict(t *testing.T) {
+	t.Parallel()
 	e := newReactEnv(t, ReactorOptions{ConflictPause: time.Millisecond})
 	e.waiting(7, 12)
 	deadline := e.deadline(7)
@@ -167,6 +170,7 @@ func TestSeveralMergesGiveOneReadAndUnknownIsNoConflict(t *testing.T) {
 }
 
 func TestAMoveOfTheBaseCallsNothingWithoutAWaitingItem(t *testing.T) {
+	t.Parallel()
 	e := newReactEnv(t, ReactorOptions{})
 	e.toReview()
 	reads := e.host.Reads()
@@ -178,6 +182,7 @@ func TestAMoveOfTheBaseCallsNothingWithoutAWaitingItem(t *testing.T) {
 }
 
 func TestAMergeIntoAnotherBranchMovesNoBase(t *testing.T) {
+	t.Parallel()
 	e := newReactEnv(t, ReactorOptions{})
 	e.waiting(7, 12)
 	reads := e.host.Reads()
@@ -189,6 +194,7 @@ func TestAMergeIntoAnotherBranchMovesNoBase(t *testing.T) {
 }
 
 func TestAnItemOfAnEarlierVersionIsNotReadWhenTheBaseMoves(t *testing.T) {
+	t.Parallel()
 	e := newReactEnv(t, ReactorOptions{Route: func(string, []string) (string, int, flow.Policy, error) {
 		return "default", 15, flow.DefaultPolicy("owner", "main"), nil
 	}})
@@ -202,6 +208,7 @@ func TestAnItemOfAnEarlierVersionIsNotReadWhenTheBaseMoves(t *testing.T) {
 }
 
 func TestAPausedRepositoryIsReadOnceThePauseEnds(t *testing.T) {
+	t.Parallel()
 	e := newReactEnv(t, ReactorOptions{})
 	e.waiting(7, 12)
 	if _, _, err := e.store.Pause(e.ctx, repo, "", "owner"); err != nil {
@@ -226,6 +233,7 @@ func TestAPausedRepositoryIsReadOnceThePauseEnds(t *testing.T) {
 }
 
 func TestAWithdrawnItemIsNotReadWhenTheBaseMoves(t *testing.T) {
+	t.Parallel()
 	e := newReactEnv(t, ReactorOptions{})
 	e.waiting(7, 12)
 	if err := e.host.Conflict(repo, 12, true); err != nil {
@@ -245,6 +253,7 @@ func TestAWithdrawnItemIsNotReadWhenTheBaseMoves(t *testing.T) {
 }
 
 func TestAConflictFoundWhenTheBaseMovesGoesFirst(t *testing.T) {
+	t.Parallel()
 	e := newReactEnv(t, ReactorOptions{})
 	e.moreSlots()
 	e.waiting(7, 12, "docs/a.md")

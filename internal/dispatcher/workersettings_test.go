@@ -43,6 +43,7 @@ func (e *env) exchanges(token string, req protocol.RegisterRequest) (sent [3]*pr
 }
 
 func TestTheAnswersCarryTheSettingsOfTheWorkerKeyByKey(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, Options{})
 	token := e.token("owner", "box", repo)
 	own := store.SettingScope{User: "owner", Worker: "box"}
@@ -71,6 +72,7 @@ func TestTheAnswersCarryTheSettingsOfTheWorkerKeyByKey(t *testing.T) {
 }
 
 func TestSettingsThatCannotBeReadFailNoExchange(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, Options{})
 	token := e.token("owner", "box", repo)
 	e.setting(store.SettingScope{}, protocol.SettingWorkerDefaults, `{"slots":0}`)
@@ -85,6 +87,7 @@ func TestSettingsThatCannotBeReadFailNoExchange(t *testing.T) {
 }
 
 func TestAWorkerRegistersAgainAndTheStateShowsWhatItApplies(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, Options{})
 	token := e.token("owner", "box", repo)
 	e.setting(store.SettingScope{}, protocol.SettingWorkerDefaults, `{"slots":1}`)
@@ -139,6 +142,7 @@ func TestAWorkerRegistersAgainAndTheStateShowsWhatItApplies(t *testing.T) {
 }
 
 func TestSettingsOfWorkersOnTheWebListener(t *testing.T) {
+	t.Parallel()
 	e := settingsEnv(t)
 	admin := e.access("owner", "boss")
 	operator := e.access("guest", "hand")
@@ -191,6 +195,7 @@ func TestSettingsOfWorkersOnTheWebListener(t *testing.T) {
 }
 
 func TestTheModelAndEffortOfTheWorkerWinOverTheDefaults(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, Options{})
 	token := e.token("owner", "box", repo)
 	e.setting(store.SettingScope{}, protocol.SettingWorkerDefaults,
@@ -208,6 +213,7 @@ func TestTheModelAndEffortOfTheWorkerWinOverTheDefaults(t *testing.T) {
 }
 
 func TestTheStateNamesTheEffortsAWorkerRegisteredAndASettingTakesNoArguments(t *testing.T) {
+	t.Parallel()
 	e := settingsEnv(t)
 	admin := e.access("owner", "boss")
 	for _, value := range []string{`{"args":["x"]}`, `{"command":"x"}`,
@@ -244,6 +250,7 @@ func TestTheStateNamesTheEffortsAWorkerRegisteredAndASettingTakesNoArguments(t *
 // The store may still hold a path that the release before took: it is neither
 // sent nor shown, and the other values hold.
 func TestAPathInTheStoreIsLeftOut(t *testing.T) {
+	t.Parallel()
 	e := settingsEnv(t)
 	admin := e.access("owner", "boss")
 	token := e.token("owner", "box", repo)
@@ -262,6 +269,7 @@ func TestAPathInTheStoreIsLeftOut(t *testing.T) {
 // A worker of the release before names models, max_slots and no_tools, and
 // refuses by the first two. It registers, is sent the settings and gets jobs.
 func TestTheWorkerOfTheReleaseBeforeWorksWithThisDispatcher(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, Options{})
 	token := e.token("owner", "box", repo)
 	e.setting(store.SettingScope{}, protocol.SettingWorkerDefaults, `{"slots":9,"shares":[],"tiers":{"claude":{"fast":{"model":"haiku"}}}}`)
