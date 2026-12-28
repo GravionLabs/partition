@@ -105,15 +105,10 @@ errcheck	internal/logs/logs.go	Error return value of `res.Body.Close` is not che
 errcheck	internal/logs/logs_test.go	Error return value of `ln.Close` is not checked
 errcheck	internal/mcp/read.go	Error return value of `res.Body.Close` is not checked
 errcheck	internal/mcp/server_test.go	Error return value of `listener.Close` is not checked
-errcheck	internal/mcp/write.go	Error return value of `res.Body.Close` is not checked
 errcheck	internal/notify/notify.go	Error return value of `res.Body.Close` is not checked
 errcheck	internal/pinned/pinned_test.go	Error return value of `resp.Body.Close` is not checked
 errcheck	internal/restart/state.go	Error return value of `f.Close` is not checked
 errcheck	internal/restart/state.go	Error return value of `os.Remove` is not checked
-errcheck	internal/signin/signin.go	Error return value of `f.Close` is not checked
-errcheck	internal/signin/signin.go	Error return value of `f.Close` is not checked
-errcheck	internal/signin/signin.go	Error return value of `os.Remove` is not checked
-errcheck	internal/signin/signin.go	Error return value of `res.Body.Close` is not checked
 errcheck	internal/store/events.go	Error return value of `pg.Close` is not checked
 errcheck	internal/store/report.go	Error return value of `tx.Rollback` is not checked
 errcheck	internal/store/storetest/storetest.go	Error return value of `conn.Close` is not checked
@@ -134,7 +129,6 @@ errcheck	internal/worker/helper_test.go	Error return value is not checked
 errcheck	internal/worker/hooks_test.go	Error return value of `os.Unsetenv` is not checked
 errcheck	internal/worker/job.go	Error return value of `f.Close` is not checked
 errcheck	internal/worker/job.go	Error return value of `os.RemoveAll` is not checked
-errcheck	internal/worker/settings.go	Error return value of `f.Close` is not checked
 errcheck	scripts/candidate_test.go	Error return value of `conn.Close` is not checked
 errcheck	scripts/candidate_test.go	Error return value of `os.RemoveAll` is not checked
 ineffassign	internal/dispatcher/milestoneclose_test.go	ineffectual assignment to item
@@ -144,7 +138,6 @@ staticcheck	docs/examples_test.go	QF1008: could remove embedded field "WorkerSch
 staticcheck	docs/settings_keys_test.go	S1011: should replace loop with paths = append(paths, pages...)
 staticcheck	docs/settings_keys_test.go	S1011: should replace loop with paths = append(paths, publishedPages(t)...)
 staticcheck	internal/config/release.go	QF1001: could apply De Morgan's law
-staticcheck	internal/config/workersettings.go	ST1005: error strings should not end with punctuation or newlines
 staticcheck	internal/dispatcher/learn.go	QF1002: could use tagged switch on measure.path
 staticcheck	internal/dispatcher/milestone.go	QF1001: could apply De Morgan's law
 staticcheck	internal/dispatcher/prompts_test.go	QF1008: could remove embedded field "env" from selector
@@ -162,4 +155,3 @@ staticcheck	internal/store/pause.go	QF1001: could apply De Morgan's law
 staticcheck	internal/worker/client.go	QF1001: could apply De Morgan's law
 staticcheck	internal/worker/helper_test.go	S1021: should merge variable declaration with assignment on next line
 staticcheck	internal/worker/tree.go	QF1001: could apply De Morgan's law
-unused	internal/fake/fake.go	field commented is unused

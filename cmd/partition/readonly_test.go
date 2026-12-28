@@ -14,7 +14,7 @@ import (
 // at least one form. A new command goes here or in report.ReadOnlyCommands.
 var changingCommands = []string{
 	"cert ca", "cert init", "cert server", "config import", "db backup", "db migrate", "demo load", "dispatch",
-	"issue ready", "item resume", "item revert", "item take", "labels rename", "login", "logout", "mcp",
+	"issue ready", "item resume", "item revert", "item take", "labels rename",
 	"notify test", "pause", "priority", "redbase", "refine discard", "refine start", "release approve",
 	"release continue", "release start", "release stop", "release withdraw", "replay start", "restart",
 	"settings backup", "settings cost-limit", "settings flow", "settings labels", "settings repo add",

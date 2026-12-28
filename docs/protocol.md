@@ -66,7 +66,7 @@ or gives the reason of the refusal: `unknown_token`, `revoked_token` or `protoco
 { "protocol_version": 1, "accepted": false, "reason": "revoked_token" }
 ```
 
-A worker that follows the [settings of the store](#settings-of-a-worker) also sends `revision`, `max_slots` and `refused`, all optional:
+A worker that follows the [settings of the store](#settings-of-a-worker) also sends `revision` and `refused`, both optional:
 
 ```json register.request
 {
@@ -75,31 +75,29 @@ A worker that follows the [settings of the store](#settings-of-a-worker) also se
   "tags": ["macos"],
   "harnesses": [{ "harness": "claude", "accounts": ["personal"] }],
   "slots": 2,
-  "max_slots": 4,
   "revision": 41,
-  "refused": [{ "key": "repositories", "reason": "the folder is not writable" }]
+  "refused": [{ "key": "shares", "reason": "not valid shares, or their sum is above the slots" }]
 }
 ```
 
 | Field | Meaning |
 | :-- | :-- |
-| `revision` | that of the settings the worker applies, 0 before it got any. A worker that sends none does not follow settings, and `max_slots` and `refused` of it are not kept |
-| `max_slots` | the bound its machine sets for the slots, at least 1 |
+| `revision` | that of the settings the worker applies, 0 before it got any. A worker that sends none does not follow settings, and `refused` of it is not kept |
 | `refused` | the keys it did not apply, at most 32, each with `key` (1 to 64 characters) and `reason` (at most 200), both without control characters |
 
-A harness for which the settings may choose a [model and effort](worker.md#model-and-effort) has three more fields, all optional. A dispatcher of a version before ignores them:
+A harness also names its tiers and efforts, for the settings of its [model and effort](worker.md#model-and-effort). Both are optional:
 
 ```json register.request
 {
   "protocol_version": 1,
   "name": "laptop",
   "tags": ["macos"],
-  "harnesses": [{ "harness": "claude", "accounts": ["personal"], "models": ["sonnet", "opus"], "tiers": ["standard"], "efforts": ["low", "medium", "high"] }],
+  "harnesses": [{ "harness": "claude", "accounts": ["personal"], "tiers": ["fast", "standard", "strong"], "efforts": ["low", "medium", "high"] }],
   "slots": 2
 }
 ```
 
-`models` are those of `worker.yaml`, at most 64, `tiers` the tiers the worker has, of its file and of the settings it took, and `efforts` those the harness knows. A worker without `models` sends no `efforts`. A job on the tier `fast` that a worker without it takes [runs on `standard`](worker.md#the-tier-fast).
+`tiers` are the tiers the worker has and `efforts` those the harness knows. A job on the tier `fast` that a worker without it takes [runs on `standard`](worker.md#the-tier-fast).
 
 A worker also says what it keeps of stopped sessions ([worker.md](worker.md#kept-branches)), in three optional fields:
 
@@ -145,14 +143,19 @@ The answers of an accepted `register`, of `pull` and of `heartbeat` (also with `
     "lend": false,
     "time_limit": "2h",
     "grace": "5m",
-    "repositories": "Source/{owner}/{repo}",
-    "worktree_dir": ".worktrees",
     "tiers": { "claude": { "standard": { "model": "opus", "effort": "high" } } }
   }
 }
 ```
 
-A key that is left out is not set. `revision` changes with every change of the defaults or of the settings of this worker, also a removal, and is 0 before the first one. An answer without `settings` says nothing: the dispatcher could not read them, or is of an older version of partition, and the worker goes on with what it has. `tiers` is by harness and tier; a [worker takes](worker.md#model-and-effort) a model or effort only when its file allows it, and one of a version before ignores the key. The number of slots the dispatcher counts with is still the `slots` of the registration.
+A key that is left out is not set. `revision` changes with every change of the defaults or of the settings of this worker, also a removal, and is 0 before the first one. An answer without `settings` says nothing: the dispatcher could not read them, or is of an older version of partition, and the worker goes on with what it has. `tiers` is by harness and tier; a model is one plain name, an effort one the [harness knows](worker.md#model-and-effort). The number of slots the dispatcher counts with is still the `slots` of the registration.
+
+### Next to the release before
+
+A worker and a dispatcher of this release and of the one before work together in both directions, as an update needs it:
+
+- **A worker of the release before** also sends `max_slots` and, per harness, `models`, the bounds its file sets. The dispatcher takes the registration and does not read them. Such a worker refuses a value beyond its bounds, keeps that of its file and says so in `refused`. It names `efforts` only for a harness with `models`.
+- **A dispatcher of the release before** may send `repositories` and `worktree_dir`. The worker does not read them: its paths are those of its file.
 
 ## pull
 
@@ -502,7 +505,7 @@ A result on a lease that no longer holds (an old fencing token, a released or ex
 | `commits` | `branch`, `head_commit`, optional [`conflict_files`](#files-that-conflicted) |
 | `report` | `entries`, at most 3 and possibly none; each `kind` (`fault` or `improvement`), `subject` (200 characters), `events` (1 to 50 positions of the log, each once), `figure` (100), `direction` (`up` or `down`), `size` (100), `text` (1000) |
 | `proposals` | `proposals`, at most 20 and possibly none; each `cause` (100 characters), `findings` (1 to 50 IDs, each once), `measure` (`gate`, `agents`, `lesson` or `issue-text`), `wording` (2000), `helped` (500) |
-| `refinement` | `verdict` (`fine`, `changed` or `questions`), `text_sha256`, `title` (256 characters, one line), `body` (60,000), `blockers` (at most 20, each `#<n>` or `<owner>/<repo>#<n>`), `size` (`S`, `M` or `L`), `same_files` (at most 50 issues), optional `parts` (2 to 6; each `title`, `body`, `blockers`, also `part <n>` for an earlier one) and `questions` (at most 10; each `question` (500), `options` (2 to 6, 500 each), `recommendation` (the number of an option) and `reason` (500)) |
+| `refinement` | `verdict` (`fine`, `changed`, `questions` or `closed`), `text_sha256`, `title` (256 characters, one line), `body` (60,000), `blockers` (at most 20, each `#<n>` or `<owner>/<repo>#<n>`), `size` (`S`, `M` or `L`), `same_files` (at most 50 issues), optional `parts` (2 to 6; each `title`, `body`, `blockers`, also `part <n>` for an earlier one) and `questions` (at most 10; each `question` (500), `options` (2 to 6, 500 each), `recommendation` (the number of an option) and `reason` (500)) |
 | `refine_answers` | `questions` (each `number`, `state` `answered` or `open`, and `text`, one line of at most 500 characters: the decision, or what is unclear), `issues` (each `issue` and the complete `title`, `body`, `blockers`, `size`, `same_files` and optional `parts`, with the limits of `refinement`) and `new_questions` (each `issue` and a question as in `refinement`) |
 | `investigation` | `report` with `summary` (2000 characters), `sections` (at most 6; `title` 100, `text` 1500), `findings` (at most 20; `severity` `critical`, `high`, `medium` or `low`, `security`, `title` 100, `place` 200, `evidence` 600, `proposal` 500), `sources` (at most 20, 300) and `untried` (at most 10, 200) |
 | `project_review` | `report` with `summary` (2000 characters), `findings` (at most 20; `part` `state`, `gap`, `improvement`, `comparison` or `structure`, at most 5 of them `structure`, `severity`, `security`, `title` 100, `evidence` 600, `proposal` 500, `size` `S`, `M` or `L`; a `comparison` has a `url` (300), every other part a `path` (200) and a full `commit`), `projects` (at most 10; `name` 100, `url` 300), `sources` (at most 20, 300) and `untried` (at most 10, 200) |
@@ -523,13 +526,13 @@ A result on a lease that no longer holds (an old fencing token, a released or ex
 
 `project_review` is the result of the first session of a [project review](flow.md#reviewing-a-project); its check has the shape `report_check`. It refuses any field it does not name ([`result-project_review.schema.json`](../schema/protocol/result-project_review.schema.json)), and a result over a limit is refused with the path of the field. A `summary` beside `report` is that of the result file. The protocol version stays 1: a worker of an earlier version ends such a session as `failed`. So does a worker from before the part `structure`, when the report has a finding of it: update the workers first.
 
-`breakdown` is the result of the first session of a [breakdown](flow.md#breaking-a-feature-down); its check has the shape `verdict`. It refuses any field it does not name ([`result-breakdown.schema.json`](../schema/protocol/result-breakdown.schema.json)): `issues` holds 0 to 10 entries, each with `title` (one line), `body` and `blockers`. Beyond the schema, each body has a heading `Acceptance criteria` with a list, the lines `Touches:`, `Tests:`, `Level:` and `Size:` with `S` or `M`; a blocker is `#<n>`, `<owner>/<repo>#<n>` or `part <n>` of an earlier issue; and no title or body holds a ready mark, a mark of partition or a line that begins with `/release`. An error names what is missing; a worker that refuses such a result says it in the summary of the failed session, so it is the reason of the failed task.
+`breakdown` is the result of the first session of a [breakdown](flow.md#breaking-a-feature-down); its check has the shape `verdict`. It refuses any field it does not name ([`result-breakdown.schema.json`](../schema/protocol/result-breakdown.schema.json)): `issues` holds 0 to 10 entries, each with `title` (one line), `body` and `blockers`. Beyond the schema, each body has a heading `Acceptance criteria` with a list, the lines `Touches:`, `Tests:` and `Level:`, and no `Size:` line other than `S` or `M` (the line is voluntary); a blocker is `#<n>`, `<owner>/<repo>#<n>` or `part <n>` of an earlier issue; and no title or body holds a ready mark, a mark of partition or a line that begins with `/release`. An error names what is missing; a worker that refuses such a result says it in the summary of the failed session, so it is the reason of the failed task.
 
 `refinement` is the result of a [refine task](flow.md#refining-an-issue). It refuses any field it does not name ([`result-refinement.schema.json`](../schema/protocol/result-refinement.schema.json)), and beyond the schema, each time with the name of the field:
 
-- `fine` whose `title` and `body` are not the text of `text_sha256`, or with `parts`,
+- `fine` or `closed` whose `title` and `body` are not the text of `text_sha256`, or with `parts`,
 - `questions` without a question, and a question with another verdict,
-- a `body`, also of a part, without acceptance criteria (a heading with a list), a `Tests:` line, a `Touches:` line, the risk or what is out of scope,
+- except with `closed`, the verdict for an issue that is not open, a `body`, also of a part, without acceptance criteria (a heading with a list), a `Tests:` line, a `Touches:` line, the risk or what is out of scope,
 - a ready mark, a mark of partition or a line that begins with `/release` in a title, body, question, option or reason,
 - a `recommendation` of no option, and a part that waits for itself or a later part.
 
@@ -667,10 +670,11 @@ Additions to version 1, which a reader of the first version ignores; a dispatche
 - `unreadable_repos`: the repositories whose last read failed, see [read.md](read.md#repositories-that-cannot-be-read). Left out when there is none.
 - `priority` and `raised_by` of an item and of a blocked issue, see [read.md](read.md#priorities), absent for a normal one.
 - `red_bases`: the repositories whose base is red, and `waits_for_red_base` of an item whose merge waits for it, see [read.md](read.md#red-bases).
+- `untold_releases`: the release pull requests that need a person and on which no comment can say so, see [read.md](read.md#release-pull-requests-nobody-was-told-about). Left out when there is none.
 - `pauses`: the pauses that hold, see [read.md](read.md#pauses), an empty list without one; and the `reason` `paused` of a waiting job.
 - `limit` and `limit_until` of a worker and the `reason` `slot_limit` of a waiting job, see [read.md](read.md#slot-limits). Both fields are left out without a limit.
 - `slots_by` and `slots_until` of a worker: why its number of slots holds and until when, see [read.md](read.md#slot-limits).
-- `follows_settings`, `settings_revision`, `settings_current`, `max_slots` and `refused_settings` of a worker, see [read.md](read.md#settings-of-the-workers).
+- `follows_settings`, `settings_revision`, `settings_current` and `refused_settings` of a worker, see [read.md](read.md#settings-of-the-workers).
 - `kept_worktrees` and `kept_bytes` of a worker: what it keeps of stopped sessions, see [read.md](read.md#kept-worktrees). Both are left out for a worker that did not report.
 - `preconditions` of a worker: the checks of its machine for fenced sessions, see [read.md](read.md#preconditions-of-fenced-sessions). Left out for a worker that did not report.
 - `kept` of a worker: its kept worktrees, each with `job`, `lease`, the item (`repo`, `number`, `kind`, `title`) and `ended`, see [read.md](read.md#kept-worktrees).

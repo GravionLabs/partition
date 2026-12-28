@@ -1,6 +1,6 @@
 // What a person may change of the prompts in the web app, and the check of it.
-// Only the prompt of a role is edited. What a flow adds to a prompt, such as
-// the request for evidence, is no role and stays the flow's.
+// The prompts are those of the roles and the parts a flow adds to them
+// (promptpart.go).
 
 package flow
 
@@ -38,7 +38,17 @@ func PromptRoles(r *Registry) []string {
 	return slices.Compact(out)
 }
 
-// Placeholders are those a prompt of the role needs: the ones its default
+// PromptNames are the names a person changes a prompt by: the roles of the flows
+// of r and the parts beside them.
+func PromptNames(r *Registry) []string {
+	out := PromptRoles(r)
+	for _, part := range promptParts {
+		out = append(out, part.Name)
+	}
+	return out
+}
+
+// Placeholders are those a prompt of the role or part needs: the ones its default
 // holds, without those the flow appends by itself.
 func Placeholders(role string) []string {
 	data, err := fs.ReadFile(prompts, "prompts/"+role+".md")
@@ -51,7 +61,7 @@ func Placeholders(role string) []string {
 	return slices.DeleteFunc(found, func(p string) bool { return slices.Contains(appendedPlaceholders[role], p) })
 }
 
-// CheckPrompt says why a text cannot be the prompt of a role.
+// CheckPrompt says why a text cannot be the prompt of a role or part.
 func CheckPrompt(role, text string) error {
 	switch {
 	case strings.TrimSpace(text) == "":
@@ -69,6 +79,16 @@ func CheckPrompt(role, text string) error {
 	}
 	if len(missing) > 0 {
 		return fmt.Errorf("the prompt of %s lacks %s", role, strings.Join(missing, ", "))
+	}
+	part, _ := partOf(role)
+	for _, field := range part.Fields {
+		if !strings.Contains(text, `"`+field+`"`) && !strings.Contains(text, "`"+field+"`") {
+			missing = append(missing, field)
+		}
+	}
+	if len(missing) > 0 {
+		return fmt.Errorf("the prompt of %s does not ask for %s of the result, which the flow reads; name each in quotes or backticks",
+			role, strings.Join(missing, ", "))
 	}
 	return nil
 }

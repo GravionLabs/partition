@@ -10,14 +10,20 @@ export interface ReadRedBase {
   url?: string;
 }
 
+/** An open release pull request that needs a person; the comment that says so cannot be written. */
+export interface ReadUntoldRelease {
+  repo: string;
+  pull: number;
+  /** What the comment would have said. */
+  text: string;
+  code: 'forbidden' | 'not_found';
+  /** The sentence of the code. */
+  reason: string;
+  since: string;
+}
+
 export interface ReadRefusedBreakdown {
   repo: string;
   number: number;
   reason: string;
-}
-
-/** How many secret scanning alerts of a repository are open. */
-export interface ReadSecretAlerts {
-  repo: string;
-  open: number;
 }

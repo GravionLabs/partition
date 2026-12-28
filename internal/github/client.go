@@ -4,7 +4,8 @@
 // of its issue. It uses installation tokens of a GitHub App, except for the
 // ready mark, which a person sets with their own login (NewPersonClient). Of the
 // app it asks: read tokens,
-// for the handover and the close a token that may write issues and nothing else, and for the merge one that may
+// for the handover and the close a token that may write issues and nothing else, for a comment on a release
+// pull request one that may write pull requests and nothing else, and for the merge one that may
 // write contents and pull requests and nothing else. A client of the session app
 // makes the tokens of the sessions (SessionToken).
 package github

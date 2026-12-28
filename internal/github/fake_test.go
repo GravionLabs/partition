@@ -108,8 +108,9 @@ func (f *fake) serve(w http.ResponseWriter, r *http.Request) {
 		writeIssues := len(asked.Permissions) == 1 && asked.Permissions["issues"] == "write"
 		merge := len(asked.Permissions) == 2 && asked.Permissions["contents"] == "write" && asked.Permissions["pull_requests"] == "write"
 		actions := len(asked.Permissions) == 1 && asked.Permissions["actions"] == "write"
+		pulls := len(asked.Permissions) == 1 && asked.Permissions["pull_requests"] == "write"
 		for p, level := range asked.Permissions {
-			if p == "members" || (level != "read" && !writeIssues && !merge && !actions) {
+			if p == "members" || (level != "read" && !writeIssues && !merge && !actions && !pulls) {
 				f.t.Errorf("the token asks for %s", body)
 			}
 		}

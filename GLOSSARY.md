@@ -100,7 +100,7 @@ _Avoid_: gate lock, queue
 
 To give back is to let partition go on with an item that was handed over.
 
-Names: command line `item resume`; protocol `/v1/give-back`, the event `item.resumed` and the MCP tool `give_back`; labels none, `agent:handover` is removed; web app the button "Give back to partition", and "Given back to partition" in the timeline.
+Names: command line `item resume`; protocol `/v1/give-back` and the event `item.resumed`; labels none, `agent:handover` is removed; web app the button "Give back to partition", and "Given back to partition" in the timeline.
 
 _Avoid_: resume (only as the name of the command), retry, unpause
 
@@ -486,7 +486,7 @@ A target is what a person wants one of four figures of the [report](docs/report.
 
 Names: command line `settings targets`; protocol `targets`; labels none; web app "Targets".
 
-_Avoid_: goal, threshold, objective (which is an issue level)
+_Avoid_: goal, threshold, objective (which is an issue type)
 
 ### Route
 
@@ -524,7 +524,7 @@ _Avoid_: bare session, sandboxed session
 
 A share is the number of slots of a worker that are kept for one repository.
 
-Names: command line `shares` in `worker.yaml` and in the settings of a worker; protocol `shares` of the settings and `repos` of a pull; labels none; web app none.
+Names: command line `shares` in the settings of a worker; protocol `shares` of the settings and `repos` of a pull; labels none; web app none.
 
 _Avoid_: quota, limit
 
@@ -900,7 +900,7 @@ _Avoid_: level, model (a harness names a model per tier)
 
 Effort is how much a session is to think, as the harness names it, such as `medium` or `high`; a worker may set it per tier.
 
-Names: command line `harnesses[].tiers.<tier>.effort` in `worker.yaml`; protocol `usage.effort`; labels none; web app none.
+Names: command line `tiers.<harness>.<tier>.effort` in the settings of a worker; protocol `usage.effort`; labels none; web app none.
 
 _Avoid_: thinking budget, reasoning level
 

@@ -12,21 +12,34 @@ export type Tiers = Record<string, Record<string, TierValue>>;
 
 export type TierField = keyof TierValue;
 
-/** A harness of a worker with what the store may set for it. */
+/** A harness of a worker whose model and effort the settings choose. */
 export interface Offered {
   harness: string;
-  models: string[];
   tiers?: string[];
   efforts?: string[];
 }
 
-/** The tiers of the flows, offered also when a worker's file does not name them. */
-const flowTiers = ['standard', 'strong'];
+/** The tiers a job may ask for, offered also when a worker does not name them. */
+const flowTiers = ['fast', 'standard', 'strong'];
+
+/** What holds without a value in the store (docs/worker.md, "Settings of the dispatcher"). */
+const builtInTiers: Tiers = {
+  claude: {
+    fast: { model: 'haiku', effort: 'low' },
+    standard: { model: 'sonnet' },
+    strong: { model: 'opus' },
+  },
+};
+
+/** The built-in value of a tier; its effort goes with its model, so not with one that is `set`. */
+export function builtInTier(harness: string, tier: string, field: TierField, set: boolean): string {
+  const value = field === 'effort' && set ? undefined : builtInTiers[harness]?.[tier]?.[field];
+  return value ?? 'what the harness on the machine is set to';
+}
 
 export interface TierRow {
   harness: string;
   tier: string;
-  models: string[];
   efforts: string[];
 }
 
@@ -45,9 +58,8 @@ export function tierRows(offered: Offered[], ...values: (Tiers | undefined)[]): 
       ...of.map((o) => o.tiers),
       ...values.map((v) => Object.keys(v?.[harness] ?? {})),
     ]).sort();
-    const models = union(of.map((o) => o.models));
     const efforts = union(of.map((o) => o.efforts));
-    return tiers.map((tier) => ({ harness, tier, models, efforts }));
+    return tiers.map((tier) => ({ harness, tier, efforts }));
   });
 }
 

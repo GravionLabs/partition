@@ -418,6 +418,7 @@ const elsewhere = [
   ...['release.pull_requested', 'release.pull_read', 'release.merge_requested'],
   ...['release.merge_answered', 'release.release_run_requested', 'release.release_run_read'],
   ...['release.sync_stopped', 'release.sync_commented', 'release.sync_checked'],
+  ...['release.sync_comment_dropped'],
   ...['task.requested', 'task.dropped', 'task.dismissed', 'onboard.checked'],
   // What the reactions of a repository record.
   ...['proposal.written', 'proposal.skipped', 'proposal.state', 'report.accepted'],
@@ -431,9 +432,7 @@ const elsewhere = [
   ...['rhythm.noted', 'check.flaky_reported'],
   ...['pattern.noticed', 'pattern.commented', 'issue.waiting'],
   ...['milestones.judged', 'milestone.closed'],
-  ...['dependency.reported', 'dependency.alerts_read', 'dependency.alerts_reported'],
-  ...['code_scanning.read', 'code_scanning.due', 'code_scanning.reported'],
-  ...['secret_scanning.read', 'secret_scanning.open'],
+  ...['dependency.alerts_read', 'dependency.alerts_reported'],
   // Of the instance, its users and workers, and the demo.
   ...['dispatcher.started', 'backup.started', 'backup.finished', 'worker.version'],
   ...['backup_command.configured'],

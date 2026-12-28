@@ -13,8 +13,6 @@ partition settings task <kind>
 partition settings backup
 ```
 
-With the [write tools](../SKILL.md#mcp-tools) a signed-in person's agent can do a part of this from elsewhere: `pause`, `unpause`, `set_slots`, `set_cost_limit` and `set_schedule`. They need the same yes.
-
 ## Slots of a worker
 
 For now ([limit the slots](https://github.com/GravionLabs/partition/blob/main/docs/queue.md#limit-the-slots-of-a-worker)): a number from 0 to the maximum of the worker. Running sessions go on.
@@ -107,7 +105,7 @@ partition settings cost-limit <usd> --time-zone <zone> --by <user>
 partition settings cost-limit --clear --by <user>
 ```
 
-Without `--time-zone` the day is that of UTC, also when the limit before had another zone: read it in `partition settings show` and pass it again. The tool `set_cost_limit` without `time_zone` keeps the zone of the limit before, and takes UTC when there is none.
+Without `--time-zone` the day is that of UTC, also when the limit before had another zone: read it in `partition settings show` and pass it again.
 
 ## Targets of the report
 
@@ -123,4 +121,4 @@ The person chooses the values; do not propose a change as a way to make a missed
 
 ## Only after a yes
 
-Unpause, and every other change here, by command or by write tool: it starts or stops work, or spends money. Say what will start or stop with it.
+Unpause, and every other change here: it starts or stops work, or spends money. Say what will start or stop with it.

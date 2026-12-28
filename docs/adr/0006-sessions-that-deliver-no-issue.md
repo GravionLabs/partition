@@ -110,6 +110,16 @@ Each kind of task names what it may write, in its flow and its prompt:
 
 A new kind adds its row in the pull request that adds it. No task ever sets `ready` or the accept label, or changes the body of an issue.
 
+**Note of 2026-12-28** (#1141): what the code does where the text above says otherwise. `sync` and `onboard` push, so "a task pushes nothing and merges nothing" does not hold for them: `sync` pushes its own branch, and the dispatcher merges its pull request once another session approved it; `onboard` pushes its own branch and merges nothing. `learn` writes nothing: it returns proposals, and the dispatcher writes the issues. The table lacks these kinds:
+
+| Kind | May write |
+| :-- | :-- |
+| sync (#447) | the merge of the default branch and its fixes on its branch `partition/sync-…`, and one pull request into the release branch; the dispatcher merges it |
+| onboard | the branch of the session and one pull request, which no flow reviews or merges |
+| refine-answers | nothing; it returns the new texts of a refine run |
+| breakdown | nothing; it returns proposed issues that a second session checks, and the dispatcher may write them as sub-issues |
+| release-check | nothing; it returns a report per point, from which the dispatcher writes proposals |
+
 **Note of 2026-12-27, proposed** (#535, [ADR 0021](0021-triage-of-outside-issues-signals-and-dependency-updates.md#what-changes-in-other-adrs)): a kind `triage` writes nothing and returns fixed fields; the dispatcher writes one comment on the new issue of an author without write access. Its session has no tools.
 
 **Note of 2026-12-24, proposed** (#507, [ADR 0013](0013-issues-are-refined-together.md#what-changes-in-other-adrs)): this stays true of every task and session. The dispatcher, however, may write the version of an issue that a session made and a person released, with the ready mark and the accept label.

@@ -175,14 +175,15 @@ type Policy struct {
 	ConflictBudget int `json:"conflict_budget,omitempty"`
 	// StrongFrom is the first session, counted from 1, on the strong tier.
 	StrongFrom int `json:"strong_from"`
-	// Prompts holds the prompt text per role. With PromptsAtJob only those the
+	// Prompts holds the prompt text per role, and for a decision also the
+	// stored PromptParts by name. With PromptsAtJob only those the
 	// configuration names; without it, as items accepted before have it, a
 	// copy of every prompt of the policy.
 	Prompts map[string]string `json:"prompts"`
 	// PromptsAtJob has a role without a prompt in Prompts take the default of
 	// the running version when its job is made.
 	PromptsAtJob bool `json:"prompts_at_job,omitempty"`
-	// PromptVersions is the version of each role whose prompt in Prompts a
+	// PromptVersions is the version of each role or part whose prompt in Prompts a
 	// person stored. The dispatcher sets it for a decision; it is in no stored
 	// policy.
 	PromptVersions map[string]int64 `json:"prompt_versions,omitempty"`
@@ -270,6 +271,9 @@ type Job struct {
 	// PromptVersion is the version of the stored prompt Prompt was made from;
 	// zero for a default or a file.
 	PromptVersion int64 `json:"prompt_version,omitempty"`
+	// PartVersions are the versions of the stored PromptParts that were added
+	// to Prompt, by name.
+	PartVersions map[string]int64 `json:"part_versions,omitempty"`
 	// NoTools asks for a session without tools, see protocol.Session.NoTools.
 	NoTools *protocol.NoTools `json:"no_tools,omitempty"`
 }

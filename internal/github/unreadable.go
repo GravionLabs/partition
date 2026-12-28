@@ -24,14 +24,16 @@ var unreadableReasons = map[string]string{
 	protocol.UnreadableReadFailed:        "the last read failed; the log of the dispatcher says why",
 }
 
-// errForbidden matches a refusal for lack of a permission.
-var errForbidden = errors.New("github: forbidden")
+// ErrForbidden matches a refusal a repeat does not change, as for lack of a
+// permission. A rate limit, which GitHub also answers with 403, is a
+// RateLimitError and none of these.
+var ErrForbidden = errors.New("github: forbidden")
 
 func (e *statusError) Is(target error) bool {
-	return target == errForbidden && e.status == http.StatusForbidden
+	return target == ErrForbidden && e.status == http.StatusForbidden
 }
 
-func (e *graphqlError) Is(target error) bool { return target == errForbidden && e.refused() }
+func (e *graphqlError) Is(target error) bool { return target == ErrForbidden && e.refused() }
 
 // unreachableError is a not found that says that the repository itself is not
 // there for the app.
@@ -56,7 +58,7 @@ func unreadableCode(err error) (code, branch string) {
 	switch {
 	case errors.As(err, &unreachable):
 		return protocol.UnreadableNotReachable, ""
-	case errors.Is(err, errForbidden):
+	case errors.Is(err, ErrForbidden):
 		return protocol.UnreadableNoPermission, ""
 	case errors.As(err, &base):
 		return protocol.UnreadableBaseBranchMissing, base.branch

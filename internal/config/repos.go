@@ -46,16 +46,9 @@ type Repo struct {
 	RedBaseRevert bool `yaml:"red_base_revert" json:"red_base_revert,omitempty"`
 	// RedBaseRevertAfter is how many minutes the repair has; nil is 60.
 	RedBaseRevertAfter *int `yaml:"red_base_revert_after" json:"red_base_revert_after,omitempty"`
-	// DependencyIssues makes the dispatcher write an issue for a dependency
-	// update pull request of a bot whose checks are red, and one for the
-	// dependency alerts that stayed open.
+	// DependencyIssues makes the dispatcher write an issue for the dependency
+	// alerts that stayed open.
 	DependencyIssues bool `yaml:"dependency_issues" json:"dependency_issues"`
-	// CodeScanning is the section code_scanning; nil writes no issue of code
-	// scanning alerts.
-	CodeScanning *CodeScanning `yaml:"code_scanning" json:"code_scanning,omitempty"`
-	// SecretScanning makes the dispatcher tell the owner of new secret
-	// scanning alerts and count the open ones; it writes no issue.
-	SecretScanning bool `yaml:"secret_scanning" json:"secret_scanning,omitempty"`
 	// PlanIssues makes the plan label start a planning session.
 	PlanIssues bool `yaml:"plan_issues" json:"plan_issues"`
 	// PlanLabel is that label; nil is DefaultPlanLabel.
@@ -205,9 +198,6 @@ func (f *File) checkRepos() (map[string]bool, error) {
 		if err := r.checkReviewProposals(key, labels); err != nil {
 			return nil, err
 		}
-		if err := r.checkCodeScanning(key, labels); err != nil {
-			return nil, err
-		}
 		if r.Release != nil {
 			if err := r.Release.check(key + ".release"); err != nil {
 				return nil, err
@@ -315,8 +305,8 @@ func (f *File) FlakyIssues(repo string) bool {
 	return i >= 0 && f.Repos[i].FlakyIssues
 }
 
-// DependencyIssues reports whether the dispatcher writes issues for the red
-// dependency updates and the dependency alerts of a repository; false for one that is not listed.
+// DependencyIssues reports whether the dispatcher writes issues for the
+// dependency alerts of a repository; false for one that is not listed.
 func (f *File) DependencyIssues(repo string) bool {
 	i := slices.IndexFunc(f.Repos, func(r Repo) bool { return strings.EqualFold(r.Repo, repo) })
 	return i >= 0 && f.Repos[i].DependencyIssues

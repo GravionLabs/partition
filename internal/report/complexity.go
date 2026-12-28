@@ -26,7 +26,7 @@ const usedWithin = 30 * 24 * time.Hour
 // ReadOnlyCommands only read, so nothing records that they ran. A test of
 // cmd/partition holds them to the commands of the binary and to docs/report.md.
 var ReadOnlyCommands = []string{
-	"config check", "db pending", "health", "help", "item show", "refine show", "release status", "repo check",
+	"config check", "db pending", "health", "help", "item show", "mcp", "refine show", "release status", "repo check",
 	"replay check", "report", "settings repo show", "settings show", "status", "task show", "version", "worker kept list",
 }
 

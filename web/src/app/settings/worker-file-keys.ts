@@ -15,7 +15,7 @@ import { fileKeys } from './worker-values';
   `,
   template: `
     <p>
-      These keys stay in <code>worker.yaml</code> on the machine of the worker:
+      These keys are in <code>worker.yaml</code> on the machine of the worker:
       @for (key of keys; track key; let last = $last) {
         <code>{{ key }}</code>{{ last ? '.' : ', ' }}
       }

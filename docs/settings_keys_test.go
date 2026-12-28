@@ -19,10 +19,7 @@ var fields = map[string][]string{
 	"read.md": {"repos", "workers", "daily_cost_limit", "accept_label", "skip_labels", "dependency_issues", "old_labels_ended",
 		"refine_issues", "refine_label", "refine_limit", "red_base_revert", "red_base_revert_after",
 		"refine_at", "refine_on_label", "refine_clears", "rhythms",
-		"refine_proposals", "review_proposals_limit", "open_items_limit", "code_scanning", "secret_scanning", "sandbox", "item_user"},
-	// The names of event types and of the reason of a message.
-	"events.md":     {"code_scanning", "secret_scanning"},
-	"github-app.md": {"code_scanning", "secret_scanning"},
+		"refine_proposals", "review_proposals_limit", "open_items_limit", "sandbox", "item_user"},
 	// The pull of a worker, a result shape and the reason a job waits.
 	"protocol.md": {"repos", "proposals", "daily_cost_limit", "open_items_limit"},
 	// The pull of a worker.
@@ -35,9 +32,9 @@ var fields = map[string][]string{
 	// The reason a job waits.
 	"queue.md": {"daily_cost_limit", "open_items_limit"},
 	// The sections of status and the code of a message.
-	"watching.md": {"workers", "secret_scanning"},
-	// The reason of a message and the key in the store.
-	"configuration.md": {"secret_scanning", "observe_patterns", "sandbox"},
+	"watching.md": {"workers"},
+	// Keys in the store.
+	"configuration.md": {"observe_patterns", "sandbox"},
 	// A shape of a result.
 	"flow.md": {"proposals"},
 	// A table of the database.

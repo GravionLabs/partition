@@ -33,14 +33,6 @@ func repositoryCheckSource(gh *githubSettings, settings *config.File) *dispatche
 	return &dispatcher.RepositoryCheckSource{Settings: settings.WithStored, GitHub: gh.client}
 }
 
-// installations reads installations of the app; nil without one.
-func installations(gh *githubSettings) func(context.Context, string) (github.Installation, error) {
-	if gh == nil {
-		return nil
-	}
-	return gh.client.Installation
-}
-
 // reachableRepositories is how the dispatcher lists the repositories of the
 // GitHub App; nil without one.
 func reachableRepositories(gh *githubSettings) func(context.Context) (protocol.ReachableRepositories, error) {

@@ -52,7 +52,7 @@ type NotifierOptions struct {
 }
 
 // Notifier tells the owner of handovers, silent workers, release conflicts,
-// collecting issues, new secret scanning alerts, an idle instance and red bases.
+// collecting issues, an idle instance and red bases.
 type Notifier struct {
 	store  *store.Store
 	sender Sender
@@ -112,7 +112,6 @@ func (n *Notifier) Once(ctx context.Context) error {
 		Handover: notify.ReasonHandover, Silent: notify.ReasonWorkerSilent, Back: notify.ReasonWorkerBack,
 		ReleaseConflict: notify.ReasonReleaseConflict, SyncStopped: events.SyncStopped,
 		Refinement: notify.ReasonRefinement, RefineShown: EventRefineShown,
-		SecretScanning: notify.ReasonSecretScanning, SecretsOpen: events.SecretScanningOpen,
 		Idle:     notify.ReasonIdle,
 		Reverted: notify.ReasonMergeTakenBack, RevertDone: events.RedRevertDone,
 		RevertAsks: notify.ReasonRevertAsks, RevertAsked: events.RedRevertAsked,
@@ -140,9 +139,6 @@ func (n *Notifier) Once(ctx context.Context) error {
 			m := notify.Item(c.Reason, c.Item.Repo, c.Item.Number)
 			if c.Reason == notify.ReasonRefinement {
 				m = notify.Refinement(c.Item.Repo, c.Item.Number, c.Questions)
-			}
-			if c.Reason == notify.ReasonSecretScanning {
-				m = notify.SecretScanning(c.Item.Repo)
 			}
 			if c.Reason == notify.ReasonBaseRed || c.Reason == notify.ReasonBaseGreen {
 				m = notify.Base(c.Reason, c.Item.Repo, c.Branch)

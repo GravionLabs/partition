@@ -120,7 +120,7 @@ export const fixedLabels = [
   },
   {
     name: 'dependencies',
-    use: 'Marks an issue that partition opens for a red dependency update or a vulnerability alert.',
+    use: 'Marks an issue that partition opens for vulnerability alerts.',
   },
   {
     name: 'needs:<tag>',
