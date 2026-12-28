@@ -101,10 +101,10 @@ The issues of the Feature #380 build this once the owner accepts the ADR: the ga
 
 ## Note on the status
 
-**Note of 2026-12-28, accepted** (#502): the owner accepted this ADR on 2026-12-27. The same day the owner dropped the kinds `docs` and `risky`, and with them the gate `paths` and `approval: person` (#380, #1147). The parts, checked against the code of 2026-12-28:
+**Note of 2026-12-28, accepted** (#502): the owner accepted this ADR on 2026-12-27. The same day the owner dropped the kinds `docs` and `risky`, and with them the gate `paths` and `approval: person` (#380, #1147). Commit 1f3e750d (#1147, #1190) also removed the policy `reproduction` with the other switches of the flow nobody used. The parts, checked against the code of 2026-12-28:
 
-- **Built:** the kinds `bug`, `research` and `review` with their routes; the flow `report` and the proposals from its findings; the reproduction of a bug; the refusal of label combinations and the line `Cost limit:` of a research or review issue (`internal/config/kinds.go`, `internal/github/kinds.go`).
-- **Not built:** the labels `flow:docs` and `flow:risky`, the gate `paths` and `approval: person`. No code reads them, and the decision above drops them.
+- **Built:** the kinds `bug`, `research` and `review` with their routes; the label `flow:bug` only chooses the policy of its route, with no reproduction; the flow `report` and the proposals from its findings; the refusal of label combinations and the line `Cost limit:` of a research or review issue (`internal/config/kinds.go`, `internal/github/kinds.go`).
+- **Not built:** the reproduction of a bug (the policy `reproduction: required`, #383), which #1147 removed, and so `partition.yaml` with that key is refused; the labels `flow:docs` and `flow:risky`, the gate `paths` and `approval: person`. No code reads them or runs a reproduction, and the decision above drops them, the reproduction included.
 
 ## Alternatives
 
