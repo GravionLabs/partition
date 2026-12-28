@@ -150,13 +150,13 @@ func selectParts(t *testing.T, dir string, env ...string) (parts, plan, out stri
 	return m[1], m[2], string(said)
 }
 
-// The parts of the job select are the matrix, its plan is what each part runs, and nothing but a missing base or a
-// green merge train leaves a step of it out.
+// The parts of the job select are the matrix, its plan is what each part runs, and nothing but a missing base, a
+// green merge train or a tested release leaves a step of it out.
 func TestThePartsComeFromTheSelection(t *testing.T) {
 	t.Parallel()
 	jobs := workflow(t, "ci.yml")
 	from, gate := jobs["select"], jobs["gate"]
-	if from.If != "" || gate.If != "needs.select.outputs.train == ''" {
+	if from.If != "" || gate.If != "needs.select.outputs.train == '' && needs.select.outputs.tested == ''" {
 		t.Errorf("a condition: select %q, gate %q", from.If, gate.If)
 	}
 	if gate.Needs != "select" || gate.Strategy.Matrix.Part != "${{ fromJSON(needs.select.outputs.parts) }}" {
@@ -172,13 +172,15 @@ func TestThePartsComeFromTheSelection(t *testing.T) {
 		want := ""
 		switch {
 		case step.Uses != "" && strings.HasPrefix(step.Uses, "actions/checkout@"):
-			want = "env.PULL_BASE != '' || env.PUSHED == 'true'"
+			want = "env.PULL_BASE != '' || env.PUSHED == 'true' || env.RELEASED == 'true'"
 		case step.Uses != "":
 			want = "steps.base.outputs.sha != ''"
 		case step.ID == "train":
 			want = "env.PUSHED == 'true'"
+		case step.ID == "tested":
+			want = "env.RELEASED == 'true'"
 		case i == last || step.ID == "base":
-			want = "steps.train.outputs.state == ''"
+			want = "steps.train.outputs.state == '' && steps.tested.outputs.run == ''"
 		default:
 			t.Errorf("step %d of select is not known", i)
 		}
