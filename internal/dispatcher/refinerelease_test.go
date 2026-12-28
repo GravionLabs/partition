@@ -195,17 +195,65 @@ func TestAFineIssueIsReleasedWithItsTextUnchangedAndTheRunEnds(t *testing.T) {
 	}
 }
 
-// The issue may be open again when the release comes, with a text nobody checked.
-func TestAnIssueItsTaskFoundClosedIsNotReleased(t *testing.T) {
-	e := releaseShown(t, func(_ int, r *protocol.Refinement) {
-		r.Verdict, r.Title, r.Body = protocol.RefinementClosed, "t1", "b"
-		r.TextSHA256 = protocol.TextSHA256(r.Title, r.Body)
-	}, 1)
+// foundClosed is the result of a task that found its issue closed.
+func foundClosed(number int, r *protocol.Refinement) {
+	r.Verdict, r.Title, r.Body = protocol.RefinementClosed, "t"+strconv.Itoa(number), "b"
+	r.TextSHA256 = protocol.TextSHA256(r.Title, r.Body)
+}
+
+// The issue may be open again when the release comes, with a text nobody
+// checked. It also does not keep the run open.
+func TestAnIssueItsTaskFoundClosedIsNotReleasedAndDoesNotKeepTheRunOpen(t *testing.T) {
+	e := releaseShown(t, func(n int, r *protocol.Refinement) {
+		if n == 1 {
+			foundClosed(n, r)
+		}
+	}, 1, 2)
 	contains(t, e.body(), "| #1 | closed | S | 1 | 0 |")
-	e.answer(1, "/release all")
+	e.answer(1, "/release #1")
 	contains(t, e.comments(), "#1 is not released: it was closed when its task read it, so it was not refined.")
 	if len(e.to.Log) != 0 {
 		t.Errorf("writes %q", e.to.Log)
+	}
+	e.answer(2, "/release #2")
+	if !e.to.Closed[900] || e.closeReason() != "released" {
+		t.Error("the run did not end")
+	}
+}
+
+func TestARunWhoseIssuesWereClosedOrFailedEndsByItself(t *testing.T) {
+	for name, failing := range map[string]bool{"all closed": false, "closed and failed": true} {
+		t.Run(name, func(t *testing.T) {
+			e := newShownEnv(t, 1, 2)
+			e.finishNext(foundClosed)
+			if failing {
+				for e.events(EventRefineClosed) == 0 {
+					e.fail(e.take(), "no luck")
+					e.react()
+				}
+			} else {
+				e.finishNext(foundClosed)
+			}
+			var p refineRecord
+			if err := json.Unmarshal(e.closedPayload(), &p); err != nil {
+				t.Fatal(err)
+			}
+			if p.Outcome != "nothing_left" || p.Reasons[1] != "it was closed when its task read it" {
+				t.Errorf("%+v", p)
+			}
+			if len(e.to.Created) != 0 || e.events(EventRefineReady) != 0 {
+				t.Errorf("%d collecting issues", len(e.to.Created))
+			}
+		})
+	}
+}
+
+// A reopened issue has the same text, which no task has refined.
+func TestAnIssueItsTaskFoundClosedIsTakenAgain(t *testing.T) {
+	e := newShownEnv(t, 1)
+	e.finishNext(foundClosed)
+	if done := e.start(); done.Run != 2 || !slices.Equal(done.Taken, []int{1}) {
+		t.Fatalf("%+v", done)
 	}
 }
 

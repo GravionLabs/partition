@@ -654,10 +654,12 @@ func hasName(names []string, name string) bool {
 }
 
 // nothingLeft says that a release was written and no other issue of the run
-// can be released: each is released, has no version, is closed or is gone.
+// can be released: each is released, has no version, was closed when its task
+// read it, is closed or is gone.
 func nothingLeft(entries []refineEntry, log refineShown) bool {
 	return len(log.released) > 0 && !slices.ContainsFunc(entries, func(e refineEntry) bool {
-		return !e.released && e.result != nil && !e.now.Gone && e.now.Open
+		return !e.released && e.result != nil && e.result.Verdict != protocol.RefinementClosed &&
+			!e.now.Gone && e.now.Open
 	})
 }
 
