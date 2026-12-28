@@ -357,8 +357,9 @@ func TestRequestsAtTheSameTimeReadTheOpenIssuesOnce(t *testing.T) {
 	if _, err := e.server.listOpen(ended, repo, true); !errors.Is(err, context.Canceled) {
 		t.Errorf("canceled: %v", err)
 	}
-	// Give the others time to join the read that runs.
-	time.Sleep(100 * time.Millisecond)
+	// Give the others time to join the read that runs: nothing outside shows
+	// that they did.
+	time.Sleep(500 * time.Millisecond)
 	close(release)
 	wg.Wait()
 	if n, _ := g.reads(); n != 1 {

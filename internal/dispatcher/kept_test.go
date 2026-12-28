@@ -267,7 +267,7 @@ func (w *reportWorld) together(release chan struct{}, requests [][2]string) []st
 	}
 	// Between keeping its place and joining the read a request does nothing
 	// that waits.
-	time.Sleep(100 * time.Millisecond)
+	time.Sleep(500 * time.Millisecond)
 	close(release)
 	wg.Wait()
 	return bodies
