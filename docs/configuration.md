@@ -161,7 +161,7 @@ A repository that is switched off accepts no new item and starts no new task, bu
 | `--plan-issues` | the [plan label](github-app.md#the-plan-label) on an open issue starts a [planning task](flow.md#planning-an-issue); default `false`. It needs the `github` section |
 | `--plan-label` | that label, default `partition:plan`, compared without case; an empty one, the accept label, and one without `--plan-issues` are refused |
 | `--refine-issues` | open issues with the refine label can be refined together in a [refine run](flow.md#refine-runs), started by a person or [by itself](flow.md#runs-that-start-by-themselves); default `false` |
-| `--refine-label` | that label, default `partition:refine`, compared without case; an empty one, the accept label, a skip label, the plan label, the breakdown label, the label of a proposal, `partition:refinement`, and one without `--refine-issues` are refused |
+| `--refine-label` | that label, default `partition:refine`, compared without case; an empty one, the accept label, a skip label other than `needs-refinement`, the plan label, the breakdown label, the label of a proposal, `partition:refinement`, and one without `--refine-issues` are refused |
 | `--refine-limit` | the most issues of one run, 1 to 50, default 10; refused without `--refine-issues` |
 | `--refine-at` | a time `HH:MM` and an IANA time zone, such as `"07:00 Europe/Berlin"`: a refine run [starts by itself](flow.md#runs-that-start-by-themselves) once a day at it; default none. Kept without effect while `--refine-issues` is off; `--inherit refine-at` takes it away. `Local` as the zone is refused |
 | `--refine-on-label` | a refine run [starts by itself](flow.md#runs-that-start-by-themselves) 10 minutes after the last refine label was set in the repository; default `false`. Kept without effect while `--refine-issues` is off |
@@ -185,7 +185,7 @@ An issue is accepted only with the accept label of its repository and none of th
 
 ```sh
 partition settings labels --accept partition:auto --by alice    # instance-wide, default ready
-partition settings labels --skip interactive,needs-decision --by alice   # the default
+partition settings labels --skip interactive,needs-decision,needs-refinement --by alice   # the default
 partition settings labels --inherit accept-label --by alice     # the default again
 partition settings labels                                       # print them
 ```

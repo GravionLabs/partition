@@ -82,6 +82,10 @@ type GitHub struct {
 // DefaultAcceptLabel is the accept label when partition.yaml names none.
 const DefaultAcceptLabel = "ready"
 
+// NeedsRefinementLabel says that an issue is not ready to be built. It is a
+// default skip label, and may be a refine label all the same.
+const NeedsRefinementLabel = "needs-refinement"
+
 // Labels say which issues of a repository are work for partition.
 type Labels struct {
 	// Previous is the old name of Accept that counts as well, empty without one.
@@ -94,7 +98,7 @@ type Labels struct {
 
 // DefaultLabels are the labels when partition.yaml names none.
 func DefaultLabels() Labels {
-	return Labels{Accept: DefaultAcceptLabel, Skip: []string{"interactive", "needs-decision"}}
+	return Labels{Accept: DefaultAcceptLabel, Skip: []string{"interactive", "needs-decision", NeedsRefinementLabel}}
 }
 
 // The values of github.reader.

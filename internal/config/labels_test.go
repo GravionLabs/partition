@@ -16,7 +16,7 @@ func withLabels(github, repo string) string {
 }
 
 func TestLabels(t *testing.T) {
-	skip := []string{"interactive", "needs-decision"}
+	skip := []string{"interactive", "needs-decision", "needs-refinement"}
 	instance := "  accept_label: agent:auto\n  skip_labels: [later]\n"
 	for name, c := range map[string]struct {
 		github, repo, ask string
