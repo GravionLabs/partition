@@ -388,7 +388,7 @@ func TestLinksInTheTablesOfTheDashboardAreUnderlined(t *testing.T) {
 			continue
 		}
 		path := b.open(p, "light")
-		for _, cells := range []string{"app-trend-chart th", "app-trend-chart td", "app-repo-table td"} {
+		for _, cells := range []string{"app-trend-chart th", "app-trend-chart td", "app-repo-table .ag-cell"} {
 			got, err := b.Evaluate(fmt.Sprintf(`(() => {
 				const links = [...document.querySelectorAll('%s a')];
 				const plain = links.filter((a) => getComputedStyle(a).textDecorationLine !== 'underline');
