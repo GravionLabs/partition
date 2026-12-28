@@ -22,7 +22,6 @@ import (
 var noContainers = map[string]string{
 	"docs/backup_test.go":                  "a docker of its own in the PATH",
 	"internal/github/source_test.go":       "docker is a tag of an item",
-	"internal/template/template_test.go":   "runs the verify.sh of a rendered product, which needs Go only",
 	"internal/leftovers/leftovers_test.go": "a docker of its own in the PATH",
 	"internal/worker/leftovers_test.go":    "a fake in place of docker",
 	"scripts/select/containers_test.go":    "the sources of its own cases",

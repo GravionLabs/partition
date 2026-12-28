@@ -29,7 +29,7 @@ Text and events come from GitHub into partition, and partition writes there with
 - The dispatcher merges the pull request of an item only at the commit its own review session approved, with green checks; a label, a comment or a review on GitHub approves nothing ([gates](flow.md#gates), [the merge](github-app.md#the-merge)).
 - It merges a release only at the commit a person approved on the command line, or sees a person merge it ([the approval](flow.md#the-release-pull-request-and-the-approval)).
 - A pull request that changes a file below `.github/workflows/` is not merged: the merge is refused with the reason code `workflow_files` and a person merges it. The one exception is the solution of a conflict of a release pull request whose workflow files are those of the default branch ([workflow files](github-app.md#workflow-files)).
-- For its own repository the dispatcher also leaves a pull request to a person that changes a [protected path](flow.md#protected-paths) the accepted text does not name (reason code `protected_path`), and always workflow files, `docs/adr/`, the list itself, `scripts/verify.sh` and `templates/`. Every other path is open: only the review and the checks stand before a change of it, also before one of a new sensitive part until somebody lists it. Another repository has such a list only when `partition.yaml` names [its protected paths](configuration.md#protected-paths).
+- For its own repository the dispatcher also leaves a pull request to a person that changes a [protected path](flow.md#protected-paths) the accepted text does not name (reason code `protected_path`), and always workflow files, `docs/adr/`, the list itself and `scripts/verify.sh`. Every other path is open: only the review and the checks stand before a change of it, also before one of a new sensitive part until somebody lists it. Another repository has such a list only when `partition.yaml` names [its protected paths](configuration.md#protected-paths).
 - A pull request that holds commits of the branch `partition/pictures` or a picture of it is not merged, in any repository (reason code `pictures_in_change`, [pictures of a change](flow.md#pictures-of-a-change)).
 - A [replay run](replay.md#what-the-dispatcher-does) writes branches, issues and merges without a person in between, only in a repository an admin marked as a sandbox, and `--by` releases the texts of its issues. A pull request of a run is merged into the branch of its item and into no other. A run costs at most its limit of 10 USD or less, apart from its last session; `--sandbox off` stops it.
 
@@ -104,8 +104,7 @@ A worker takes its jobs from the dispatcher and runs them on the machine of a pe
 
 ## Session
 
-A session is a coding agent that reads the text of issues, code and logs, and runs commands. A [session without tools](security.md#session-without-tools) runs none.
-
+A session is a coding agent that reads the text of issues, code and logs, and runs commands.
 ### Enforced
 
 - Each session runs in a git worktree of its own and is stopped after the time limit of the worker ([a job](worker.md#a-job)).
@@ -145,25 +144,6 @@ With the setup of [the guide](worker-account.md), a [worker account](worker-acco
 - Where the session app may write workflow files, a session can push a workflow to a branch of its own, which runs with the secrets of the repository that no environment protects.
 - The account is one for all repositories of the worker: a session can read the clones of the others, also those the token of its job does not cover.
 - Sessions that you start by hand run as you. A kernel or Docker fault that gives root ends the separation.
-
-## Session without tools
-
-A job can ask for a session into which the text of a stranger goes ([what it is](worker.md#a-session-without-tools)). The items above about sessions with tools do not describe it.
-
-### Enforced
-
-- It has no tool and no MCP server; the worker stops and fails one whose harness lists another. So it can run nothing, read no file and reach no host ([no tool](worker.md#a-session-without-tools)).
-- Nothing of the machine is in its context: no settings, `CLAUDE.md`, memory, skill, plugin or hook, no `args` of the worker, and no file a `@/path` of the prompt names. It runs in an empty directory ([no file through the prompt](worker.md#a-session-without-tools)).
-- It gets no GitHub token, and the dispatcher gives none for its lease ([the protocol](protocol.md#pull)).
-- It is given only to a worker that says it can run one ([register](protocol.md#register)).
-- The most it may spend and the longest it may run are given to the harness and the worker ([limits](worker.md#a-session-without-tools)).
-
-### Not enforced
-
-- **Managed settings** that a machine enforces for all users stay on, their hooks and those of managed plugins included.
-- **The login of the harness** is that of the person, and Claude Code puts the e-mail address of that account into the context, with the platform, the shell, the directory and the date. The session can write them into its result.
-- **The text of the result** is that of a model that read the text of a stranger. The worker checks its shape only; who publishes a field of it has to check its value.
-- **The harness** is trusted to do what its options say. The variable that switches the `@/path` expansion off is not documented by Claude Code, which is why the prompt loses its `@` as well.
 
 ## Display
 

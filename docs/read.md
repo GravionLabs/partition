@@ -782,7 +782,7 @@ A waiting job names the tags it `needs` and a `reason`, the first of these that 
 | `user_disabled` | its user is [switched off](running.md#take-a-right-away) |
 | `not_granted` | its repository is not granted to its user |
 | `open_items_limit` | its repository has as many items in work as [its limit](queue.md#limit-the-items-in-work), and no session of the item was started yet |
-| `no_worker` | no worker of its user, not revoked, may work in its repository and, for a [session without tools](worker.md#a-session-without-tools), run one |
+| `no_worker` | no worker of its user, not revoked, may work in its repository |
 | `no_worker_seen` | none of them was seen in the last two minutes |
 | `no_worker_with_tags` | none of those has every tag the job needs |
 | `no_free_slot` | none of those has a free slot |

@@ -246,6 +246,8 @@ The candidate workflow has to be on `main` before GitHub starts it. So the relea
 
 **Note of 2026-12-27, proposed** (#526, [ADR 0019](0019-a-new-product-starts-from-a-template.md#what-changes-in-other-adrs)): not so for a product started from a template, whose first commit on `main` holds the workflow.
 
+**Note of 2026-12-28** (#1163, [ADR 0019](0019-a-new-product-starts-from-a-template.md)): partition starts no new products for now, and the template is removed.
+
 ### Without candidates
 
 | Repository | What a release does |

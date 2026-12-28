@@ -129,17 +129,6 @@ scripts/select/main.go
 scripts/verify.sh
 site/package-lock.json
 site/package.json
-templates/cli/.agents/config.json
-templates/cli/.github/workflows/ci.yml
-templates/cli/.gitignore.tmpl
-templates/cli/.partition/template.json.tmpl
-templates/cli/AGENTS.md.tmpl
-templates/cli/README.md.tmpl
-templates/cli/cmd/name/main.go.tmpl
-templates/cli/cmd/name/main_test.go.tmpl
-templates/cli/go.mod.tmpl
-templates/cli/scripts/verify.sh
-templates/embed.go
 tools/go.mod
 tools/go.sum
 web/package-lock.json

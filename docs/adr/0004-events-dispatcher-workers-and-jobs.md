@@ -35,6 +35,8 @@ GitHub must reach an endpoint to deliver a webhook, and the dispatcher listens o
 
 **Proposal:** Tailscale Funnel. It forwards to a listener of its own on loopback that serves only the webhook route and drops every request without a valid webhook signature; the worker API stays on the LAN listener. TLS ends on `server`. Funnel runs in the foreground and is started by hand like the dispatcher. The reader stays as reconciliation, so a webhook missed while nothing was running still becomes an event.
 
+The [amendment on how GitHub changes arrive](#amendment-how-github-changes-arrive) proposes another way in its place.
+
 **The owner decides by accepting this ADR. Until then the reader is the source**, and no ingress is opened.
 
 ### Reactions
@@ -215,3 +217,29 @@ The user of an item is the owner the dispatcher stored for it and, before it has
 - **Webhook ingress.** The read side is served in the LAN only; nothing of it is reachable from outside, and this amendment decides nothing about the ingress above.
 
 **Note of 2026-12-27, proposed** (#548, [ADR 0024](0024-a-person-reaches-the-web-app-from-outside-over-a-mesh-network.md#what-changes-in-other-adrs)): the read side for tokens stays in the LAN. The same reads for a signed-in person on the web listener may be reached from outside over a mesh network.
+
+## Amendment: How GitHub changes arrive
+
+- Status: Proposed
+- Date: 2026-12-28
+- Issues: #470, #933, #934, #935, #936
+- Replaces: the proposal under [Webhook ingress](#webhook-ingress), a tunnel
+
+How changes on GitHub reach the dispatcher is a setting, `github.ingress`, with two modes. Neither opens anything to the outside.
+
+| Mode | Way | Delay | Cost |
+| :-- | :-- | :-- | :-- |
+| `reader` (default) | the reader alone | a round and its pause: about 3 minutes for 20 repositories; from the end of the checks until the dispatcher saw it 107 s in the median of 22 pull requests, 242 s at most | the reads of every round; an unchanged one is a 304 and costs no quota |
+| `deliveries` | the dispatcher reads the delivery log of its GitHub App, `GET /app/hook/deliveries`, and handles each new delivery as a posted webhook | about 4 s until GitHub lists a change, plus the interval | one read per interval, a 304 when nothing is new, and one read for each delivery that is used |
+
+The [trial](../research-log/2026-12-28-github-keeps-the-deliveries-of-a-webhook-nobody-answers.md) speaks for `deliveries`: in 24.5 hours GitHub recorded all 269 deliveries with their payload although the webhook URL never answered, all 147 changes made for it were among them, and following the cursor left no gap. The interval is 10 s by default.
+
+**What it exposes.** Nothing listens. The app needs an active webhook, and GitHub posts every payload to its URL. The URL is therefore one that leads to nobody, such as `https://192.0.2.1/webhooks`, an address reserved for documentation, never a host of somebody else. The log is read with the key of the app, which the dispatcher has already.
+
+**The reader runs in every mode**, as reconciliation. GitHub does not repeat a failed delivery by itself and keeps the log for a limited time, and a delivery names no pull request of a fork for a check. A change that is in no delivery still becomes an event, later. The keys are those of the change, never of a delivery, so a change that both see is one event.
+
+**Not known.** GitHub names no rate limit for these reads; 720 an hour were not refused. Whether a slow URL delays a delivery was not tried.
+
+**Webhooks posted to the dispatcher are not used** (#936). They need a route that is reachable from outside and a tunnel to run, and the log gives the same changes without them. The route `POST /webhooks/github` and `github.webhook_secret_file` stay as they are, off without the key: a dispatcher that GitHub can reach may use them. An issue of its own removes them if nobody does.
+
+`github.reader: pinax` is no third mode: it says where the reader takes its candidate issues from, and changes nothing for pull requests and checks.

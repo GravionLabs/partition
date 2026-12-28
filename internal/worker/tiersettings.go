@@ -127,7 +127,6 @@ func (w *Worker) tune(h Harness, in inForce) Harness {
 func (w *Worker) announced(h Harness, in inForce) protocol.Harness {
 	agent := w.agents[h.Harness]
 	out := protocol.Harness{Harness: h.Harness, Accounts: h.Accounts, Efforts: agent.efforts()}
-	_, out.NoTools = agent.(toollessAgent)
 	for _, name := range slices.Sorted(maps.Keys(w.tune(h, in).Tiers)) {
 		if config.CheckName(name, config.MaxTierNameLength) {
 			out.Tiers = append(out.Tiers, name)
