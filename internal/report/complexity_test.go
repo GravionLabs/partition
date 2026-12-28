@@ -123,6 +123,31 @@ func TestComplexityOfAPeriodAndTheOneBefore(t *testing.T) {
 	}
 }
 
+func TestComplexityHasTheReleaseLeadAndConflictFiguresOfBothPeriods(t *testing.T) {
+	t.Parallel()
+	w := complexityWorld(t)
+	w.ended(repo, 5, -30, -20, flow.StepReleased)
+	w.ended(repo, 6, 5, 40, flow.StepReleased)
+	w.ended(repo, 7, 5, 50, flow.StepFailed)
+	r := w.report(0, 60, "")
+	w.must(r.ReadComplexity(w.ctx, w.store))
+	before, period := r.Complexity.Before.ReleaseSuccessRate, r.Complexity.Period.ReleaseSuccessRate
+	if before == nil || *before != 1 || period == nil || *period != 0.5 {
+		t.Errorf("release success rate %v, then %v, want 1 and 0.5", before, period)
+	}
+	var text bytes.Buffer
+	w.must(r.Markdown(&text))
+	for _, want := range []string{
+		"| Release success rate | 100% | 50% |",
+		"| Median time from accepted to merged | unknown | 25m00s |",
+		"| Conflicts per merged item | - | 0.00 |",
+	} {
+		if !strings.Contains(text.String(), want) {
+			t.Errorf("the report has no %q:\n%s", want, text.String())
+		}
+	}
+}
+
 func TestComplexityOfOneRepositoryStillCountsTheItemsOfAll(t *testing.T) {
 	t.Parallel()
 	w := complexityWorld(t)
