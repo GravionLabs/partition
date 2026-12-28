@@ -45,9 +45,9 @@ In the diagrams and tables of the flows a word in brackets tells the kind of a s
 
 ## Registry and versions
 
-A registry maps a name and a version to a flow; `flow.Builtin()` holds `default` v17 and v18, `draft` v1 and v2, [`report`](#the-report-flow) v1 and v2, the [task flows](#tasks) `red-base` v1, `acceptance` v1, `plan` v1, `breakdown` v1, `observe` v1, `candidate` v1, `learn` v1, [`project-review`](#reviewing-a-project) v1, [`refine`](#refining-an-issue) v1, [`refine-answers`](#answers-in-the-collecting-issue) v1, [`onboard`](#onboarding-a-repository) v1 and `sync` v1 and v2, and [`release`](#releases) v1 and v2, and `release-check` v1, the task flow of the [check after a release](#the-check-after-a-release). A new item starts on the latest version of the flow its route names, or on the one its policy names with `version`. So a new version can be [tried on one repository](configuration.md#try-a-version-of-a-flow) by its route, and taken back the same way. The store keeps flow name and version per item, and the loop always calls that version: an item finishes on the version it started with. An item on a version later than the latest is not advanced; the loop logs it.
+A registry maps a name and a version to a flow; `flow.Builtin()` holds `default` v17 to v19, `draft` v1 and v2, [`report`](#the-report-flow) v1 and v2, the [task flows](#tasks) `red-base` v1, `acceptance` v1, `plan` v1, `breakdown` v1, `observe` v1, `candidate` v1, `learn` v1, [`project-review`](#reviewing-a-project) v1, [`refine`](#refining-an-issue) v1, [`refine-answers`](#answers-in-the-collecting-issue) v1, [`onboard`](#onboarding-a-repository) v1 and `sync` v1 and v2, and [`release`](#releases) v1 and v2, and `release-check` v1, the task flow of the [check after a release](#the-check-after-a-release). A new item starts on the latest version of the flow its route names, or on the one its policy names with `version`. So a new version can be [tried on one repository](configuration.md#try-a-version-of-a-flow) by its route, and taken back the same way. The store keeps flow name and version per item, and the loop always calls that version: an item finishes on the version it started with. An item on a version later than the latest is not advanced; the loop logs it.
 
-At most two versions of a flow are registered: the latest, which is written as one flow, and the one before it while items may still be open on it, written as its differences from the latest. `default` v17 decides like v18, except that it does not follow the checks that [GitHub did not start](#the-default-flow). An item whose version is gone:
+At most two versions of a flow are registered: the latest, which is written as one flow, and the one before it while items may still be open on it, written as its differences from the latest. For now `default` has three, until the last items that are open on v17 are done; then v17 goes and the limit is two again. `default` v18 decides like v19, except that a fix session for red checks without a new commit is followed by [another review](#red-checks-a-fix-leaves-red) of the approved commit. v17 decides like v18, except that it does not follow the checks that [GitHub did not start](#the-default-flow). An item whose version is gone:
 
 - **In `new`, `merged` or `closed`**: a late event of GitHub changes nothing, and [`partition item show`](items.md#see-the-findings-of-an-item), the web app, the report and the log show the version it had. An acceptance starts it as a new item on the version of its route; its pull request, commits, findings and sessions are not taken over.
 - **In any other step**, also `handover`: it is not worked on. Its events stay unread for the release before, no job of it is given out, nothing is merged, and it takes no place in the [limit of open items](queue.md#limit-the-items-in-work). At its start the dispatcher logs each such item of a repository in its settings, with [what to do](updating.md#items-on-a-version-that-goes); `partition item resume` and `take` refuse it with the same text. When its issue is closed and no session of it runs, it moves to `closed`.
@@ -116,7 +116,8 @@ stateDiagram-v2
 | `implement` (session) | `merged` (end) | a person merged the pull request |
 | `handover` (person) | `merge` | the item is given back after GitHub did not start a check: the approval still counts |
 | `fix` (session) | `handover` (person) | two fix sessions in a row changed nothing after a review asked for changes |
-| `merge` | `handover` (person) | GitHub did not start a check of the head |
+| `fix` (session) | `merge` | the session for red checks pushed no commit: the approval still counts and the checks are read again |
+| `merge` | `handover` (person) | GitHub did not start a check of the head, or its checks are red again after a fix session without a new commit |
 <!-- /flow-diagram: default -->
 
 | Step | Event | Next |
@@ -128,6 +129,7 @@ stateDiagram-v2
 | `review` | `item.pull_read` without a conflict or without an answer | the review session |
 | `review` | verdict `changes` | `fix`: a session on the branch of the pull request with the findings, result `commits` |
 | `fix` | result with a head commit | `review` of that commit; a policy can narrow it to the findings and what changed since, see [The review after a fix](#the-review-after-a-fix) |
+| `fix` | result with the approved commit, after a red check | `merge`: the merge is asked for again, without a review, see [Red checks a fix leaves red](#red-checks-a-fix-leaves-red) |
 | `fix` | the second result in a row that left the head a verdict `changes` was about | `handover` at once, without a review or a repair session, see [Fixes that change nothing](#fixes-that-change-nothing) |
 | `review` | verdict `approve` of the head, its checks not yet completed | `merge`: it asks for the merge at once and learns from its read that they still run or that there is a conflict; a `timer` named `checks` at the time of the event plus `checks_timeout_minutes` |
 | `review` | verdict `approve` of the head, its checks completed | `merge`, with the action `merge` of the approved head, the gates `checks-green` and `approved-commit` and the method of the policy |
@@ -141,6 +143,7 @@ stateDiagram-v2
 | `merge` | `item.merge_refused`: it carries the branch of the pictures | `handover` at once, see [The branch of the pictures](#the-branch-of-the-pictures) |
 | `merge` | `item.merge_refused`: another head | `review` of that head |
 | `merge` | `item.merge_refused`: a red check | `fix`; it counts against the budget. Its findings name the failed checks of the head |
+| `merge` | `item.merge_refused`: a red check of a commit that a fix session for red checks left as it was | `handover` at once with the code [`merge_refused`](handover.md#checks-still-red-after-a-fix), whatever the checks of the base are |
 | `merge` | `item.merge_refused`: a red check, and GitHub did not start the job of one | `handover` at once with the code [`checks_not_started`](handover.md#checks_not_started), without a fix, repair or review session, see below |
 | `merge` | `item.merge_refused`: a conflict with the base | `fix`; it counts against the conflict budget |
 | `merge` | `item.merge_refused`: a red check, and the checks of the base are red too | `repair` first; without it `merge`, waiting for the base: a `timer` named `base` five minutes later asks for the merge again, see below |
@@ -311,6 +314,16 @@ A review can ask for what no session can do, such as a decision of the owner. Th
 - A fix session that ends with a new head starts the count anew, and so does an approval that counts, giving the item back and accepting it again.
 - A cancelled, failed or lost session in between neither counts nor starts the count anew.
 - A fix for a red check or a conflict does not count; one that ends with a new head starts the count anew like every other.
+
+### Red checks a fix leaves red
+
+When the checks of the approved commit are red, a fix session looks at them. It may find nothing to change, for example because it only ran a job again or because the cause is outside the branch. It then names the commit that is approved already:
+
+- That commit is not reviewed again. The flow asks for the merge once more, whose read says what the checks are now. Green checks are merged; checks that run again are waited for as after every approval.
+- When that read, or the one after such a wait, still finds a red check of this commit, the item is handed over with the code [`merge_refused`](handover.md#checks-still-red-after-a-fix). The reason has the names of the red checks and the summary of the session, on one line, as code and cut to 500 characters. No other fix, review or repair session starts, also when the checks of the base are red by then.
+- When GitHub did not start one of the checks, the handover is the one with `checks_not_started`.
+- A session that pushes a new commit is followed by its review, and red checks of that commit get a fix session again, within the budget.
+- An item that is given back is reviewed in full, and its red checks get a fix session again.
 
 ### Protected paths
 
@@ -1260,6 +1273,6 @@ The contract tests and the table tests read JSON from [`testdata/flow/<name>-v<v
 
 Every registered flow must pass: every subscribed event in every step gives a decision that keeps the rules; a handover is final, except that on `default` a person gives the item back, merges it or accepts its issue again, and that a take-over writes the handover of an item that was just handed over once more (and for `default` a merge); no decision enqueues two jobs of one item; the budget is never exceeded; replaying the same events gives the same decisions.
 
-Two tests of [`flow_test.go`](../internal/flow/flow_test.go) also play `default` through random runs: an item that waits for a red base is always handed over, and a withdrawn item starts nothing. They play the latest version only; with `PARTITION_TEST_FULL=1`, which `scripts/verify.sh` without an argument sets, the one before it too. Items finish on the version they started with and the two share code, so run it after a change of shared code: in a run of `scripts/verify.sh --changed` or a plain `go test` only the fixtures hold the version before.
+Two tests of [`flow_test.go`](../internal/flow/flow_test.go) also play `default` through random runs: an item that waits for a red base is always handed over, and a withdrawn item starts nothing. They play the latest version only; with `PARTITION_TEST_FULL=1`, which `scripts/verify.sh` without an argument sets, the ones before it too. Items finish on the version they started with and they share code, so run it after a change of shared code: in a run of `scripts/verify.sh --changed` or a plain `go test` only the fixtures hold the versions before.
 
 The fake tracker and code host of [`internal/fake`](../internal/fake/) let the loop run end to end against the store without GitHub; the code host merges like GitHub, only the head it is given, and appends `pull_request.merged`.

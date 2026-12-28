@@ -251,7 +251,7 @@ type Default struct{}
 func (Default) Name() string { return "default" }
 
 // Version implements Flow.
-func (Default) Version() int { return 18 }
+func (Default) Version() int { return 19 }
 
 // Roles implements Flow.
 func (Default) Roles() []string {
@@ -390,6 +390,8 @@ type defaultState struct {
 	FixFrom   string `json:"fix_from,omitempty"`
 	FixAsked  bool   `json:"fix_asked,omitempty"`
 	Unchanged bool   `json:"unchanged,omitempty"`
+	// LeftRed is the approved head the latest fix session for red checks left.
+	LeftRed *leftRed `json:"left_red,omitempty"`
 }
 
 // openedPull is a pull request no session named.
@@ -435,17 +437,25 @@ type decider struct {
 	// delivers says that the flow is Default. The others that start sessions with
 	// a decider share its rules for a session, not what it asks of one.
 	delivers bool
-	item     Item
-	ev       Event
-	policy   Policy
-	st       defaultState
+	// reviewsLeftRed says that a head left red is reviewed again, as before v19.
+	reviewsLeftRed bool
+
+	item   Item
+	ev     Event
+	policy Policy
+	st     defaultState
 	// reset says that the sessions used are counted anew from this decision.
 	reset bool
 }
 
 // Decide implements Flow.
 func (Default) Decide(item Item, ev Event, policy Policy) Decision {
-	d := &decider{delivers: true, item: item, ev: ev, policy: policy}
+	return (&decider{delivers: true, item: item, ev: ev, policy: policy}).decide()
+}
+
+// decide reads the state of the item and follows the event.
+func (d *decider) decide() Decision {
+	item := d.item
 	if item.Step == StepMerged {
 		return d.stay()
 	}
@@ -728,23 +738,6 @@ func (d *decider) pullRead() Decision {
 	return d.startReview()
 }
 
-func (d *decider) fix(findings string) Decision {
-	d.leaveMerge()
-	d.beginFix(d.st.Head, false)
-	return d.start(StepFix, RoleFix, d.st.Branch, resultCommits, findings)
-}
-
-// fixFindings starts the fix a verdict changes asks for; reviewed is the commit
-// it looked at.
-func (d *decider) fixFindings(reviewed, findings string) Decision {
-	d.leaveMerge()
-	if reviewed == "" {
-		reviewed = d.st.Head
-	}
-	d.beginFix(reviewed, true)
-	return d.start(StepFix, RoleFix, d.st.Branch, resultCommits, findings)
-}
-
 func (d *decider) accepted() Decision {
 	var p acceptedPayload
 	if err := json.Unmarshal(d.ev.Payload, &p); err != nil {
@@ -844,6 +837,7 @@ func (d *decider) result() Decision {
 	if err := json.Unmarshal(p.Result, &r); err != nil {
 		return d.handover(CodeResultUnusable, "the result of the "+role+" session cannot be read")
 	}
+	solving := d.st.Solving
 	d.st.Job, d.st.Cancelled, d.st.Solving, d.st.Failure = nil, 0, false, ""
 	switch role {
 	case RoleImplement:
@@ -855,14 +849,7 @@ func (d *decider) result() Decision {
 		d.takeEarlyChecks()
 		return d.review()
 	case RoleFix:
-		if r.HeadCommit == "" {
-			return d.handover(CodeResultUnusable, "the fix session named no head commit")
-		}
-		d.moveHead(r.HeadCommit)
-		if d.changedNothing(r.HeadCommit) {
-			return d.nothingFixed(p.Summary)
-		}
-		return d.review()
+		return d.fixed(r, p.Summary, solving)
 	case RoleReview:
 		return d.verdict(r)
 	case RoleRepair:
@@ -1466,7 +1453,7 @@ func (d *decider) resumed() Decision {
 	d.st.Failure, d.st.Unproven = "", ""
 	d.st.Approved, d.st.Settled, d.st.SentBack, d.st.Protected = "", "", nil, ""
 	d.st.Repair, d.st.Repaired, d.st.RepairSessions, d.st.RepairNote = nil, nil, 0, ""
-	d.st.FixFrom, d.st.FixAsked, d.st.Unchanged = "", false, false
+	d.st.FixFrom, d.st.FixAsked, d.st.Unchanged, d.st.LeftRed = "", false, false, nil
 	d.leaveMerge()
 	d.adoptOpened()
 	var dec Decision

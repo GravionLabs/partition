@@ -17,6 +17,7 @@ import (
 var unshown = map[string][]string{
 	"default-v17": {"closed>handover", "closed>implement", "closed>merged", "closed>review", "fix>merged", "fix>repair", "handover>closed", "handover>implement", "handover>merged", "implement>merged", "implement>repair", "merge>implement", "merge>merged", "merge>repair", "merge>review", "repair>fix", "repair>implement", "repair>merged", "review>merged"},
 	"default-v18": {"closed>handover", "closed>implement", "closed>merged", "closed>review", "fix>merged", "handover>closed", "implement>merged", "merge>implement", "review>merged"},
+	"default-v19": {"closed>handover", "closed>implement", "closed>merged", "closed>review", "fix>merged", "handover>closed", "implement>merged", "merge>implement", "review>merged"},
 	"draft-v1":    {"handover>closed"},
 	"draft-v2":    {"handover>closed"},
 	"report-v1":   {"handover>closed"},

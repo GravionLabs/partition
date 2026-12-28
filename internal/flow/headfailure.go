@@ -13,11 +13,15 @@ const maxCheckName = 200
 // failed check on the head that is not failed on the base, a fix session starts
 // at once and is told the names of those checks. Checks are told apart by
 // their name alone; a check that sums up others is one like any other, and the
-// budget bounds the fixes it asks for.
+// budget bounds the fixes it asks for. A head a fix session left as it was gets no
+// other one (leftred.go).
 func (d *decider) checksFailed(o MergeOutcome) Decision {
 	d.st.Checks = "failure"
 	if len(o.NotStarted) > 0 {
 		return d.notStarted(o.NotStarted)
+	}
+	if d.staysRed() {
+		return d.stillRed(o)
 	}
 	waiting := !d.st.BaseDeadline.IsZero()
 	own := d.headOnly(o)

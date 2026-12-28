@@ -94,6 +94,13 @@ The approved pull request is a draft, which GitHub does not merge. The dispatche
 - The reason says: `the merge was refused: draft: pull request #<n> is a draft; mark it as ready for review and give the item back`
 - What to do: look for why it is a draft. Then mark it as ready for review on GitHub (**Ready for review**, or `gh pr ready <n>`) and [give the item back](#repair-the-branch-and-give-the-item-back), or merge it yourself. A draft of a sync, which is a task, is not given back: mark it as ready and merge it.
 
+#### Checks still red after a fix
+
+The checks of the approved pull request were red, a fix session found nothing to change, and they are red again. Only for items on `default` ([when it happens](flow.md#red-checks-a-fix-leaves-red)).
+
+- The reason says: `the merge was refused: checks_failed: the checks of <commit> are still red after a fix session without a new commit`, the names of the red checks, and what the session said.
+- What to do: read what the session said and the log of the checks. Repair the branch, or what the checks need outside of it, such as a secret, a service or the base, and run them again. Then [give the item back](#repair-the-branch-and-give-the-item-back), which reviews the head in full, or merge it yourself once the checks are green.
+
 ### `merge_failed`
 
 - The reason says: `the merge of #<n> failed <n> times`

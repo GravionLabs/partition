@@ -7,17 +7,45 @@ import (
 	"github.com/GravionLabs/partition/internal/flow"
 )
 
-// A flow is the latest version and at most the one before: an older one goes with
-// its fixtures once no item is open on it.
-func TestNoFlowHasMoreThanTwoVersions(t *testing.T) {
+// mostVersions is how many versions of a flow may be registered: the latest and
+// the one before. default may have three, but only while v17 is one of them. The
+// exception ends with v17, which goes once its last open items, in handover, are
+// done: #538, #1032, #1047, #1110, #1111, #1113, GravionLabs/cartouche#754 and
+// GravionLabs/elysion#1180.
+func mostVersions(name string, versions []int) int {
+	if name == "default" && slices.Contains(versions, 17) {
+		return 3
+	}
+	return 2
+}
+
+// An older version goes with its fixtures once no item is open on it.
+func TestNoFlowHasMoreVersionsThanAllowed(t *testing.T) {
 	r := flow.Builtin()
 	for _, f := range r.All() {
-		if versions := r.Versions(f.Name()); len(versions) > 2 {
-			t.Errorf("flow %s has the versions %v, want at most 2", f.Name(), versions)
+		versions := r.Versions(f.Name())
+		if most := mostVersions(f.Name(), versions); len(versions) > most {
+			t.Errorf("flow %s has the versions %v, want at most %d", f.Name(), versions, most)
 		}
 	}
-	if got := r.Versions("default"); !slices.Equal(got, []int{17, 18}) {
-		t.Errorf("the versions of default are %v, want 17 and 18", got)
+	if got := r.Versions("default"); !slices.Equal(got, []int{17, 18, 19}) {
+		t.Errorf("the versions of default are %v, want 17, 18 and 19", got)
+	}
+}
+
+func TestOnlyDefaultWithVersion17MayHaveThreeVersions(t *testing.T) {
+	for _, c := range []struct {
+		name     string
+		versions []int
+		want     int
+	}{
+		{"default", []int{17, 18, 19}, 3},
+		{"default", []int{18, 19, 20}, 2},
+		{"draft", []int{16, 17, 18}, 2},
+	} {
+		if got := mostVersions(c.name, c.versions); got != c.want {
+			t.Errorf("%s %v: %d versions are allowed, want %d", c.name, c.versions, got, c.want)
+		}
 	}
 }
 
@@ -29,12 +57,13 @@ func TestAVersionThatIsGoneIsReadAsTheLatest(t *testing.T) {
 		reads   int // 0 for none
 		gone    bool
 	}{
-		{"default", 1, 18, true},
-		{"default", 16, 18, true},
+		{"default", 1, 19, true},
+		{"default", 16, 19, true},
 		{"default", 17, 17, false},
 		{"default", 18, 18, false},
+		{"default", 19, 19, false},
 		// Of a release after this one, before a way back.
-		{"default", 19, 0, false},
+		{"default", 20, 0, false},
 		{"default", 0, 0, false},
 		{"draft", 1, 1, false},
 		{"unknown", 1, 0, false},
