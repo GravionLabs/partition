@@ -47,7 +47,8 @@ beforeAll(async () => {
 async function settle(ms = 0): Promise<void> {
   await vi.advanceTimersByTimeAsync(ms);
   TestBed.tick();
-  await vi.advanceTimersByTimeAsync(0);
+  // A grid draws its cells a moment after it has its rows.
+  await vi.advanceTimersByTimeAsync(20);
   TestBed.tick();
 }
 
@@ -3167,24 +3168,53 @@ describe('the settings of the workers', () => {
     await start('all-workers');
 
     expect(crumb()).toBe('Workers › All workers');
-    const cells = [...main().querySelectorAll('app-worker-table tbody tr')].map((tr) =>
-      [...tr.children].map((c) => text(c)),
+    const cells = [...main().querySelectorAll('app-worker-table .ag-row')].map((row) =>
+      ['name', 'order', 'slots', 'state', 'heartbeat'].map((field) =>
+        text(row.querySelector(`[col-id="${field}"]`)!),
+      ),
     );
     expect(cells.map((c) => c.slice(0, 4))).toEqual([
-      ['alice / mac', 'Version1.2.3', 'Slots2 slots', 'StateLive idle'],
-      ['bob / server', 'Versionunknown', 'Slots2 slots', 'StateSilent'],
+      ['alice / mac', '1.2.3', '2 slots', 'Live idle'],
+      ['bob / server', 'unknown', '2 slots', 'Silent'],
     ]);
-    const tags = [...main().querySelectorAll('app-worker-table tbody hx-tag')];
+    const tags = [...main().querySelectorAll('app-worker-table .ag-row hx-tag')];
     expect(tags.map((t) => t.querySelector('.hx-tag-icon')!.className)).toEqual([
       expect.stringContaining('pi-circle-fill'),
       expect.stringContaining('pi-exclamation-triangle'),
     ]);
     expect(cells[0][4]).toContain('30 s ago');
-    expect(cells[1][4]).toBe('Last heartbeat never');
+    expect(cells[1][4]).toBe('never');
     expect(input('time_limit', form(all)).value).toBe('1h');
     expect(text(row('Time limit'))).toContain('Default for all workers.');
     expect(text(row('Grace time'))).toContain('In force: 10m, built in');
     expect(row('Shares')).toBeDefined();
+  });
+
+  it('sorts the workers by their numbers, with what is unknown last both ways', async () => {
+    dispatcher.snapshot = state(10, {
+      workers: [
+        { ...worker('alice', 'mac'), version: '1.10.0' },
+        { ...worker('bob', 'server'), version: '' },
+        { ...worker('carol', 'pi'), version: '1.9.0', last_seen: undefined },
+      ],
+    });
+    await render('all-workers');
+    const names = () =>
+      [...main().querySelectorAll('app-worker-table .ag-row [col-id="name"]')].map((e) => text(e));
+    const sort = async (field: string) => {
+      main().querySelector<HTMLButtonElement>(`app-worker-table [data-sort="${field}"]`)!.click();
+      await settle();
+    };
+
+    await sort('order');
+    expect(names()).toEqual(['carol / pi', 'alice / mac', 'bob / server']);
+    await sort('order');
+    expect(names()).toEqual(['alice / mac', 'carol / pi', 'bob / server']);
+    await sort('heartbeat');
+    expect(names().at(-1)).toBe('carol / pi');
+    await sort('heartbeat');
+    expect(names().at(-1)).toBe('carol / pi');
+    expect(main().querySelectorAll('app-worker-table [data-sort]')).toHaveLength(5);
   });
 
   it('shows each setting of a worker with where it comes from', async () => {
