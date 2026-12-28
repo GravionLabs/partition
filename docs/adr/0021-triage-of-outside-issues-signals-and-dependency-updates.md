@@ -9,6 +9,8 @@ The numbers 0018 to 0020 are taken by ADRs in open pull requests, so this one is
 
 **Note, 2026-12-27 (#1145):** partition no longer writes issues for code scanning alerts or for red dependency updates, and sends no message for secret scanning alerts. GitHub reports all of these itself, and its own alerts are used. The issues of dependency alerts, red bases and flaky checks stay. The text below describes what held when this ADR was written.
 
+**Note, 2026-12-28 (#1164):** the owner decided that triage and signals are not built for now, and the session without tools is removed. Its code is in the history (#1051).
+
 ## Context
 
 An issue is accepted only with the [ready mark](../github-app.md#the-ready-mark) of a person with write access. An issue of anybody else therefore stays untouched until such a person reads it.

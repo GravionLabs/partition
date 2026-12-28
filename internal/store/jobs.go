@@ -314,7 +314,7 @@ func (s *Store) claim(ctx context.Context, tx pgx.Tx, workerID int64, caps Capab
 	if !hasFreeSlot(live, allowedSlots(slots, holding(schedules[name], limits[workerID], now))) {
 		return nil, nil
 	}
-	usable, noTools, err := runnableHarnesses(harnesses, caps.Accounts)
+	usable, err := usableHarnesses(harnesses, caps.Accounts)
 	if err != nil || len(usable) == 0 {
 		return nil, err
 	}
@@ -369,10 +369,9 @@ func (s *Store) claim(ctx context.Context, tx pgx.Tx, workerID int64, caps Capab
 		AND (@repos::text[] IS NULL OR lower(j.args->>'repo') = ANY(@repos))
 		AND NOT lower(j.args->>'repo') = ANY(@paused)
 		AND j.args->'session'->>'harness' = ANY(@harnesses)
-		AND (j.args->'session'->'no_tools' IS NULL OR j.args->'session'->>'harness' = ANY(@no_tools))
 		AND `+needsMet("@tags::text[]")+`
 		AND NOT `+jobItemLeased, pgx.NamedArgs{
-		"user": userName, "user_id": userID, "repos": repos, "paused": paused, "harnesses": usable, "no_tools": noTools, "tags": tags,
+		"user": userName, "user_id": userID, "repos": repos, "paused": paused, "harnesses": usable, "tags": tags,
 	})
 	if err != nil {
 		return nil, err
