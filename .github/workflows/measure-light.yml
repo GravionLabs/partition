@@ -1,0 +1,71 @@
+# Temporary: measures the light check for #1254 and is removed before the merge.
+name: Measure the light check
+
+on:
+  push:
+    branches: [ci/1254-light-check-four-minutes]
+
+permissions:
+  contents: read
+
+jobs:
+  measure:
+    name: measure (${{ matrix.list }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        list: [named, empty]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: A change of a flow and of the web app, on top of 1249
+        shell: bash
+        env:
+          LIST: ${{ matrix.list }}
+        run: |
+          git config user.name measure && git config user.email measure@example.com
+          git merge --quiet --no-edit origin/agent/1249-delivery
+          if [[ "$LIST" == empty ]]; then
+            jq '.light.leaves = []' scripts/changed-paths.json >"$RUNNER_TEMP/rules" && cp "$RUNNER_TEMP/rules" scripts/changed-paths.json
+            git commit --quiet -am empty
+          fi
+          echo '// measured' >>internal/flow/default.go
+          echo '// measured' >>web/src/app/app.ts
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: Select
+        run: scripts/verify.sh --parts "$RUNNER_TEMP/plan" --changed --light HEAD && cat "$RUNNER_TEMP/plan"
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: web/.nvmrc
+          package-manager-cache: false
+      - name: Light check
+        run: scripts/verify.sh --plan "$RUNNER_TEMP/plan"
+
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      step: ${{ steps.select.outputs.step }}
+      light: ${{ steps.light.outcome }}
+    steps:
+      - id: select
+        run: echo step=light >>"$GITHUB_OUTPUT"
+      - id: light
+        run: exit 1
+
+  probe-result:
+    name: ${{ needs.probe.outputs.step == 'light' && 'probe light' || 'probe verify' }}
+    needs: probe
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - env:
+          SAID: ${{ needs.probe.result }} ${{ needs.probe.outputs.light }}
+        run: echo "$SAID"
