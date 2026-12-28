@@ -473,7 +473,7 @@ func (r *Reactor) Run(ctx context.Context) {
 // issues that are due. An
 // item that fails is logged and skipped; the others go on.
 func (r *Reactor) ProcessAll(ctx context.Context) error {
-	err := errors.Join(r.processAll(ctx), r.runTrains(ctx))
+	err := errors.Join(r.processAll(ctx), r.trainDriver().run(ctx))
 	if err == nil {
 		now := r.now()
 		r.passed.Store(&now)

@@ -9,8 +9,10 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/GravionLabs/partition/internal/events"
@@ -53,6 +55,19 @@ const missingStatusRight = "the app needs the permission Commit statuses: write 
 // gateWait is a merge that waits for the whole gate.
 type gateWait struct{ since, until time.Time }
 
+// fullGate is the step of CI a merge depends on.
+type fullGate struct {
+	// host is nil without a code host.
+	host GateHost
+	now  func() time.Time
+	log  *slog.Logger
+	// waits holds the merges that wait for the whole gate, by the key of their
+	// request, and missing that the log named the missing right, both under mu.
+	mu      *sync.Mutex
+	waits   map[string]gateWait
+	missing *bool
+}
+
 // gateAnswer says what a merge does about the step of CI its head has.
 type gateAnswer int
 
@@ -82,25 +97,25 @@ func judgeGate(state events.PullState, head string, byTrain, may bool) gateAnswe
 	return gateLabels
 }
 
-// awaitGate reports whether the merge waits for the whole gate, and asks CI for
+// await reports whether the merge waits for the whole gate, and asks CI for
 // it when only that is missing. The request stays open while it waits: the log
 // has each conclusion of a head once, so no event would tell the flow of the
 // second one. A merge out of a tested train does not wait here.
-func (r *Reactor) awaitGate(ctx context.Context, repo string, state events.PullState, m mergeRequest) (bool, error) {
+func (g fullGate) await(ctx context.Context, repo string, state events.PullState, m mergeRequest) (bool, error) {
 	if state.Gate != events.GateLight || m.trainRun != "" {
 		return false, nil
 	}
-	if r.gate == nil {
+	if g.host == nil {
 		return false, errNoCodeHost
 	}
 	may := false
 	if m.Train != nil {
 		var err error
-		if may, err = r.gate.MaySetStatus(ctx, repo); err != nil {
+		if may, err = g.host.MaySetStatus(ctx, repo); err != nil {
 			return false, err
 		}
 		if !may {
-			r.sayMissingRight(repo)
+			g.sayMissingRight(repo)
 		}
 	}
 	answer := judgeGate(state, m.Head, m.Train != nil, may)
@@ -114,7 +129,7 @@ func (r *Reactor) awaitGate(ctx context.Context, repo string, state events.PullS
 		}
 	}
 	if answer == gateLabels {
-		if err := r.gate.RequestFullGate(ctx, repo, m.Pull); err != nil {
+		if err := g.host.RequestFullGate(ctx, repo, m.Pull); err != nil {
 			return false, err
 		}
 	}
@@ -125,56 +140,56 @@ func (r *Reactor) awaitGate(ctx context.Context, repo string, state events.PullS
 }
 
 // sayMissingRight logs once per start what the app lacks.
-func (r *Reactor) sayMissingRight(repo string) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	if !r.statusMissing {
-		r.statusMissing = true
-		r.log.Warn(missingStatusRight, "repo", repo)
+func (g fullGate) sayMissingRight(repo string) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if !*g.missing {
+		*g.missing = true
+		g.log.Warn(missingStatusRight, "repo", repo)
 	}
 }
 
-// waitForGate notes that the merge with the key waits, and reports false once it
+// wait notes that the merge with the key waits, and reports false once it
 // waited fullGateLimit.
-func (r *Reactor) waitForGate(key string) bool {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	now := r.now()
-	w, ok := r.gateWaits[key]
+func (g fullGate) wait(key string) bool {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	now := g.now()
+	w, ok := g.waits[key]
 	if !ok {
 		w.since = now
 	}
 	if now.Sub(w.since) >= fullGateLimit {
-		delete(r.gateWaits, key)
+		delete(g.waits, key)
 		return false
 	}
 	w.until = now.Add(fullGateRead)
-	r.gateWaits[key] = w
+	g.waits[key] = w
 	return true
 }
 
-// gateStillWaits reports whether the merge waited for the gate at its last read
+// stillWaits reports whether the merge waited for the gate at its last read
 // and that read is recent.
-func (r *Reactor) gateStillWaits(key string) bool {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	w, ok := r.gateWaits[key]
-	return ok && r.now().Before(w.until)
+func (g fullGate) stillWaits(key string) bool {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	w, ok := g.waits[key]
+	return ok && g.now().Before(w.until)
 }
 
 // verify reports the required check of a head that has only the light one, right
 // before its merge and only for a train whose whole gate was green. Every other
 // head has it from CI.
-func (r *Reactor) verify(ctx context.Context, repo string, state events.PullState, m mergeRequest) error {
+func (g fullGate) verify(ctx context.Context, repo string, state events.PullState, m mergeRequest) error {
 	switch {
 	case state.Gate != events.GateLight:
 		return nil
 	case m.trainRun == "":
 		return fmt.Errorf("pull request #%d has only the light check, and no merge train tested it", m.Pull)
-	case r.gate == nil:
+	case g.host == nil:
 		return errNoCodeHost
 	}
-	if err := r.gate.SetVerified(ctx, repo, m.Head, m.trainRun); err != nil {
+	if err := g.host.SetVerified(ctx, repo, m.Head, m.trainRun); err != nil {
 		return fmt.Errorf("reporting the check %s of %s: %w", events.CheckFull, m.Head, err)
 	}
 	return nil
@@ -208,11 +223,7 @@ func (r *Reactor) requestFullGate(ctx context.Context, tx store.Tx, item *store.
 		return err
 	}
 	w := write{ID: fmt.Sprintf("write/%s/%d/%s", item.Ref, position, writeFullGate), Action: flow.Action{Kind: writeFullGate, Pull: pull}}
-	body, err := json.Marshal(w)
-	if err != nil {
-		return err
-	}
-	return r.appendTx(ctx, tx, item.Ref, events.TrackerWrite, w.ID, body)
+	return r.askWriteTx(ctx, tx, item.Ref, w)
 }
 
 // labelForPerson has CI run the whole gate on an open pull request, unless CI
