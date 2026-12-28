@@ -323,8 +323,10 @@ export class ItemPage {
       const fragment = this.fragment() ?? "";
       const { repo, number } = this.ref();
       this.entries();
+      // The findings may arrive after the history; a review has its details only with them.
+      const reviewed = !!this.history.findings();
       // An address that was left counts anew when it comes back.
-      const wanted = fragment && `${repo}#${number}#${fragment}`;
+      const wanted = fragment && `${repo}#${number}#${fragment}#${reviewed}`;
       if (!wanted) {
         this.shown = "";
       }

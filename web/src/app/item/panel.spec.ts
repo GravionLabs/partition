@@ -69,8 +69,13 @@ const step = (position: number, from: string, to: string): ReadEvent => ({
 const lease = (position: number, job: number, role: string): ReadEvent => ({
   ...recorded[2],
   position,
-  data: { job, lease: job, worker: 'mac', role },
+  data: { job, lease: job, worker: 'mac', role, tier: 'standard' },
 });
+/** The sessions of the timeline whose details are open. */
+const opened = () =>
+  [...element.querySelectorAll('app-item details.session[open]')].map((d) =>
+    d.closest('[data-entry]')!.getAttribute('data-entry'),
+  );
 const past = [
   step(1, 'new', 'implement'),
   lease(2, 1, 'implement'),
@@ -229,6 +234,9 @@ describe('the panel of the timeline of an item', () => {
     expect(panel()).not.toBeNull();
     expect(marked()).toEqual(['job-1']);
     expect(shown).toEqual(['job-1']);
+    // The step marks its sessions and leaves them closed.
+    expect(element.querySelector('app-item details.session')).not.toBeNull();
+    expect(opened()).toEqual([]);
     // The focus is not taken from the diagram.
     expect(panel()!.contains(document.activeElement)).toBe(false);
 
@@ -249,12 +257,14 @@ describe('the panel of the timeline of an item', () => {
     expect(selected()).toBe('Flow');
     expect(marked()).toEqual(['job-1']);
     expect(shown).toContain('job-1');
+    expect(opened()).toEqual(['job-1']);
 
     await press();
     await TestBed.inject(Router).navigateByUrl('/items/acme/shop/42#job-2');
     await settle(1);
     expect(selected()).toBe('Timeline');
     expect(marked()).toEqual(['job-2']);
+    expect(opened()).toContain('job-2');
   });
 
   it('leaves the tab Timeline to an address that names an entry, also with a kept panel', async () => {

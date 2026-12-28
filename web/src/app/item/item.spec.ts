@@ -185,7 +185,8 @@ describe('ItemPage', () => {
       'event-1',
     ]);
     expect(said('job-1')).toBe('Implement on mac Succeeded');
-    expect(page()).toContain('8 min · $1.23 · pull request #57 · 2 tool calls, last Edit');
+    expect(page()).toContain('8 min · $1.23 · pull request #57');
+    expect(page()).toContain('2 tool calls, last Edit');
     expect(said('job-2')).toBe('Review on server Lost');
     expect(said('job-4')).toBe('Fix on mac Stopped');
     expect(page()).toContain('item.something_new');
@@ -203,14 +204,14 @@ describe('ItemPage', () => {
       );
     dispatcher.itemParts = { 0: part(tiers('fast'), 16) };
     await render();
-    expect(entry('job-1').textContent).toContain('tier strong (issue: fast) · 8 min');
+    expect(entry('job-1').textContent).toContain('tier strong (issue: fast) · 2 tool calls');
 
     TestBed.inject(Follower).stop();
     TestBed.resetTestingModule();
     // An item accepted before its event carried a tier.
     dispatcher.itemParts = { 0: part(tiers(), 16) };
     await render();
-    expect(entry('job-1').textContent).toContain('tier strong · 8 min');
+    expect(entry('job-1').textContent).toContain('tier strong · 2 tool calls');
   });
 
   describe('of a review', () => {
@@ -247,9 +248,9 @@ describe('ItemPage', () => {
       await render();
 
       expect(links('job-3')).toEqual([
-        ['aaaaaaa', `https://github.com/acme/shop/commit/${commit}`],
         ['basket.go:27', `https://github.com/acme/shop/blob/${commit}/basket.go#L27`],
         ['basket_test.go', `https://github.com/acme/shop/blob/${commit}/basket_test.go`],
+        ['aaaaaaa', `https://github.com/acme/shop/commit/${commit}`],
       ]);
       const [first, second, third] = entry('job-3').querySelectorAll('.findings li');
       expect(texts(first, 'hx-tag')).toEqual(['design', 'Repeated']);
@@ -283,11 +284,14 @@ describe('ItemPage', () => {
       expect(entry('job-3').querySelector('h4')!.textContent).toBe('Criteria');
       const criteria = [...entry('job-3').querySelectorAll('.criteria li')];
       expect(criteria.map((li) => texts(li, 'hx-tag, .more'))).toEqual([
-        ['Met', 'Test: TestTotal'],
         ['Not met', 'In: docs/a.md Totals', 'Not written.'],
+        ['Met', 'Test: TestTotal'],
       ]);
-      expect(criteria[0].textContent).toContain('1 a total');
-      expect(criteria[1].textContent).toContain('2 <i>docs</i>');
+      expect(criteria[0].textContent).toContain('2 <i>docs</i>');
+      expect(criteria[1].textContent).toContain('1 a total');
+      // The met one opens its evidence on its own; the other shows it at once.
+      expect(criteria[0].querySelector('details')).toBeNull();
+      expect(criteria[1].querySelector('details')!.open).toBe(false);
       expect(page()).not.toContain('gave no evidence');
       // A session that is no review has no such block.
       expect(entry('job-1').querySelector('h4')).toBeNull();
@@ -420,6 +424,80 @@ describe('ItemPage', () => {
     expect(scrolled.mock.contexts).toEqual([entry(id)]);
     expect(entry(id).classList).toContain('target');
     delete (HTMLElement.prototype as Partial<HTMLElement>).scrollIntoView;
+  });
+
+  const opened = (id: string) =>
+    !!entry(id).querySelector<HTMLDetailsElement>('details.session')?.open;
+  const openSessions = () =>
+    entries().filter((id) => id!.startsWith('job-') && opened(id!));
+
+  it('has every session closed at first', async () => {
+    await render();
+
+    expect(openSessions()).toEqual([]);
+    expect(entry('job-3').querySelector('summary')!.getAttribute('aria-label')).toMatch(
+      /^Details of Review on mac at \d{1,2}:13/,
+    );
+  });
+
+  it.each([
+    ['job-3', 'job-3'],
+    ['last-review', 'job-3'],
+    ['last-session', 'job-4'],
+  ])('opens the details of the session the address %s names', async (fragment, id) => {
+    await render(`/items/acme/shop/42#${fragment}`);
+
+    expect(openSessions()).toEqual([id]);
+  });
+
+  it('opens the details of a session by its Link', async () => {
+    await render();
+
+    entry('job-1').querySelector<HTMLAnchorElement>('a[href$="#job-1"]')!.click();
+    await settle(1);
+
+    expect(openSessions()).toEqual(['job-1']);
+  });
+
+  it('opens the session the address names when its findings arrive after its history', async () => {
+    // Without tier, tool calls or models, a review has nothing to open before its findings.
+    const read = dispatcher.fetch;
+    let arrive = () => undefined as void;
+    const later = new Promise<void>((resolve) => (arrive = resolve));
+    Object.defineProperty(dispatcher, 'fetch', {
+      value: async (...request: Parameters<typeof read>) => {
+        if (String(request[0]).includes('/v1/findings')) {
+          await later;
+        }
+        return read(...request);
+      },
+    });
+    await render('/items/acme/shop/42#job-3');
+    expect(entry('job-3').querySelector('details')).toBeNull();
+
+    arrive();
+    await settle(1);
+
+    expect(openSessions()).toEqual(['job-3']);
+  });
+
+  it('closes nothing and opens nothing for what arrives live', async () => {
+    dispatcher.itemParts = { 0: part(recorded.slice(0, 7), 7) };
+    dispatcher.snapshot = state(7, { items: [merged()] });
+    await render('/items/acme/shop/42#job-1');
+    const implement = entry('job-1').querySelector<HTMLDetailsElement>('details.session')!;
+    implement.open = false;
+
+    dispatcher.stream.send(...recorded.slice(7, 11));
+    await settle();
+    expect(openSessions()).toEqual([]);
+
+    implement.open = true;
+    dispatcher.stream.send(...recorded.slice(11));
+    await settle();
+
+    expect(openSessions()).toEqual(['job-1']);
+    expect(entry('job-1').querySelector('details.session')).toBe(implement);
   });
 
   it('opens the details that hold the event of the address, only once', async () => {
