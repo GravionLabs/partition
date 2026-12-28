@@ -42,6 +42,7 @@ export const handoverSentences: Record<string, string> = {
   session_failed: 'A session failed.',
   sessions_cancelled: 'Sessions were cancelled too often.',
   result_unusable: 'The result of a session cannot be used.',
+  blocked: 'A session says that it cannot deliver the issue.',
   criteria_unproven: 'The reviews did not show that every criterion is met.',
   nothing_fixed: 'Two fix sessions in a row changed nothing.',
   repair_escalated: 'A repair session says that a person has to decide.',

@@ -32,7 +32,7 @@ flows:
   standard: {flow: default}
   careful:
     flow: default
-    version: 18
+    version: 19
     roles: {implement: {prompt: prompt-marker.md}}
   draft: {flow: draft}
 routes:
@@ -161,7 +161,7 @@ func TestFlowsNameEveryVersionAndTheRoutesAReaderMaySee(t *testing.T) {
 	}
 
 	latest, _ := registry.Latest("default")
-	careful := protocol.ReadRoute{Repo: repo, Label: "careful", Policy: "careful", Flow: "default", Version: 18}
+	careful := protocol.ReadRoute{Repo: repo, Label: "careful", Policy: "careful", Flow: "default", Version: 19}
 	standard := protocol.ReadRoute{Policy: "standard", Flow: "default", Version: latest.Version()}
 	owner := []string{repo + "|careful|careful", "|docs|draft", "||standard"}
 	guest := []string{strings.ToUpper(otherRepo) + "||draft", "|docs|draft", "||standard"}

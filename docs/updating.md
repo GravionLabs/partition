@@ -52,7 +52,7 @@ Exceptions:
 
 ### Items on a version that goes
 
-partition keeps at most two versions of a flow, so an update can drop the version an open item is on ([what happens to it](flow.md#registry-and-versions)). Of `default` only v18 and v19 are left. Before you update, list the open items on a version that goes:
+partition keeps at most two versions of a flow, so an update can drop the version an open item is on ([what happens to it](flow.md#registry-and-versions)). Of `default` only v19 and v20 are left. Before you update, list the open items on a version that goes:
 
 ```sh
 docker compose --file deploy/compose.yaml exec -T postgres psql -U partition partition -c "

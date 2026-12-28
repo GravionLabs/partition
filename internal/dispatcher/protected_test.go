@@ -267,7 +267,7 @@ func TestTheRuleHoldsForThisRepositoryAndMergesNothingItCannotRead(t *testing.T)
 		t.Run(c.name, func(t *testing.T) {
 			host := c.host
 			host.reads = []events.PullState{open(headA, "success")}
-			typ, o := (&Reactor{host: &host}).merge(context.Background(), store.ItemRef{Repo: c.repo, Number: 7}, guarded)
+			typ, o := merger{host: &host}.merge(context.Background(), store.ItemRef{Repo: c.repo, Number: 7}, guarded)
 			if typ != c.typ || o.Reason != c.reason || (typ == flow.EventMergeDone) != (len(host.merged) == 1) {
 				t.Errorf("merge = %s %+v, merged %q", typ, o, host.merged)
 			}
@@ -299,7 +299,7 @@ func TestTheConfigurationProtectsMoreAndNeverLess(t *testing.T) {
 			m := approvedA
 			m.Protected, m.listed = &flow.ProtectedMerge{Touches: c.touches}, c.listed
 			host := &stubHost{reads: []events.PullState{open(headA, "success")}, files: c.files}
-			typ, o := (&Reactor{host: host}).merge(context.Background(), store.ItemRef{Repo: c.repo, Number: 7}, m)
+			typ, o := merger{host: host}.merge(context.Background(), store.ItemRef{Repo: c.repo, Number: 7}, m)
 			want := flow.EventMergeDone
 			if c.refused != nil {
 				want = flow.EventMergeRefused
@@ -335,7 +335,7 @@ func TestAListedPathMergesNothingItCannotRead(t *testing.T) {
 		flow.EventMergeRefused: {filesCut: "pull request #12 changes 3001 files"},
 	} {
 		h.reads = []events.PullState{open(headA, "success")}
-		typ, _ := (&Reactor{host: &h}).merge(context.Background(), store.ItemRef{Repo: "GravionLabs/sandbox", Number: 7}, m)
+		typ, _ := merger{host: &h}.merge(context.Background(), store.ItemRef{Repo: "GravionLabs/sandbox", Number: 7}, m)
 		if typ != want || len(h.merged) != 0 {
 			t.Errorf("merge = %s, merged %q; want %s", typ, h.merged, want)
 		}

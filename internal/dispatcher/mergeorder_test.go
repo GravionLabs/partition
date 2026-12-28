@@ -127,84 +127,109 @@ func TestAMergeOfTheSameFileWaitsForTheItemWithTheConflict(t *testing.T) {
 	}
 }
 
+// behindConflict is a bench with a conflict of item 7 in docs/a.md and an
+// approved item 8 that changes the files.
+func behindConflict(t *testing.T, files ...string) *trainBench {
+	t.Helper()
+	b := newTrainBench(t, 0)
+	b.approved(7, 12, headA, "docs/a.md")
+	b.check(b.host.Conflict(repo, 12, true))
+	item := b.m.items[ref(7)]
+	item.Step = flow.StepFix
+	b.m.items[ref(7)] = item
+	b.m.write(store.SourceDispatcher, flow.EventConflictSession, ptr(ref(7)), map[string]int{"pull": 12})
+	b.approved(8, 13, headB, files...)
+	b.ask(8, 13, headB)
+	b.check(b.pass())
+	return b
+}
+
 func TestAMergeWithoutASharedFileDoesNotWait(t *testing.T) {
 	t.Parallel()
-	e := newReactEnv(t, ReactorOptions{})
-	e.moreSlots()
-	e.conflicted(7, 12, "docs/a.md")
-	e.approve(e.approved(8, 13, "docs/c.md"), headA)
-	e.react()
-	if got := e.mergedPulls(); !slices.Equal(got, []int{13}) || e.events(events.MergeWaits) != 0 {
-		t.Errorf("merged %v with %d waits, want 13 at once", got, e.events(events.MergeWaits))
-	}
+	behindConflict(t, "docs/c.md").wantMerged(13)
 }
 
 func TestTheWaitForAConflictEnds(t *testing.T) {
 	t.Parallel()
-	for name, end := range map[string]func(e *reactEnv, fix *store.ClaimedJob){
-		"after half an hour": func(e *reactEnv, _ *store.ClaimedJob) { e.clock.Advance(conflictFirst) },
-		"with a handover": func(e *reactEnv, _ *store.ClaimedJob) {
-			if err := e.takeOver("owner"); err != nil {
-				e.t.Fatal(err)
-			}
+	for name, end := range map[string]func(b *trainBench){
+		"after half an hour": func(b *trainBench) { b.m.clock.Advance(30 * time.Minute) },
+		"with a handover": func(b *trainBench) {
+			item := b.m.items[ref(7)]
+			item.Step = flow.StepHandover
+			b.m.items[ref(7)] = item
 		},
-		"with a withdrawal": func(e *reactEnv, _ *store.ClaimedJob) { e.withdraw() },
+		"with a withdrawal": func(b *trainBench) {
+			b.m.write(events.SourceGitHub, events.ItemWithdrawn, ptr(ref(7)), struct{}{})
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
-			e := newReactEnv(t, ReactorOptions{})
-			e.moreSlots()
-			fix := e.conflicted(7, 12, "docs/a.md")
-			e.approve(e.approved(8, 13, "docs/a.md"), headA)
-			if got := e.mergedPulls(); len(got) != 0 {
-				t.Fatalf("merged %v, want none", got)
-			}
-			end(e, fix)
-			e.react()
-			e.react()
-			if got := e.mergedPulls(); !slices.Equal(got, []int{13}) {
-				t.Errorf("merged %v, want 13", got)
-			}
+			t.Parallel()
+			b := behindConflict(t, "docs/a.md")
+			b.settle()
+			b.wantMerged()
+			end(b)
+			b.check(b.pass())
+			b.wantMerged(13)
 		})
 	}
 }
 
-// The first conflict decides, so the two never wait for each other.
-func TestOfTwoItemsWithAConflictTheLaterOneWaits(t *testing.T) {
+// It is refused at once, whoever goes first.
+func TestAMergeThatWasTakenBackWaitsForNone(t *testing.T) {
 	t.Parallel()
-	e := newReactEnv(t, ReactorOptions{})
-	e.moreSlots()
-	first := e.conflicted(7, 12, "docs/a.md")
-	e.clock.Advance(time.Minute)
-	second := e.conflicted(8, 13, "docs/a.md")
-	e.solved(second, 8, 13)
-	if got := e.mergedPulls(); len(got) != 0 {
-		t.Fatalf("merged %v, want none", got)
+	b := behindConflict(t, "docs/a.md")
+	b.m.write(events.SourceGitHub, events.ItemWithdrawn, ptr(ref(8)), struct{}{})
+	b.check(b.pass())
+	b.wantMerged()
+	b.wantOutcomes(8, "refused withdrawn")
+}
+
+func TestAMergeThatWaitsIsReadAgainAfterTwoMinutes(t *testing.T) {
+	t.Parallel()
+	b := behindConflict(t, "docs/a.md")
+	reads := b.host.Reads()
+	b.m.clock.Advance(mergeWaitRead - time.Second)
+	b.check(b.pass())
+	if got := b.host.Reads(); got != reads {
+		t.Errorf("%d reads while it waits", got-reads)
 	}
-	e.solved(first, 7, 12)
-	e.react()
-	if got := e.mergedPulls(); !slices.Equal(got, []int{12, 13}) {
-		t.Errorf("merged %v, want 12, then 13", got)
+	b.m.clock.Advance(time.Second)
+	b.check(b.pass())
+	if b.host.Reads() == reads {
+		t.Error("no read after two minutes")
 	}
+	b.wantMerged()
 }
 
 func TestFilesThatCannotBeReadHoldNothingBack(t *testing.T) {
 	t.Parallel()
+	b := behindConflict(t, "docs/a.md")
 	first := []store.ConflictedItem{{Item: ref(7), Pull: 12}}
-	e := newReactEnv(t, ReactorOptions{})
-	if err := e.host.Push(e.ctx, ref(7), 12, headA, "a"); err != nil {
-		t.Fatal(err)
-	}
-	if err := e.host.SetFiles(repo, 12, "docs/a.md"); err != nil {
-		t.Fatal(err)
-	}
-	waits := func() bool {
-		return e.reactor.waitsFor(e.ctx, "k", repo, 12, events.PullState{}, first) != nil
-	}
+	waits := func() bool { return b.order().waitsFor(t.Context(), "k", repo, 13, events.PullState{}, first) != nil }
 	if !waits() {
 		t.Fatal("no wait for a shared file")
 	}
-	e.host.FailFiles(errors.New("HTTP 502"))
+	b.host.FailFiles(errors.New("HTTP 502"))
 	if waits() {
 		t.Error("it waits although the files cannot be read")
+	}
+}
+
+// The first conflict decides, so no two items wait for each other.
+func TestWhoseMergeGoesFirst(t *testing.T) {
+	t.Parallel()
+	now := start.Add(time.Hour)
+	at := func(number int, ago time.Duration) store.ConflictedItem {
+		return store.ConflictedItem{Item: ref(number), Last: now.Add(-ago)}
+	}
+	all := []store.ConflictedItem{at(7, time.Minute), at(8, 30*time.Minute), at(9, 29*time.Minute)}
+	for number, want := range map[int][]int{7: nil, 8: {7}, 9: {7}, 10: {7, 9}} {
+		var got []int
+		for _, c := range mergedBefore(all, ref(number), now) {
+			got = append(got, c.Item.Number)
+		}
+		if !slices.Equal(got, want) {
+			t.Errorf("before item %d: %v, want %v", number, got, want)
+		}
 	}
 }

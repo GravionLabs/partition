@@ -22,7 +22,7 @@ func (d *decider) fixed(r sessionResult, summary string, solving bool) Decision 
 	if d.changedNothing(r.HeadCommit) {
 		return d.nothingFixed(summary)
 	}
-	if d.reviewsLeftRed || solving || d.st.Approved != r.HeadCommit {
+	if solving || d.st.Approved != r.HeadCommit {
 		return d.review()
 	}
 	d.st.LeftRed = &leftRed{Commit: r.HeadCommit, Said: dataLine(summary, maxFixSummary)}

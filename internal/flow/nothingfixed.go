@@ -69,7 +69,8 @@ func (d *decider) nothingFixed(summary string) Decision {
 
 // dataLine writes a text of a session as data: on one line, cut to a number of
 // characters and as code, so that in a comment it mentions and links nothing.
-// It is empty for a text without a visible character.
+// The start of an HTML comment is broken up, as partition finds its marks in a
+// text by it. It is empty for a text without a visible character.
 func dataLine(text string, limit int) string {
 	text = strings.Map(func(r rune) rune {
 		switch {
@@ -85,5 +86,5 @@ func dataLine(text string, limit int) string {
 	if text = strings.Join(strings.Fields(text), " "); text == "" {
 		return ""
 	}
-	return "`" + cut(text, limit) + "`"
+	return "`" + strings.ReplaceAll(cut(text, limit), "<!--", "<\u200b!--") + "`"
 }
