@@ -3,6 +3,7 @@ package report
 import (
 	"fmt"
 	"reflect"
+	"slices"
 	"testing"
 	"time"
 
@@ -169,5 +170,46 @@ func TestTheItemsAreReadWithTheirStoredFlowVersions(t *testing.T) {
 	}
 	if want := map[string]int{"default v1": 1, "default v2": 2}; !reflect.DeepEqual(got, want) {
 		t.Errorf("items by flow version %v, want %v", got, want)
+	}
+}
+
+// Each window has its first minute and not its end: that of the figures of a
+// period, and that of the 30 days before its end.
+func TestTheComplexityIsOfTheItemsActiveInItsWindows(t *testing.T) {
+	w := newStoreWorld(t)
+	const thirtyDays = 30 * 24 * 60
+	active := func(m int, item store.ItemRef, name string, version int) {
+		w.stored(item, name, version)
+		w.at(m, item, events.SourceGitHub, events.ItemAccepted, `{}`)
+	}
+	active(-thirtyDays-1, ref(1), "release", 1)
+	active(59-thirtyDays, ref(2), "report", 1)
+	active(60-thirtyDays, ref(3), "draft", 1)
+	active(-60, store.ItemRef{Repo: OwnRepo, Number: 4}, "default", 18)
+	active(0, ref(5), "default", 17)
+	active(60, ref(6), "default", 19)
+
+	r := w.report(0, 60, "")
+	w.must(w.complexity(&r))
+	for _, tt := range []struct {
+		name     string
+		got      ComplexityFigures
+		own, all int
+		versions []string
+	}{
+		{"before", r.Complexity.Before, 1, 1, []string{"report v1", "draft v1", "default v18"}},
+		{"period", r.Complexity.Period, 0, 1, []string{"draft v1", "default v18", "default v17"}},
+	} {
+		if tt.got.OwnItems != tt.own || tt.got.AllItems != tt.all {
+			t.Errorf("%s: own items %d of %d, want %d of %d", tt.name, tt.got.OwnItems, tt.got.AllItems, tt.own, tt.all)
+		}
+		if tt.got.Versions.Used != len(tt.versions) {
+			t.Errorf("%s: %d versions used, want %v", tt.name, tt.got.Versions.Used, tt.versions)
+		}
+		for _, version := range tt.versions {
+			if slices.Contains(tt.got.Versions.NotVisible, version) {
+				t.Errorf("%s: %s is not visible", tt.name, version)
+			}
+		}
 	}
 }
