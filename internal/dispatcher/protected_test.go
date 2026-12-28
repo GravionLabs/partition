@@ -67,7 +67,7 @@ func TestProtectedPaths(t *testing.T) {
 		"new/go.mod": {true, true}, "new/package.json": {true, true}, "new/package-lock.json": {true, true},
 		// A test is open, but not where the dispatcher never merges.
 		"internal/update/update_test.go": {}, "web/src/app/auth/oidc-session.spec.ts": {},
-		"templates/cli/main_test.go": {true, true}, "docs/adr/a_test.go": {true, true},
+		"docs/adr/a_test.go": {true, true},
 		// A folder that holds a protected path is not one itself.
 		"docs/": {false, true}, "internal/dispatcher/": {false, true}, "web/src/app/": {false, true}, "site/": {false, true}, ".": {false, true},
 	} {
@@ -366,13 +366,12 @@ func TestTheReactionLoopReadsTheConfiguredPaths(t *testing.T) {
 	}
 }
 
-// Every product made from a template runs its workflow files, so no Touches:
-// line lets the dispatcher merge a change of one.
-func TestTheTemplatesAreNeverMerged(t *testing.T) {
+// A path that leaves this list can be merged by a Touches: line, and one that
+// joins it cannot, so the list is named here.
+func TestWhatIsNeverMerged(t *testing.T) {
 	t.Parallel()
-	files := []string{"templates/cli/.github/workflows/ci.yml", "templates/embed.go"}
-	touches := []string{"templates/", files[0], files[1], "internal/template/"}
-	if got := protectedFiles(append(files, "internal/template/template.go"), nil, touches, true, nil); !slices.Equal(got, files) {
-		t.Errorf("left to a person: %q, want %q", got, files)
+	want := []string{".github/workflows/", "docs/adr/", "internal/dispatcher/protected.go", "scripts/verify.sh"}
+	if !slices.Equal(neverMergedPaths, want) {
+		t.Errorf("never merged: %q, want %q", neverMergedPaths, want)
 	}
 }

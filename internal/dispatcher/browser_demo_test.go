@@ -693,91 +693,94 @@ const keyboard = `(() => {
 // Tab alone reaches every control of every page, and the focus shows on each.
 func TestEveryControlIsReachedWithTheKeyboard(t *testing.T) {
 	t.Parallel()
-	b := newDemoBrowser(t)
 	for _, theme := range []string{"light", "dark"} {
-		b.media(theme, "reduce")
-		for _, p := range demoPages {
-			path := b.open(p, theme)
-			// The focus starts at the top, also where a page moved it.
-			b.Eval(`document.activeElement.blur(); window.getSelection().removeAllRanges()`)
-			b.Eval(keyboard)
-			b.Eval(`(() => { const start = document.body; start.tabIndex = -1; start.focus(); start.removeAttribute('tabindex'); })()`)
-			cycled := false
-			for range 1000 {
-				b.Press("Tab", 9)
-				// Two frames on, so that the look of the focus has been applied.
-				fresh, err := b.Await(`new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(window.kb.step()))))`)
-				if err != nil {
-					t.Fatal(err)
-				}
-				if fresh != true {
-					cycled = true
-					break
-				}
-			}
-			if !cycled {
-				t.Errorf("%s: Tab does not come to an end", path)
-			}
-			b.Eval(`window.kb.list()`)
-			// Within a group, the arrows reach the others.
-			for group := 0; ; group++ {
-				size, err := b.Evaluate(fmt.Sprintf(`window.kb.enter(%d)`, group))
-				if err != nil {
-					t.Fatal(err)
-				}
-				n, _ := size.(float64)
-				if n == 0 {
-					break
-				}
-				for _, arrow := range []struct {
-					key  string
-					code int
-				}{{"ArrowUp", 38}, {"ArrowDown", 40}, {"ArrowRight", 39}, {"ArrowDown", 40}} {
-					for range int(n) {
-						b.Press(arrow.key, arrow.code)
-						// Two frames on, as after Tab.
-						if _, err := b.Await(`new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(window.kb.arrived()))))`); err != nil {
-							t.Fatal(err)
-						}
+		t.Run(theme, func(t *testing.T) {
+			t.Parallel()
+			b := newDemoBrowser(t)
+			b.media(theme, "reduce")
+			for _, p := range demoPages {
+				path := b.open(p, theme)
+				// The focus starts at the top, also where a page moved it.
+				b.Eval(`document.activeElement.blur(); window.getSelection().removeAllRanges()`)
+				b.Eval(keyboard)
+				b.Eval(`(() => { const start = document.body; start.tabIndex = -1; start.focus(); start.removeAttribute('tabindex'); })()`)
+				cycled := false
+				for range 1000 {
+					b.Press("Tab", 9)
+					// Two frames on, so that the look of the focus has been applied.
+					fresh, err := b.Await(`new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(window.kb.step()))))`)
+					if err != nil {
+						t.Fatal(err)
+					}
+					if fresh != true {
+						cycled = true
+						break
 					}
 				}
-				// The action of a row of a list, such as a link to GitHub, is reached from its row.
-				if _, err := b.Evaluate(fmt.Sprintf(`window.kb.enter(%d)`, group)); err != nil {
-					t.Fatal(err)
+				if !cycled {
+					t.Errorf("%s: Tab does not come to an end", path)
 				}
-				for range int(n) {
+				b.Eval(`window.kb.list()`)
+				// Within a group, the arrows reach the others.
+				for group := 0; ; group++ {
+					size, err := b.Evaluate(fmt.Sprintf(`window.kb.enter(%d)`, group))
+					if err != nil {
+						t.Fatal(err)
+					}
+					n, _ := size.(float64)
+					if n == 0 {
+						break
+					}
 					for _, arrow := range []struct {
 						key  string
 						code int
-					}{{"ArrowRight", 39}, {"ArrowLeft", 37}, {"ArrowDown", 40}} {
-						b.Press(arrow.key, arrow.code)
-						if _, err := b.Await(`new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(window.kb.arrived()))))`); err != nil {
-							t.Fatal(err)
+					}{{"ArrowUp", 38}, {"ArrowDown", 40}, {"ArrowRight", 39}, {"ArrowDown", 40}} {
+						for range int(n) {
+							b.Press(arrow.key, arrow.code)
+							// Two frames on, as after Tab.
+							if _, err := b.Await(`new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(window.kb.arrived()))))`); err != nil {
+								t.Fatal(err)
+							}
+						}
+					}
+					// The action of a row of a list, such as a link to GitHub, is reached from its row.
+					if _, err := b.Evaluate(fmt.Sprintf(`window.kb.enter(%d)`, group)); err != nil {
+						t.Fatal(err)
+					}
+					for range int(n) {
+						for _, arrow := range []struct {
+							key  string
+							code int
+						}{{"ArrowRight", 39}, {"ArrowLeft", 37}, {"ArrowDown", 40}} {
+							b.Press(arrow.key, arrow.code)
+							if _, err := b.Await(`new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(window.kb.arrived()))))`); err != nil {
+								t.Fatal(err)
+							}
 						}
 					}
 				}
+				value, err := b.Evaluate(`window.kb.result()`)
+				if err != nil {
+					t.Fatal(err)
+				}
+				var got struct {
+					Controls          int
+					Missed, Invisible []string
+				}
+				if err := json.Unmarshal([]byte(value.(string)), &got); err != nil {
+					t.Fatal(err)
+				}
+				if got.Controls == 0 {
+					t.Errorf("%s: no control found", path)
+				}
+				if len(got.Missed) > 0 {
+					t.Errorf("%s, %s: not reached with Tab: %q", path, theme, got.Missed)
+				}
+				if len(got.Invisible) > 0 {
+					t.Errorf("%s, %s: the focus does not show on %q", path, theme, got.Invisible)
+				}
 			}
-			value, err := b.Evaluate(`window.kb.result()`)
-			if err != nil {
-				t.Fatal(err)
-			}
-			var got struct {
-				Controls          int
-				Missed, Invisible []string
-			}
-			if err := json.Unmarshal([]byte(value.(string)), &got); err != nil {
-				t.Fatal(err)
-			}
-			if got.Controls == 0 {
-				t.Errorf("%s: no control found", path)
-			}
-			if len(got.Missed) > 0 {
-				t.Errorf("%s, %s: not reached with Tab: %q", path, theme, got.Missed)
-			}
-			if len(got.Invisible) > 0 {
-				t.Errorf("%s, %s: the focus does not show on %q", path, theme, got.Invisible)
-			}
-		}
+		})
 	}
 }
 
