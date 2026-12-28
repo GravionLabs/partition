@@ -214,6 +214,56 @@ func TestASecondRequestForAHeadOnTheTrainEndsThePasses(t *testing.T) {
 	}
 }
 
+// The guards of a merge hold on a train of the real reaction loop too, with
+// what it reads while it holds the item.
+func TestTheReactionLoopGuardsTheMergesOfATrain(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		name   string
+		block  func(e *reactEnv) error
+		merged []int
+		builds int
+	}{
+		{"the base moves as the checks pass", func(e *reactEnv) error {
+			e.host.MoveBaseAsChecksPass(repo)
+			return nil
+		}, []int{12, 13}, 2},
+		{"an issue is withdrawn", func(e *reactEnv) error { return e.tracker.Withdraw(e.ctx, ref(8)) }, []int{12}, 2},
+		{"a protected path", func(e *reactEnv) error {
+			opts := trainOptions(2)
+			opts.Store, opts.Tracker, opts.CodeHost, opts.Trains, opts.Now = e.store, e.tracker, e.host, e.host, e.clock.Now
+			// Listed only once it is on the train: the check right before the merge is meant.
+			opts.ProtectedPaths = func(string) []string { return []string{"secret/"} }
+			r, err := NewReactor(opts)
+			if err != nil {
+				return err
+			}
+			e.reactor = r
+			return e.host.SetFiles(repo, 13, "secret/key.txt")
+		}, []int{12}, 1},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			e := newTrainEnv(t, 2)
+			e.host.TrainRunning(true)
+			e.boarded(7, 12, headA)
+			e.boarded(8, 13, headB)
+			e.settle()
+			if err := c.block(e); err != nil {
+				t.Fatal(err)
+			}
+			// Dropped and built anew, if at all, while its checks still run.
+			e.settle()
+			e.host.TrainRunning(false)
+			e.settle()
+			e.wantMerged(c.merged...)
+			if got := e.host.Builds(); len(got) != c.builds {
+				t.Errorf("builds %v, want %d", got, c.builds)
+			}
+		})
+	}
+}
+
 // With direct the train host is never asked.
 func TestWithDirectNothingIsBuilt(t *testing.T) {
 	t.Parallel()

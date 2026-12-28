@@ -83,20 +83,11 @@ func (b *trainBench) merger() merger {
 func (b *trainBench) driver() trainDriver {
 	return trainDriver{store: b.m, trains: b.host, host: b.asked, now: b.m.clock.Now, log: b.log(),
 		mu: &sync.Mutex{}, ciMu: &sync.Mutex{}, ci: map[string]time.Time{},
-		withdrawn: func(ctx context.Context, ref store.ItemRef, position int64) (bool, error) {
-			return b.merger().withdrawnSince(ctx, b.reads(), ref, position)
-		},
 		record: func(_ context.Context, ref store.ItemRef, typ, key string, payload json.RawMessage) error {
 			b.append(ref, typ, key, payload)
 			return nil
 		},
-		merge: func(ctx context.Context, ref store.ItemRef, m pendingMerge, moved func(context.Context) (bool, error)) (string, flow.MergeOutcome, error) {
-			m = b.merger().guarded(b.reads(), ref, m)
-			m.moved = moved
-			typ, o := b.merger().merge(ctx, ref, m.mergeRequest)
-			return typ, o, nil
-		},
-	}
+	}.mergingWith(b.merger, func(_ context.Context, _ store.ItemRef, fn func(itemReads) error) error { return fn(b.reads()) })
 }
 
 func (b *trainBench) order() mergeOrder {

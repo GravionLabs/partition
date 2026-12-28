@@ -53,33 +53,48 @@ func (r *Reactor) itemReads(held store.Held) itemReads {
 	}
 }
 
+// holdItem holds an item while fn reads it through the hold.
+type holdItem func(ctx context.Context, ref store.ItemRef, fn func(itemReads) error) error
+
+func (r *Reactor) holdItem(ctx context.Context, ref store.ItemRef, fn func(itemReads) error) error {
+	return r.store.HoldItem(ctx, ref, func(_ context.Context, held store.Held) error { return fn(r.itemReads(held)) })
+}
+
 // trainDriver drives the merge trains of the reaction loop.
 func (r *Reactor) trainDriver() trainDriver {
 	return trainDriver{store: r.store, trains: r.trains, host: r.host, now: r.now, log: r.log,
 		mu: &r.trainMu, ciMu: &r.mu, ci: r.trainCI,
-		withdrawn: func(ctx context.Context, ref store.ItemRef, position int64) (withdrawn bool, err error) {
-			err = r.store.HoldItem(ctx, ref, func(ctx context.Context, held store.Held) error {
-				withdrawn, err = r.merger().withdrawnSince(ctx, r.itemReads(held), ref, position)
-				return err
-			})
-			return withdrawn, err
-		},
 		record: func(ctx context.Context, ref store.ItemRef, typ, key string, payload json.RawMessage) error {
 			return r.store.HoldItem(ctx, ref, func(ctx context.Context, held store.Held) error {
 				return r.recordHeld(ctx, held, ref, typ, key, payload)
 			})
 		},
-		merge: func(ctx context.Context, ref store.ItemRef, m pendingMerge, moved func(context.Context) (bool, error)) (typ string, o flow.MergeOutcome, err error) {
-			err = r.store.HoldItem(ctx, ref, func(ctx context.Context, held store.Held) error {
-				merging := r.merger()
-				m := merging.guarded(r.itemReads(held), ref, m)
-				m.moved = moved
-				typ, o = merging.merge(ctx, ref, m.mergeRequest)
-				return nil
-			})
-			return typ, o, err
-		},
+	}.mergingWith(r.merger, r.holdItem)
+}
+
+// mergingWith is the driver that asks and merges with the merger while the item
+// is held. The reaction loop and the tests in memory both get it here, so the
+// tests check the guards that merge. The merger is a function, as it needs the
+// driver itself.
+func (d trainDriver) mergingWith(merger func() merger, hold holdItem) trainDriver {
+	d.withdrawn = func(ctx context.Context, ref store.ItemRef, position int64) (withdrawn bool, err error) {
+		err = hold(ctx, ref, func(reads itemReads) error {
+			withdrawn, err = merger().withdrawnSince(ctx, reads, ref, position)
+			return err
+		})
+		return withdrawn, err
 	}
+	d.merge = func(ctx context.Context, ref store.ItemRef, m pendingMerge, moved func(context.Context) (bool, error)) (typ string, o flow.MergeOutcome, err error) {
+		err = hold(ctx, ref, func(reads itemReads) error {
+			merging := merger()
+			m := merging.guarded(reads, ref, m)
+			m.moved = moved
+			typ, o = merging.merge(ctx, ref, m.mergeRequest)
+			return nil
+		})
+		return typ, o, err
+	}
+	return d
 }
 
 // mergeOrder is the order of the merges of the reaction loop.
