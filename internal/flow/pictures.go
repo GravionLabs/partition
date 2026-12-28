@@ -11,8 +11,8 @@ import (
 )
 
 // RefusedNoPictures is the reason of EventMergeRefused for a pull request that
-// changes a path of Policy.Pictures and links no picture. From DefaultV12 on
-// it counts as a review that asks for changes.
+// changes a path of Policy.Pictures and links no picture. It
+// counts as a review that asks for changes.
 const RefusedNoPictures = "no_pictures"
 
 // RefusedPicturesUnseen is the reason of EventMergeRefused for a pull request
@@ -22,7 +22,7 @@ const RefusedPicturesUnseen = "pictures_unseen"
 
 // RefusedPicturesBranch is the reason of EventMergeRefused for a pull request
 // that would bring something of PicturesBranch into its base. Like
-// RefusedWorkflowFiles it hands the item over in every version.
+// RefusedWorkflowFiles it hands the item over.
 const RefusedPicturesBranch = "pictures_in_change"
 
 // BrowserTag is the tag a worker needs for a session that takes or looks at
@@ -43,47 +43,8 @@ type PolicyPictures interface {
 	PolicyPictures()
 }
 
-// DefaultV12 is the flow "default" v12. Its merge carries the paths of the
-// Touches: line of the accepted text, so the dispatcher leaves a protected path
-// the line does not cover to a person. Else it decides like v11, unless the
-// policy names paths whose change needs pictures: then every merge is asked for with
-// these paths, and a pull request that changes one of them and links no picture
-// is not merged but sent back to a fix session with that reason, like after a
-// review that asks for changes.
-type DefaultV12 struct{ DefaultV11 }
-
-// Version implements Flow.
-func (DefaultV12) Version() int { return 12 }
-
-// Decide implements Flow.
-func (f DefaultV12) Decide(item Item, ev Event, policy Policy) Decision {
-	return decideDefault(f.Version(), item, ev, policy)
-}
-
 // PolicyPictures implements PolicyPictures.
-func (DefaultV12) PolicyPictures() {}
-
-// DefaultV13 is the flow "default" v13. It decides like v12, unless the policy
-// names paths whose change needs pictures: then its implement, review and fix
-// jobs require a worker with BrowserTag and are told about the pictures, and an
-// approval counts only when it names every picture the pull request links.
-type DefaultV13 struct{ DefaultV12 }
-
-// Version implements Flow.
-func (DefaultV13) Version() int { return 13 }
-
-// Decide implements Flow.
-func (f DefaultV13) Decide(item Item, ev Event, policy Policy) Decision {
-	return decideDefault(f.Version(), item, ev, policy)
-}
-
-// pictures are the paths the merge asks pictures for.
-func (d *decider) pictures() []string {
-	if d.version < 12 {
-		return nil
-	}
-	return slices.Clone(d.policy.Pictures)
-}
+func (Default) PolicyPictures() {}
 
 // withoutPictures follows a merge refused for missing pictures: the approval
 // does not hold, and a fix session is told why. It counts against the budget,
@@ -100,8 +61,11 @@ func (d *decider) withoutPictures(why string) Decision {
 }
 
 // needsPictures says whether the sessions and reviews of the item are about
-// pictures: from v13 on, for a policy that names paths whose change needs them.
-func (d *decider) needsPictures() bool { return d.version >= 13 && len(d.policy.Pictures) > 0 }
+// pictures: for a policy that names paths whose change needs them. The implement,
+// review and fix jobs then require a worker with BrowserTag and are told about the
+// pictures, and an approval counts only when it names every picture the pull request
+// links.
+func (d *decider) needsPictures() bool { return d.delivers && len(d.policy.Pictures) > 0 }
 
 // requiredTags are the tags a worker needs for a session of the role: those of
 // the item, and BrowserTag for a session that takes or looks at pictures.

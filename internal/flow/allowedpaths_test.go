@@ -27,7 +27,7 @@ func merges(d flow.Decision) bool {
 }
 
 func TestThePermissionGoesOnWithTheMergeOfTheApprovedHead(t *testing.T) {
-	r := leftForPaths(t, flow.DefaultV14{})
+	r := leftForPaths(t, flow.Default{})
 	d := r.event(flow.EventPathsAllowed, permission)
 	if d.Step != flow.StepMerge || !merges(d) || len(d.Jobs) != 0 ||
 		!slices.ContainsFunc(d.Actions, func(a flow.Action) bool { return a.Kind == flow.ActionResume }) {
@@ -49,28 +49,22 @@ func TestThePermissionMergesNothingAReviewDidNotSee(t *testing.T) {
 		"a withdrawn issue":     func(r *run) { r.event(flow.EventItemWithdrawn, `{}`) },
 	} {
 		t.Run(name, func(t *testing.T) {
-			r := leftForPaths(t, flow.DefaultV14{})
+			r := leftForPaths(t, flow.Default{})
 			before(r)
 			if d := r.event(flow.EventPathsAllowed, permission); d.Step != flow.StepHandover || merges(d) || len(d.Jobs) != 0 {
 				t.Errorf("decision %+v", d)
 			}
 		})
 	}
-	t.Run("an earlier version", func(t *testing.T) {
-		r := leftForPaths(t, flow.DefaultV13{})
-		if d := r.event(flow.EventPathsAllowed, permission); merges(d) {
-			t.Errorf("decision %+v", d)
-		}
-	})
 	t.Run("an event of a worker", func(t *testing.T) {
-		r := leftForPaths(t, flow.DefaultV14{})
+		r := leftForPaths(t, flow.Default{})
 		ev := flow.Event{Source: "worker:owner/box", Type: flow.EventPathsAllowed, Payload: []byte(permission), Position: 999}
 		if d := r.flow.Decide(r.item, ev, r.policy); merges(d) {
 			t.Errorf("decision %+v", d)
 		}
 	})
 	t.Run("another handover", func(t *testing.T) {
-		r, _ := newRunOf(t, flow.DefaultV14{}, flow.DefaultPolicy("owner", "main"))
+		r, _ := newRunOf(t, flow.Default{}, flow.DefaultPolicy("owner", "main"))
 		r.implemented("")
 		r.reviewed()
 		r.refused(r.result(approves(commitA)), flow.RefusedWorkflowFiles)

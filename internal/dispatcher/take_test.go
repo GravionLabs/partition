@@ -310,16 +310,14 @@ func TestATakeOverIsRefusedWithAReason(t *testing.T) {
 			}
 		}
 	})
-	for name, version := range map[string]int{"default": 6, "draft": 1} {
-		t.Run("a flow without the take-over: "+name, func(t *testing.T) {
-			policy := flow.DefaultPolicy("owner", "main")
-			e := newReactEnv(t, ReactorOptions{Route: func(string, []string) (string, int, flow.Policy, error) {
-				return name, version, policy, nil
-			}})
-			e.implementing()
-			e.takeRefused("owner", "does not know the take-over")
-		})
-	}
+	t.Run("a flow without the take-over", func(t *testing.T) {
+		policy := flow.DefaultPolicy("owner", "main")
+		e := newReactEnv(t, ReactorOptions{Route: func(string, []string) (string, int, flow.Policy, error) {
+			return "draft", 1, policy, nil
+		}})
+		e.implementing()
+		e.takeRefused("owner", "does not know the take-over")
+	})
 }
 
 func TestATakenOverItemIsGivenBack(t *testing.T) {

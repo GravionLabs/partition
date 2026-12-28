@@ -13,7 +13,7 @@ const versionFile = `repos:
   - {repo: a/c, base: main, user: owner}
 flows:
   standard: {flow: default}
-  trial: {flow: default, version: 4}
+  trial: {flow: default, version: 17}
   sketch: {flow: draft}
 routes:
   - {repo: a/c, label: draft, policy: sketch}
@@ -28,7 +28,7 @@ func TestAPolicyNamesTheVersionOfItsFlow(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for repo, want := range map[string]int{"a/b": 0, "a/c": 4} {
+	for repo, want := range map[string]int{"a/b": 0, "a/c": 17} {
 		if name, v, _, err := f.Route(repo, nil); err != nil || name != "default" || v != want {
 			t.Errorf("%s: %s v%d, %v; want v%d", repo, name, v, err, want)
 		}
@@ -39,7 +39,7 @@ func TestAPolicyNamesTheVersionOfItsFlow(t *testing.T) {
 		{Repo: "a/b", Label: "draft", Policy: "sketch", Flow: "draft", Version: 2, Latest: 2},
 		{Repo: "a/b", Policy: "standard", Flow: "default", Version: l, Latest: l},
 		{Repo: "a/c", Label: "draft", Policy: "sketch", Flow: "draft", Version: 2, Latest: 2},
-		{Repo: "a/c", Policy: "trial", Flow: "default", Version: 4, Latest: l, Pinned: true},
+		{Repo: "a/c", Policy: "trial", Flow: "default", Version: 17, Latest: l, Pinned: true},
 	}
 	if got := f.Starts(); !slices.Equal(got, want) {
 		t.Errorf("starts %+v\nwant %+v", got, want)
@@ -48,14 +48,15 @@ func TestAPolicyNamesTheVersionOfItsFlow(t *testing.T) {
 
 func TestLoadRefusesAVersion(t *testing.T) {
 	for name, tt := range map[string]struct{ spec, want string }{
-		"not registered": {"{flow: default, version: 99}", "flows.trial.version: flow default has no version 99; its versions are [1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18]"},
+		"not registered": {"{flow: default, version: 99}", "flows.trial.version: flow default has no version 99; its versions are [17 18]"},
+		"gone":           {"{flow: default, version: 16}", "flows.trial.version: flow default has no version 16; its versions are [17 18]"},
 		"zero":           {"{flow: default, version: 0}", "flows.trial.version: flow default has no version 0"},
 		"of draft":       {"{flow: draft, version: 3}", "its versions are [1 2]"},
-		"a later step":   {"{flow: default, version: 4, steps: {repair: off}}", `flow default v4 has no optional step "repair"`},
-		"a later role":   {"{flow: default, version: 4, roles: {repair: {tier: strong}}}", `flow default v4 has no role "repair"`},
+		"a later step":   {"{flow: draft, version: 1, steps: {repair: off}}", `flow draft v1 has no optional step "repair"`},
+		"a later role":   {"{flow: draft, version: 1, roles: {repair: {tier: strong}}}", `flow draft v1 has no role "repair"`},
 	} {
 		t.Run(name, func(t *testing.T) {
-			content := strings.Replace(versionFile, "{flow: default, version: 4}", tt.spec, 1)
+			content := strings.Replace(versionFile, "{flow: default, version: 17}", tt.spec, 1)
 			if _, err := LoadMoved(writeFile(t, content), flow.Builtin()); err == nil || !strings.Contains(err.Error(), tt.want) {
 				t.Errorf("err = %v, want %q", err, tt.want)
 			}
@@ -65,7 +66,7 @@ func TestLoadRefusesAVersion(t *testing.T) {
 
 func TestAPolicyAsksForAReproduction(t *testing.T) {
 	load := func(spec string) (*File, error) {
-		return LoadMoved(writeFile(t, strings.Replace(versionFile, "{flow: default, version: 4}", spec, 1)), flow.Builtin())
+		return LoadMoved(writeFile(t, strings.Replace(versionFile, "{flow: default, version: 17}", spec, 1)), flow.Builtin())
 	}
 	f, err := load("{flow: default, reproduction: required}")
 	if err != nil {
@@ -77,10 +78,10 @@ func TestAPolicyAsksForAReproduction(t *testing.T) {
 		}
 	}
 	for spec, want := range map[string]string{
-		"{flow: draft, reproduction: required}":               "flows.trial.reproduction: flow draft does not know it",
-		"{flow: default, version: 9, reproduction: required}": "flows.trial.reproduction: flow default v9 does not know it",
-		"{flow: default, reproduction: optional}":             `flows.trial.reproduction: "optional" is not required`,
-		`{flow: default, reproduction: ""}`:                   `flows.trial.reproduction: "" is not required`,
+		"{flow: draft, reproduction: required}":             "flows.trial.reproduction: flow draft does not know it",
+		"{flow: draft, version: 1, reproduction: required}": "flows.trial.reproduction: flow draft v1 does not know it",
+		"{flow: default, reproduction: optional}":           `flows.trial.reproduction: "optional" is not required`,
+		`{flow: default, reproduction: ""}`:                 `flows.trial.reproduction: "" is not required`,
 	} {
 		if _, err := load(spec); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%s: err = %v, want %q", spec, err, want)
@@ -90,7 +91,7 @@ func TestAPolicyAsksForAReproduction(t *testing.T) {
 
 func TestAPolicyNarrowsTheReviewAfterAFix(t *testing.T) {
 	load := func(spec string) (*File, error) {
-		return LoadMoved(writeFile(t, strings.Replace(versionFile, "{flow: default, version: 4}", spec, 1)), flow.Builtin())
+		return LoadMoved(writeFile(t, strings.Replace(versionFile, "{flow: default, version: 17}", spec, 1)), flow.Builtin())
 	}
 	f, err := load("{flow: default, repeat_review: changes}")
 	if err != nil {
@@ -102,10 +103,10 @@ func TestAPolicyNarrowsTheReviewAfterAFix(t *testing.T) {
 		}
 	}
 	for spec, want := range map[string]string{
-		"{flow: draft, repeat_review: changes}":                "flows.trial.repeat_review: flow draft does not know it",
-		"{flow: default, version: 10, repeat_review: changes}": "flows.trial.repeat_review: flow default v10 does not know it",
-		"{flow: default, repeat_review: full}":                 `flows.trial.repeat_review: "full" is not changes`,
-		`{flow: default, repeat_review: ""}`:                   `flows.trial.repeat_review: "" is not changes`,
+		"{flow: draft, repeat_review: changes}":             "flows.trial.repeat_review: flow draft does not know it",
+		"{flow: draft, version: 1, repeat_review: changes}": "flows.trial.repeat_review: flow draft v1 does not know it",
+		"{flow: default, repeat_review: full}":              `flows.trial.repeat_review: "full" is not changes`,
+		`{flow: default, repeat_review: ""}`:                `flows.trial.repeat_review: "" is not changes`,
 	} {
 		if _, err := load(spec); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%s: err = %v, want %q", spec, err, want)
@@ -117,7 +118,7 @@ func TestAPolicyNarrowsTheReviewAfterAFix(t *testing.T) {
 // the key; without it none is asked for.
 func TestAPolicyNamesThePathsThatNeedPictures(t *testing.T) {
 	load := func(spec string) (*File, error) {
-		return LoadMoved(writeFile(t, strings.Replace(versionFile, "{flow: default, version: 4}", spec, 1)), flow.Builtin())
+		return LoadMoved(writeFile(t, strings.Replace(versionFile, "{flow: default, version: 17}", spec, 1)), flow.Builtin())
 	}
 	f, err := load("{flow: default, pictures: [web/, site/src/pages]}")
 	if err != nil {
@@ -129,15 +130,15 @@ func TestAPolicyNamesThePathsThatNeedPictures(t *testing.T) {
 		}
 	}
 	for spec, want := range map[string]string{
-		"{flow: draft, pictures: [web/]}":                "flows.trial.pictures: flow draft does not know it",
-		"{flow: default, version: 11, pictures: [web/]}": "flows.trial.pictures: flow default v11 does not know it",
-		"{flow: default, pictures: []}":                  "flows.trial.pictures: names no path",
-		`{flow: default, pictures: [""]}`:                `flows.trial.pictures[0]: "" is not`,
-		"{flow: default, pictures: [web/, /web]}":        `flows.trial.pictures[1]: "/web" is not`,
-		`{flow: default, pictures: ["web/**"]}`:          `flows.trial.pictures[0]: "web/**" is not`,
-		`{flow: default, pictures: [../pages]}`:          `flows.trial.pictures[0]: "../pages" is not`,
-		`{flow: default, pictures: [./web]}`:             `flows.trial.pictures[0]: "./web" is not`,
-		`{flow: default, pictures: [.]}`:                 `flows.trial.pictures[0]: "." is not`,
+		"{flow: draft, pictures: [web/]}":             "flows.trial.pictures: flow draft does not know it",
+		"{flow: draft, version: 1, pictures: [web/]}": "flows.trial.pictures: flow draft v1 does not know it",
+		"{flow: default, pictures: []}":               "flows.trial.pictures: names no path",
+		`{flow: default, pictures: [""]}`:             `flows.trial.pictures[0]: "" is not`,
+		"{flow: default, pictures: [web/, /web]}":     `flows.trial.pictures[1]: "/web" is not`,
+		`{flow: default, pictures: ["web/**"]}`:       `flows.trial.pictures[0]: "web/**" is not`,
+		`{flow: default, pictures: [../pages]}`:       `flows.trial.pictures[0]: "../pages" is not`,
+		`{flow: default, pictures: [./web]}`:          `flows.trial.pictures[0]: "./web" is not`,
+		`{flow: default, pictures: [.]}`:              `flows.trial.pictures[0]: "." is not`,
 	} {
 		if _, err := load(spec); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%s: err = %v, want %q", spec, err, want)

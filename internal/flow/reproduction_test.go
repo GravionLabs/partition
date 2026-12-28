@@ -32,7 +32,7 @@ type run struct {
 
 func newRun(t *testing.T, policy flow.Policy) (*run, flow.Decision) {
 	t.Helper()
-	return newRunOf(t, flow.DefaultV10{}, policy)
+	return newRunOf(t, flow.Default{}, policy)
 }
 
 func newRunOf(t *testing.T, f flow.Flow, policy flow.Policy) (*run, flow.Decision) {
@@ -104,48 +104,6 @@ func TestAnImplementSessionIsAskedForTheReproduction(t *testing.T) {
 				t.Errorf("%s: the prompt lacks %q:\n%s", name, want, prompt)
 			}
 		}
-	}
-}
-
-// Without the key v10 decides as v9, also over the sequences of the fixtures
-// and with results that name a reproduction.
-func TestV10WithoutTheKeyDecidesAsV9(t *testing.T) {
-	s := loadSuite(t, flow.DefaultV9{})
-	compare := func(item flow.Item, ev flow.Event, policy flow.Policy, where string) {
-		t.Helper()
-		want := string(must(json.Marshal(decide(flow.DefaultV9{}, item, ev, policy))))
-		if got := string(must(json.Marshal(decide(flow.DefaultV10{}, item, ev, policy)))); got != want {
-			t.Errorf("%s: got\n%s\nwant\n%s", where, got, want)
-		}
-	}
-	for i, item := range s.contract.Items {
-		for _, ev := range s.contract.Events {
-			compare(item, ev, s.policy, fmt.Sprintf("item %d, %s", i, ev.Type))
-		}
-	}
-	for _, seq := range s.sequences {
-		policy, item := s.policy, seq.Item
-		if seq.Policy != nil {
-			policy = *seq.Policy
-		}
-		for i, st := range seq.Steps {
-			compare(item, st.Event, policy, fmt.Sprintf("%s, event %d", seq.Name, i))
-			item = flow.Apply(item, decide(flow.DefaultV9{}, item, st.Event, policy))
-		}
-	}
-	for _, result := range []string{`{"number":12,"head_commit":"` + commitA + `"}`,
-		`{"number":12,"head_commit":"` + commitA + `","reproduction":` + aTest + `}`} {
-		r, _ := newRun(t, flow.DefaultPolicy("owner", "main"))
-		compare(r.item, flow.Event{Position: 2, Source: flow.SourceDispatcher, Type: flow.EventJobResult,
-			Payload: json.RawMessage(`{"outcome":"succeeded","result":` + result + `}`)}, r.policy, result)
-	}
-}
-
-// Older versions know no reproduction, whatever the policy holds.
-func TestV9AsksForNoReproduction(t *testing.T) {
-	prompt := startImplement(t, flow.DefaultV9{}, bugPolicy())
-	if strings.Contains(prompt, "reproduction") {
-		t.Errorf("v9 asks for it:\n%s", prompt)
 	}
 }
 
@@ -308,12 +266,9 @@ func TestTheMergeOfABugFixHasTheGatesItHad(t *testing.T) {
 }
 
 func TestDescribeHasTheWayBack(t *testing.T) {
-	back := func(f flow.Describer) bool {
-		return slices.ContainsFunc(f.Describe().Transitions, func(tr flow.Transition) bool {
-			return tr.From == flow.StepImplement && tr.To == flow.StepImplement && tr.Disturbance
-		})
-	}
-	if !back(flow.DefaultV10{}) || back(flow.DefaultV9{}) {
-		t.Error("the way back into implement is v10's alone")
+	if !slices.ContainsFunc(flow.Default{}.Describe().Transitions, func(tr flow.Transition) bool {
+		return tr.From == flow.StepImplement && tr.To == flow.StepImplement && tr.Disturbance
+	}) {
+		t.Error("the way back into implement is not described")
 	}
 }

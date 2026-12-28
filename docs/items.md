@@ -22,7 +22,7 @@ An item belongs to the person who released its issue: only their workers take it
 
 The person needs a user of partition that is switched on and has a grant for the repository. Without one, the item belongs to the user of the repository (`--user`), and `item.accepted` [says why](events.md#whom-an-item-belongs-to). The same holds for tasks, releases, an issue partition releases itself, such as the repair of a red base, and for what was recorded before the releaser was kept. A repository set to [`--item-user repository`](configuration.md#settings-in-the-store) gives every item to its user.
 
-- The user is set at each acceptance. A changed text that another person releases makes the item theirs; a session still running for the user before is stopped, and its late result is refused. An item that started before `default` v4, or on v1 of `draft` or `report`, changes its user without that: a job it already has stays with the user before.
+- The user is set at each acceptance. A changed text that another person releases makes the item theirs; a session still running for the user before is stopped, and its late result is refused. An item on v1 of `draft` or `report` changes its user without that: a job it already has stays with the user before.
 - A second release of an unchanged text changes nothing.
 - The user of the item may [take it over](#take-an-item-over) and give it back. The user of the repository cannot do that for an item of another person; an admin with the role operator can.
 - An item of a person whose machines are off waits for them.
@@ -39,10 +39,10 @@ Caused by: #<n>
 
 ## See the findings of an item
 
-`partition item show <owner/repo#n>` prints the step of an item and the findings of its reviews, the oldest first. Each finding has its [kind](protocol.md#kind-of-a-finding) in brackets, when the review named one, and its place. Set `PARTITION_DATABASE_URL` as for the other `item` commands.
+`partition item show <owner/repo#n>` prints the flow, its version and the step of an item and the findings of its reviews, the oldest first. Each finding has its [kind](protocol.md#kind-of-a-finding) in brackets, when the review named one, and its place. Set `PARTITION_DATABASE_URL` as for the other `item` commands.
 
 ```text
-acme/shop#42 of kind default: fix
+acme/shop#42 of kind default v18: fix
 
 Review job-16 of commit 0123456789abcdef0123456789abcdef01234567: changes
 - [wrong-behavior] basket.go:27: The total ignores the discount.
@@ -58,7 +58,7 @@ partition item take <user> <owner/repo#n>
 
 It ends the lease of the item, cancels its job, waiting or running, and the item is handed over with the reason `taken over by <user>`: it gets the label `agent:handover` and the comment as every handover does. From the command on partition starts no session of the item and merges nothing of it. A session that runs may go on for up to 30 s, until its worker's next heartbeat, and then stops: **changes it had not committed are lost**, and its result is refused. What it pushed stays, with the branch and the pull request.
 
-The command is refused, with the reason, when a merge of the item was asked for, also one a pause holds back, since a merge is not stopped; for a user who is [switched off](running.md#take-a-right-away) or has no grant for the repository, for an item of another user, one that is handed over, merged or closed, a task or a release, and an item that started before `default` v7 or is on the flow `draft`. A second call says that the item is taken over already. An item that was given back, or whose issue was accepted again, while the dispatcher has not taken that yet, is refused too: ask again once it is in work. To give it back, [`partition item resume`](#give-a-handed-over-item-back).
+The command is refused, with the reason, when a merge of the item was asked for, also one a pause holds back, since a merge is not stopped; for a user who is [switched off](running.md#take-a-right-away) or has no grant for the repository, for an item of another user, one that is handed over, merged or closed, a task or a release, an item on the flow `draft`, and an open item on a [version of its flow that is gone](flow.md#registry-and-versions). A second call says that the item is taken over already. An item that was given back, or whose issue was accepted again, while the dispatcher has not taken that yet, is refused too: ask again once it is in work. To give it back, [`partition item resume`](#give-a-handed-over-item-back).
 
 A signed-in person can do the same through the web listener, with the role `partition-operator` ([the call and the roles](read.md#take-an-item-over)); the event then says `"via":"web"`.
 
@@ -72,7 +72,7 @@ To [give it back](../GLOSSARY.md#give-back) to partition, on `server`, with `PAR
 partition item resume <user> <owner/repo#n>
 ```
 
-The running dispatcher goes on with a review of the current head and merges it when the review approves, with a new budget. Without an open pull request it starts again with an implement session. Items that started before `default` v3 cannot be given back, nor can items of the flow `draft`, whose handover is final. An item whose issue was taken back is not given back but accepted again: with `default` v4 it then starts anew by itself. The command is also refused for an item that is not handed over, is merged, still has a session running, whose repository the user has no grant for, or whose user is [switched off](running.md#take-a-right-away).
+The running dispatcher goes on with a review of the current head and merges it when the review approves, with a new budget. Without an open pull request it starts again with an implement session. Items of the flow `draft` cannot be given back, as their handover is final, nor can open items on a [version that is gone](flow.md#registry-and-versions): the command says what to do. An item whose issue was taken back is not given back but accepted again: it then starts anew by itself. The command is also refused for an item that is not handed over, is merged, still has a session running, whose repository the user has no grant for, or whose user is [switched off](running.md#take-a-right-away).
 
 ## Take a merge back
 
@@ -104,6 +104,6 @@ The issue is built again only after you marked it as ready again (`partition iss
 - `--delete-branches=false` is set for the repository;
 - partition kept it: it moved on after the merge, is protected, or is the base or head of another open pull request (the log of the dispatcher says `branch kept` and why);
 - the deletion still fails (the log says `tracker write failed` with the kind `delete_branch`);
-- the pull request was merged before partition deleted branches, or the item did not end as `merged`, as one handed over on `default` v1 or v2.
+- the pull request was merged before partition deleted branches, or the item did not end as `merged`.
 
 The report counts such an item as taken back, not as merged.

@@ -83,7 +83,7 @@ A reason may go on after a semicolon or colon with what a repair session found o
 
 ### `protected_path`
 
-Only for items on `default` v12 or later, of the repository of partition itself and of a repository that names `protected_paths` in `partition.yaml` ([protected paths](flow.md#protected-paths), [the setting](configuration.md#protected-paths)).
+Only for items on `default`, of the repository of partition itself and of a repository that names `protected_paths` in `partition.yaml` ([protected paths](flow.md#protected-paths), [the setting](configuration.md#protected-paths)).
 
 - The reason says: `changes protected paths a person has to merge`
 - What to do: read the change of the paths the reason names and merge the pull request yourself. Giving the item back leads to the same handover while the pull request changes them. When the `Touches:` line should have named a path, change the issue and [mark it as ready](items.md#mark-an-issue-as-ready) anew: the item starts again with that line. In the repository of partition you always merge workflow files, `docs/adr/`, the list of protected paths and `scripts/verify.sh` yourself.
@@ -95,7 +95,7 @@ Only for items on `default` v12 or later, of the repository of partition itself 
 
 #### A draft
 
-The approved pull request is a draft, which GitHub does not merge. The dispatcher hands the item over at once, on every version of the flow, without a merge call and without a session, and it does not mark the pull request as ready itself: a session may have left it a draft as a hold for you.
+The approved pull request is a draft, which GitHub does not merge. The dispatcher hands the item over at once, without a merge call and without a session, and it does not mark the pull request as ready itself: a session may have left it a draft as a hold for you.
 
 - The reason says: `the merge was refused: draft: pull request #<n> is a draft; mark it as ready for review and give the item back`
 - What to do: look for why it is a draft. Then mark it as ready for review on GitHub (**Ready for review**, or `gh pr ready <n>`) and [give the item back](#repair-the-branch-and-give-the-item-back), or merge it yourself. A draft of a sync, which is a task, is not given back: mark it as ready and merge it.
@@ -128,7 +128,7 @@ The approved pull request is a draft, which GitHub does not merge. The dispatche
 ### `sessions_cancelled`
 
 - The reason says: `sessions in a row were cancelled`
-- What to do: see why in [`partition status`](watching.md#read-the-state): a stopped worker or an account at its limit; give back once it works again. Default v1 hands over at the first cancelled session.
+- What to do: see why in [`partition status`](watching.md#read-the-state): a stopped worker or an account at its limit; give back once it works again.
 
 ### `result_unusable`
 
@@ -147,7 +147,7 @@ The approved pull request is a draft, which GitHub does not merge. The dispatche
 
 ### `nothing_fixed`
 
-Only for items on `default` v15 or later ([fixes that change nothing](flow.md#fixes-that-change-nothing)).
+Only for items on `default` ([fixes that change nothing](flow.md#fixes-that-change-nothing)).
 
 - The reason says: `two fix sessions in a row changed nothing`
 - What to do: read the last finding, decide it, and change the issue or the branch before you give the item back; an issue with a changed text is accepted again instead ([repair the branch](#repair-the-branch-and-give-the-item-back)). Given back as it is, it goes the same way once more. The reason ends with what the last session said.

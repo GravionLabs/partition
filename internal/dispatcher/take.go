@@ -78,6 +78,9 @@ func take(ctx context.Context, s *store.Store, flows *flow.Registry, ref store.I
 		if !who.every && item.Owner != "" && item.Owner != who.by {
 			return refused(protocol.RefusedNoRight, "%s is an item of user %q, not of %q", ref, item.Owner, who.by)
 		}
+		if heldBack(flows, ref.Kind, item.FlowName, item.FlowVersion, item.Step) {
+			return refused(protocol.RefusedFlow, "%s", heldBackText(flows, ref, item.FlowName, item.FlowVersion))
+		}
 		all, err := s.EventsAfterTx(ctx, tx, ref, 0)
 		if err != nil {
 			return err

@@ -7,12 +7,14 @@ import "strings"
 // before it, in the order a session works in; else it stands at the end.
 const pushHeading = "\n## Push"
 
-// withAdded fills the prompt of a role and adds what this version and the
-// policy of the item ask of a session that writes code. The place is found in
+// withAdded fills the prompt of a role and adds what the flow and the policy of
+// the item ask of a session that writes code. An implement session is asked to
+// check its work before the push: the criteria and what reviews find, by the kinds
+// of protocol.FindingKinds; no decision depends on it. The place is found in
 // the text of the prompt, before a finding fills it.
 func (d *decider) withAdded(job *Job, role, text string, replace *strings.Replacer) string {
 	added := ""
-	if d.version >= 9 && role == RoleImplement {
+	if d.delivers && role == RoleImplement {
 		added += "\n" + d.part(job, partCheck) + "\n"
 	}
 	if d.reproduces() && role == RoleImplement {

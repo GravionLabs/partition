@@ -89,7 +89,7 @@ func TestAMissedTargetStopsNothing(t *testing.T) {
 	for n := range 10 {
 		item := store.ItemRef{Repo: repo, Number: 100 + n}
 		if err := e.store.InTx(e.ctx, func(ctx context.Context, tx store.Tx) error {
-			return e.store.PutItem(ctx, tx, store.Item{Ref: item, FlowName: "default", FlowVersion: 1, Step: flow.StepMerged})
+			return e.store.PutItem(ctx, tx, store.Item{Ref: item, FlowName: "default", FlowVersion: latestDefault, Step: flow.StepMerged})
 		}); err != nil {
 			t.Fatal(err)
 		}

@@ -77,7 +77,7 @@ func TestComplexityOfAPeriodAndTheOneBefore(t *testing.T) {
 		{"task kinds before", before.TaskKinds, 0, "", flow.KindPlan},
 		{"task kinds", period.TaskKinds, 1, flow.KindPlan, flow.KindLearn},
 		{"versions before", before.Versions, 1, "draft v1", "default v18"},
-		{"versions", period.Versions, 4, "default v17", "default v16"},
+		{"versions", period.Versions, 4, "default v17", "draft v2"},
 	} {
 		if tt.got.Used != tt.used || tt.got.Used+len(tt.got.NotVisible) != tt.got.Of ||
 			slices.Contains(tt.got.NotVisible, tt.seen) || !slices.Contains(tt.got.NotVisible, tt.not) {

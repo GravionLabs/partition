@@ -134,7 +134,7 @@ Three things are expected to change, so the design keeps them behind seams.
 - A flow is a pure function: item state, event and policy in, a decision out (next step, jobs, actions such as merge or handover). It does no I/O.
 - Its types are JSON-serializable and its contract tests run from JSON fixtures, so every flow passes the same tests.
 - Configuration chooses the flow per repository or label and sets its policy: steps on or off, prompt, tier and harness per role, budget, named gates.
-- An item finishes on the flow version it started with.
+- An item finishes on the flow version it started with, as long as partition [has that version](flow.md#registry-and-versions).
 - Flows are Go in this repository first. A flow as a subprocess and gates that are scripts are [not built yet](running.md#not-built-yet).
 
 **The merge train.** A [merge train](../GLOSSARY.md#merge-train) tests several approved pull requests together before it merges them. Its rules are a package of their own, `internal/train`; the dispatcher drives it for the policies with `merge: train` and only carries its decisions out ([merge train](flow.md#merge-train)), and a GitHub Action could do so later.

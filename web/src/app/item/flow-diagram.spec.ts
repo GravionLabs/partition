@@ -251,6 +251,15 @@ describe('the diagram of an item', () => {
     expect(bar()).not.toBeNull();
   });
 
+  it('draws an item on a version that is gone with the latest one and names its own', async () => {
+    const versions = [{ ...flows.flows[0].versions[0], version: 18 }];
+    dispatcher.flows = { version: 1, flows: [{ name: 'default', latest: 18, versions }], routes: [] };
+    await render();
+    expect(element.textContent).toContain('flow default v1');
+    await open('Flow');
+    expect(diagramElement()).not.toBeNull();
+  });
+
   it('leaves the bar while the flows cannot be read, and asks again', async () => {
     dispatcher.flowReads.push(new TypeError('offline'));
     await render();

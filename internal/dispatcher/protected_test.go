@@ -245,20 +245,6 @@ func TestAProtectedPathTheAcceptedTextNamesIsMerged(t *testing.T) {
 	}
 }
 
-// Items in flight end on their version, which does not know the rule.
-func TestAnItemOfAnEarlierVersionIsMergedAsBefore(t *testing.T) {
-	t.Parallel()
-	only, err := flow.NewRegistry(flow.DefaultV11{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	e := newReactEnv(t, ReactorOptions{Flows: only})
-	e.approveChanging(nil, "deploy/a.yaml")
-	if e.step() != flow.StepMerged || len(e.host.Merges()) != 1 {
-		t.Errorf("step %s, merges %+v", e.step(), e.host.Merges())
-	}
-}
-
 func TestTheRuleHoldsForThisRepositoryAndMergesNothingItCannotRead(t *testing.T) {
 	t.Parallel()
 	guarded := approvedA

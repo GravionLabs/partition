@@ -198,6 +198,9 @@ func (s *Store) queueTx(ctx context.Context, tx pgx.Tx, work InWork, pauses Paus
 	if err := holdReplayPlacesTx(ctx, tx, jobs); err != nil {
 		return nil, err
 	}
+	if err := holdBelowTx(ctx, tx, work, jobs); err != nil {
+		return nil, err
+	}
 	var takeable []int64
 	for _, j := range jobs {
 		if j.takeable {

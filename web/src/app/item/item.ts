@@ -22,6 +22,7 @@ import {
   HxTabs,
   type HxMenuItem,
 } from "@gravionlabs/helix-ui";
+import { flowVersion } from "../data/flow-version";
 import { injectFlows } from "../data/flows";
 import { StateStore } from "../data/state.store";
 import { Me } from "../data/me";
@@ -342,14 +343,10 @@ export class ItemPage {
   private readonly injector = inject(Injector);
   private readonly wide = injectWide();
   private readonly flows = injectFlows();
-  /** The flow of the item in its version, when the dispatcher describes it. */
+  /** The flow the item is drawn with, when the dispatcher describes it. */
   private readonly flow = computed(() => {
     const wanted = this.item()?.flow;
-    const found =
-      wanted &&
-      this.flows()
-        ?.flows.find((f) => f.name === wanted.name)
-        ?.versions.find((v) => v.version === wanted.version);
+    const found = wanted && flowVersion(this.flows(), wanted);
     return found && found.steps.length ? found : undefined;
   });
   protected readonly byPerson = computed(

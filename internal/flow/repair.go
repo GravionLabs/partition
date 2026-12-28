@@ -8,7 +8,7 @@ import (
 	"time"
 )
 
-// Events of the claims of DefaultV5 and of its repair sessions.
+// Events of the claims of the default flow and of its repair sessions.
 const (
 	// EventClaimed and EventClaimRefused are the answers to a claim action;
 	// their payload is a Claim. They are appended in the transaction of the
@@ -56,35 +56,6 @@ const (
 	maxDiagnosis = 4000
 )
 
-// DefaultV5 is the flow "default" v5. It decides like v4, except that a repair
-// session looks at a technical disturbance before a person does: red checks on
-// a red base, a session that failed twice, a merge call that failed for good,
-// checks that never finished and a used conflict budget. It gives the item back
-// to where it stopped, or hands it over with its diagnosis. It approves no code:
-// what it pushed is reviewed.
-//
-// The step repair is optional; with it off v5 decides like v4.
-type DefaultV5 struct{ DefaultV4 }
-
-// Version implements Flow.
-func (DefaultV5) Version() int { return 5 }
-
-// Roles implements Flow.
-func (f DefaultV5) Roles() []string { return append(f.DefaultV4.Roles(), RoleRepair) }
-
-// OptionalSteps implements OptionalSteps.
-func (f DefaultV5) OptionalSteps() []string { return append(f.DefaultV4.OptionalSteps(), StepRepair) }
-
-// Subscribes implements Flow.
-func (f DefaultV5) Subscribes() []string {
-	return append(f.DefaultV4.Subscribes(), EventClaimed, EventClaimRefused)
-}
-
-// Decide implements Flow.
-func (f DefaultV5) Decide(item Item, ev Event, policy Policy) Decision {
-	return decideDefault(f.Version(), item, ev, policy)
-}
-
 // repairState is the disturbance a repair session looks at.
 type repairState struct {
 	Cause string `json:"cause"`
@@ -119,9 +90,13 @@ func repairCode(cause string) string {
 	return CodeStateUnreadable
 }
 
-// mayRepair says whether a repair session for the cause may start.
+// mayRepair says whether a repair session for the cause may start. It looks at a
+// technical disturbance before a person does: red checks on a red base, a session
+// that failed twice, a merge call that failed for good, checks that never finished
+// and a used conflict budget. It gives the item back to where it stopped, or hands
+// it over with its diagnosis. It approves no code: what it pushed is reviewed.
 func (d *decider) mayRepair(cause string) bool {
-	return d.version >= 5 && !d.reviewOff() && !slices.Contains(d.policy.StepsOff, StepRepair) &&
+	return !d.reviewOff() && !slices.Contains(d.policy.StepsOff, StepRepair) &&
 		strings.TrimSpace(d.policy.Prompt(RoleRepair)) != "" &&
 		d.st.RepairSessions < MaxRepairs && !slices.Contains(d.st.Repaired, cause)
 }

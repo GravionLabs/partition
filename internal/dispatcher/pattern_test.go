@@ -408,7 +408,7 @@ func TestAnObservationKnowsWhatWaitedAndWhenItWasIdle(t *testing.T) {
 	for number, step := range map[int]string{2: flow.StepHandover, 3: flow.StepMerged} {
 		err := e.store.InTx(e.ctx, func(ctx context.Context, tx store.Tx) error {
 			return e.store.PutItem(ctx, tx, store.Item{
-				Ref: ref(number), Owner: "owner", FlowName: "default", FlowVersion: 7,
+				Ref: ref(number), Owner: "owner", FlowName: "default", FlowVersion: latestDefault,
 				Step: step, State: json.RawMessage(`{}`),
 			})
 		})

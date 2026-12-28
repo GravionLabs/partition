@@ -82,7 +82,7 @@ func (w *reportWorld) add(ref *store.ItemRef, source, typ, payload string) {
 func (w *reportWorld) accept(ref store.ItemRef) {
 	w.t.Helper()
 	w.must(w.store.InTx(w.ctx, func(ctx context.Context, tx store.Tx) error {
-		return w.store.PutItem(ctx, tx, store.Item{Ref: ref, FlowName: "default", FlowVersion: 1, Step: flow.StepImplement})
+		return w.store.PutItem(ctx, tx, store.Item{Ref: ref, FlowName: "default", FlowVersion: latestDefault, Step: flow.StepImplement})
 	}))
 	w.add(&ref, events.SourceGitHub, events.ItemAccepted, `{"number":1}`)
 }

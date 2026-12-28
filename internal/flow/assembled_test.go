@@ -23,7 +23,7 @@ const writeAssembled = "go test ./internal/flow -run TestAssembledPrompts -updat
 func stopped(t *testing.T, policy flow.Policy, step, state, event, payload string) flow.Decision {
 	t.Helper()
 	item := flow.Item{Repo: "o/r", Number: 7, Step: step, SessionsUsed: 1, State: json.RawMessage(state)}
-	return flow.DefaultV18{}.Decide(item, flow.Event{Position: 10, Source: flow.SourceDispatcher, Type: event,
+	return flow.Default{}.Decide(item, flow.Event{Position: 10, Source: flow.SourceDispatcher, Type: event,
 		Payload: json.RawMessage(payload)}, policy)
 }
 
@@ -39,26 +39,26 @@ func assembled(t *testing.T) map[string]string {
 	t.Helper()
 	plain := func() flow.Policy { return flow.DefaultPolicy("owner", "main") }
 	started := func(policy flow.Policy) *run {
-		r, _ := newRunOf(t, flow.DefaultV18{}, policy)
+		r, _ := newRunOf(t, flow.Default{}, policy)
 		r.implemented("")
 		return r
 	}
 	prompt := func(d flow.Decision, role string) string { return job(t, d, role).Prompt }
 	out := map[string]string{}
 
-	_, d := newRunOf(t, flow.DefaultV18{}, plain())
+	_, d := newRunOf(t, flow.Default{}, plain())
 	out["implement"] = prompt(d, flow.RoleImplement)
 	_, d = newRunOf(t, flow.Draft{}, plain())
 	out["implement-draft"] = prompt(d, flow.RoleImplement)
-	_, d = newRunOf(t, flow.DefaultV18{}, picturesPolicy())
+	_, d = newRunOf(t, flow.Default{}, picturesPolicy())
 	out["implement-pictures"] = prompt(d, flow.RoleImplement)
-	bug, d := newRunOf(t, flow.DefaultV18{}, bugPolicy())
+	bug, d := newRunOf(t, flow.Default{}, bugPolicy())
 	out["implement-reproduction"] = prompt(d, flow.RoleImplement)
 	out["implement-reproduction-again"] = prompt(bug.implemented(""), flow.RoleImplement)
 
 	out["review"] = prompt(started(plain()).reviewed(), flow.RoleReview)
 	out["review-pictures"] = prompt(started(picturesPolicy()).reviewed(), flow.RoleReview)
-	bug, _ = newRunOf(t, flow.DefaultV18{}, bugPolicy())
+	bug, _ = newRunOf(t, flow.Default{}, bugPolicy())
 	bug.implemented(aTest)
 	out["review-reproduction"] = prompt(bug.reviewed(), flow.RoleReview)
 	r := started(plain())
@@ -89,7 +89,7 @@ func assembled(t *testing.T) map[string]string {
 		flow.EventMergeRefused, `{"request":9,"pull":12,"head":"`+commitA+`","reason":"conflict"}`), flow.RoleRepair)
 	out["repair-checks"] = prompt(stopped(t, plain(), flow.StepMerge, approved+`"request":9,"expired":true,"deadline":"2030-01-02T10:00:00Z"}`,
 		flow.EventMergeRefused, `{"request":9,"pull":12,"head":"`+commitA+`","reason":"checks_pending"}`), flow.RoleRepair)
-	r, _ = newRunOf(t, flow.DefaultV18{}, plain())
+	r, _ = newRunOf(t, flow.Default{}, plain())
 	r.event(flow.EventJobResult, `{"outcome":"failed"}`)
 	out["repair-session"] = prompt(r.event(flow.EventJobResult, `{"outcome":"failed"}`), flow.RoleRepair)
 	return out
@@ -172,13 +172,6 @@ func TestTheSessionOfAConflictHasATextOfItsOwn(t *testing.T) {
 	own.Prompts[flow.RoleFix] = "Mine: {findings}"
 	if got := job(t, refusal(t, own, `"reason":"conflict"`), flow.RoleFix).Prompt; !strings.HasPrefix(got, "Mine: - the pull request conflicts") {
 		t.Errorf("the prompt of the policy is replaced:\n%s", got)
-	}
-	v1 := flow.Default{}.Decide(flow.Item{Repo: "o/r", Number: 7, Step: flow.StepMerge, SessionsUsed: 1,
-		State: json.RawMessage(`{"branch":"b","pull":12,"head":"` + commitA + `","approved":"` + commitA + `","request":9}`)},
-		flow.Event{Position: 10, Source: flow.SourceDispatcher, Type: flow.EventMergeRefused,
-			Payload: json.RawMessage(`{"request":9,"pull":12,"head":"` + commitA + `","reason":"conflict"}`)}, flow.DefaultPolicy("owner", "main"))
-	if got := job(t, v1, flow.RoleFix); strings.Contains(got.Prompt, once) || !got.Counted {
-		t.Errorf("v1 starts %+v", got)
 	}
 }
 

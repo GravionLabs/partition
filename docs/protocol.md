@@ -537,7 +537,7 @@ A result on a lease that no longer holds (an old fencing token, a released or ex
 
 ### Reproduction
 
-`reproduction` shows that the test of a bug fix fails without the fix. An implement session gives it when its prompt asks for it, as those of `default` v10 do for a policy with `reproduction: required` ([flow.md](flow.md#reproduction-of-a-bug)). It holds either the first three fields or `no_test`.
+`reproduction` shows that the test of a bug fix fails without the fix. An implement session gives it when its prompt asks for it, as those of `default` do for a policy with `reproduction: required` ([flow.md](flow.md#reproduction-of-a-bug)). It holds either the first three fields or `no_test`.
 
 | Field | Meaning |
 | :-- | :-- |
@@ -554,7 +554,7 @@ The field is additive, and the protocol version stays 1: a dispatcher and a work
 
 ### Evidence
 
-`evidence` is a list with one entry per acceptance criterion. A session gives it when its prompt asks for it, as the reviews of `default` v6 do ([flow.md](flow.md#evidence-of-a-review)).
+`evidence` is a list with one entry per acceptance criterion. A session gives it when its prompt asks for it, as the reviews of `default` do ([flow.md](flow.md#evidence-of-a-review)).
 
 | Field of an entry | Meaning |
 | :-- | :-- |
@@ -599,7 +599,7 @@ The field is additive, and the protocol version stays 1: a result of a worker of
 
 ### Kind of a finding
 
-`kind` says what a finding is about, so findings can be counted. It is optional. A session gives it when its prompt asks for it, as the reviews of `default` v8 do ([flow.md](flow.md#kind-of-a-finding)), and takes the first that fits:
+`kind` says what a finding is about, so findings can be counted. It is optional. A session gives it when its prompt asks for it, as the reviews of `default` do ([flow.md](flow.md#kind-of-a-finding)), and takes the first that fits:
 
 | `kind` | A finding of it | Example |
 | :-- | :-- | :-- |

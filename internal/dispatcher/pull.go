@@ -27,7 +27,7 @@ func (s *Server) pull(w http.ResponseWriter, r *http.Request, id store.Identity)
 		return
 	}
 	caps := store.Capabilities{
-		FreeSlots: req.FreeSlots, Accounts: req.Accounts, Repos: req.Repos, Work: inWorkOf(s.repositories()),
+		FreeSlots: req.FreeSlots, Accounts: req.Accounts, Repos: req.Repos, Work: inWorkOf(s.repositories(), s.flows),
 	}
 	// The token of the job that is leased: the last one a claim asked for.
 	var token *protocol.SessionToken

@@ -29,10 +29,14 @@ type Capabilities struct {
 	Admit func(ctx context.Context, repo string, session protocol.Session) error
 }
 
-// narrow drops the candidates that the limit of open items or a replay run
+// narrow drops the candidates on a flow version that is gone and those that the limit of open items or a replay run
 // holds back and orders the rest by the overlap of their files.
 func (s *Store) narrow(ctx context.Context, tx pgx.Tx, work InWork, pauses Pauses, candidates []*candidate) ([]*candidate, error) {
-	candidates, err := dropAboveLimit(ctx, tx, work.under(pauses), candidates)
+	candidates, err := dropBelow(ctx, tx, work, candidates)
+	if err != nil {
+		return nil, err
+	}
+	candidates, err = dropAboveLimit(ctx, tx, work.under(pauses), candidates)
 	if err != nil {
 		return nil, err
 	}

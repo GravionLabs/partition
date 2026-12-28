@@ -10,37 +10,22 @@ import (
 // goes into the reason of a handover.
 const maxFixSummary = 500
 
-// DefaultV15 is the flow "default" v15. It decides like v14, except that the
-// second fix session in a row that followed a verdict changes and left the head
-// at the commit that review looked at hands the item over at once: the next
-// review would ask for the same. The first one is reviewed as before. A fix
-// with a new head, an approval and giving the item back start the count anew.
-// A fix for a red check, a conflict or missing pictures does not count.
-type DefaultV15 struct{ DefaultV14 }
-
-// Version implements Flow.
-func (DefaultV15) Version() int { return 15 }
-
-// Decide implements Flow.
-func (f DefaultV15) Decide(item Item, ev Event, policy Policy) Decision {
-	return decideDefault(f.Version(), item, ev, policy)
-}
-
 // beginFix keeps the head a fix session starts from. asked says that a verdict
 // changes asked for it; from is then the commit that review looked at.
 func (d *decider) beginFix(from string, asked bool) {
-	if d.version >= 15 {
-		d.st.FixFrom, d.st.FixAsked = from, asked
-	}
+	d.st.FixFrom, d.st.FixAsked = from, asked
 }
 
 // changedNothing follows the head a fix session ended with and says whether it
-// is the second asked for by a review in a row that left the head where it was.
+// is the second asked for by a review in a row that left the head where it was:
+// the next review would ask for the same. A fix with a new head, an approval and
+// giving the item back start the count anew. A fix for a red check, a conflict or
+// missing pictures does not count.
 func (d *decider) changedNothing(head string) bool {
 	from, asked := d.st.FixFrom, d.st.FixAsked
 	d.st.FixFrom, d.st.FixAsked = "", false
 	switch {
-	case d.version < 15 || from == "":
+	case from == "":
 	case head != from:
 		d.st.Unchanged = false
 	case asked && d.st.Unchanged:

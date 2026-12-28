@@ -51,9 +51,11 @@ func InWork() store.InWork {
 	}
 }
 
-// inWorkOf is InWork with the limits of open items of the repositories.
-func inWorkOf(repos ReadRepositories) store.InWork {
+// inWorkOf is InWork with the limits of open items of the repositories, without
+// the items on a version of the flows that is gone.
+func inWorkOf(repos ReadRepositories, flows *flow.Registry) store.InWork {
 	work := InWork()
+	work.Oldest = flows.Oldest()
 	work.Limits = repos.OpenItemsLimits()
 	return work
 }
@@ -419,6 +421,9 @@ func (r *Reactor) Run(ctx context.Context) {
 		default:
 		}
 	}
+	if err := r.logHeldBack(ctx); err != nil && ctx.Err() == nil {
+		r.log.Error("reading the open items on a version that is gone failed", "error", err)
+	}
 	go func() {
 		for ctx.Err() == nil {
 			if err := r.store.Listen(ctx, notify); err != nil && ctx.Err() == nil {
@@ -595,6 +600,9 @@ func (r *Reactor) processItem(ctx context.Context, ref store.ItemRef, closeDue b
 			last = ev.Position
 			continue
 		}
+		if held, err := r.isHeldBack(ctx, ref); err != nil || held {
+			return err
+		}
 		// No call to the tracker or code host is ever made for a task, but the
 		// merge of the solution of a conflict.
 		if ref.Kind == store.KindTask {
@@ -616,7 +624,8 @@ func (r *Reactor) processItem(ctx context.Context, ref store.ItemRef, closeDue b
 // events, the enqueued jobs and the processed position are one transaction,
 // held under the advisory lock of the item. It returns the event, or nil
 // when there is none. An item without a row and without an item.accepted has
-// none: its events wait until it is accepted.
+// none: its events wait until it is accepted. Nor has an open item on a version
+// that is gone, see stepGone.
 func (r *Reactor) step(ctx context.Context, ref store.ItemRef) (*store.Event, error) {
 	// One decision sees one state of the repositories.
 	ctx, set := r.pin(ctx)
@@ -649,6 +658,11 @@ func (r *Reactor) step(ctx context.Context, ref store.ItemRef) (*store.Event, er
 			}
 			handled = ev
 			return nil
+		}
+		if r.flows.Gone(item.FlowName, item.FlowVersion) {
+			if handled, ev, err = r.stepGone(ctx, tx, &item, ev); err != nil || ev == nil {
+				return err
+			}
 		}
 		labels, err := acceptedLabels(ev)
 		if err != nil {

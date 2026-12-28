@@ -158,22 +158,6 @@ func TestAMergeAskedForBeforeAWithdrawalIsNotDone(t *testing.T) {
 			t.Errorf("merges %+v, step %s, handovers %q", e.host.Merges(), e.step(), e.handovers())
 		}
 	})
-	t.Run("a flow that does not follow withdrawals", func(t *testing.T) {
-		e := newReactEnv(t, ReactorOptions{})
-		err := e.store.InTx(e.ctx, func(ctx context.Context, tx store.Tx) error {
-			return e.store.PutItem(ctx, tx, store.Item{Ref: ref(7), FlowName: "default", FlowVersion: 3, Step: flow.StepNew})
-		})
-		if err != nil {
-			t.Fatal(err)
-		}
-		review := e.toReview()
-		e.checks(events.ConclusionSuccess)
-		e.hook().read = e.withdraw
-		e.approve(review, headA)
-		if item := e.itemState(7); item.FlowVersion != 3 || item.Step != flow.StepMerged || len(e.host.Merges()) != 1 {
-			t.Errorf("item %+v, merges %+v, want v3 to merge as before", item, e.host.Merges())
-		}
-	})
 }
 
 // An item a person has starts anew when its issue is accepted again.

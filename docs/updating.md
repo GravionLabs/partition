@@ -46,8 +46,27 @@ Exceptions:
     pg_dump -U partition --format=custom partition > partition.dump)
   ```
 
-- **From a dispatcher before `default` v6, the workers first.** Update and start the workers while the old dispatcher runs, then update the dispatcher. An old worker does not tell its session the shape of the evidence that v6 asks a review for, which can cost a second review or a handover ([flow.md](flow.md#evidence-of-a-review)). Do not go back to an older dispatcher while items are on v6 or later.
+- **From a version that has flow versions this one no longer has.** An open item on such a version is not worked on after the update: [find these items first](#items-on-a-version-that-goes).
+- **From a dispatcher whose reviews give no evidence, the workers first.** Update and start the workers while the old dispatcher runs, then update the dispatcher. An old worker does not tell its session the shape of the evidence that a review is asked for, which can cost a second review or a handover ([flow.md](flow.md#evidence-of-a-review)).
 - **From a version that found the GitHub App by itself.** Older versions read the app from a default file or from environment variables under older names. Neither is read any more, and the dispatcher does not start without an app named in one of three ways: `github.app_id` and `github.app_key_file`, `github.app_config` naming a JSON file with them, or the variables `PARTITION_GITHUB_APP_ID` and `PARTITION_GITHUB_APP_KEY_FILE`, which come before the file ([configuration.md](configuration.md#keys)). Set one of these before step 4; a key file that others can read is refused, so `chmod 600` it.
+
+### Items on a version that goes
+
+partition keeps at most two versions of a flow, so an update can drop the version an open item is on ([what happens to it](flow.md#registry-and-versions)). Of `default` only v17 and v18 are left. Before you update, list the open items on a version that goes:
+
+```sh
+docker compose --file deploy/compose.yaml exec -T postgres psql -U partition partition -c "
+  SELECT repo, number, flow_name, flow_version, step FROM items
+  WHERE kind = 'issue' AND flow_name = 'default' AND flow_version < 17
+    AND step NOT IN ('new', 'merged', 'closed')
+  ORDER BY repo, number"
+```
+
+Let the old version finish them, or close their issues. When `partition.yaml` names one of these versions with [`version`](configuration.md#try-a-version-of-a-flow), take it out.
+
+After the update the dispatcher logs each item that is left. Close its issue, then open and release it again, which starts it anew on the latest version, or go back to the release before.
+
+**To go back**, stop the dispatcher and [put the old version back](#the-way-back). It reads every item on the version it had and goes on with the open ones and the events that came meanwhile; 0.15.0 also has the version of an item that was started anew.
 
 ## Update with one command
 

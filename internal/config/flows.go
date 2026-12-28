@@ -162,7 +162,7 @@ func (f *File) resolve(key string, spec FlowSpec, flows *flow.Registry) (resolve
 	// entry sets one, since its roles and steps are those of that version.
 	latest, version, named := fl.Version(), 0, spec.Flow
 	if v := spec.Version; v != nil {
-		if fl, ok = flows.Get(spec.Flow, *v); !ok {
+		if fl, ok = flows.Registered(spec.Flow, *v); !ok {
 			return none, fmt.Errorf("%s.version: flow %s has no version %d; its versions are %v", key, spec.Flow, *v, flows.Versions(spec.Flow))
 		}
 		version, named = *v, fmt.Sprintf("%s v%d", spec.Flow, *v)

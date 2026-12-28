@@ -129,7 +129,7 @@ func (s *Server) followIdle(ctx context.Context) error {
 func (s *Server) everything(ctx context.Context) (protocol.ReadState, error) {
 	set := s.repositories()
 	all := store.Reader{All: true}
-	read, err := s.store.ReadState(ctx, all, set.Users(), inWorkOf(set))
+	read, err := s.store.ReadState(ctx, all, set.Users(), inWorkOf(set, s.flows))
 	if err != nil {
 		return protocol.ReadState{}, err
 	}

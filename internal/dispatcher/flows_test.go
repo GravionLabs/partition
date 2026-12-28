@@ -32,7 +32,7 @@ flows:
   standard: {flow: default}
   careful:
     flow: default
-    version: 8
+    version: 17
     steps: {review: "off"}
     gates: [approved-commit]
     roles: {implement: {prompt: prompt-marker.md}}
@@ -132,7 +132,7 @@ func TestFlowsNameEveryVersionAndTheRoutesAReaderMaySee(t *testing.T) {
 		for _, v := range f.Versions {
 			got = append(got, v.Version)
 			versions++
-			registered, ok := registry.Get(f.Name, v.Version)
+			registered, ok := registry.Registered(f.Name, v.Version)
 			if !ok {
 				t.Fatalf("%s v%d is not registered", f.Name, v.Version)
 			}
@@ -163,7 +163,7 @@ func TestFlowsNameEveryVersionAndTheRoutesAReaderMaySee(t *testing.T) {
 	}
 
 	latest, _ := registry.Latest("default")
-	careful := protocol.ReadRoute{Repo: repo, Label: "careful", Policy: "careful", Flow: "default", Version: 8,
+	careful := protocol.ReadRoute{Repo: repo, Label: "careful", Policy: "careful", Flow: "default", Version: 17,
 		StepsOff: []string{"review"}, Gates: []string{"approved-commit"}}
 	standard := protocol.ReadRoute{Policy: "standard", Flow: "default", Version: latest.Version(),
 		StepsOff: []string{}, Gates: []string{}}

@@ -251,7 +251,7 @@ func showFromState(b *strings.Builder, item store.Item, all []store.Event) error
 	return err
 }
 
-// ShowItem writes the step of an item and the findings of its reviews, the
+// ShowItem writes the flow and step of an item and the findings of its reviews, the
 // oldest first.
 func ShowItem(ctx context.Context, s *store.Store, ref store.ItemRef, w io.Writer) error {
 	item, err := s.GetItem(ctx, ref)
@@ -266,7 +266,7 @@ func ShowItem(ctx context.Context, s *store.Store, ref store.ItemRef, w io.Write
 		return err
 	}
 	var b strings.Builder
-	fmt.Fprintf(&b, "%s of kind %s: %s\n", ref, item.FlowName, item.Step)
+	fmt.Fprintf(&b, "%s of kind %s v%d: %s\n", ref, item.FlowName, item.FlowVersion, item.Step)
 	if len(reviews) == 0 {
 		b.WriteString("\nThe item has no review.\n")
 	}

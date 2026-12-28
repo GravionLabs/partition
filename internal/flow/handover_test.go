@@ -65,7 +65,7 @@ func noReview(p *flow.Policy) { p.StepsOff = []string{flow.StepReview} }
 
 // uncommonHandovers are the handovers no fixture of testdata/flow has.
 func uncommonHandovers() []handoverCase {
-	latest := flow.DefaultV18{}
+	latest := flow.Default{}
 	fix := `{"pull":12,"job":{"role":"fix","prompt":"p","ref":"b","base":"main","tier":"strong","harness":"claude","result_schema":"commits","user":"owner"}}`
 	other := `{"pull":12,"job":{"role":"other","prompt":"p","ref":"b","base":"main","tier":"strong","harness":"claude","result_schema":"commits","user":"owner"}}`
 	return []handoverCase{
@@ -99,15 +99,6 @@ func uncommonHandovers() []handoverCase {
 		{name: "a draft without a pull request", flow: flow.Draft{}, step: flow.StepImplement,
 			state: `{"job":{"role":"implement"}}`, typ: flow.EventJobResult,
 			body: `{"outcome":"succeeded","result":{}}`, want: flow.CodeResultUnusable},
-		{name: "a failed session before v4", flow: flow.Default{}, step: flow.StepImplement,
-			state: `{"job":{"role":"implement"}}`, typ: flow.EventJobResult,
-			body: `{"outcome":"failed"}`, want: flow.CodeSessionFailed},
-		{name: "a cancelled session in v1", flow: flow.Default{}, step: flow.StepImplement,
-			state: `{"job":{"role":"implement"}}`, typ: flow.EventJobResult,
-			body: `{"outcome":"cancelled"}`, want: flow.CodeSessionsCancelled},
-		{name: "a red base before v4", flow: flow.DefaultV3{}, step: flow.StepMerge, state: stateMerge,
-			typ:  flow.EventMergeRefused,
-			body: `{"request":5,"pull":12,"reason":"checks_failed","base_checks":"failure"}`, want: flow.CodeBaseRed},
 	}
 }
 
@@ -131,7 +122,7 @@ func TestARepairFromBeforeTheCodesHandsOverWithOne(t *testing.T) {
 	}
 	for cause, code := range causes {
 		c := handoverCase{
-			flow: flow.DefaultV14{}, step: flow.StepRepair, typ: flow.EventJobResult,
+			flow: flow.Default{}, step: flow.StepRepair, typ: flow.EventJobResult,
 			state: strings.Replace(stateRepair, "CAUSE", cause, 1),
 		}
 		// Without a verdict, and with an approval of an item that has nothing

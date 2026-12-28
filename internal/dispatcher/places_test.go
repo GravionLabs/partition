@@ -33,7 +33,7 @@ func TestTheStateHasThePlacesOfTheWaitingJobs(t *testing.T) {
 	for _, number := range []int{1, 2, 3} {
 		if err := e.store.InTx(e.ctx, func(ctx context.Context, tx store.Tx) error {
 			ref := store.ItemRef{Repo: repo, Number: number}
-			if err := e.store.PutItem(ctx, tx, store.Item{Ref: ref, FlowName: "default", FlowVersion: 1, Step: "implement"}); err != nil {
+			if err := e.store.PutItem(ctx, tx, store.Item{Ref: ref, FlowName: "default", FlowVersion: latestDefault, Step: "implement"}); err != nil {
 				return err
 			}
 			paths := map[int][]string{1: {"a/"}, 2: {"a/b.go"}, 3: {"c/"}}[number]

@@ -1,4 +1,5 @@
 import type { ReadFlows, ReadIdleHolder, ReadItem, ReadState, ReadTask, ReadWaitingJob, ReadWorker } from '../data/read';
+import { flowVersion } from '../data/flow-version';
 import type { PriorityTarget } from '../item/priority';
 import { blockerLinks } from './waits-for';
 
@@ -366,9 +367,8 @@ export function stepsInOrder(
   );
   const order: string[] = [];
   const person = new Set<string>();
-  for (const { name, version } of followed) {
-    const flow = flows.flows.find((f) => f.name === name)?.versions.find((v) => v.version === version);
-    const followedSteps = flow?.steps ?? [];
+  for (const wanted of followed) {
+    const followedSteps = flowVersion(flows, wanted)?.steps ?? [];
     // New steps stand before the first shared one, and at the end without one.
     const shared = followedSteps.find((step) => order.includes(step.name));
     let at = (shared ? order.indexOf(shared.name) : order.length) - 1;

@@ -8,7 +8,7 @@ func (d *decider) keepText(p acceptedPayload) {
 	d.keepTier(p)
 }
 
-// keepTier keeps the tier of the text that was accepted, in every version: an
+// keepTier keeps the tier of the text that was accepted: an
 // acceptance from before the event carried one names none and changes nothing.
 func (d *decider) keepTier(p acceptedPayload) {
 	d.st.Tier = ""

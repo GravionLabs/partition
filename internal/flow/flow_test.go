@@ -176,7 +176,7 @@ func (named) Roles() []string                                         { return n
 func (named) Subscribes() []string                                    { return nil }
 func (named) Decide(flow.Item, flow.Event, flow.Policy) flow.Decision { return flow.Decision{} }
 
-func TestTheRegistryKeepsEveryVersion(t *testing.T) {
+func TestTheRegistryHoldsNamesAndVersions(t *testing.T) {
 	r, err := flow.NewRegistry(named{"b", 1}, named{"a", 2}, named{"a", 1})
 	if err != nil {
 		t.Fatal(err)
@@ -214,103 +214,9 @@ func TestTheRegistryKeepsEveryVersion(t *testing.T) {
 	}
 }
 
-// Version 3 differs from version 2 only after a handover and in what it keeps
-// of a pull request: a closed one is forgotten, an unnamed one remembered.
-func TestTheDefaultFlowV3DecidesLikeV2UntilAHandover(t *testing.T) {
-	s := loadSuite(t, flow.DefaultV2{})
-	same := func(item flow.Item, ev flow.Event, policy flow.Policy, where string) {
-		t.Helper()
-		if item.Step == flow.StepHandover {
-			return
-		}
-		two, three := flow.DefaultV2{}.Decide(item, ev, policy), flow.DefaultV3{}.Decide(item, ev, policy)
-		closed := ev.Type == flow.EventPullClosed || strings.Contains(string(ev.Payload), `"closed"`)
-		unnamed := !strings.Contains(string(item.State), `"pull"`) && ev.Type == flow.EventPullHeadChanged
-		if closed || unnamed {
-			two.State, three.State = nil, nil
-		}
-		if !reflect.DeepEqual(asJSON(t, two), asJSON(t, three)) {
-			t.Errorf("%s: v2 decides %+v, v3 %+v", where, two, three)
-		}
-	}
-	for i, item := range s.contract.Items {
-		for _, ev := range s.contract.Events {
-			same(item, ev, s.policy, "item "+strconv.Itoa(i)+", "+ev.Type+" at "+strconv.FormatInt(ev.Position, 10))
-		}
-	}
-	for _, seq := range s.sequences {
-		policy, item := s.policy, seq.Item
-		if seq.Policy != nil {
-			policy = *seq.Policy
-		}
-		for i, st := range seq.Steps {
-			same(item, st.Event, policy, seq.Name+", step "+strconv.Itoa(i))
-			item = flow.Apply(item, flow.DefaultV2{}.Decide(item, st.Event, policy))
-		}
-	}
-}
-
-// Version 4 differs from version 3 only in a session that failed, in red checks
-// on a red base, in withdrawals, which v3 does not follow, and in that it
-// remembers a session that still runs at a handover.
-func TestTheDefaultFlowV4DecidesLikeV3ButForWhatItChanges(t *testing.T) {
-	s := loadSuite(t, flow.DefaultV3{})
-	kinds := map[string]int{}
-	compare := func(item flow.Item, ev flow.Event, policy flow.Policy, where string) {
-		t.Helper()
-		three, four := flow.DefaultV3{}.Decide(item, ev, policy), flow.DefaultV4{}.Decide(item, ev, policy)
-		h := three.Handover()
-		switch {
-		case h != nil && strings.Contains(h.Reason, " session ended failed"):
-			kinds["failed"]++
-			if len(four.Jobs) != 1 && (four.Handover() == nil || !strings.HasSuffix(four.Handover().Reason, "; last: "+h.Reason)) {
-				t.Errorf("%s: v4 decides %+v, want the session again or a handover for a used budget", where, four)
-			}
-		case h != nil && strings.HasSuffix(h.Reason, " are red too"):
-			kinds["base"]++
-			if four.Step != flow.StepMerge || len(four.Actions) != 1 || four.Actions[0].Name != flow.TimerBase {
-				t.Errorf("%s: v4 decides %+v, want the timer of the base", where, four)
-			}
-		default:
-			kinds["same"]++
-			got := asJSON(t, four)
-			if state, ok := got.(map[string]any)["state"].(map[string]any); ok && h != nil {
-				delete(state, "running")
-			}
-			if !reflect.DeepEqual(asJSON(t, three), got) {
-				t.Errorf("%s: v3 decides %+v, v4 %+v", where, three, four)
-			}
-		}
-	}
-	for i, item := range s.contract.Items {
-		for _, ev := range s.contract.Events {
-			compare(item, ev, s.policy, fmt.Sprintf("item %d (%s), %s at %d", i, item.Step, ev.Type, ev.Position))
-		}
-	}
-	for _, seq := range s.sequences {
-		policy, item := s.policy, seq.Item
-		if seq.Policy != nil {
-			policy = *seq.Policy
-		}
-		for i, st := range seq.Steps {
-			compare(item, st.Event, policy, fmt.Sprintf("%s, event %d", seq.Name, i))
-			item = flow.Apply(item, decide(flow.DefaultV3{}, item, st.Event, policy))
-		}
-	}
-	for _, kind := range []string{"failed", "base", "same"} {
-		if kinds[kind] == 0 {
-			t.Errorf("no case of %q was compared", kind)
-		}
-	}
-}
-
-// firstRandomRunVersion is the first version of the default flow the random
-// runs hold for.
-const firstRandomRunVersion = 4
-
 // randomRunFlows gives the versions of the default flow the random runs are
-// played for: the newest of the registry, and with PARTITION_TEST_FULL=1 every
-// one from firstRandomRunVersion on.
+// played for: the newest of the registry, and with PARTITION_TEST_FULL=1 the
+// one before too.
 func randomRunFlows(t *testing.T, r *flow.Registry) []flow.Flow {
 	t.Helper()
 	latest, ok := r.Latest("default")
@@ -322,7 +228,7 @@ func randomRunFlows(t *testing.T, r *flow.Registry) []flow.Flow {
 	}
 	var flows []flow.Flow
 	for _, v := range r.Versions("default") {
-		if f, ok := r.Get("default", v); ok && v >= firstRandomRunVersion {
+		if f, ok := r.Get("default", v); ok {
 			flows = append(flows, f)
 		}
 	}
@@ -330,7 +236,7 @@ func randomRunFlows(t *testing.T, r *flow.Registry) []flow.Flow {
 }
 
 func TestTheRandomRunsCoverTheNewestVersionAndAllInAFullRun(t *testing.T) {
-	r, err := flow.NewRegistry(named{"default", 3}, named{"default", 11}, named{"default", 4}, named{"default", 10}, named{"draft", 12})
+	r, err := flow.NewRegistry(named{"default", 11}, named{"default", 10}, named{"draft", 12})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -340,7 +246,7 @@ func TestTheRandomRunsCoverTheNewestVersionAndAllInAFullRun(t *testing.T) {
 	}{
 		{"", []int{11}},
 		{"0", []int{11}},
-		{"1", []int{4, 10, 11}},
+		{"1", []int{10, 11}},
 	} {
 		t.Setenv("PARTITION_TEST_FULL", c.full)
 		var got []int
@@ -367,10 +273,8 @@ func waitEnds(t *testing.T, f flow.Flow) {
 	policy := flow.DefaultPolicy("owner", "main")
 	begin := time.Date(2030, 1, 2, 10, 0, 0, 0, time.UTC)
 	limit := begin.Add(time.Duration(policy.BaseTimeoutMinutes+policy.ChecksTimeoutMinutes+10) * time.Minute)
-	if f.Version() >= 5 {
-		// Each of the two repairs may begin a wait of its own.
-		limit = limit.Add(2 * limit.Sub(begin))
-	}
+	// Each of the two repairs may begin a wait of its own.
+	limit = limit.Add(2 * limit.Sub(begin))
 	repairs := 0
 	for seed := range uint64(300) {
 		rnd := rand.New(rand.NewPCG(seed, 1))
@@ -464,38 +368,8 @@ func waitEnds(t *testing.T, f flow.Flow) {
 			t.Errorf("seed %d: %d repair sessions", seed, sessions)
 		}
 	}
-	if (repairs > 0) != (f.Version() >= 5) {
-		t.Errorf("%d repair sessions", repairs)
-	}
-}
-
-// With the step repair off version 5 decides like version 4, on every item and
-// event of its fixtures.
-func TestTheDefaultFlowV5WithoutRepairDecidesLikeV4(t *testing.T) {
-	s := loadSuite(t, flow.DefaultV4{})
-	compare := func(item flow.Item, ev flow.Event, policy flow.Policy, where string) {
-		t.Helper()
-		policy.StepsOff = append(slices.Clone(policy.StepsOff), flow.StepRepair)
-		policy.Prompts = flow.DefaultPrompts()
-		four, five := flow.DefaultV4{}.Decide(item, ev, policy), flow.DefaultV5{}.Decide(item, ev, policy)
-		if !reflect.DeepEqual(asJSON(t, four), asJSON(t, five)) {
-			t.Errorf("%s: v4 decides %+v, v5 %+v", where, four, five)
-		}
-	}
-	for i, item := range s.contract.Items {
-		for _, ev := range s.contract.Events {
-			compare(item, ev, s.policy, fmt.Sprintf("item %d (%s), %s at %d", i, item.Step, ev.Type, ev.Position))
-		}
-	}
-	for _, seq := range s.sequences {
-		policy, item := s.policy, seq.Item
-		if seq.Policy != nil {
-			policy = *seq.Policy
-		}
-		for i, st := range seq.Steps {
-			compare(item, st.Event, policy, fmt.Sprintf("%s, event %d", seq.Name, i))
-			item = flow.Apply(item, decide(flow.DefaultV4{}, item, st.Event, policy))
-		}
+	if repairs == 0 {
+		t.Error("no repair session")
 	}
 }
 
@@ -504,7 +378,7 @@ func TestTheDefaultFlowV5WithoutRepairDecidesLikeV4(t *testing.T) {
 func TestTheRepairPromptNamesTheDisturbanceAndTheLimits(t *testing.T) {
 	item := flow.Item{Repo: "o/r", Number: 7, Step: flow.StepMerge, SessionsUsed: 1,
 		State: json.RawMessage(`{"branch":"agent/7-delivery","pull":12,"head":"` + commitA + `","approved":"` + commitA + `","checks":"failure","claim":9}`)}
-	d := flow.DefaultV5{}.Decide(item, flow.Event{Position: 10, Source: flow.SourceDispatcher, Type: flow.EventClaimed,
+	d := flow.Default{}.Decide(item, flow.Event{Position: 10, Source: flow.SourceDispatcher, Type: flow.EventClaimed,
 		Payload: json.RawMessage(`{"request":9,"name":"base"}`)}, flow.DefaultPolicy("owner", "release/next"))
 	if len(d.Jobs) != 1 || d.Jobs[0].Role != flow.RoleRepair || d.Jobs[0].Ref != commitA || d.Jobs[0].Counted {
 		t.Fatalf("jobs %+v", d.Jobs)
@@ -559,11 +433,8 @@ func withdrawnStartsNothing(t *testing.T, f flow.Flow) {
 			case n < 7 && role != "":
 				ev.Type = flow.EventJobResult
 				verdict, outcome := pick("approve", "approve", "changes"), pick("succeeded", "succeeded", "succeeded", "failed", "cancelled")
-				evidence := ""
-				if f.Version() >= 6 {
-					evidence = pick("", `,"evidence":[{"criterion":"1","met":false}]`, evidenced, evidenced)
-				}
-				if role == flow.RoleReview && outcome == "succeeded" && verdict == "approve" && (f.Version() < 6 || evidence == evidenced) {
+				evidence := pick("", `,"evidence":[{"criterion":"1","met":false}]`, evidenced, evidenced)
+				if role == flow.RoleReview && outcome == "succeeded" && verdict == "approve" && evidence == evidenced {
 					reviewed[head] = true
 				}
 				result := map[string]string{
@@ -634,112 +505,9 @@ func withdrawnStartsNothing(t *testing.T, f flow.Flow) {
 	if restarts == 0 || merges == 0 {
 		t.Errorf("%d restarts and %d merges, want some of each", restarts, merges)
 	}
-	if (repairs > 0) != (f.Version() >= 5) {
-		t.Errorf("%d repair sessions", repairs)
+	if repairs == 0 {
+		t.Error("no repair session")
 	}
-}
-
-// Version 2 differs from version 1 in a cancelled session, the priority of its
-// jobs, the read before a review, the merge asked for at an approval whose
-// checks are not known, and the budget of a conflict. Everything else is the
-// same decision.
-func TestTheDefaultFlowV2DecidesLikeV1ButForWhatItChanges(t *testing.T) {
-	s := loadSuite(t, flow.Default{})
-	kinds := map[string]int{}
-	compare := func(item flow.Item, ev flow.Event, policy flow.Policy, where string) {
-		t.Helper()
-		one, two := flow.Default{}.Decide(item, ev, policy), flow.DefaultV2{}.Decide(item, ev, policy)
-		has := func(d flow.Decision, kind string) bool {
-			return slices.ContainsFunc(d.Actions, func(a flow.Action) bool { return a.Kind == kind })
-		}
-		switch {
-		case ev.Type != flow.EventJobLeaseLost && len(one.Jobs) == 1 && one.Jobs[0].Role == flow.RoleReview:
-			// v2 reads the pull request first; without a conflict it then
-			// starts the session v1 starts.
-			kinds["review"]++
-			if len(two.Jobs) != 0 || !has(two, flow.ActionReadPull) || two.Step != one.Step {
-				t.Errorf("%s: v2 decides %+v, want a read before the review", where, two)
-				return
-			}
-			answer := must(json.Marshal(flow.PullRead{Request: ev.Position, Pull: 12}))
-			next := flow.DefaultV2{}.Decide(flow.Apply(item, two), flow.Event{
-				Position: ev.Position + 1, Source: flow.SourceDispatcher, Type: flow.EventPullRead, Time: ev.Time, Payload: answer,
-			}, policy)
-			if len(next.Jobs) != 1 {
-				t.Errorf("%s: v2 decides %+v after the read, want the review", where, next)
-				return
-			}
-			got, want := next.Jobs[0], one.Jobs[0]
-			if !strings.HasPrefix(got.Prompt, want.Prompt) {
-				t.Errorf("%s: the prompt of v2 %q does not start with that of v1 %q", where, got.Prompt, want.Prompt)
-			}
-			got.Prompt, got.Priority = want.Prompt, 0
-			if !reflect.DeepEqual(got, want) {
-				t.Errorf("%s: v1 reviews with %+v, v2 with %+v", where, want, got)
-			}
-		case item.Step == flow.StepReview && one.Step == flow.StepMerge && has(one, flow.ActionTimer):
-			kinds["approval"]++
-			if two.Step != flow.StepMerge || !has(two, flow.ActionMerge) {
-				t.Errorf("%s: v2 decides %+v, want the merge asked for", where, two)
-			}
-		case item.Step == flow.StepMerge && ev.Type == flow.EventMergeRefused && strings.Contains(string(ev.Payload), `"conflict"`) && one.Step != item.Step:
-			kinds["conflict"]++
-			if two.Step != flow.StepFix || len(two.Jobs) != 1 || two.Jobs[0].Counted {
-				t.Errorf("%s: v2 decides %+v, want a session that does not count", where, two)
-			}
-		default:
-			kinds["same"]++
-			if !reflect.DeepEqual(asJSON(t, one), withoutPriority(asJSON(t, two))) {
-				t.Errorf("%s: v1 decides %+v, v2 %+v", where, one, two)
-			}
-		}
-	}
-	for i, item := range s.contract.Items {
-		for _, ev := range s.contract.Events {
-			compare(item, ev, s.policy, fmt.Sprintf("item %d (%s), %s at %d", i, item.Step, ev.Type, ev.Position))
-		}
-	}
-	for _, seq := range s.sequences {
-		policy := s.policy
-		if seq.Policy != nil {
-			policy = *seq.Policy
-		}
-		item := seq.Item
-		for i, st := range seq.Steps {
-			compare(item, st.Event, policy, fmt.Sprintf("%s, event %d", seq.Name, i))
-			item = flow.Apply(item, decide(flow.Default{}, item, st.Event, policy))
-		}
-	}
-	for _, kind := range []string{"review", "approval", "conflict", "same"} {
-		if kinds[kind] == 0 {
-			t.Errorf("no case of %q was compared", kind)
-		}
-	}
-	cancelled := flow.Event{Position: 200, Source: flow.SourceDispatcher, Type: flow.EventJobResult,
-		Payload: json.RawMessage(`{"outcome":"cancelled"}`)}
-	item := s.contract.Items[1]
-	if d := (flow.Default{}).Decide(item, cancelled, s.policy); d.Handover() == nil {
-		t.Errorf("v1 on a cancelled session: %+v", d)
-	}
-	if d := (flow.DefaultV2{}).Decide(item, cancelled, s.policy); d.Handover() != nil || len(d.Jobs) != 1 {
-		t.Errorf("v2 on a cancelled session: %+v", d)
-	}
-}
-
-// withoutPriority removes the priorities from the generic JSON of a decision.
-func withoutPriority(v any) any {
-	switch v := v.(type) {
-	case map[string]any:
-		delete(v, "priority")
-		for _, sub := range v {
-			withoutPriority(sub)
-		}
-	case []any:
-		for _, sub := range v {
-			withoutPriority(sub)
-		}
-	}
-	return v
 }
 
 func TestGatesAreFoundByName(t *testing.T) {
@@ -838,7 +606,7 @@ func TestAPolicyWithoutAPromptHandsOver(t *testing.T) {
 // With review off no decision merges or starts a review or fix session,
 // whatever step the item is in.
 func TestReviewOffNeverMergesOrReviews(t *testing.T) {
-	for _, f := range []flow.Flow{flow.Default{}, flow.DefaultV2{}, flow.DefaultV3{}, flow.DefaultV4{}, flow.DefaultV5{}, flow.DefaultV6{}, flow.DefaultV7{}, flow.DefaultV8{}, flow.DefaultV9{}, flow.DefaultV10{}, flow.DefaultV11{}, flow.DefaultV12{}, flow.DefaultV13{}, flow.DefaultV14{}, flow.DefaultV15{}, flow.DefaultV16{}, flow.DefaultV17{}, flow.DefaultV18{}} {
+	for _, f := range []flow.Flow{flow.Default{}, flow.DefaultV17{}} {
 		t.Run("v"+strconv.Itoa(f.Version()), func(t *testing.T) { reviewOff(t, f) })
 	}
 }

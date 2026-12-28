@@ -149,7 +149,7 @@ func TestTheOpenIssuesAreThoseThatPartitionDoesNotHave(t *testing.T) {
 	e := openEnv(t, opts)
 	// 1 is an item, 2 is accepted and no flow has seen it.
 	err := e.store.InTx(e.ctx, func(ctx context.Context, tx store.Tx) error {
-		return e.store.PutItem(ctx, tx, store.Item{Ref: ref(1), FlowName: "default", FlowVersion: 1, Step: "merged"})
+		return e.store.PutItem(ctx, tx, store.Item{Ref: ref(1), FlowName: "default", FlowVersion: latestDefault, Step: "merged"})
 	})
 	if err != nil {
 		t.Fatal(err)

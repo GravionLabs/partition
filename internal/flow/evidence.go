@@ -13,26 +13,8 @@ const (
 	maxUnproven  = 1000
 )
 
-// DefaultV6 is the flow "default" v6. It decides like v5, except that a review
-// has to show what it approves: its prompt asks for the evidence for every
-// acceptance criterion, and an approval without it, or with a criterion that is
-// not met, approves nothing. The review then runs once more; the second such
-// approval without another verdict in between hands the item over.
-//
-// The verdict of a repair session has the same shape and needs no evidence: it
-// approves no code.
-type DefaultV6 struct{ DefaultV5 }
-
-// Version implements Flow.
-func (DefaultV6) Version() int { return 6 }
-
-// Decide implements Flow.
-func (f DefaultV6) Decide(item Item, ev Event, policy Policy) Decision {
-	return decideDefault(f.Version(), item, ev, policy)
-}
-
-// evidenceScope asks a review of v6 for its evidence, and tells the second one
-// why the first did not count. A policy with a review prompt of its own gets it
+// evidenceScope asks a review for its evidence, and tells the second one why the
+// first did not count. A policy with a review prompt of its own gets it
 // too, so the rule never judges a review that was not asked. The text also holds
 // the shape, for a worker that does not name the field yet.
 func (d *decider) evidenceScope(job *Job) string {
@@ -44,7 +26,9 @@ func (d *decider) evidenceScope(job *Job) string {
 }
 
 // unproven follows an approval that does not show that every criterion is met.
-// It approves nothing. A new head, a cancelled session, a lost lease or a repair
+// It approves nothing: the review runs once more, and the second such approval
+// hands the item over. The verdict of a repair session has the same shape and needs
+// no evidence, as it approves no code. A new head, a cancelled session, a lost lease or a repair
 // in between does not start the count anew; only a verdict that counts does.
 func (d *decider) unproven(why string) Decision {
 	d.st.Approved = ""

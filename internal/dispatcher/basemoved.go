@@ -48,6 +48,9 @@ func (r *Reactor) noteBaseMove(ctx context.Context, w store.MergeAsker) error {
 	if err != nil {
 		return err
 	}
+	if heldBack(r.flows, item.Ref.Kind, item.FlowName, item.FlowVersion, item.Step) {
+		return nil
+	}
 	if f, ok := r.flows.Get(item.FlowName, item.FlowVersion); !ok || !flow.Subscribed(f, flow.EventBaseMoved) {
 		return nil
 	}
