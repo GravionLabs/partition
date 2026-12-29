@@ -348,7 +348,7 @@ func (d *trainData) outcomeOf(q train.Decision, car trainCar, state events.PullS
 	case train.CodeHeadChanged:
 		o.Reason = flow.RefusedHeadChanged
 	case train.CodeRed:
-		o.Reason, o.Error = flow.RefusedChecksFailed, q.Reason
+		o.Reason, o.Error, o.TrainRun = flow.RefusedChecksFailed, q.Reason, d.failedRun(q)
 		o.BaseChecks, o.BaseFailedChecks = state.BaseChecks, state.BaseFailedChecks
 		// The train names workflows, the base names its checks: on a red base
 		// none of the first can be told apart from a failure of the base.

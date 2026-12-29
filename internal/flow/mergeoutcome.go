@@ -25,6 +25,10 @@ type MergeOutcome struct {
 	// start their job. Only a refusal with RefusedChecksFailed has them. They
 	// are absent when there are none or the jobs cannot be read.
 	NotStarted []NotStartedCheck `json:"not_started_checks,omitempty"`
+	// TrainRun is the run of CI in which the merge train of the pull request
+	// failed. Only a refusal with RefusedChecksFailed has it. It is absent
+	// without a train and when the run is not known.
+	TrainRun *TrainRun `json:"train_run,omitempty"`
 	// BaseRef is the branch the pull request goes into, as the read found it.
 	BaseRef string `json:"base_ref,omitempty"`
 	// Error says why a call failed or why a gate does not hold.

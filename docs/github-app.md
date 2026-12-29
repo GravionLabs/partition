@@ -563,6 +563,7 @@ For a policy with [`merge: train`](flow.md#merge-train) the dispatcher writes th
 - `GET /repos/{repo}/contents/.github/workflows` and each workflow, whether one runs on a push to `partition/train/**`, at most every 10 minutes per base;
 - a build: `DELETE` and `POST /repos/{repo}/git/refs` for `partition/train-build/<base>/<number>`, one `POST /repos/{repo}/merges` per head (409 is a conflict), the same two for `partition/train/<base>/<number>`, so CI runs once per train (left out for a [tree that failed twice already](flow.md#merge-train)), `GET /repos/{repo}/git/commits/{sha}` for the tree when the base holds every head already, and the deletion of the first branch, also when the build fails;
 - the checks: `GET /repos/{repo}/actions/runs?head_sha=…&branch=…&event=push` at each sweep, and `POST /repos/{repo}/actions/runs/{run}/rerun-failed-jobs`;
+- a pull request that is refused because its train was red: `GET /repos/{repo}/actions/runs/{run}/jobs?filter=latest`, once per refusal, for the names of the jobs that failed, each once and at most 20, with **Actions: read**. A cancelled or skipped job did not fail. A read that fails or takes longer than 20 seconds is logged, and the refusal goes on without the names;
 - the end: `GET /repos/{repo}/git/commits/{sha}` for the two trees and `DELETE` of the branch of the train.
 
 Each pass of the loop also reads the head of the base and each pull request of a train.

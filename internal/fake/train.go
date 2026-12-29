@@ -34,6 +34,9 @@ type trains struct {
 	extra       bool
 	runs        map[string]events.TrainChecks
 	buildFails  error
+	// failedJobs and jobsErr answer FailedJobs.
+	failedJobs []string
+	jobsErr    error
 	// gates are the two steps of CI, one of which the train runs.
 	gates gates
 }

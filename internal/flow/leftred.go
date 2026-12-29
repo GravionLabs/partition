@@ -52,5 +52,5 @@ func (d *decider) stillRed(o MergeOutcome) Decision {
 	return d.handover(CodeMergeRefused, fmt.Sprintf(
 		"the merge was refused: %s: the checks of %s are still red after a fix session without a new commit: %s; "+
 			"repair the branch or what the checks need before you give the item back; of that session %s",
-		o.Reason, d.st.Head, red, said))
+		o.Reason, d.st.Head, red+o.inTrainRun(), said))
 }

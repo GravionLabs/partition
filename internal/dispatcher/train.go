@@ -33,6 +33,9 @@ type TrainHost interface {
 	// TrainChecks says how the checks of the commit on the branch stand. With
 	// attempt 2 it starts those again that failed in the first.
 	TrainChecks(ctx context.Context, repo, branch, commit string, attempt int) (events.TrainChecks, error)
+	// FailedJobs names the jobs that failed in the run of CI with the address,
+	// a bounded number of them.
+	FailedJobs(ctx context.Context, repo, run string) ([]string, error)
 	// CommitTree returns the tree of a commit.
 	CommitTree(ctx context.Context, repo, commit string) (string, error)
 	// DeleteTrainBranch deletes the branch of a train; one that is gone is no
@@ -577,6 +580,7 @@ func (r trainDriver) leftOut(ctx context.Context, d *trainData, q train.Decision
 		}
 	}
 	if o := d.outcomeOf(q, car, state); o.Reason != "" {
+		r.readFailedJobs(ctx, d.repo, &o)
 		if err := r.recordMerge(ctx, car, flow.EventMergeRefused, o); err != nil {
 			return err
 		}
