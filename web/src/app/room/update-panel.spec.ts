@@ -119,6 +119,15 @@ describe('The versions on the page of the workers', () => {
     );
   });
 
+  it('offers the update of partition to the newest release', async () => {
+    const { element } = await render({
+      dispatcher_version: '1.1.0',
+      newest_release: { version: '1.2.0', newer: true, unread: false, read_at: update.since },
+      partition_update: { offered: true },
+    });
+    expect(clean(start(element)!)).toBe('Update partition to 1.2.0');
+  });
+
   it('says why no update can be started', async () => {
     const { element } = await render({
       dispatcher_version: 'dev',

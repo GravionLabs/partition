@@ -461,10 +461,15 @@ func (r *Rollout) runsOnSchema(p *process) bool {
 // a migration ran that it cannot run on: then it names the backup and the steps.
 func (r *Rollout) putBack(ctx context.Context, p *process) error {
 	if m := r.migrated; m != nil && !r.runsOnSchema(p) {
+		wrote := "wrote: " + m.Backup
+		if r.Unattended {
+			// It is read in a log, and the command may hold a password.
+			wrote = "wrote"
+		}
 		return fmt.Errorf("the database was migrated (%s), so partition %s is not put back. The backup is what backup.command of %s "+
-			"wrote: %s\nTo go back: 1. stop the dispatcher and the workers; 2. restore that backup with pg_restore "+
+			"%s\nTo go back: 1. stop the dispatcher and the workers; 2. restore that backup with pg_restore "+
 			"(docs/updating.md, \"The way back\"); 3. partition update --back; 4. start the dispatcher, then the workers",
-			strings.Join(m.Migrations, ", "), r.Target, m.Config, m.Backup)
+			strings.Join(m.Migrations, ", "), r.Target, m.Config, wrote)
 	}
 	path, err := resolve(r.Updater.Path)
 	if err != nil {

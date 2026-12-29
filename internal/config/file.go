@@ -35,6 +35,8 @@ type File struct {
 	// the dispatcher, once a day at the time of the setting backup and before it migrates in an
 	// exchange; without it the dispatcher does not migrate by itself.
 	Backup *Backup `yaml:"backup"`
+	// Update says how partition may be updated; nil has the defaults.
+	Update *Update `yaml:"update"`
 	// DailyCostLimit is a moved key: the limit is in the store (ADR 0010). Only
 	// LoadMoved returns a file that has it.
 	DailyCostLimit *DailyCostLimit `yaml:"daily_cost_limit"`
@@ -70,6 +72,13 @@ type File struct {
 	taskLimits map[string]protocol.TaskLimits
 	// tasks holds the policy per kind of task, without user and base.
 	tasks map[string]flow.Policy
+}
+
+// Update is update of partition.yaml.
+type Update struct {
+	// Web allows an admin to start the update of partition in the web app, the
+	// dispatcher with it. Whoever can edit the file decides that.
+	Web bool `yaml:"web"`
 }
 
 // Backup is backup of partition.yaml. Only Command stays there: WarnAfter, At

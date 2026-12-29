@@ -175,7 +175,7 @@ type demoBrowser struct {
 	store *store.Store
 }
 
-func newDemoBrowser(t *testing.T) *demoBrowser {
+func newDemoBrowser(t *testing.T, change ...func(*dispatcher.Options)) *demoBrowser {
 	t.Helper()
 	if !web.Built() {
 		t.Skip("the binary holds no web app: npm run build in web/")
@@ -241,7 +241,7 @@ func newDemoBrowser(t *testing.T) *demoBrowser {
 	if err != nil {
 		t.Fatal(err)
 	}
-	server, err := dispatcher.New(dispatcher.Options{
+	options := dispatcher.Options{
 		Store:          s,
 		Version:        demo.Version,
 		Releases:       dispatcher.NewReleases(demo.FindRelease),
@@ -252,11 +252,20 @@ func newDemoBrowser(t *testing.T) *demoBrowser {
 		Blocked:        func() ([]store.BlockedIssue, []string) { return blocked, nil },
 		Web:            &dispatcher.WebOptions{Verifier: verifier, Issuer: idp.URL, IssuerOrigin: idp.URL, ClientID: "app"},
 		WorkerListener: dispatcher.WorkerListener{URL: "https://localhost:8443", Fingerprint: strings.Repeat("0", 64)},
-	})
+	}
+	for _, f := range change {
+		f(&options)
+	}
+	server, err := dispatcher.New(options)
 	if err != nil {
 		t.Fatal(err)
 	}
 	go server.RunStream(ctx)
+	if options.SelfUpdate != nil {
+		if err := server.ReadReleases(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
 	app := httptest.NewTLSServer(server.WebHandler())
 	t.Cleanup(app.Close)
 

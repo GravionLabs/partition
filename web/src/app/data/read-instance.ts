@@ -18,6 +18,32 @@ export interface ReadVersions {
   update?: ReadUpdate;
   /** Absent when the dispatcher names no version, and from one of an older release. */
   workers_update?: ReadWorkersUpdate;
+  /** Absent from a dispatcher that knows no update of itself in the web app. */
+  partition_update?: ReadPartitionUpdate;
+}
+
+/** The update of partition itself, the dispatcher first. */
+export interface ReadPartitionUpdate {
+  /** One to the newest release can be started. */
+  offered: boolean;
+  /** Why the web app starts none, and what a person runs on `server` then; for who sees all. */
+  refused?: string;
+  command?: string;
+  /** Absent before the first one that was started in the web app. */
+  last?: ReadPartitionUpdateRun;
+}
+
+export interface ReadPartitionUpdateRun {
+  version: string;
+  /** The version the dispatcher had. */
+  from: string;
+  by: string;
+  since: string;
+  state: 'goes_on' | 'done' | 'failed';
+  /** Absent while it goes on. */
+  ended?: string;
+  /** Why it failed, for who sees all. */
+  reason?: string;
 }
 
 export interface ReadNewestRelease {

@@ -1,0 +1,12 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://gravionlabs.github.io/partition/schema/protocol/update-partition.schema.json",
+  "title": "update-partition request",
+  "description": "The version is the one the person was shown; only the newest release is taken.",
+  "type": "object",
+  "required": ["version"],
+  "properties": {
+    "version": { "type": "string", "maxLength": 64, "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+(-[0-9A-Za-z.-]+)?$" }
+  },
+  "additionalProperties": false
+}

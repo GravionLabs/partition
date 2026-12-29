@@ -26,7 +26,7 @@ import (
 // binary.
 func releases(t *testing.T, v string, build func(path string)) string {
 	t.Helper()
-	return releaseSite(t, "/releases/latest", v, release(t, v, build, nil))
+	return releaseSite(t, v, release(t, v, build, nil), "/releases/latest")
 }
 
 // release returns the folder with the files of a release of version v. A binary
@@ -76,10 +76,10 @@ const (
 	releasesOfTests = siteOfTests + "/releases"
 )
 
-// releaseSite serves the release of version v in the folder dir at path until
+// releaseSite serves the release of version v in the folder dir at paths until
 // the test ends, as siteOfTests to the processes that have the entry it returns
 // in their environment.
-func releaseSite(t *testing.T, path, v, dir string) string {
+func releaseSite(t *testing.T, v, dir string, paths ...string) string {
 	t.Helper()
 	files, err := os.ReadDir(dir)
 	if err != nil {
@@ -90,9 +90,11 @@ func releaseSite(t *testing.T, path, v, dir string) string {
 		assets = append(assets, fmt.Sprintf(`{"name": %q, "browser_download_url": %q}`, file.Name(), siteOfTests+"/files/"+file.Name()))
 	}
 	mux := http.NewServeMux()
-	mux.HandleFunc(path, func(w http.ResponseWriter, _ *http.Request) {
-		_, _ = fmt.Fprintf(w, `{"tag_name": "v%s", "assets": [%s]}`, v, strings.Join(assets, ","))
-	})
+	for _, path := range paths {
+		mux.HandleFunc(path, func(w http.ResponseWriter, _ *http.Request) {
+			_, _ = fmt.Fprintf(w, `{"tag_name": "v%s", "assets": [%s]}`, v, strings.Join(assets, ","))
+		})
+	}
 	mux.Handle("/files/", http.StripPrefix("/files/", http.FileServer(http.Dir(dir))))
 	server := httptest.NewServer(mux)
 	t.Cleanup(server.Close)

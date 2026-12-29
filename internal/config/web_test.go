@@ -37,6 +37,12 @@ web:
 	if err != nil {
 		t.Fatal(err)
 	}
+	if f.Update != nil {
+		t.Errorf("the update in the web app is on by itself: %+v", f.Update)
+	}
+	if on, err := load("\nupdate:\n  web: true\n"); err != nil || on.Update == nil || !on.Update.Web {
+		t.Errorf("update.web: %v", err)
+	}
 	if f.Web.Origin() != "https://server:8443" || f.Web.Roots != nil {
 		t.Errorf("web = %+v, origin %q", f.Web, f.Web.Origin())
 	}

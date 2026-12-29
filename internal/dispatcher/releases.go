@@ -1,6 +1,7 @@
 // The releases of partition as the web listener needs them: the version of the
 // newest one, which the page of the workers shows, and whether that of the
 // dispatcher is withdrawn, asked when a person starts an update of the workers.
+// The start of an update of partition asks for the newest one anew.
 
 package dispatcher
 
@@ -44,6 +45,12 @@ func (r *Releases) refresh(ctx context.Context, now time.Time) error {
 		return nil
 	}
 	r.mu.Unlock()
+	_, err := r.latest(ctx, now)
+	return err
+}
+
+// latest asks for the newest release now, and keeps it as refresh does.
+func (r *Releases) latest(ctx context.Context, now time.Time) (update.Release, error) {
 	ctx, cancel := context.WithTimeout(ctx, releaseTimeout)
 	defer cancel()
 	release, err := r.find(ctx, "")
@@ -51,14 +58,14 @@ func (r *Releases) refresh(ctx context.Context, now time.Time) error {
 	defer r.mu.Unlock()
 	r.newest.ReadAt, r.newest.Unread = now.UTC(), err != nil
 	if err != nil {
-		return err
+		return release, err
 	}
 	r.newest.Version = release.Version
 	if release.Withdrawn {
 		// Nobody is to install it.
 		r.newest.Version = ""
 	}
-	return nil
+	return release, nil
 }
 
 // read is what the state says of the newest release beside the version own, nil

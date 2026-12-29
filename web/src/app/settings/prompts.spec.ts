@@ -375,6 +375,27 @@ describe('typed text', () => {
     expect(element.querySelector('app-prompts')).toBeNull();
   });
 
+  it('is asked about before a new version drops it', async () => {
+    dispatcher.snapshot = { ...dispatcher.snapshot, dispatcher_version: '1.0.0' };
+    await render();
+    const assign = vi.spyOn(TestBed.inject(BROWSER), 'assign');
+    const version = async (dispatcher_version: string) => {
+      dispatcher.snapshot = { ...dispatcher.snapshot, dispatcher_version };
+      await TestBed.inject(Follower).reread();
+      await settle();
+    };
+    await type('New {item}');
+    await version('1.1.0');
+    expect(assign).not.toHaveBeenCalled();
+    expect(text(element.querySelector('app-new-version'))).toContain('version 1.1.0 now');
+    expect(written()).toBe('New {item}');
+
+    await press('Save prompt');
+    await press('Change', dialog()!);
+    await version('1.2.0');
+    expect(assign).toHaveBeenCalledTimes(1);
+  });
+
   it('that is the text in force again is nothing to ask about', async () => {
     await render();
     await type('Typed');

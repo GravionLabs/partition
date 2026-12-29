@@ -14,6 +14,7 @@ import { Follower } from '../data/follower';
 import { isAdmin, Me } from '../data/me';
 import type { ReadVersions } from '../data/read-instance';
 import { Ago } from './ago';
+import { PartitionUpdate } from './partition-update';
 import { stopLine, updateLine, updateRefusals, updateTags } from './update-rules';
 
 /** A start without an answer after this long is taken as lost. */
@@ -29,7 +30,7 @@ const unknownOutcome =
  */
 @Component({
   selector: 'app-update-panel',
-  imports: [Ago, HxButton, HxCard, HxDialog, HxTag],
+  imports: [Ago, HxButton, HxCard, HxDialog, HxTag, PartitionUpdate],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: `
     :host {
@@ -68,6 +69,14 @@ const unknownOutcome =
             <app-ago [at]="newest.read_at" [now]="now()" />.
           </p>
         }
+      }
+      @if (versions().partition_update; as own) {
+        <app-partition-update
+          [update]="own"
+          [own]="versions().dispatcher_version ?? ''"
+          [newest]="versions().newest_release?.version ?? ''"
+          [now]="now()"
+        />
       }
       @if (versions().update; as update) {
         @let tag = tags[update.state];

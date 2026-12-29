@@ -7,6 +7,7 @@ import {
   linkedSignal,
   signal,
 } from '@angular/core';
+import { injectDraft } from '../data/drafts';
 import type { ReadSetting } from '../data/read';
 import type { FieldErrors } from './values';
 import type { Refusal } from './setting-save';
@@ -47,6 +48,8 @@ export function recheck(
 export function injectForm<D>(setting: () => ReadSetting, fromValue: (value: unknown) => D) {
   const focusInvalid = injectInvalidFocus();
   const edited = signal<{ draft: D; revision: number; from: unknown } | null>(null);
+  // An entry of a list is in no field any more, and a group of a repository may not be shown.
+  injectDraft(() => !!edited());
   const draft = computed(() => edited()?.draft ?? fromValue(setting().value));
   /** The errors belong to what was sent; typing takes them away. */
   const errors = linkedSignal({

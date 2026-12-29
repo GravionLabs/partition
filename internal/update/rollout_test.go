@@ -44,6 +44,10 @@ func TestPutBackAfterAMigration(t *testing.T) {
 			} else if err == nil || !strings.Contains(err.Error(), "dump it") {
 				t.Errorf("%v, want the backup named", err)
 			}
+			r.Unattended = true
+			if err := r.putBack(context.Background(), &process{before: "1.0.0"}); !tc.back && (err == nil || strings.Contains(err.Error(), "dump it") || !strings.Contains(err.Error(), "backup.command of partition.yaml")) {
+				t.Errorf("without a person: %v, want no command, which may hold a password", err)
+			}
 			if got, err := os.ReadFile(path); err != nil || string(got) != string(script(want)) {
 				t.Errorf("binary %q, %v; want %s", got, err, want)
 			}

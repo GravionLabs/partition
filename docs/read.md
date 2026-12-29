@@ -1,6 +1,6 @@
 # Read side
 
-A display, for example [poimen](https://github.com/GravionLabs/poimen) (a desktop app that runs terminals and coding agents), reads the state of the dispatcher and follows the events that change it, without access to Postgres. It only reads: the read side changes no table and appends no event. The [web listener](#a-signed-in-person) has, beside it, writes for a signed-in person: to [take an item over](#take-an-item-over), to [change a setting](#read-and-change-settings), to [pause and unpause](#pause-and-unpause), to [set the priority of an issue](#priority-of-an-issue), to [limit the slots of a worker](#limit-the-slots-of-a-worker), to [give an item back](#give-an-item-back), to [dismiss a failed task](#dismiss-a-failed-task), to [start the update of the workers](#start-the-update-of-the-workers) and to [hand an issue over](#hand-an-issue-over). The decision is the amendment [Read side of ADR 0004](adr/0004-events-dispatcher-workers-and-jobs.md#amendment-read-side); the shapes of the messages are in [protocol.md](protocol.md#read-side). Terms: [read side](../GLOSSARY.md#read-side), [item](../GLOSSARY.md#item).
+A display, for example [poimen](https://github.com/GravionLabs/poimen) (a desktop app that runs terminals and coding agents), reads the state of the dispatcher and follows the events that change it, without access to Postgres. It only reads: the read side changes no table and appends no event. The [web listener](#a-signed-in-person) has, beside it, writes for a signed-in person: to [take an item over](#take-an-item-over), to [change a setting](#read-and-change-settings), to [pause and unpause](#pause-and-unpause), to [set the priority of an issue](#priority-of-an-issue), to [limit the slots of a worker](#limit-the-slots-of-a-worker), to [give an item back](#give-an-item-back), to [dismiss a failed task](#dismiss-a-failed-task), to [start the update of the workers](#start-the-update-of-the-workers), to [start the update of partition](#start-the-update-of-partition) and to [hand an issue over](#hand-an-issue-over). The decision is the amendment [Read side of ADR 0004](adr/0004-events-dispatcher-workers-and-jobs.md#amendment-read-side); the shapes of the messages are in [protocol.md](protocol.md#read-side). Terms: [read side](../GLOSSARY.md#read-side), [item](../GLOSSARY.md#item).
 
 ## Read token
 
@@ -88,6 +88,14 @@ The event log has them too, so figures can be read against versions: `dispatcher
 - **`before`** is the update before this one when that one stopped, with its `version`, `by`, `since`, `turn` and `reason`.
 
 `workers_update` is about the version of the dispatcher itself. `lacking` lists the reader's workers without it, each with `user`, `name`, the `reason` in the same words and `asked`, whether an update asks that worker. `offered` is true when one can be started: a worker that is asked lacks the version, and no update to it goes on. `refused` says why none can be started, for a dispatcher that is a build of its own. The field is left out when the dispatcher names no version.
+
+### The update of partition
+
+`partition_update` is about an [update of partition itself](updating.md#update-partition-in-the-web-app) from the web app. A dispatcher without the web app sends none.
+
+- **`offered`** is true when one to the [newest release](#the-newest-release) can be started: it is newer, the dispatcher can do it and none goes on.
+- **`refused`** says why the web app starts none although there is a newer release, and **`command`** what to run on `server` instead. Only a reader of everything gets both.
+- **`last`** is the one that was started last, absent before the first: `version`, `from`, `by`, `since` and the `state`, `goes_on`, `done` or `failed`. One that ended has `ended`; one that failed has the `reason`, for a reader of everything.
 
 ### The newest release
 
@@ -443,7 +451,28 @@ The answer is `{"version":1,"wanted_version":"0.19.0","changed":true}`. When tha
 | :-- | :-- | :-- |
 | 409 | `no_release` | the dispatcher is a build of its own; `message` says so |
 | 409 | `release_withdrawn` | the release of the dispatcher is withdrawn; `message` is the reason |
+| 409 | `update_runs` | an update of partition goes on, which asks the workers itself |
 | 502 | `github_read_failed` | GitHub does not say whether it is withdrawn; nothing was started |
+
+### Start the update of partition
+
+`POST /v1/update-partition` with `{"version":"0.20.0"}` has the dispatcher [update partition](updating.md#update-partition-in-the-web-app), itself first. `version` is the release the display showed; the dispatcher takes it only when it is the newest one at that moment. Another key, or anything that is no version, is 400 `invalid`: no address, path, flag or command comes from a display. Only `partition-admin` may start it.
+
+The answer is `{"version":1,"wanted_version":"0.20.0"}`, once the process of the update has begun; `version` is that of the message. Of two starts at the same moment one is taken. The event `update.started` names the user in `by`, and `update.ended` says what became of it. Every refusal below has a `message`; `update_off` and `update_unsafe` also have the `command` to run instead.
+
+| Status | `error` | Means |
+| :-- | :-- | :-- |
+| 409 | `update_off` | `update.web` of `partition.yaml` does not allow it |
+| 409 | `update_unsafe` | the dispatcher cannot be exchanged and taken back without a person |
+| 409 | `no_release` | the dispatcher is a build of its own |
+| 409 | `not_newest` | another release is the newest one, or it is not newer than the dispatcher |
+| 409 | `release_withdrawn` | the release is withdrawn |
+| 409 | `not_signed` | the release has no signature |
+| 409 | `update_runs` | an update of this installation goes on, also one by hand |
+| 409 | `backup_runs` | a backup of the database runs |
+| 409 | `restart_runs` | the dispatcher is asked to exchange itself |
+| 409 | `update_not_started` | the process of the update did not begin; nothing was changed |
+| 502 | `github_read_failed` | GitHub does not name the newest release; nothing was started |
 
 ### Give an item back
 
@@ -891,6 +920,8 @@ A dot names a field of an object, or of each object of a list. Events of the sou
 | `update.requested` | `version`, `by` |
 | `update.asked` | `version`, `user`, `worker` |
 | `update.stopped` | `version`, `user`, `worker`, `reason` |
+| `update.started` | `version`, `from`, `by` |
+| `update.ended` | `version`, `from`, `reason`, which only one that failed has |
 | `setting.changed` | `repo`, `user`, `worker`, `name`, `old`, `new`, `removed`, `by` |
 | `priority.changed` | `repo`, `number`, `old`, `new`, `by`, `reason` |
 
