@@ -194,10 +194,9 @@ func TestCITakesTheStepOfTheBase(t *testing.T) {
 			t.Errorf("%s: the step %q with the plan %q: %s", c.name, step, got, out)
 		}
 	}
-	steps := workflow(t, "ci.yml")["select"].Steps
 	const branch = "${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository " +
 		"&& !contains(github.event.pull_request.labels.*.name, 'partition:full-gate') && github.head_ref || '' }}"
-	if got := steps[len(steps)-1].Env["BRANCH"]; got != branch {
+	if got := stepOf(t, "select", "select").Env["BRANCH"]; got != branch {
 		t.Errorf("BRANCH is %q", got)
 	}
 }

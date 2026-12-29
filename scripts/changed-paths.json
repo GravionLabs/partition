@@ -104,6 +104,17 @@
       {"paths": ["deploy/", "internal/update/", "internal/store/migrations/"], "why": "a protected path: it runs on the machines"},
       {"paths": ["**/go.mod", "**/go.sum", "**/package.json", "**/*-lock.json"], "why": "a protected path: the dependencies"},
       {"paths": ["AGENTS.md", ".agents/", ".claude/"], "why": "a protected path: a decision of the owner"}
+    ],
+    "leaves": [
+      {"file": "cmd/partition/rollout_test.go", "run": [
+        "TestUpdateAfterAMigrationNamesTheBackup",
+        "TestUpdateAgainAfterAMigrationPutsNothingBack",
+        "TestUpdateExchangesProcessesInOrder",
+        "TestUpdateGoesBackAfterACompatibleMigration"],
+        "why": "they build several versions and are then skipped, as the light check has no database"},
+      {"file": "cmd/partition/updateworkers_test.go", "run": [
+        "TestOneCommandUpdatesTheDispatcherAndTheWorker"],
+        "why": "it builds several versions and is then skipped, as the light check has no database"}
     ]
   },
   "not_in_app": ["**/*.spec.ts", "web/src/testing/"],

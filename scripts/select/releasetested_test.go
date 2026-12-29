@@ -112,14 +112,7 @@ func (m *releasedMerge) tested(t *testing.T, commit string) string {
 	t.Helper()
 	git(t, m.dir, "checkout", "--quiet", "--detach", commit)
 	steps := workflow(t, "ci.yml")["select"].Steps
-	step := steps[slices.IndexFunc(steps, func(s struct {
-		Name, Run, Shell, Uses string
-		ID, If                 string
-		With                   map[string]any
-		Env                    map[string]string
-	}) bool {
-		return s.ID == "tested"
-	})]
+	step := steps[slices.IndexFunc(steps, func(s jobStep) bool { return s.ID == "tested" })]
 	if step.Shell != "bash" || step.Env["GH_TOKEN"] != "${{ github.token }}" {
 		t.Errorf("the step tested: shell %q, %v", step.Shell, step.Env)
 	}
