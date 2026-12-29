@@ -260,7 +260,7 @@ _Avoid_: leftover, orphaned worktree
 
 A kind of work is what an issue asks for, such as a delivery or a report, and decides which flow and policy it takes.
 
-Names: command line none; protocol none; labels `flow:research` and `flow:review` where a route names them, and `flow:bug` (named kinds with labels of their own are planned, [#380](https://github.com/GravionLabs/partition/issues/380)); web app none.
+Names: command line none; protocol none; labels `flow:research` and `flow:review` where a route names them, and `flow:bug`; web app none.
 
 _Avoid_: issue type, category
 
@@ -476,7 +476,7 @@ _Avoid_: release for the ready mark or for a version of partition, deployment (w
 
 A deployment is the bringing of a published [release](#release) into an [environment](#environment).
 
-Names: command line none; protocol none; labels none; web app none; not built yet ([#541](https://github.com/GravionLabs/partition/issues/541)), and the folder `deploy/` of partition and the flow timer `deploy` are other things.
+Names: command line none; protocol none; labels none; web app none; partition does not deploy, and the folder `deploy/` of partition and the flow timer `deploy` are other things.
 
 _Avoid_: release, installation, rollout
 
@@ -484,7 +484,7 @@ _Avoid_: release, installation, rollout
 
 An environment is a named place where a release of a repository runs.
 
-Names: command line none; protocol none; labels none; web app none; not built yet ([#541](https://github.com/GravionLabs/partition/issues/541)), and its name is to be that of the GitHub environment a workflow names.
+Names: command line none; protocol none; labels none; web app none; partition knows no environment.
 
 _Avoid_: stage, [target](#target) (a term of the report), server (a role of a machine), environment alone for [environment variables](docs/environment.md) or the [environment of a session](docs/worker.md#environment-of-a-session)
 

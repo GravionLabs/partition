@@ -13,6 +13,7 @@
 # A pull request that changes the release files, and a run started by hand, build the archives and the
 # image only and push nothing.
 # No version is committed and no token besides that of the run is used.
+# A job beside the release warns of a closed issue in the lists of what is planned.
 # A failed run is run again as it is: an existing tag or release is completed, not repeated.
 name: Release
 
@@ -50,6 +51,32 @@ jobs:
     uses: ./.github/workflows/ci.yml
     with:
       full: true
+
+  # Warns of an issue that a list of planned things names although it is not open. It only reads
+  # issues, and no job waits for it: it stops no release.
+  planned:
+    name: Planned issues
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    continue-on-error: true
+    permissions:
+      contents: read
+      issues: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Check that the planned issues are open
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PARTITION_LIVE: "1"
+        run: |
+          go test -v -count=1 -run '^TestLivePlannedIssuesAreOpen$' ./docs ||
+            echo "::warning title=The planned issues were not checked::See the step before this line in the job Planned issues."
 
   build:
     name: Build

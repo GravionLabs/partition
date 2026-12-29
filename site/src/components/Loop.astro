@@ -17,12 +17,11 @@ const nodes: Node[] = [
   { y: 250, title: 'Delivery', by: 'the diagram above, as one box' },
   { y: 490, title: 'Candidate and test', by: 'workflows build, a session tries' },
   { y: 580, title: 'Release', by: 'a person approves the merge', person: true },
-  { y: 670, title: 'Installation', by: 'a person, on each machine', person: true },
+  { y: 670, title: 'Installation', by: 'a person starts the update', person: true },
   { y: 760, title: 'Compare the figures', by: 'a person runs the report' },
 ];
 // These boxes lie beside the line from observe to compare.
 const beside: Node[] = [
-  { y: 176, title: 'Ready within limits', by: 'planned: #226, #297', planned: true },
   { y: 326, title: 'Learn from findings', by: 'by hand or on a rhythm' },
   { y: 400, title: 'Lessons for sessions', by: 'planned: #153', planned: true },
 ];
@@ -33,15 +32,13 @@ const hexagon = (left: number, top: number, width: number, height: number, tip: 
 <figure>
   <svg viewBox="0 0 360 940" role="img" aria-labelledby="loop-title loop-text">
     <title id="loop-title">How partition develops itself</title>
-    <desc id="loop-text">A loop: observe, issue, delivery, candidate and test, release, installation, compare the figures, and observe again. Without a candidate, delivery leads to the release. Faults of a candidate lead back to an issue, and so does what a session learns from review findings. A person decides about the issue, the release and the installation. Planned and not built: partition marks issues as ready within limits, and accepted lessons reach later sessions.</desc>
+    <desc id="loop-text">A loop: observe, issue, delivery, candidate and test, release, installation, compare the figures, and observe again. Without a candidate, delivery leads to the release. Faults of a candidate lead back to an issue, and so does what a session learns from review findings. A person decides about the issue, the release and the installation; only the repair of a red base partition releases itself, where that is switched on. Planned and not built: accepted lessons reach later sessions.</desc>
     <defs>
       <marker id="loop-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path class="tip" d="M0 0 10 5 0 10z"></path></marker>
     </defs>
     <g class="line">
       <path data-edge="O-I" d="M185 64 V98" marker-end="url(#loop-arrow)"></path>
       <path data-edge="I-D" d="M105 154 V248" marker-end="url(#loop-arrow)"></path>
-      <path data-edge="I-A" class="dash" d="M215 154 V174" marker-end="url(#loop-arrow)"></path>
-      <path data-edge="A-D" class="dash" d="M215 230 V248" marker-end="url(#loop-arrow)"></path>
       <path data-edge="D-F" d="M215 304 V324" marker-end="url(#loop-arrow)"></path>
       <path data-edge="F-I" d="M310 353 H320 V153 a12 12 0 0 0 -12 -12 H292" marker-end="url(#loop-arrow)"></path>
       <path data-edge="F-L" class="dash" d="M220 380 V398" marker-end="url(#loop-arrow)"></path>

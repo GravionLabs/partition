@@ -4,6 +4,7 @@
 import { groups } from '../lib/stations';
 
 const base = import.meta.env.BASE_URL.replace(/\/$/, '');
+const all = groups.flatMap((group) => group.stations);
 ---
 
 <section class="factory" aria-labelledby="factory-line">
@@ -18,7 +19,7 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
         <h3>{group.name}</h3>
         <ol>
           {group.stations.map((s) => (
-            <li class:list={['station', { person: s.person, planned: s.planned }]}>
+            <li class:list={['station', { person: s.person, planned: s.planned, outside: s.outside }]}>
               <strong>{s.title}</strong>
               <span>{s.by}</span>
             </li>
@@ -27,7 +28,9 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
       </li>
     ))}
   </ol>
-  <p class="legend">Dashed is planned and not built.</p>
+  <p class="legend">
+    {all.some((s) => s.planned) && 'Dashed is planned and not built. '}Dotted is outside partition.
+  </p>
 </section>
 
 <style>
@@ -45,6 +48,7 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
   .station strong, .station span { display: block; }
   .station span { font-size: 14px; color: var(--vp-c-text-2); }
   .planned { border-style: dashed; background: none; }
+  .outside { border-style: dotted; background: none; }
   .person { border-color: var(--vp-c-warning-1); background: var(--vp-c-warning-soft); }
   .legend { font-size: 14px; }
 </style>
