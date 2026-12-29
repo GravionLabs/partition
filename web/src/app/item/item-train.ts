@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, input } from "@angular/core";
 import type { ReadItemTrain } from "../data/read";
-import { number } from "../room/format";
+import { trainWords } from "../room/train-words";
 
 /** Which merge train the item is on, or why it is on none, with the run of CI of the train. */
 @Component({
@@ -39,21 +39,5 @@ export class ItemTrain {
     return url?.startsWith("https://") ? url : undefined;
   });
 
-  protected readonly where = computed(() => {
-    const { base, number: n, state } = this.train();
-    const of = base ? ` of ${base}` : "";
-    if (state === "waiting") {
-      return `Waits for the next merge train${of}.`;
-    }
-    const train = n ? `merge train ${number(n)}${of}` : "";
-    if (state) {
-      return `On ${train}, which is ${state}.`;
-    }
-    if (train) {
-      return `On no merge train; it was on ${train}.`;
-    }
-    return this.train().reason
-      ? "On no merge train."
-      : "On no merge train yet: it gets on once a merge of it would be made now.";
-  });
+  protected readonly where = computed(() => trainWords(this.train()));
 }

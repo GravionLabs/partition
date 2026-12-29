@@ -527,7 +527,7 @@ A result on a lease that no longer holds (an old fencing token, a released or ex
 
 | Shape | Fields |
 | :-- | :-- |
-| `pull_request` | `number`, `head_commit`, optional [`conflict_files`](#files-that-conflicted) |
+| `pull_request` | `number`, `head_commit`, optional [`conflict_files`](#files-that-conflicted); or [`blocked`](#a-session-that-cannot-deliver) without `number` and `head_commit` |
 | `verdict` | `verdict` (`approve` or `changes`), `commit` (the reviewed commit), `findings` (each `text`, optional `path`, `line` and [`kind`](#kind-of-a-finding)), optional [`evidence`](#evidence), [`notes`](#notes-of-a-review), [`items` and `main_path`](#what-an-acceptance-tried), [`faults`](#faults-of-a-repair-session), [`repair_issue` and `red_cause`](#the-repair-of-a-red-base) |
 | `commits` | `branch`, `head_commit`, optional [`conflict_files`](#files-that-conflicted) |
 | `report` | `entries`, at most 3 and possibly none; each `kind` (`fault` or `improvement`), `subject` (200 characters), `events` (1 to 50 positions of the log, each once), `figure` (100), `direction` (`up` or `down`), `size` (100), `text` (1000) |
@@ -566,6 +566,23 @@ A result on a lease that no longer holds (an old fencing token, a released or ex
 `text_sha256` is the SHA-256 of the title, a line feed and the body, with LF line endings. The protocol version stays 1: a worker of an earlier version ends such a session as `failed`.
 
 `refine_answers` is the result of the task that works [the answers](flow.md#answers-in-the-collecting-issue) of a person into the texts of a refine run. It refuses any field it does not name ([`result-refine_answers.schema.json`](../schema/protocol/result-refine_answers.schema.json)). Beyond the schema, the texts are held to the rules of a `refinement`, each time with the name of the field, and no question or issue is named twice. The dispatcher also holds it to what the task was given: an entry for every open question, the text of every issue with an answered one, and no other issue than those of the run that have an answered question or are named in an answer.
+
+### A session that cannot deliver
+
+`blocked`, in the shape `pull_request`, says why the session cannot deliver: a text of 1 to 2000 characters that is not only white space. It stands instead of `number` and `head_commit`; a result with both, or with neither, is refused. The `outcome` is `succeeded`, since a `failed` session is run again. An implement session of `default` is told [when to give it](flow.md#a-session-that-cannot-deliver); the other flows take it as a result without a pull request.
+
+The answer is additive, and the protocol version stays 1. A worker of an earlier version refuses it and reports the session as `failed`. A dispatcher of an earlier version refuses it with status 400, and the item goes on once the lease has run out, as after any lost lease; so the dispatcher is [updated first](updating.md#update).
+
+```json result.request pull_request
+{
+  "protocol_version": 1,
+  "lease_id": "lease-32",
+  "fencing_token": 32,
+  "outcome": "succeeded",
+  "result": { "blocked": "The issue needs version 2 of the package acme-flow, and npm has only version 1. Publish it, then give the item back." },
+  "summary": "Nothing was changed."
+}
+```
 
 ### Files that conflicted
 

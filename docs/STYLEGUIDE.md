@@ -22,13 +22,14 @@ The two button rules do not read a bound `[variant]` or `[severity]`. An excepti
 | Use                      | Component                                                              | Rule of the app |
 | :----------------------- | :--------------------------------------------------------------------- | :-------------- |
 | A list of items          | `hx-list` with `hx-list-row` ([lists][lists])                          | A row that is an item opens its page. |
-| A table of figures       | `hx-data-table` or `table[hx-table]`, as [lists][lists] decides         | A figure that is not known says so in words, never `0` or an empty cell. |
-| A list of records, whatever its length | `app-grid` (`web/src/app/grid/`): AG Grid (Community) with `helixGridTheme` of `@gravionlabs/helix-ag-grid` | [Below](#ag-grid-or-another-table). The list of items and the repositories. |
+| A table of figures       | by default `app-grid` for a list of records; `table[hx-table]` for the values of a chart | A figure that is not known says so in words, never `0` or an empty cell. |
+| A list of records, whatever its length | by default `app-grid` (`web/src/app/grid/`): AG Grid (Community) with `helixGridTheme` of `@gravionlabs/helix-ag-grid` | [Below](#ag-grid-or-another-table). The list of items, the items of a period, the figures per repository, the repositories, the workers and all releases. |
+| A long text with a syntax, such as a prompt | `hx-code-editor` of `@gravionlabs/helix-code`, `hx-diff-view` for what changed | [Below](#an-editor-of-code). |
 | A card                   | `hx-stat-card` for one figure, `hx-card` for grouped content           | A card is not a link as a whole. |
 | A banner                 | `hx-message` ([status][status])                                        | What holds for the whole page stands below its header, across its width: a pause, a lost connection, "Needs you". |
 | A dialog of a write      | `hx-dialog`; without fields, see [confirmations][confirm]              | The header names what is written to. The answer is said on the page in a `role="status"` line ([deviation](#deviations)); an answer that did not come is called unknown, and the state is read anew. |
 | An empty state           | `hx-empty-state` ([empty and error states][states])                    | It stands where the list or table would. |
-| A loading state          | `hx-skeleton`, or `loading` of `hx-data-table` ([UX rules][loading])   | It is for the first read only; a later read keeps what is shown. |
+| A loading state          | `hx-skeleton`, or a line with `role="status"` ([UX rules][loading])    | It is for the first read only; a later read keeps what is shown. |
 | A tag of a state         | `hx-tag` with `severity`, `icon` and `value` ([status][status])        | The icon is not left out. The states are [below](#states). |
 
 [lists]: https://github.com/GravionLabs/helix/blob/main/docs/styleguide/components.md#lists
@@ -39,7 +40,14 @@ The two button rules do not read a bound `[variant]` or `[severity]`. An excepti
 
 ## AG Grid or another table
 
-A list of records is an AG Grid, whatever its length. A `table[hx-table]` stays for the entries of a form, for a short table of fixed text and for the values of a chart. A table of figures is an `hx-data-table` or a `table[hx-table]`, as [lists][lists] decides. The grid is loaded with its page alone, never with the frame of the app.
+No table is forbidden an AG Grid. These are the defaults:
+
+| Table | By default |
+| :--- | :--- |
+| A list of records, whatever its length, also a table of figures with a row per record, such as the figures per repository | an AG Grid |
+| The entries of a form, a short table of fixed text, the values of a chart | a `table[hx-table]` |
+
+A page may choose an AG Grid for any table where a person sorts, filters or compares rows. The grid is loaded with its page alone, never with the frame of the app.
 
 An AG Grid of the app is an `app-grid`. A page gives it its columns and rows, a template for a cell and, where it filters, one for a filter; it holds the sorting and gets the picked row. A page sets no theme, nonce or focus rule itself. The component:
 
@@ -49,6 +57,21 @@ An AG Grid of the app is an `app-grid`. A page gives it its columns and rows, a 
 - has `getRowId` and columns that a new state does not replace, so that the place, the focus and the widths stay;
 - below 60rem of its own width has one column with the whole row as a block, each value with the name of its column, and its sorting and filters above the grid;
 - is as high as its rows, unless its page tells it to fill it (`fill`), as the list of items does.
+
+## An editor of code
+
+A text that a person reads or changes as Markdown is in `hx-code-editor`; today that is a prompt (`web/src/app/settings/prompt-editor.ts`). A short text without a syntax stays in a `textarea[hx-input]`.
+
+- The editor is loaded with its page alone (`@defer`), never with the frame of the app, and `HX_CODE_LANGUAGES` names only the languages the page needs.
+- It gets the nonce of the response by `EditorView.cspNonce` in its `extensions`. `hx-diff-view` takes none: it uses the styles of the editor that was there before it, so a page with a difference alone needs an editor first.
+- Its lines wrap, also those of a difference, and Tab leaves it: no key binding indents with Tab.
+- What is wrong with the text is said below the editor, in words. A mark in the text has a border or a weight, not a color alone.
+- A difference has `layout="auto"`: side by side, or one column where there is little room. The lines that did not change are folded, and a button below shows them.
+
+## Settings
+
+- A value in force stands once, in its field: no row beside the form repeats it. An empty field with a default says it as the inherited value, and only what a field cannot show, such as a former name of a label that still counts, stands as text.
+- The last change of a setting is one muted line, such as **Changed by owner, 12 h ago** or **Never changed** (`app-last-change`). The pages **Cost limit** and **Labels** follow these two rules.
 
 ## Deviations
 
@@ -69,6 +92,8 @@ A state is an `hx-tag`. Its color is the `severity`, its icon a class of PrimeIc
 | Paused    | `warn`             | `pi pi-pause`       | Paused    |
 | Done      | `success`          | `pi pi-check`       | Done      |
 | Dropped   | `secondary`        | `pi pi-stop-circle` | Dropped   |
+
+The cards of the board use the states Running, Needs you, Paused and Waiting of this table, the first of these that applies ([web-app.md](web-app.md#the-board)).
 
 A task that failed has the tag "Failed" of the outcome of a session.
 
@@ -267,6 +292,14 @@ A drawing with properties, such as the page of a flow, has the drawing on the le
 - Below 640 px the panel stands below the drawing, and the page scrolls.
 
 A panel can be resized when what it holds is read at length, such as prose, and not only picked from: the edge is then an `hx-splitter` with a name, with a least width for the panel and for the drawing. The tab **Flow** of the page of an item is such a page: its panel is the timeline. It is closed at first, the browser keeps whether it is open and its width, and below 1024 px there is none, as the tab **Timeline** has the same.
+
+## A list with its text beside it
+
+A page with a list of texts, such as **Prompts** of the settings, has the list on the left and the picked text on its right, with a border between them. It takes the height that is left of the window, and the list scrolls by itself.
+
+- An entry is an `hx-list-row` that links to the address of its text, with `aria-current="page"` for the picked one. The first is picked when the address names none.
+- The mark of an entry is a `secondary` tag with an icon.
+- Where the page has no room for both, the list comes first and the picked text takes its place, with a way back above its heading. The focus goes to that heading, and back to the entry.
 
 ## Several subjects on a page
 

@@ -7,19 +7,20 @@ import {
   viewChild,
 } from '@angular/core';
 import { HxButton, HxForm, HxField, HxInputNumber, HxSelect } from '@gravionlabs/helix-ui';
-import { dollars } from '../room/format';
 import { numberOf, textOf, zonesFor } from './controls';
 import type { ReadSetting } from '../data/read';
+import { columnStyles } from './form-columns';
+import { notInField } from './not-in-field';
 import { injectForm, recheck, rowStyles } from './setting-form';
 import { SettingSave } from './setting-save';
-import { costDraft, type CostLimit, costValue } from './values';
+import { costDraft, type CostLimit, costValue, describe } from './values';
 
 /** Changes or removes the cost limit of the day. */
 @Component({
   selector: 'app-cost-limit-form',
   imports: [HxButton, HxField, HxForm, HxInputNumber, HxSelect, SettingSave],
   changeDetection: ChangeDetectionStrategy.OnPush,
-  styles: rowStyles,
+  styles: [rowStyles, columnStyles],
   template: `
     <form
       hxForm
@@ -30,42 +31,47 @@ import { costDraft, type CostLimit, costValue } from './values';
     >
       @if (form.stale()) {
         <p role="status">
-          The setting changed while you were typing. The current value is shown above.
+          The setting changed while you were typing. It is now: {{ current() }}
         </p>
       }
-      <hx-field
-        label="Limit in USD a day"
-        [hint]="inForce().usd + '. An amount with a point, such as 12.50'"
-        [error]="form.errors()['usd']"
-      >
-        <!-- In one locale: the amount is written with a point, as the hint says. -->
-        <hx-input-number
-          name="usd"
-          locale="en-US"
-          [min]="0"
-          [minFractionDigits]="2"
-          [maxFractionDigits]="6"
-          [useGrouping]="false"
-          [value]="number(form.draft().usd)"
-          (input)="typed($any($event.target).value)"
-          (valueChange)="picked($event)"
-        />
-      </hx-field>
-      <hx-field
-        label="Time zone of the day"
-        [hint]="inForce().zone"
-        [error]="form.errors()['timeZone']"
-      >
-        <hx-select
-          filter
-          inputId="cost-zone"
-          optionLabel="label"
-          optionValue="value"
-          [options]="zones()"
-          [value]="form.draft().timeZone"
-          (valueChange)="form.edit({ timeZone: $any($event) })"
-        />
-      </hx-field>
+      @for (line of kept(); track line) {
+        <p>{{ line }}</p>
+      }
+      <div class="columns">
+        <hx-field
+          label="Limit in USD a day"
+          hint="An amount with a point, such as 12.50"
+          [error]="form.errors()['usd']"
+        >
+          <!-- In one locale: the amount is written with a point, as the hint says. -->
+          <hx-input-number
+            name="usd"
+            locale="en-US"
+            [min]="0"
+            [minFractionDigits]="2"
+            [maxFractionDigits]="6"
+            [useGrouping]="false"
+            [value]="number(form.draft().usd)"
+            (input)="typed($any($event.target).value)"
+            (valueChange)="picked($event)"
+          />
+        </hx-field>
+        <hx-field
+          label="Time zone of the day"
+          hint="A day of the limit begins at midnight there"
+          [error]="form.errors()['timeZone']"
+        >
+          <hx-select
+            filter
+            inputId="cost-zone"
+            optionLabel="label"
+            optionValue="value"
+            [options]="zones()"
+            [value]="form.draft().timeZone"
+            (valueChange)="form.edit({ timeZone: $any($event) })"
+          />
+        </hx-field>
+      </div>
       @if (form.errors()['']; as message) {
         <p class="error" role="alert">{{ message }}</p>
       }
@@ -108,18 +114,10 @@ export class CostLimitForm {
    * `12,5` as 125 or `1e3` as 13.
    */
   private odd = false;
-  protected readonly inForce = computed(() => {
-    const value = this.setting().value as CostLimit | null;
-    return value
-      ? {
-          usd: `In force: ${dollars(value.usd)} a day, of the instance`,
-          zone: `In force: ${value.time_zone}, of the instance`,
-        }
-      : {
-          usd: 'In force: no limit, the default',
-          zone: 'In force: no limit, so no time zone; the default',
-        };
-  });
+  protected readonly kept = computed(() => notInField(this.setting()));
+  protected readonly current = computed(() =>
+    describe(this.setting().name, this.setting().value).join(', '),
+  );
 
   protected typed(raw: string): void {
     const odd = !/^\s*\d*(\.\d*)?\s*$/.test(raw);

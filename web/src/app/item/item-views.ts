@@ -258,10 +258,10 @@ export class ItemViews {
   }
 
   /**
-   * Brings an entry into view, in the panel when it is open and else in the tab of the timeline, and
-   * opens the details it is folded into.
+   * Brings an entry into view, in the panel when it is open and else in the tab of the timeline,
+   * opens the details it is folded into and, with `open`, those of a session.
    */
-  reveal(id: string, focus = true): boolean {
+  reveal(id: string, focus = true, open = true): boolean {
     const page = this.host.nativeElement;
     // The first event of a transition shares the address of its entry.
     const entry = page.querySelector<HTMLElement>(`[data-entry="${id}"]`);
@@ -270,12 +270,16 @@ export class ItemViews {
     if (!found) {
       return false;
     }
-    const folded = found.closest("details");
+    const session = open
+      ? found.querySelector<HTMLDetailsElement>("details.session")
+      : null;
+    const folded = found.closest("details") ?? session;
     if (folded) {
       folded.open = true;
     }
     const reveal = () => {
-      found.scrollIntoView?.({ block: "center" });
+      // An open session may be higher than the window: it is read from its top.
+      found.scrollIntoView?.({ block: session ? "start" : "center" });
       if (focus) {
         found.focus({ preventScroll: true });
       }
@@ -304,7 +308,7 @@ export class ItemViews {
       if (beside) {
         this.panel.change({ open: true });
       }
-      this.reveal(newest.id, !beside);
+      this.reveal(newest.id, !beside, false);
     }
   }
 

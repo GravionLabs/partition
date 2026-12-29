@@ -9,6 +9,7 @@ import (
 )
 
 // A file with a prompt passes, and the check names where the text goes.
+// Not parallel: it sets environment variables.
 func TestConfigCheckWarnsOfThePromptKeys(t *testing.T) {
 	t.Setenv(envDatabaseURL, "")
 	dir := t.TempDir()
@@ -33,6 +34,7 @@ func TestConfigCheckWarnsOfThePromptKeys(t *testing.T) {
 
 // The dispatcher warns of the key at its start and serves all the same.
 func TestDispatcherWarnsOfThePromptKeys(t *testing.T) {
+	t.Parallel()
 	prompt := filepath.Join(t.TempDir(), "own.md")
 	if err := os.WriteFile(prompt, []byte("Own."), 0o600); err != nil {
 		t.Fatal(err)

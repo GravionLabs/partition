@@ -12,6 +12,7 @@ import (
 // TestDatabaseReachable proves the switch of the gate: it is skipped without
 // PARTITION_TEST_DATABASE_URL, and with it a Postgres server must answer.
 func TestDatabaseReachable(t *testing.T) {
+	t.Parallel()
 	raw := os.Getenv("PARTITION_TEST_DATABASE_URL")
 	if raw == "" {
 		t.Skip("PARTITION_TEST_DATABASE_URL is not set")

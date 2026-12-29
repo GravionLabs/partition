@@ -40,8 +40,20 @@ func (l *lines) String() string {
 	return l.b.String()
 }
 
+// workerSetup is what a test wants of the worker it starts. Its processes get
+// their environment from here, so that the test can run beside others.
+type workerSetup struct {
+	session  bool              // one job, whose session runs until the file "go" is there
+	slots    int               // 1 when it is 0
+	settings string            // further lines of worker.yaml
+	build    func(path string) // makes the binary; nil builds version 1.0.0
+	env      []string          // further entries of the environment
+	bin      []string          // folders that come first on PATH, after the one of the fake gh
+}
+
 // startedWorker is a built partition worker against a dispatcher of the test.
 type startedWorker struct {
+	workerSetup
 	t                    *testing.T
 	dir, binary, pidFile string
 	config               string
@@ -61,15 +73,25 @@ type startedWorker struct {
 	registers            []protocol.RegisterRequest
 }
 
+// build builds version v. It looks for releases at releasesOfTests.
 func build(t *testing.T, path, v string) {
 	t.Helper()
-	goBuild(t, path, "-ldflags", "-X main.version="+v, ".")
+	// The tests of the exchange have releases without a signature: to this
+	// binary every one of them is from before the first signed release.
+	goBuild(t, path, "-ldflags", "-X main.version="+v+" -X main.releasesURL="+releasesOfTests+
+		" -X github.com/GravionLabs/partition/internal/update.firstSigned=99.0.0", ".")
 }
 
 func command(t *testing.T, dir, name string, args ...string) {
 	t.Helper()
+	commandWith(t, dir, nil, name, args...)
+}
+
+// commandWith is command with the further entries env of the environment.
+func commandWith(t *testing.T, dir string, env []string, name string, args ...string) {
+	t.Helper()
 	cmd := exec.Command(name, args...)
-	cmd.Dir = dir
+	cmd.Dir, cmd.Env = dir, append(os.Environ(), env...)
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("%s %v: %v\n%s", name, args, err, out)
 	}
@@ -149,22 +171,20 @@ func (w *startedWorker) waitFor(what string, done func() bool) {
 	}
 }
 
-// startWorker builds version 1.0.0 and starts it; with a session, one job runs
-// until the file "go" is there. builds makes the binary in another way.
-func startWorker(t *testing.T, session bool, builds ...func(path string)) *startedWorker {
+// startWorker builds a worker and starts it.
+func startWorker(t *testing.T, setup workerSetup) *startedWorker {
 	t.Helper()
 	dir, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
-	w := &startedWorker{t: t, dir: dir, binary: filepath.Join(dir, "partition"), pidFile: filepath.Join(dir, "worker.pid"), out: &lines{}, ended: make(chan error, 1)}
+	w := &startedWorker{workerSetup: setup, t: t, dir: dir, binary: filepath.Join(dir, "partition"), pidFile: filepath.Join(dir, "worker.pid"), out: &lines{}, ended: make(chan error, 1)}
 	server := httptest.NewTLSServer(http.HandlerFunc(w.serve))
 	t.Cleanup(server.Close)
-	if len(builds) == 0 {
+	if setup.build != nil {
+		setup.build(w.binary)
+	} else {
 		build(t, w.binary, "1.0.0")
-	}
-	for _, b := range builds {
-		b(w.binary)
 	}
 
 	harness := filepath.Join(dir, "claude")
@@ -174,11 +194,11 @@ func startWorker(t *testing.T, session bool, builds ...func(path string)) *start
 		"while [ ! -e '" + dir + "/go' ] && ! ls '" + dir + "'/go-* 2>/dev/null | while read f; do case $name in *\"${f##*/go-}\"-*) echo y;; esac; done | grep -q y; do sleep 0.05; done\n" +
 		"git rev-parse --verify -q HEAD >/dev/null || exit 1\n" +
 		`echo '{"branch":"b","head_commit":"0123456789012345678901234567890123456789"}' > "$PARTITION_RESULT"` + "\n"
-	if err := os.WriteFile(harness, []byte(script), 0o755); err != nil {
+	if err := writeProgram(harness, []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	token := w.configure(server, harness)
-	if session {
+	if setup.session {
 		origin, clone := filepath.Join(dir, "origin.git"), filepath.Join(dir, "Source", "owner", "repo")
 		command(t, dir, "git", "init", "-q", "--bare", "-b", "main", origin)
 		command(t, dir, "git", "clone", "-q", origin, clone)
@@ -210,7 +230,7 @@ func (w *startedWorker) launch(dispatcher, token string) {
 	w.args = []string{"worker", "--dispatcher", dispatcher, "--token-file", token, "--config", w.config, "--pid-file", w.pidFile}
 	w.cmd = exec.Command(w.binary, w.args...)
 	w.gh = newGhFake(t)
-	w.cmd.Env = append(os.Environ(), w.gh.path(), "TMPDIR="+temp, "GIT_CONFIG_GLOBAL="+os.DevNull, "GIT_CONFIG_SYSTEM="+os.DevNull)
+	w.cmd.Env = slices.Concat(os.Environ(), w.env, []string{w.gh.path(w.bin...), "TMPDIR=" + temp, "GIT_CONFIG_GLOBAL=" + os.DevNull, "GIT_CONFIG_SYSTEM=" + os.DevNull})
 	w.cmd.Stdout, w.cmd.Stderr = w.out, w.out
 	if err := w.cmd.Start(); err != nil {
 		t.Fatal(err)
@@ -228,10 +248,9 @@ func (w *startedWorker) launch(dispatcher, token string) {
 func (w *startedWorker) configure(server *httptest.Server, harness string) string {
 	w.t.Helper()
 	w.config = filepath.Join(w.dir, "worker.yaml")
-	slots := cmp.Or(os.Getenv("WORKER_TEST_SLOTS"), "1")
-	config := fmt.Sprintf("slots: %s\ngrace: 200ms\nrepositories: %s/Source/{owner}/{repo}\ndispatcher_fingerprint: sha256:%x\nharnesses:\n  - {harness: claude, accounts: [a], command: %s}\n",
-		slots, w.dir, sha256.Sum256(server.Certificate().Raw), harness)
-	config += os.Getenv("WORKER_TEST_CONFIG")
+	config := fmt.Sprintf("slots: %d\ngrace: 200ms\nrepositories: %s/Source/{owner}/{repo}\ndispatcher_fingerprint: sha256:%x\nharnesses:\n  - {harness: claude, accounts: [a], command: %s}\n",
+		cmp.Or(w.slots, 1), w.dir, sha256.Sum256(server.Certificate().Raw), harness)
+	config += w.settings
 	token := filepath.Join(w.dir, "token")
 	for path, content := range map[string]string{w.config: config, token: "a-token-of-the-test"} {
 		if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
@@ -285,7 +304,8 @@ func (w *startedWorker) stop(signal syscall.Signal) {
 }
 
 func TestRestartOfABuiltWorker(t *testing.T) {
-	w := startWorker(t, false)
+	t.Parallel()
+	w := startWorker(t, workerSetup{})
 	w.wantPIDFile("1.0.0")
 
 	// A second worker is refused the file of one that runs.
@@ -330,7 +350,8 @@ func TestRestartOfABuiltWorker(t *testing.T) {
 // The exchanged process keeps the environment, so also its next session finds
 // the fake gh.
 func TestTheExchangedWorkerFindsTheFakeGh(t *testing.T) {
-	w := startWorker(t, true)
+	t.Parallel()
+	w := startWorker(t, workerSetup{session: true})
 	w.waitFor("session", func() bool { _, err := os.Stat(filepath.Join(w.dir, "started")); return err == nil })
 	next := w.first
 	w.install("1.1.0")
@@ -356,9 +377,11 @@ func TestTheExchangedWorkerFindsTheFakeGh(t *testing.T) {
 }
 
 func TestSignalsStopAWorkerThatWaitsForTheExchange(t *testing.T) {
+	t.Parallel()
 	for _, signal := range []syscall.Signal{syscall.SIGINT, syscall.SIGTERM, syscall.SIGHUP} {
 		t.Run(signal.String(), func(t *testing.T) {
-			w := startWorker(t, true)
+			t.Parallel()
+			w := startWorker(t, workerSetup{session: true})
 			w.waitFor("session", func() bool { _, err := os.Stat(filepath.Join(w.dir, "started")); return err == nil })
 			w.ask()
 			w.waitFor("request taken", func() bool { return strings.Contains(w.out.String(), "exchange asked for") })
@@ -372,6 +395,7 @@ func TestSignalsStopAWorkerThatWaitsForTheExchange(t *testing.T) {
 }
 
 func TestRestartCommandRefuses(t *testing.T) {
+	t.Parallel()
 	for name, tc := range map[string]struct {
 		args []string
 		code int

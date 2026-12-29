@@ -30,6 +30,7 @@ func ran(t *testing.T, code int, args []string, want ...string) {
 	}
 }
 
+// Not parallel: it sets environment variables.
 func TestSettingsCommandsCheckTheirArguments(t *testing.T) {
 	t.Setenv(envDatabaseURL, "")
 	for _, args := range [][]string{
@@ -69,6 +70,7 @@ func database(t *testing.T) *store.Store {
 	return s
 }
 
+// Not parallel: it sets environment variables.
 func TestSettingsCommands(t *testing.T) {
 	s := database(t)
 	limit := func(want float64) {
@@ -92,6 +94,7 @@ func TestSettingsCommands(t *testing.T) {
 	ran(t, 0, []string{"settings", "show"}, "daily_cost_limit: null, changed by alice")
 }
 
+// Not parallel: it sets environment variables.
 func TestConfigImport(t *testing.T) {
 	s := database(t)
 	ran(t, 0, []string{"user", "create", "owner"}) // of the file
@@ -138,6 +141,7 @@ func TestConfigImport(t *testing.T) {
 	ran(t, 0, []string{"config", "import", path, "--by", "alice"}, "no setting to import")
 }
 
+// Not parallel: it sets environment variables.
 func TestRepositoryCommands(t *testing.T) {
 	s := database(t)
 	repo := func(code int, verb string, args []string, want ...string) {
@@ -204,6 +208,7 @@ func TestRepositoryCommands(t *testing.T) {
 	}
 }
 
+// Not parallel: it sets environment variables.
 func TestTheReviewRhythmOfARepository(t *testing.T) {
 	database(t)
 	repo := func(code int, verb string, args []string, want ...string) {
@@ -236,6 +241,7 @@ func TestTheReviewRhythmOfARepository(t *testing.T) {
 	}
 }
 
+// Not parallel: it sets environment variables.
 func TestTheRhythmsOfObserveAndLearn(t *testing.T) {
 	database(t)
 	repo := func(code int, verb string, args []string, want ...string) {
@@ -271,6 +277,7 @@ func TestTheRhythmsOfObserveAndLearn(t *testing.T) {
 	}
 }
 
+// Not parallel: it sets environment variables.
 func TestConfigCheckWarnsOfANameTheStoreDoesNotHold(t *testing.T) {
 	database(t)
 	path := filepath.Join(t.TempDir(), "partition.yaml")
@@ -283,12 +290,14 @@ func TestConfigCheckWarnsOfANameTheStoreDoesNotHold(t *testing.T) {
 
 // The dispatcher warns of the name and serves all the same.
 func TestDispatcherWarnsOfANameTheStoreDoesNotHold(t *testing.T) {
+	t.Parallel()
 	d := startDispatcher(t, "repositories: {o/gone: {required_checks_only: true}}\n")
 	d.serves(1)
 	d.says("level=WARN", "names o/gone, which the store does not hold")
 	d.stop()
 }
 
+// Not parallel: it sets environment variables.
 func TestRemovingARepository(t *testing.T) {
 	database(t)
 	path := filepath.Join(t.TempDir(), "partition.yaml")
@@ -321,6 +330,7 @@ schedule:
   - {days: [mon, tue], from: "08:00", to: "18:00", slots: 1}
 `
 
+// Not parallel: it sets environment variables.
 func TestScheduleCommand(t *testing.T) {
 	s := database(t)
 	ran(t, 0, []string{"token", "create", "alice", "mac"})
@@ -380,6 +390,7 @@ func TestScheduleCommand(t *testing.T) {
 	}
 }
 
+// Not parallel: it sets environment variables.
 func TestConfigImportOfSchedules(t *testing.T) {
 	s := database(t)
 	ran(t, 0, []string{"user", "create", "owner"}) // of the file
@@ -404,6 +415,7 @@ func TestConfigImportOfSchedules(t *testing.T) {
 	ran(t, 1, []string{"config", "import", path, "--by", "alice"}, "nothing is imported", "alice/mac schedule", "the entry of alice/mac in workers")
 }
 
+// Not parallel: it sets environment variables.
 func TestTheCheckAfterAReleaseOfARepository(t *testing.T) {
 	database(t)
 	ran(t, 0, []string{"settings", "repo", "add", "o/r", "--base", "main", "--user", "alice", "--by", "alice"})
@@ -424,6 +436,7 @@ func TestTheCheckAfterAReleaseOfARepository(t *testing.T) {
 	ran(t, 2, []string{"task", "start", "release-check", "o/r"}, "started by a release that ends")
 }
 
+// Not parallel: it sets environment variables.
 func TestWhoStartsAReleaseOfARepository(t *testing.T) {
 	database(t)
 	ran(t, 0, []string{"settings", "repo", "add", "o/r", "--base", "main", "--user", "alice", "--by", "alice"})
@@ -449,6 +462,7 @@ func TestWhoStartsAReleaseOfARepository(t *testing.T) {
 	shows(`"release_start": "person"`, true)
 }
 
+// Not parallel: it sets environment variables.
 func TestWhomTheItemsOfARepositoryBelongTo(t *testing.T) {
 	database(t)
 	ran(t, 0, []string{"settings", "repo", "add", "o/r", "--base", "main", "--user", "alice", "--by", "alice"})
@@ -463,6 +477,7 @@ func TestWhomTheItemsOfARepositoryBelongTo(t *testing.T) {
 	ran(t, 0, []string{"settings", "repo", "show"}, `"item_user":"releaser"`)
 }
 
+// Not parallel: it sets environment variables.
 func TestTheBreakdownIssuesOfARepository(t *testing.T) {
 	database(t)
 	ran(t, 0, []string{"settings", "repo", "add", "o/r", "--base", "main", "--user", "alice", "--by", "alice"})
@@ -474,6 +489,7 @@ func TestTheBreakdownIssuesOfARepository(t *testing.T) {
 	ran(t, 0, []string{"settings", "repo", "show"}, `"breakdown_issues":true`)
 }
 
+// Not parallel: it sets environment variables.
 func TestTheBreakdownLabelOfARepository(t *testing.T) {
 	database(t)
 	ran(t, 0, []string{"settings", "repo", "add", "o/r", "--base", "main", "--user", "alice", "--breakdown-issues", "--by", "alice"})

@@ -238,19 +238,25 @@ func TestTheControlRoomInABrowser(t *testing.T) {
 	b.Expect("no sideways scrolling of the groups", `document.documentElement.scrollWidth <= 400`)
 	b.Screenshot("board-grouped-narrow.png")
 
-	// A cell without a card is a thin line, however high its lane is.
+	// Without a grouping the board is one column per step, without lanes. Grouped,
+	// a cell without a card is a thin line, however high its lane is.
 	widen(1280)
-	b.Call("Page.navigate", map[string]any{"url": app.URL + "/board?repo=" + otherRepo})
-	b.Until("the board of one card", `document.querySelectorAll('app-board li').length === 1`, 30*time.Second)
-	b.Expect("an empty cell is thin", `(() => {
-		const cell = document.querySelector('app-board section[aria-label="Running"] .cell');
-		return cell.getBoundingClientRect().height <= 2 && cell.getBoundingClientRect().width > 100;
-	})()`)
-	b.Screenshot("board-one-card.png")
 	b.Call("Page.navigate", map[string]any{"url": app.URL + "/board"})
 	b.Until("the whole board", `document.querySelectorAll('app-board li').length === 200`, 30*time.Second)
-	b.Expect("an empty cell beside a high one is thin", `[...document.querySelectorAll('app-board .cell.empty')].length > 0
-		&& [...document.querySelectorAll('app-board .cell.empty')].every((c) => c.getBoundingClientRect().height <= 2)`)
+	b.Expect("a column per step and no lanes", `(() => {
+		const headings = [...document.querySelectorAll('app-board .board > h2')];
+		const cells = [...document.querySelectorAll('app-board .board > .cell')];
+		return !document.querySelector('app-board .lane') && headings.length === 2 && cells.length === 2
+			&& cells.every((c, i) => Math.abs(c.getBoundingClientRect().left - headings[i].getBoundingClientRect().left) < 1);
+	})()`)
+	b.Call("Page.navigate", map[string]any{"url": app.URL + "/board?group=repo"})
+	b.Until("the lanes", `document.querySelectorAll('app-board .lane').length === 2
+		&& document.querySelectorAll('app-board li').length === 200`, 30*time.Second)
+	b.Expect("an empty cell beside a high one is thin", `(() => {
+		const cells = [...document.querySelectorAll('app-board .cell.empty')];
+		return cells.length > 0 && cells.every((c) => c.getBoundingClientRect().height <= 2 && c.getBoundingClientRect().width > 100);
+	})()`)
+	b.Screenshot("board-grouped.png")
 
 	// The address of an item opens it, also after a reload that signs in anew.
 	b.Call("Page.navigate", map[string]any{"url": app.URL + "/items/" + repo + "/1"})
@@ -420,8 +426,9 @@ func TestTheControlRoomInABrowser(t *testing.T) {
 	}
 	named := `[...document.querySelectorAll('app-settings-page input, app-settings-page button')]
 		.every((c) => c.getAttribute('aria-label') || c.textContent.trim() || [...c.labels].some((l) => l.textContent.trim()))`
+	// AG Grid measures heights in an element that is not seen and has no width.
 	fits := `document.documentElement.scrollWidth <= 400 &&
-		[...document.querySelectorAll('app-settings-page *:not(.read)')].every((n) => n.scrollWidth <= n.clientWidth + 1 || getComputedStyle(n).overflowX === 'visible') &&
+		[...document.querySelectorAll('app-settings-page *:not(.read, .ag-measurement-container)')].every((n) => n.scrollWidth <= n.clientWidth + 1 || getComputedStyle(n).overflowX === 'visible') &&
 		[...document.querySelectorAll('app-settings-page input, app-settings-page button')]
 			.every((n) => n.getBoundingClientRect().right <= 400.5)`
 	row := func(text string) string {
@@ -830,7 +837,7 @@ func TestTheControlRoomInABrowser(t *testing.T) {
 	b.Eval(`document.querySelector('.hx-settings-scroll').scrollTop = 1e6`)
 	still()
 	b.Expect("the labels with a fixed name are in the flow of the page", `(() => {
-		const list = document.querySelector('app-settings-page dl');
+		const list = document.querySelector('app-fixed-labels table');
 		const heading = list.previousElementSibling.getBoundingClientRect();
 		return list.getBoundingClientRect().top >= heading.bottom && list.offsetParent !== null;
 	})()`)
@@ -849,7 +856,8 @@ func TestTheControlRoomInABrowser(t *testing.T) {
 	still()
 	b.Screenshot("labels-ask-narrow.png")
 	key("Enter", 13)
-	b.Until("the label changed", `document.querySelector('app-label-form .value').textContent.trim() === 'go'`, 10*time.Second)
+	b.Until("the label changed", `document.querySelector('app-label-form app-setting-save').textContent.includes('Saved.')
+		&& `+form+`.querySelector('input[name="accept_label"]').value === 'go'`, 10*time.Second)
 	policy("on the labels")
 
 	// The admin adds a worker, is shown its token once, and removes it again.
@@ -907,7 +915,7 @@ func TestTheControlRoomInABrowser(t *testing.T) {
 	// policy and without sideways scrolling.
 	for _, page := range []struct{ name, path, shown string }{
 		{"worker-settings", "/settings/workers/owner/mac/schedule", `app-worker-settings form`},
-		{"all-workers", "/settings/all-workers", `app-worker-table tbody tr`},
+		{"all-workers", "/settings/all-workers", `app-worker-table .ag-row`},
 	} {
 		size(1440, 900)
 		b.Call("Page.navigate", map[string]any{"url": app.URL + page.path})
@@ -1207,7 +1215,7 @@ func TestTheDashboardInABrowser(t *testing.T) {
 			&& c.getContext('2d').getImageData(0, 0, c.width, c.height).data.some((v) => v !== 0))`
 	// Nothing reaches beyond the page, but what scrolls inside a table of values.
 	fits := `document.documentElement.scrollWidth <= 400
-		&& [...document.querySelectorAll('.layout-main, app-repo-table .hx-data-table-scroll, app-trend-chart .values')]
+		&& [...document.querySelectorAll('.layout-main, app-repo-table .ag-root-wrapper, app-trend-chart .values')]
 			.every((n) => n.scrollWidth <= n.clientWidth)
 		&& [...document.querySelectorAll('app-dashboard-page *:not(.read)')]
 			.every((n) => n.getBoundingClientRect().right <= 400.5)`
@@ -1225,7 +1233,7 @@ func TestTheDashboardInABrowser(t *testing.T) {
 	})()`)
 	b.Expect("the figures", `document.querySelectorAll('app-dashboard-page hx-stat-card:not(app-figure-section *)').length === 6
 		&& document.querySelectorAll('app-figure-section hx-stat-card').length >= 13
-		&& document.querySelectorAll('app-repo-table tbody tr').length === 2`)
+		&& document.querySelectorAll('app-repo-table .ag-row').length === 2`)
 	picture("dashboard.png", 1440)
 	b.Eval(`document.querySelector('hx-dark-mode-action button').click()`)
 	picture("dashboard-other-theme.png", 1440)
@@ -1244,7 +1252,7 @@ func TestTheDashboardInABrowser(t *testing.T) {
 	b.Call("Page.navigate", map[string]any{"url": app.URL + "/dashboard?days=30&repo=" + otherRepo})
 	b.Until("the address", `document.querySelector('#days')?.textContent.trim() === 'Last 30 days'
 		&& document.querySelector('#repo').textContent.trim() === '`+otherRepo+`'
-		&& document.querySelectorAll('app-repo-table tbody tr').length === 1`, 30*time.Second)
+		&& document.querySelectorAll('app-repo-table .ag-row').length === 1`, 30*time.Second)
 	b.Until("the charts of one repository", drawn, 10*time.Second)
 	b.Expect("nothing sideways of one repository", fits)
 

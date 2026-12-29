@@ -11,6 +11,7 @@ import (
 	"github.com/GravionLabs/partition/internal/store/storetest"
 )
 
+// Not parallel: it sets environment variables.
 func TestPriorityChecksItsArguments(t *testing.T) {
 	t.Setenv(envDatabaseURL, "")
 	for _, args := range [][]string{
@@ -24,6 +25,7 @@ func TestPriorityChecksItsArguments(t *testing.T) {
 	}
 }
 
+// Not parallel: it sets environment variables.
 func TestPrioritySetsAndLists(t *testing.T) {
 	t.Setenv(envDatabaseURL, storetest.NewMigratedDatabase(t, store.Migrate))
 	cmd := func(args ...string) string {

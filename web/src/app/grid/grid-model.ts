@@ -10,6 +10,8 @@ export interface GridColumn<T = unknown> {
   minWidth: number;
   /** A column that does not sort has its name alone as heading. */
   sortable?: boolean;
+  /** How two values of the column compare, where not as `compare` does. */
+  compare?: (a: unknown, b: unknown) => number;
   /** In the block of a narrow page the value stands without the name of its column. */
   bare?: boolean;
   /** A row without a value here leaves the column out of its block. */
@@ -49,8 +51,16 @@ export function nextSort(sort: GridSort | null, field: string): GridSort | null 
   return sort.dir === 'asc' ? { field, dir: 'desc' } : null;
 }
 
-/** Numbers by their value, words by the alphabet; a number there is none of comes first. */
-export function compare(a: unknown, b: unknown): number {
+/**
+ * The order of two values of a column: numbers by their value, words by the alphabet. A value that
+ * is not known is `null` and comes last in both directions. A number left out (`undefined`), such
+ * as the pull request of an item without one, comes first ascending.
+ */
+export function compare(a: unknown, b: unknown, descending = false): number {
+  if (a === null || b === null) {
+    // The grid turns the answer around for the other direction.
+    return (Number(a === null) - Number(b === null)) * (descending ? -1 : 1);
+  }
   if (typeof a === 'string') {
     return a.localeCompare(b as string);
   }

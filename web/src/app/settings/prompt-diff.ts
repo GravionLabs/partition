@@ -1,60 +1,112 @@
-import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
-import { changedLines } from './line-diff';
+import {
+  afterNextRender,
+  ChangeDetectionStrategy,
+  Component,
+  DestroyRef,
+  ElementRef,
+  inject,
+  input,
+  signal,
+} from '@angular/core';
+import { EditorView } from '@codemirror/view';
+import { HxDiffView } from '@gravionlabs/helix-code';
+import { HxButton } from '@gravionlabs/helix-ui';
+import { markdownOnly, markdownPath } from './prompt-markdown';
 
-/** What changed between two texts, line by line; a sign and a word say it beside the color. */
+/**
+ * What changed between two texts: side by side, or in one column where there is little room.
+ *
+ * hx-diff-view takes no nonce. CodeMirror keeps its styles in one element of the document, which
+ * the editor of the text made with the nonce (prompt-editor.ts), so an editor has to be there first.
+ */
 @Component({
   selector: 'app-prompt-diff',
+  imports: [HxButton, HxDiffView],
+  providers: [markdownOnly],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: `
-    ol {
-      margin: 0;
-      padding: 0;
-      list-style: none;
-      max-height: 20rem;
-      overflow: auto;
-      font-family: var(--h-font-family-mono, monospace);
-      font-size: var(--h-font-size-sm);
-      white-space: pre-wrap;
+    :host {
+      display: block;
+      min-width: 0;
+    }
+    /* The green of Helix behind an added word is too light in the dark theme: 4.48 to 1. */
+    :host-context(.app-dark) {
+      --hx-diff-added-mark: color-mix(in srgb, var(--h-green-400) 28%, transparent);
+    }
+    /* Helix has no input to wrap the lines of a difference; CodeMirror reads this from the style. */
+    :host hx-diff-view ::ng-deep .cm-content {
+      flex-shrink: 1;
+      min-width: 0;
+      white-space: break-spaces;
+      word-break: break-word;
       overflow-wrap: anywhere;
     }
-    .added {
-      background: color-mix(in srgb, var(--h-green-500) 20%, transparent);
+    /* What Helix folds is a button without a place for Tab. It stands as a mark, and the button below
+       opens it for everybody. */
+    :host hx-diff-view ::ng-deep .cm-collapsedLines {
+      visibility: hidden;
+      pointer-events: none;
     }
-    .removed {
-      background: color-mix(in srgb, var(--h-red-500) 20%, transparent);
+    :host hx-diff-view ::ng-deep .cm-collapsedLines::before {
+      visibility: visible;
+      content: '…';
     }
-    .spoken {
-      position: absolute;
-      width: 1px;
-      height: 1px;
-      overflow: hidden;
-      clip-path: inset(50%);
-    }
-    .skipped {
-      color: var(--h-text-muted-color);
+    button {
+      margin-top: var(--h-space-1);
     }
   `,
   template: `
-    <ol [attr.aria-label]="label()">
-      @for (line of lines(); track $index) {
-        @if (line) {
-          <li [class]="line.kind">
-            <span aria-hidden="true">{{ signs[line.kind] }} </span><span class="spoken"
-              >{{ words[line.kind] }} </span
-            >{{ line.text }}
-          </li>
-        } @else {
-          <li class="skipped">…</li>
-        }
-      }
-    </ol>
+    <hx-diff-view
+      layout="auto"
+      [path]="path"
+      [aria-label]="label()"
+      [original]="before()"
+      [modified]="after()"
+      [collapseUnchanged]="!all()"
+    />
+    <button
+      hx-button
+      variant="text"
+      severity="secondary"
+      size="small"
+      type="button"
+      (click)="all.set(!all())"
+    >
+      {{ all() ? 'Show only what changed' : 'Show the whole text' }}
+    </button>
   `,
 })
 export class PromptDiff {
   readonly before = input.required<string>();
   readonly after = input.required<string>();
   readonly label = input('What changed');
-  protected readonly lines = computed(() => changedLines(this.before(), this.after()));
-  protected readonly signs = { same: ' ', added: '+', removed: '-' };
-  protected readonly words = { same: '', added: 'Added:', removed: 'Removed:' };
+  /** Whether the lines that did not change are shown too. */
+  protected readonly all = signal(false);
+  protected readonly path = markdownPath;
+
+  constructor() {
+    const host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+    const destroyed = inject(DestroyRef);
+    afterNextRender(() => {
+      if (typeof ResizeObserver === 'undefined') {
+        return;
+      }
+      // CodeMirror passes over a new width within 75 ms of a change, such as that by the scrollbar
+      // of a dialog that opens, and its line numbers would stand beside other lines.
+      let later: ReturnType<typeof setTimeout> | undefined;
+      const observer = new ResizeObserver(() => {
+        clearTimeout(later);
+        later = setTimeout(() => {
+          for (const editor of host.querySelectorAll<HTMLElement>('.cm-editor')) {
+            EditorView.findFromDOM(editor)?.requestMeasure();
+          }
+        }, 100);
+      });
+      observer.observe(host);
+      destroyed.onDestroy(() => {
+        observer.disconnect();
+        clearTimeout(later);
+      });
+    });
+  }
 }

@@ -101,9 +101,10 @@ func TestTheOutputOfAnUpdateHasNoSecretInTheLog(t *testing.T) {
 
 // The variable of the dispatcher alone starts nothing.
 func TestAnUpdateThatWasNotStartedIsRefused(t *testing.T) {
+	t.Parallel()
 	d := prepareDispatcher(t, "", func(path string) { build(t, path, "1.0.0") })
 	cmd := exec.Command(d.binary, "update", "--version", "1.1.0", "--workers", "--restart", d.pidFile)
-	cmd.Env = append(os.Environ(), envUpdateStarted+"=7")
+	cmd.Env = append(append(os.Environ(), d.env...), envUpdateStarted+"=7")
 	if out, err := cmd.CombinedOutput(); err == nil || !strings.Contains(string(out), "update 7 to partition 1.1.0 does not go on") {
 		t.Errorf("%v\n%s", err, out)
 	}
@@ -118,16 +119,18 @@ type webDispatcher struct {
 	client *http.Client
 }
 
-// startWebDispatcher starts version 1.0.0 that updates from url, with the web
-// app, update.web and an admin.
-func startWebDispatcher(t *testing.T, url string) *webDispatcher {
+// startWebDispatcher starts version 1.0.0 that updates from site, the entry
+// of the environment of signedReleaseOf, with the web app, update.web and an
+// admin.
+func startWebDispatcher(t *testing.T, site string) *webDispatcher {
 	t.Helper()
 	issuer := webauthtest.New(t)
 	sections := fmt.Sprintf("update: {web: true}\nbackup: {command: 'echo dumped >> backups'}\nweb: {issuer: %q, audience: %s, client_id: app, keys_url: %q, "+
 		"ca_file: %q, roles_claim: roles, admin_role: boss, operator_role: hand}\n", issuer.URL, webauthtest.Audience, issuer.KeysURL, issuer.CAFile())
 	d := &webDispatcher{issuer: issuer, startedDispatcher: prepareDispatcher(t, sections,
-		func(path string) { buildFollowing(t, path, "1.0.0", url, followLimitOfTests) },
+		func(path string) { buildFollowing(t, path, "1.0.0", followLimitOfTests) },
 		[]string{"user", "link", "owner", "a-owner"})}
+	d.env = append(d.env, site)
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
@@ -206,14 +209,14 @@ func (d *webDispatcher) endsAs(version, state string) *protocol.ReadPartitionUpd
 // The web app starts the update: the dispatcher backs up, migrates and is
 // exchanged, and then the worker follows, whose session goes on.
 func TestTheWebAppUpdatesTheDispatcherAndTheWorker(t *testing.T) {
-	url := signedReleaseOf(t, "1.1.0", func(path, url string) {
-		buildMigrating(t, path, "1.1.0", "-- compatible: yes, from 1.0.0\nCREATE TABLE exchange_test ();", followingFlags(t, "1.1.0", url, followLimitOfTests))
+	t.Parallel()
+	site := signedReleaseOf(t, "1.1.0", func(path string) {
+		buildMigrating(t, path, "1.1.0", "-- compatible: yes, from 1.0.0\nCREATE TABLE exchange_test ();", followingFlags(t, "1.1.0", followLimitOfTests))
 	})
-	d := startWebDispatcher(t, url)
-	t.Setenv("WORKER_TEST_CONFIG", "follow_version: true\n")
+	d := startWebDispatcher(t, site)
 	workerBinary, workerPID := filepath.Join(t.TempDir(), "partition"), filepath.Join(d.dir, "worker.pid")
-	buildFollowing(t, workerBinary, "1.0.0", url, "60s")
-	started, workerOut := d.startSessionOf(workerBinary, "--pid-file", workerPID)
+	buildFollowing(t, workerBinary, "1.0.0", "60s")
+	started, workerOut := d.startSessionOf(workerBinary, "follow_version: true\n", "--pid-file", workerPID)
 	t.Cleanup(func() {
 		if o, err := restart.Read(workerPID); err == nil && o.PID != started.Process.Pid {
 			_ = syscall.Kill(o.PID, syscall.SIGKILL)
@@ -253,9 +256,9 @@ func TestTheWebAppUpdatesTheDispatcherAndTheWorker(t *testing.T) {
 }
 
 // buildBroken builds version v whose dispatcher ends at once.
-func buildBroken(t *testing.T, path, v, url string) {
+func buildBroken(t *testing.T, path, v string) {
 	t.Helper()
-	flags := followingFlags(t, v, url, followLimitOfTests)
+	flags := followingFlags(t, v, followLimitOfTests)
 	cached(t, path, "broken\x00"+flags, func(out string) {
 		dir := t.TempDir()
 		file, overlay := filepath.Join(dir, "broken.go"), filepath.Join(dir, "overlay.json")
@@ -281,7 +284,8 @@ func buildBroken(t *testing.T, path, v, url string) {
 // A version that does not come up is taken back with the dispatcher away, and
 // the page then says why.
 func TestTheUpdateOfTheWebAppGoesBackWithoutAPerson(t *testing.T) {
-	d := startWebDispatcher(t, signedReleaseOf(t, "1.1.0", func(path, url string) { buildBroken(t, path, "1.1.0", url) }))
+	t.Parallel()
+	d := startWebDispatcher(t, signedReleaseOf(t, "1.1.0", func(path string) { buildBroken(t, path, "1.1.0") }))
 	d.start("1.1.0")
 	last := d.endsAs("1.0.0", protocol.UpdateFailed)
 	if !strings.Contains(last.Reason, "did not come up") || !strings.Contains(last.Reason, "partition 1.0.0 was put back") {
@@ -298,6 +302,7 @@ func TestTheUpdateOfTheWebAppGoesBackWithoutAPerson(t *testing.T) {
 
 // The same for the user service: its manager stops it and starts the version
 // before, and the update is outside of the service.
+// Not parallel: it sets environment variables.
 func TestTheUpdateOfAServiceGoesBackWithoutAPerson(t *testing.T) {
 	t.Setenv(restart.EnvService, "systemd:d.service")
 	bin := t.TempDir()
@@ -308,7 +313,7 @@ func TestTheUpdateOfAServiceGoesBackWithoutAPerson(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	d := startWebDispatcher(t, signedReleaseOf(t, "1.1.0", func(path, url string) { buildBroken(t, path, "1.1.0", url) }))
+	d := startWebDispatcher(t, signedReleaseOf(t, "1.1.0", func(path string) { buildBroken(t, path, "1.1.0") }))
 	// The unit stays down until it is started: the pid file names the process.
 	manager := "#!/bin/sh\necho \"$*\" >> '" + asked + "'\ncase \"$2\" in\n" +
 		"stop) pid=$(head -n 1 '" + d.pidFile + "'); kill \"$pid\" 2>/dev/null; while kill -0 \"$pid\" 2>/dev/null; do sleep 0.05; done;;\n" +

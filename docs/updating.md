@@ -52,7 +52,7 @@ Exceptions:
 
 ### Items on a version that goes
 
-partition keeps at most two versions of a flow, so an update can drop the version an open item is on ([what happens to it](flow.md#registry-and-versions)). Of `default` only v18 and v19 are left. Before you update, list the open items on a version that goes:
+partition keeps at most two versions of a flow, so an update can drop the version an open item is on ([what happens to it](flow.md#registry-and-versions)). Of `default` only v19 and v20 are left. Before you update, list the open items on a version that goes:
 
 ```sh
 docker compose --file deploy/compose.yaml exec -T postgres psql -U partition partition -c "
@@ -205,7 +205,7 @@ Read [the way back](#the-way-back) first when the update had migrations. When th
 
 ## The signature of a release
 
-From `v0.17.0` on, each release carries `partition-<version>.sigstore.jsonl`: a [GitHub artifact attestation](https://docs.github.com/actions/security-guides/using-artifact-attestations-to-establish-provenance-for-builds) of every archive and of the binary in it. `partition update` installs an archive only when the attestation is of that file and was signed for [`release.yml`](https://github.com/GravionLabs/partition/blob/main/.github/workflows/release.yml) of the repository of partition on `main`. It needs no login and no further server. When the signature is missing or wrong, or cannot be downloaded, nothing is changed and the message says why. It proves which workflow built the file, from which branch, not that the code is good: a change of `release.yml` on `main` is signed too ([security](security.md#releases-and-updates)).
+From `v0.17.0` on, each release carries `partition-<version>.sigstore.jsonl`: a [GitHub artifact attestation](https://docs.github.com/actions/security-guides/using-artifact-attestations-to-establish-provenance-for-builds) of the archive of every platform and of the binary in it. The archive of the [pictures of the web app](running.md#pictures-of-the-web-app) comes minutes after the release and has a `.sha256` only; nothing here needs it. `partition update` installs an archive only when the attestation is of that file and was signed for [`release.yml`](https://github.com/GravionLabs/partition/blob/main/.github/workflows/release.yml) of the repository of partition on `main`. It needs no login and no further server. When the signature is missing or wrong, or cannot be downloaded, nothing is changed and the message says why. It proves which workflow built the file, from which branch, not that the code is good: a change of `release.yml` on `main` is signed too ([security](security.md#releases-and-updates)).
 
 - **A release from before `v0.17.0`** has no signature. `partition update --version <v>` installs it only with `--allow-unsigned`. The flag changes nothing for a later release.
 - **The way back**, `partition update --back`, checks no signature and needs no network.

@@ -150,7 +150,7 @@ With the setup of [the guide](worker-account.md), a [worker account](worker-acco
 
 ## Releases and updates
 
-[`release.yml`](../.github/workflows/release.yml) signs what it releases, and [`partition update`](updating.md#the-signature-of-a-release) checks it.
+[`release.yml`](../.github/workflows/release.yml) signs the binaries it releases and their archives, and [`partition update`](updating.md#the-signature-of-a-release) checks it.
 
 ### Enforced
 
@@ -164,7 +164,7 @@ With the setup of [the guide](worker-account.md), a [worker account](worker-acco
 - A signature says which workflow built a file from which commit, not that the code is good. A change of `release.yml`, or of anything it runs, that reaches `main` is signed too: who can merge to `main` decides what is signed. The jobs that build use no cache of GitHub Actions, so nothing of an earlier run gets into a signed file.
 - **With `update.web: true`, whoever takes over an admin account** can choose the moment of an update to the newest release: the instance is away for up to a few minutes, the database is backed up and migrated, and the workers that follow are updated. A migration that is not [marked compatible](store.md#compatible-migrations) makes the way back a restore of that backup, which loses what happened since. They **cannot** choose another version, go back to an older one, or have a file or command of their own run. A faulty release that is not yet withdrawn reaches the instance that way before you looked at it. Leave the key out where only a person on `server` should decide that.
 - `--back` checks nothing: it trusts the file beside the binary, and so whoever can write that directory.
-- A first install by hand is checked only when you run [`gh attestation verify`](updating.md#the-signature-of-a-release). The image of the dispatcher is not signed, and the binaries are not signed or notarized for macOS.
+- A first install by hand is checked only when you run [`gh attestation verify`](updating.md#the-signature-of-a-release). The image of the dispatcher and the archive of the pictures are not signed, and the binaries are not signed or notarized for macOS.
 - An installed `partition` that was replaced on the machine checks what its replacement likes.
 
 ## Display

@@ -64,7 +64,6 @@ const widths: Record<SortField, { flex: number; minWidth: number }> = {
   providers: [{ provide: ItemsView, useExisting: forwardRef(() => ItemsPage) }],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styleUrl: './items-page.css',
-  host: { '[class.of-period]': '!!period()' },
   template: `
     @if (period(); as period) {
       <app-period-items [period]="period" />

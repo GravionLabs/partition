@@ -9,6 +9,7 @@ import (
 )
 
 func TestReplayStartArguments(t *testing.T) {
+	t.Parallel()
 	args := func(limit, name string) []string {
 		return []string{"replay", "start", "set.yaml", "--config", "c", "--name", name, "--cost-limit", limit, "--by", "alice"}
 	}
@@ -22,6 +23,7 @@ func TestReplayStartArguments(t *testing.T) {
 	ran(t, 2, []string{"replay", "start", "set.yaml", "--config", "c", "--name", "a", "--by", "alice"}, "usage")
 }
 
+// Not parallel: it sets environment variables and the address of GitHub.
 func TestReplayStart(t *testing.T) {
 	s := database(t)
 	h := replayHub(t)
@@ -90,6 +92,7 @@ func configWithoutApp(t *testing.T) (config, keyFile string) {
 	return config, keyFile
 }
 
+// Not parallel: it sets environment variables.
 func TestReplayAppOfTheEnvironmentWithAFileWithoutGitHub(t *testing.T) {
 	t.Setenv("PARTITION_GITHUB_APP_ID", "")
 	t.Setenv("PARTITION_GITHUB_APP_KEY_FILE", "")
