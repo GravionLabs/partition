@@ -118,7 +118,8 @@ var (
 		events.BaseRepair:    named("repo number phase via by"),
 		"item.paths_allowed": named("by"), "item.paths_disallowed": named("by"),
 		"item.merge_requested": mergeFields, events.MergeWaits: named("pull head behind"), "item.merge_done": named("pull head commit reason base_checks failed_checks base_failed_checks base_ref error allowed_paths allowed_by"),
-		"item.merge_refused":       named("pull head commit reason base_checks failed_checks base_failed_checks base_ref error").with("not_started_checks", named("name message")),
+		"item.merge_refused": named("pull head commit reason base_checks failed_checks base_failed_checks base_ref error").with("not_started_checks", named("name message")).
+			with("train_run", named("url failed_jobs")),
 		"item.merge_failed":        named("pull head commit reason base_checks failed_checks base_failed_checks base_ref error"),
 		"item.pull_read_requested": readFields, "item.pull_read": named("pull head conflict error"),
 		"item.conflict_session": fixFields, "item.repair_session": fixFields,

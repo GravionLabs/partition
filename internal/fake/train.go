@@ -34,6 +34,9 @@ type trains struct {
 	extra       bool
 	runs        map[string]events.TrainChecks
 	buildFails  error
+	// failedJobs and jobsErr answer FailedJobs.
+	failedJobs []string
+	jobsErr    error
 	// cancelAsked are the branches whose runs were to be canceled, canceled
 	// those of which a run was; cancelFails lets each cancel fail.
 	cancelAsked, canceled []string
