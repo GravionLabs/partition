@@ -188,13 +188,19 @@ import type { Row } from './view';
         flex: 0 1 auto;
         min-width: 0;
       }
-      :host(.lines) :is(strong, .repo, .line) {
+      :host(.lines) :is(strong, .repo, .line, .waits) {
+        min-width: 0;
         overflow: hidden;
         white-space: nowrap;
         text-overflow: ellipsis;
       }
       /* The keyboard reads what is cut off in the row it is on; the pointer by its title. */
       :host(.lines) a:focus-visible :is(strong, .repo, .line) {
+        white-space: normal;
+      }
+      /* Its links are reached one by one, and their outline is not to be cut off. */
+      :host(.lines) li:has(a:focus-visible) .waits {
+        overflow: visible;
         white-space: normal;
       }
       :host(.lines) .repo {

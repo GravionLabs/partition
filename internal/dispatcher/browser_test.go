@@ -44,7 +44,7 @@ func TestTheControlRoomInABrowser(t *testing.T) {
 			return nil, nil
 		}
 		return []store.BlockedIssue{{Ref: store.ItemRef{Repo: repo, Number: 300}, Title: "Held back",
-			Blockers: []string{repo + "#1"}, ReadAt: time.Unix(0, 0)}}, nil
+			Blockers: []string{repo + "#1", otherRepo + "#2", otherRepo + "#3", otherRepo + "#4"}, ReadAt: time.Unix(0, 0)}}, nil
 	})
 
 	worker := e.worker("owner", "mac", 2, repo, otherRepo)
@@ -413,6 +413,22 @@ func TestTheControlRoomInABrowser(t *testing.T) {
 	b.Expect("the focused row shows its whole title", `document.activeElement.contains(`+long+`)
 		&& `+long+`.scrollWidth <= `+long+`.clientWidth + 1`)
 	b.Screenshot("control-room-lines.png")
+
+	// Also the reason of a blocked issue: its blockers are cut off, and all of
+	// them are read by the pointer and in the row the keyboard is on.
+	waits := `document.querySelector('#waiting-list app-waits-for')`
+	cut := `(() => {
+		const reason = ` + waits + `;
+		return reason.getBoundingClientRect().height < 1.8 * parseFloat(getComputedStyle(reason).fontSize)
+			&& reason.scrollWidth > reason.clientWidth && getComputedStyle(reason).textOverflow === 'ellipsis';
+	})()`
+	b.Expect("one line with several blockers", cut)
+	b.Expect("the pointer reads every blocker", waits+`.title === 'Waits for #1, `+otherRepo+`#2, `+otherRepo+`#3, `+otherRepo+`#4.'`)
+	b.Eval(waits + `.closest('li').querySelector('a').focus({ focusVisible: true })`)
+	whole := waits + `.scrollWidth <= ` + waits + `.clientWidth + 1`
+	b.Expect("the focused row shows every blocker", whole)
+	tab()
+	b.Expect("the keyboard is on a blocker, shown whole", `document.activeElement.closest('app-waits-for') !== null && `+whole)
 
 	// On the page of an item, narrow again.
 	b.Call("Emulation.setDeviceMetricsOverride", map[string]any{

@@ -16,6 +16,8 @@ export function blockerLinks(repo: string, blockers: string[]) {
 @Component({
   selector: 'app-waits-for',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  // Where the reason is one line, the pointer reads here what is cut off.
+  host: { '[title]': 'title()' },
   styles: `
     a {
       color: var(--h-primary-color);
@@ -43,4 +45,7 @@ export class WaitsFor {
   readonly blockers = input.required<string[]>();
 
   protected readonly links = computed(() => blockerLinks(this.repo(), this.blockers()));
+  protected readonly title = computed(
+    () => `Waits for ${this.links().map((l) => l.text).join(', ')}.`,
+  );
 }
