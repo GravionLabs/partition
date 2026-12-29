@@ -67,6 +67,9 @@ func assembled(t *testing.T) map[string]string {
 	out["fix-conflict"] = prompt(refusal(t, plain(), `"reason":"conflict"`), flow.RoleFix)
 	out["fix-checks"] = prompt(refusal(t, plain(), `"reason":"checks_failed","base_checks":"success","failed_checks":["test"]`), flow.RoleFix)
 
+	out["fix-train"] = prompt(refusal(t, plain(), `"reason":"checks_failed","base_checks":"success","failed_checks":["CI"],`+
+		`"train_run":{"url":"https://github.com/o/r/actions/runs/52","failed_jobs":["browser"]}`), flow.RoleFix)
+
 	approved := `{"branch":"agent/7-delivery","pull":12,"head":"` + commitA + `","approved":"` + commitA + `",`
 	out["repair-base"] = prompt(stopped(t, plain(), flow.StepMerge, approved+`"checks":"failure","claim":9}`,
 		flow.EventClaimed, `{"request":9,"name":"base"}`), flow.RoleRepair)

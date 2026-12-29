@@ -61,7 +61,8 @@ func TestWhatFollowsFromTheTryOfAMerge(t *testing.T) {
 
 func TestTheOutcomeOfAPullRequestThatIsOff(t *testing.T) {
 	t.Parallel()
-	d := &trainData{State: train.State{Base: "main"}, First: 12}
+	d := &trainData{State: train.State{Base: "main"}, First: 12, RunTrain: 3, RunURL: "https://ci/3"}
+	run := &flow.TrainRun{URL: "https://ci/3"}
 	green := events.PullState{BaseChecks: events.ConclusionSuccess}
 	red := events.PullState{BaseChecks: events.ConclusionFailure, BaseFailedChecks: []string{"go"}}
 	for name, c := range map[string]struct {
@@ -73,16 +74,16 @@ func TestTheOutcomeOfAPullRequestThatIsOff(t *testing.T) {
 		"withdrawn":    {train.CodeWithdrawn, 13, green, flow.MergeOutcome{Reason: "withdrawn"}},
 		"another head": {train.CodeHeadChanged, 13, green, flow.MergeOutcome{Reason: "head_changed"}},
 		"red": {train.CodeRed, 13, green, flow.MergeOutcome{Reason: "checks_failed", Error: "why",
-			FailedChecks: []string{"verify"}, BaseChecks: "success"}},
+			FailedChecks: []string{"verify"}, BaseChecks: "success", TrainRun: run}},
 		"red on a red base": {train.CodeRed, 13, red, flow.MergeOutcome{Reason: "checks_failed", Error: "why",
-			BaseChecks: "failure", BaseFailedChecks: []string{"go"}}},
+			BaseChecks: "failure", BaseFailedChecks: []string{"go"}, TrainRun: run}},
 		"a conflict with the base":       {train.CodeConflict, 13, events.PullState{Mergeable: events.Conflicting}, flow.MergeOutcome{Reason: "conflict"}},
 		"a conflict of the first":        {train.CodeConflict, 12, green, flow.MergeOutcome{Reason: "conflict"}},
 		"a conflict with one before it":  {train.CodeConflict, 13, green, flow.MergeOutcome{}},
 		"refused, which has its outcome": {train.CodeRefused, 13, green, flow.MergeOutcome{}},
 	} {
 		c.want.Request, c.want.Pull, c.want.Head, c.want.BaseRef = 5, c.pull, headB, "main"
-		q := train.Decision{Code: c.code, Pull: c.pull, Head: headB, Reason: "why", Checks: []string{"verify"}}
+		q := train.Decision{Train: 3, Code: c.code, Pull: c.pull, Head: headB, Reason: "why", Checks: []string{"verify"}}
 		if got := d.outcomeOf(q, trainCar{Request: mergeRequest{Request: 5}}, c.state); !reflect.DeepEqual(got, c.want) {
 			t.Errorf("%s:\n%+v, want\n%+v", name, got, c.want)
 		}

@@ -98,8 +98,8 @@ The approved pull request is a draft, which GitHub does not merge. The dispatche
 
 The checks of the approved pull request were red, a fix session found nothing to change, and they are red again. Only for items on `default` ([when it happens](flow.md#red-checks-a-fix-leaves-red)).
 
-- The reason says: `the merge was refused: checks_failed: the checks of <commit> are still red after a fix session without a new commit`, the names of the red checks, and what the session said.
-- What to do: read what the session said and the log of the checks. Repair the branch, or what the checks need outside of it, such as a secret, a service or the base, and run them again. Then [give the item back](#repair-the-branch-and-give-the-item-back), which reviews the head in full, or merge it yourself once the checks are green.
+- The reason says: `the merge was refused: checks_failed: the checks of <commit> are still red after a fix session without a new commit`, the names of the red checks, after a red [merge train](flow.md#merge-train) the address of its run, and what the session said.
+- What to do: read what the session said and the log of the checks. After a red train that is the log of the run the reason names; the checks of the pull request may be green. Repair the branch, or what the checks need outside of it, such as a secret, a service or the base, and run them again. Then [give the item back](#repair-the-branch-and-give-the-item-back), which reviews the head in full, or merge it yourself once the checks are green.
 
 ### `merge_failed`
 
