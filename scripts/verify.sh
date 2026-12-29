@@ -38,6 +38,8 @@
 #        verify.sh [--part <part>] --plan <file>
 #                                       what the selection in <file> names, so that the
 #                                       parts of one run in CI share one selection
+#        verify.sh --vulnerabilities    govulncheck alone: what CI runs for a release
+#                                       whose tree was tested before
 # One run at a time on a machine: after the selection, and before the first
 # install, lint, build or test, a run waits for the turn of the gate (scripts/turn),
 # says for whom and then goes on by itself. PARTITION_GATE_TURN_FILE names another
@@ -51,12 +53,17 @@ parts=(dispatcher flow cmd containers rest)
 usage() {
 	echo "usage: verify.sh [--part $(IFS='|' && echo "${parts[*]}")] [--changed [--local | --pull | --light] [<base>] | --plan <file>]" >&2
 	echo "       verify.sh --parts <file> --changed [--pull | --light] [<base>]" >&2
+	echo "       verify.sh --vulnerabilities" >&2
 	exit 2
 }
-changed=0 base='' narrower=() part='' parts_to='' plan_from=''
+changed=0 base='' narrower=() part='' parts_to='' plan_from='' vulnerabilities=0
 # For those who wait for the turn of this run.
 arguments=$*
-if [[ "${1:-}" == --part ]]; then
+if [[ "${1:-}" == --vulnerabilities ]]; then
+	[[ $# -eq 1 ]] || usage
+	vulnerabilities=1
+	shift
+elif [[ "${1:-}" == --part ]]; then
 	# A name that is not known would run nothing and pass.
 	for known in "${parts[@]}"; do
 		if [[ "${2:-}" == "$known" ]]; then part=$known; fi
@@ -201,6 +208,30 @@ turn=${PARTITION_GATE_TURN_FILE:-/tmp/partition-gate.lock}
 exec 8<"$turn"
 go run ./scripts/turn -gate "$turn" "verify.sh${arguments:+ $arguments}, process $$ in $PWD" <&8
 
+# A known vulnerability the code reaches stops a release. -show verbose also prints
+# those the code does not reach; they do not fail it. It ends with 3 for a reached one.
+check_vulnerabilities() {
+	local status=0 report
+	report=$(go tool -modfile=tools/go.mod govulncheck -show verbose ./... 2>&1) || status=$?
+	printf '%s\n' "$report"
+	if ((status == 3)); then
+		echo "verify: govulncheck: the code reaches a known vulnerability (above)" >&2
+		exit 1
+	elif ((status != 0)); then
+		case $report in
+		*'fetching vulnerabilities'* | *'creating client'*)
+			echo "verify: govulncheck could not load its vulnerability database, so the module is not checked" >&2
+			;;
+		*) echo "verify: govulncheck failed with status $status, so the module is not checked" >&2 ;;
+		esac
+		exit 1
+	fi
+}
+if ((vulnerabilities)); then
+	check_vulnerabilities
+	exit 0
+fi
+
 # The web app first: the Go tests then run with the app embedded.
 if [[ "$web" != none ]]; then
 	if command -v node >/dev/null 2>&1 && command -v npm >/dev/null 2>&1; then
@@ -237,26 +268,8 @@ if [[ -z "$part" || "$part" == rest ]]; then
 	((!light)) || go build ./...
 	# What vet does not report, with a baseline that only shrinks (docs/gate.md).
 	go run ./scripts/lint
-	# A known vulnerability the code reaches stops a release. Only with everything selected,
-	# as one can appear without any change. -show verbose also prints those the code does
-	# not reach; they do not fail it. It ends with 3 for a reached one.
-	if ((all)); then
-		status=0
-		report=$(go tool -modfile=tools/go.mod govulncheck -show verbose ./... 2>&1) || status=$?
-		printf '%s\n' "$report"
-		if ((status == 3)); then
-			echo "verify: govulncheck: the code reaches a known vulnerability (above)" >&2
-			exit 1
-		elif ((status != 0)); then
-			case $report in
-			*'fetching vulnerabilities'* | *'creating client'*)
-				echo "verify: govulncheck could not load its vulnerability database, so the module is not checked" >&2
-				;;
-			*) echo "verify: govulncheck failed with status $status, so the module is not checked" >&2 ;;
-			esac
-			exit 1
-		fi
-	fi
+	# Only with everything selected, as a vulnerability can appear without any change.
+	((!all)) || check_vulnerabilities
 fi
 
 listed=''

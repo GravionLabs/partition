@@ -17,6 +17,7 @@ const manual: Record<string, { section: string; pictures: string[] }> = {
   intake: { section: 'The intake', pictures: ['intake'] },
   items: { section: 'All items', pictures: ['items'] },
   releases: { section: 'The releases', pictures: ['releases'] },
+  'releases/all': { section: 'All releases', pictures: ['all-releases'] },
   flows: { section: 'The flows', pictures: ['flow-list'] },
   flowPage: { section: 'The flows', pictures: ['flows'] },
   dashboard: { section: 'The dashboard', pictures: ['dashboard'] },

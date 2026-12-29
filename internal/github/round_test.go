@@ -295,7 +295,7 @@ func TestAReadAtOnceNeverRunsBesideARound(t *testing.T) {
 	}
 	cancel()
 	<-done
-	// The handler of a canceled call may still be running.
+	// The fake may still answer a call that the end of the run gave up.
 	mu.Lock()
 	defer mu.Unlock()
 	if lists != 2 || most != 1 {

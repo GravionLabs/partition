@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { HxTag } from '@gravionlabs/helix-ui';
 import type { ReadReportRelease } from '../data/read';
@@ -9,7 +9,10 @@ import { span } from '../room/time';
 import { FigureSection } from './figure-section';
 import type { Figure } from './quality';
 
-/** The figures of the releases that ended in the period, and these releases. */
+/** How many releases the dashboard lists; the table of all releases has the others. */
+const shown = 3;
+
+/** The figures of the releases that ended in the period, and the last ones of these releases. */
 @Component({
   selector: 'app-release-section',
   imports: [Ago, FigureSection, HxTag, RouterLink],
@@ -43,6 +46,9 @@ import type { Figure } from './quality';
     a {
       color: var(--h-primary-color);
     }
+    .all {
+      margin: 0;
+    }
   `,
   template: `
     @if (releases().ended.length) {
@@ -51,8 +57,8 @@ import type { Figure } from './quality';
         [figures]="releases().figures"
         [details]="details()"
       />
-      <ul aria-label="Releases that ended in the period, the newest first">
-        @for (release of releases().ended; track release.repo + '#' + release.number) {
+      <ul aria-label="The releases that ended last, the newest first">
+        @for (release of newest(); track release.repo + '#' + release.number) {
           @let how = outcomeOf(release.step);
           <li>
             <hx-tag [severity]="how.severity" [icon]="how.icon" [value]="how.value" />
@@ -78,6 +84,15 @@ import type { Figure } from './quality';
       <h2>Releases</h2>
       <p>No release ended in these {{ count(days()) }} days.</p>
     }
+    <p class="all">
+      <a
+        routerLink="/releases/all"
+        [queryParams]="allParams()"
+        queryParamsHandling="replace"
+        >All {{ count(releases().ended.length) }}
+        {{ releases().ended.length === 1 ? 'release' : 'releases' }}</a
+      >
+    </p>
   `,
 })
 export class ReleaseSection {
@@ -85,6 +100,18 @@ export class ReleaseSection {
   readonly days = input.required<number>();
   readonly details = input.required<boolean>();
   readonly now = input.required<number>();
+  /** The repository of the dashboard, `''` for all. */
+  readonly repo = input.required<string>();
+  /** The releases that ended last; as sent they are in the order of their start. */
+  protected readonly newest = computed(() =>
+    [...this.releases().ended]
+      .sort((a, b) => Date.parse(b.ended_at) - Date.parse(a.ended_at) || b.number - a.number)
+      .slice(0, shown),
+  );
+  protected readonly allParams = computed(() => ({
+    days: this.days(),
+    ...(this.repo() && { repo: this.repo() }),
+  }));
   protected readonly outcomeOf = outcome;
   protected readonly count = number;
   protected readonly duration = (r: ReadReportRelease) => span(0, r.duration_seconds * 1000);

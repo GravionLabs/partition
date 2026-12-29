@@ -158,11 +158,13 @@ export class Grid<T extends object = object> extends GridView {
     equals: () => false,
   };
   protected readonly definitions = computed<ColDef<T>[]>(() => [
-    ...this.columns().map(({ field, flex, minWidth, sortable = true }) => ({
+    ...this.columns().map(({ field, flex, minWidth, sortable = true, compare: own }) => ({
       colId: field,
       field: field as ColDef<T>['field'],
-      comparator: (a: unknown, b: unknown, _: unknown, __: unknown, descending: boolean) =>
-        compare(a, b, descending),
+      comparator:
+        own ??
+        ((a: unknown, b: unknown, _: unknown, __: unknown, descending: boolean) =>
+          compare(a, b, descending)),
       flex,
       minWidth,
       sortable,

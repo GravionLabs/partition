@@ -82,6 +82,12 @@ export const routes: Routes = [
         title: 'Releases',
       },
       {
+        path: 'releases/all',
+        loadComponent: () =>
+          import('./releases/all-releases-page').then((m) => m.AllReleasesPage),
+        title: 'All releases',
+      },
+      {
         path: 'flows',
         loadComponent: () => import('./flows/flows-page').then((m) => m.FlowsPage),
         title: 'Flows',

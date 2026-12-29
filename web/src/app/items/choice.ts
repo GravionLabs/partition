@@ -77,10 +77,14 @@ export function readChoice(query: ParamMap): Choice {
   };
 }
 
+/** Names of `/items` that the table of all releases uses for its own outcome and order. */
+const releaseTable = ['outcome', 'sort', 'dir'];
+
 /**
  * Links keep the address parameters (app.config.ts): those of `/items` are dropped elsewhere, and
  * the choice on the page of a flow when it is left. `step` is one of both: it stays on the page of a
- * flow, unless it comes from `/items`. Back and forward take an address as it was.
+ * flow, unless it comes from `/items`. The table of all releases keeps its outcome and order,
+ * unless they come from `/items`, and takes none to it. Back and forward take an address as it was.
  */
 export const dropItemsChoice: CanActivateChildFn = (_, state) => {
   const router = inject(Router);
@@ -90,8 +94,18 @@ export const dropItemsChoice: CanActivateChildFn = (_, state) => {
   const items = /^\/items([?#;]|$)/;
   const url = router.parseUrl(state.url);
   let dropped: string[];
+  const releases = /^\/releases\/all([?#;]|$)/;
   if (items.test(state.url)) {
-    dropped = isFlowPage(router.url) ? choiceParams : [];
+    dropped = isFlowPage(router.url)
+      ? choiceParams
+      : releases.test(router.url)
+        ? releaseTable
+        : [];
+  } else if (releases.test(state.url)) {
+    const fromItems = items.test(router.url);
+    dropped = [...own, ...choiceParams].filter(
+      (name) => fromItems || !releaseTable.includes(name),
+    );
   } else if (isFlowPage(state.url)) {
     dropped = items.test(router.url)
       ? [...own, ...choiceParams]

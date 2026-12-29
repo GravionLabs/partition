@@ -295,10 +295,14 @@ func TestTheCheckVerifyIsGreenOnlyForGreenParts(t *testing.T) {
 	if gate.Strategy.FailFast == nil || *gate.Strategy.FailFast || gate.Strategy.Matrix.Part == "" {
 		t.Errorf("the parts: %+v", gate.Strategy)
 	}
-	if needs, ok := verify.Needs.([]any); !ok || !slices.Equal(needs, []any{"select", "gate"}) || verify.If != "${{ (!cancelled() && needs.select.outputs.train != 'step') || github.event_name != 'push' || github.ref != 'refs/heads/release/next' }}" || len(verify.Steps) != 1 {
+	if needs, ok := verify.Needs.([]any); !ok || !slices.Equal(needs, []any{"select", "gate", "vulnerabilities"}) || verify.If != "${{ (!cancelled() && needs.select.outputs.train != 'step') || github.event_name != 'push' || github.ref != 'refs/heads/release/next' }}" {
 		t.Fatalf("verify: needs %v, if %q, %d steps", verify.Needs, verify.If, len(verify.Steps))
 	}
-	step := verify.Steps[0]
+	// The steps around it only say what the run tested (releasetested_test.go).
+	step := verify.Steps[1]
+	if step.Name != "Result of the parts" || step.If != "" {
+		t.Fatalf("verify: the step %q if %q", step.Name, step.If)
+	}
 	if step.Env["SELECT"] != "${{ needs.select.result }}" || step.Env["GATE"] != "${{ needs.gate.result }}" || step.Shell != "bash" ||
 		step.Env["TRAIN"] != "${{ needs.select.outputs.train }}" || step.Env["RUN"] != "${{ needs.select.outputs.train_run }}" {
 		t.Errorf("verify: %v, shell %q", step.Env, step.Shell)
