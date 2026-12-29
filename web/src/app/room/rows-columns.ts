@@ -12,12 +12,13 @@ export const columnStyles = `
     /*
      * The title has three fifths of what 24.25rem and six gaps leave: the fixed columns, and 7rem
      * for the repository. What the repository takes above those 7rem, the reason gives. At its
-     * narrowest the repository still holds a name of 24 letters; its owner is cut off first.
+     * narrowest the repository still holds a name of 24 letters, also in a wide font such as DejaVu
+     * Sans; its owner is cut off first.
      */
     :host(.lines.repos) li {
       grid-template-columns:
         [c-number] 3rem [c-title] calc((100% - 24.25rem - 6 * var(--h-space-2)) * 0.6)
-        [c-repo] clamp(10.5rem, 22%, 14rem)
+        [c-repo] clamp(11rem, 22%, 14rem)
         [c-tag] 7.5rem [c-line] minmax(0, 1fr) [c-age] 4.75rem [c-end] 2rem;
     }
     :host(.lines) a.hx-list-row {
