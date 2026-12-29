@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { published } from '../pictures.mjs';
+import { manualPages, manualText } from './manual-pages';
 
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8');
 
@@ -21,7 +22,19 @@ const manual: Record<string, { section: string; pictures: string[] }> = {
   flows: { section: 'The flows', pictures: ['flow-list'] },
   flowPage: { section: 'The flows', pictures: ['flows'] },
   dashboard: { section: 'The dashboard', pictures: ['dashboard'] },
-  settingsPages: { section: 'Settings', pictures: ['settings', 'settings-workers', 'settings-worker'] },
+  settingsPages: {
+    section: 'Settings',
+    pictures: [
+      'settings',
+      'settings-workers',
+      'settings-worker',
+      'settings-labels',
+      'settings-cost-limit',
+      'settings-flows',
+      'settings-tasks',
+      'settings-prompts',
+    ],
+  },
   'items/:owner/:name/:number': { section: 'The page of an item', pictures: ['item-handed-over'] },
 };
 
@@ -62,11 +75,21 @@ function missing(source: string, markdown: string) {
 
 describe('the manual of the web app', () => {
   const source = read('../../web/src/app/app.routes.ts');
-  const markdown = read('../../docs/web-app.md');
+  const markdown = manualText();
 
   it('has a section with a light picture, its dark one and a text for each page of the app', () => {
     expect(routes(source)).toEqual(expect.arrayContaining(Object.keys(manual)));
     expect(missing(source, markdown)).toEqual([]);
+  });
+
+  it('is read with all of its pages', () => {
+    expect(manualPages).toEqual([
+      'web-app-control-room.md',
+      'web-app-dashboard.md',
+      'web-app-items.md',
+      'web-app-settings.md',
+      'web-app.md',
+    ]);
   });
 
   it('is held to a page that is added, and to one that loses its picture, its text or its dark one', () => {

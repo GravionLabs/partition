@@ -24,7 +24,7 @@ export const sequenceWithin = 1500;
 
 /**
  * The palette that jumps to an item, a page, a worker, the settings of a repository or a control of
- * the page, the list of the shortcuts, and the shortcuts themselves (docs/web-app.md, "Keyboard").
+ * the page, the list of the shortcuts, and the shortcuts themselves (docs/web-app.md, "Search and keyboard shortcuts").
  * It only navigates and moves the focus: it writes nothing.
  */
 @Component({

@@ -1,6 +1,6 @@
 /**
  * What the board shows, decided from the state alone: its columns, the state of each card, their
- * order, the numbers of a header and the line of a card (docs/web-app.md, "The board").
+ * order, the numbers of a header and the line of a card (docs/web-app-control-room.md, "The board").
  */
 import type { ReadFlows, ReadItem, ReadState } from '../data/read';
 import { flowVersion } from '../data/flow-version';
