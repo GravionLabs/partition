@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import { manualText } from './manual-pages';
 
 /**
  * The words the manual of the web app puts in bold that no source of the app writes as a text of
@@ -91,7 +92,7 @@ function wrong(sources: string, markdown: string, listed = noText) {
 
 describe('the words in bold of the manual of the web app', () => {
   const sources = appTexts();
-  const markdown = readFileSync(new URL('../../docs/web-app.md', import.meta.url), 'utf8');
+  const markdown = manualText();
 
   it('are texts of the app, so that the manual follows when the app renames one', () => {
     expect(boldWords(markdown).length).toBeGreaterThan(100);

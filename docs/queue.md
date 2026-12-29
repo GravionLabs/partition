@@ -33,7 +33,7 @@ While everything is paused (for new items only, [see below](#pause-new-items-onl
 
 A merge call that was already on its way to GitHub when the pause began still ends.
 
-A pause lasts until its `unpause`, also over a restart of the dispatcher. [`partition status`](watching.md#read-the-state) shows it with its kind, its reason, since when and who asked, and a waiting job names `paused` as its reason. The web app [shows it on every page, and sets and lifts it](web-app.md#pause-and-unpause-in-the-web-app). A second `pause` or `unpause` changes nothing, except that a pause of everything replaces one of [new items](#pause-new-items-only); a new reason needs `unpause` first. The instance and each repository have their own pause: `partition unpause` without `--repo` ends the one of the instance only, and names the repositories that stay paused.
+A pause lasts until its `unpause`, also over a restart of the dispatcher. [`partition status`](watching.md#read-the-state) shows it with its kind, its reason, since when and who asked, and a waiting job names `paused` as its reason. The web app [shows it on every page, and sets and lifts it](web-app-items.md#pause-and-unpause-in-the-web-app). A second `pause` or `unpause` changes nothing, except that a pause of everything replaces one of [new items](#pause-new-items-only); a new reason needs `unpause` first. The instance and each repository have their own pause: `partition unpause` without `--repo` ends the one of the instance only, and names the repositories that stay paused.
 
 ### Pause new items only
 
@@ -58,7 +58,7 @@ partition priority owner/repo#12 normal
 partition priority
 ```
 
-The [web app](web-app.md#priority-in-the-web-app) sets it too. It counts from the next claim on, without a restart, for an item, for an issue that waits for a blocker and for one that is not accepted yet; the command says which of the last two it is. It changes the order only: no running session is stopped, and tags, slots, limits, pauses and the cost limit hold as before.
+The [web app](web-app-items.md#priority-in-the-web-app) sets it too. It counts from the next claim on, without a restart, for an item, for an issue that waits for a blocker and for one that is not accepted yet; the command says which of the last two it is. It changes the order only: no running session is stopped, and tags, slots, limits, pauses and the cost limit hold as before.
 
 A worker takes waiting jobs in this order:
 

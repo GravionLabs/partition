@@ -55,7 +55,7 @@ For one added by mistake or no longer wanted ([repositories and labels](https://
 partition settings repo remove <owner/repo> --by <user>
 ```
 
-A refusal names what is open. The history stays. An admin can also add and remove repositories in the [web app](https://github.com/GravionLabs/partition/blob/main/docs/web-app.md#repositories).
+A refusal names what is open. The history stays. An admin can also add and remove repositories in the [web app](https://github.com/GravionLabs/partition/blob/main/docs/web-app-settings.md#repositories).
 
 ## Link a GitHub login
 

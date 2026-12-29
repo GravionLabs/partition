@@ -113,7 +113,7 @@ With at least one target the report begins with a table of the targets, and in J
 - `too_few_items`: for the three figures of items, when fewer than 10 items were merged in the period, by partition or by hand, the limit of a [comparison](#compare-two-periods).
 - `no_data`: the figure has no value; it is neither met nor missed.
 
-The targets are of the instance. With `--repo` the figure of that repository is held against them; with `--compare` each period has its own `targets`, shown beside each other. [`GET /v1/report`](read.md#report-of-a-period) sends the same, which the [dashboard](web-app.md#the-dashboard) shows. A missed target starts, stops and changes nothing.
+The targets are of the instance. With `--repo` the figure of that repository is held against them; with `--compare` each period has its own `targets`, shown beside each other. [`GET /v1/report`](read.md#report-of-a-period) sends the same, which the [dashboard](web-app-dashboard.md#the-dashboard) shows. A missed target starts, stops and changes nothing.
 
 ### By flow version or model
 

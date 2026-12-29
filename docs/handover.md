@@ -8,14 +8,14 @@ The pull request passed its review and its checks. The dispatcher still does not
 
 ### Where you see it
 
-- **The control room** of the [web app](web-app.md#the-control-room) lists it first, under **Needs you**, with a short sentence; **more** opens the reason ([a handover in the web app](web-app.md#a-handover-in-the-web-app)).
+- **The control room** of the [web app](web-app-control-room.md#the-control-room) lists it first, under **Needs you**, with a short sentence; **more** opens the reason ([a handover in the web app](web-app-control-room.md#a-handover-in-the-web-app)).
 - **`partition status`** lists it under **Handed over**, with the reason and the title ([read the state](watching.md#read-the-state)).
 - **On GitHub** the issue has the label `agent:handover` and a comment that starts with `Handed over to a person by the partition dispatcher:` and gives the reason.
 - **A notification**, when you [set one up](watching.md#notifications): `partition: handover acme/mobile#44` with the link to the issue. It does not carry the reason.
 
 ### Read the reason and the timeline
 
-Open the item in the web app. Its actions are in the header of the page, and the main one is [the step that solves the handover](web-app.md#the-action-of-a-handover), here **Review and merge #n**; **Open in poimen** and **Give back to partition** stand beside it. A short sentence, with the reason behind **more**, stands below the tags and figures of the item, and below it the [timeline](web-app.md#the-page-of-an-item), the newest entry first: who implemented it, what the review said, and the handover, whose details hold that the merge was asked for and refused. A session shows its outcome, one line and its summary; its [**Details**](web-app.md#the-page-of-an-item) hold the criteria and notes of a review.
+Open the item in the web app. Its actions are in the header of the page, and the main one is [the step that solves the handover](web-app-control-room.md#the-action-of-a-handover), here **Review and merge #n**; **Open in poimen** and **Give back to partition** stand beside it. A short sentence, with the reason behind **more**, stands below the tags and figures of the item, and below it the [timeline](web-app-items.md#the-page-of-an-item), the newest entry first: who implemented it, what the review said, and the handover, whose details hold that the merge was asked for and refused. A session shows its outcome, one line and its summary; its [**Details**](web-app-items.md#the-page-of-an-item) hold the criteria and notes of a review.
 
 ![The page of the handed-over item acme/mobile #44 in the step handover: its header has the way back to the control room, the main action Review and merge #205, then Open in poimen, Give back to partition and Open issue; below are tags for repository, step, flow, priority and sessions used, figures, the choice of the priority and a box "Needs you" that says that only a person may merge a change to workflow files, above a timeline under a day heading with one entry for the handover with its details, the review session tagged Approved, with a line that counts its criteria and notes, its summary and Details, and the implement session tagged Succeeded, closed in the same way.](https://gravionlabs.github.io/partition/pictures/item-handed-over-light.png)
 
@@ -54,7 +54,7 @@ When the change needs work, not your judgment: repair it on the branch of its pu
 partition item resume <user> <owner/repo#n>
 ```
 
-Or use the button **Give back to partition** in the header of the page of the item or in its row under **Needs you** in the web app ([give back in the web app](web-app.md#give-back-to-partition)). The dispatcher reviews the current head in full and **merges it when the review approves**, with a new budget. Without an open pull request it implements again. You can also repair the branch and merge it yourself. Not every item can be given back, see [give a handed-over item back](items.md#give-a-handed-over-item-back). An item whose issue was taken back is accepted again instead: a new [ready mark](items.md#mark-an-issue-as-ready) after a changed text, or the accept label set again. Repair the branch before that.
+Or use the button **Give back to partition** in the header of the page of the item or in its row under **Needs you** in the web app ([give back in the web app](web-app-items.md#give-back-to-partition)). The dispatcher reviews the current head in full and **merges it when the review approves**, with a new budget. Without an open pull request it implements again. You can also repair the branch and merge it yourself. Not every item can be given back, see [give a handed-over item back](items.md#give-a-handed-over-item-back). An item whose issue was taken back is accepted again instead: a new [ready mark](items.md#mark-an-issue-as-ready) after a changed text, or the accept label set again. Repair the branch before that.
 
 ### Take over an item in work
 
@@ -66,7 +66,7 @@ When the change is not wanted: close the issue. The item ends as `closed`, the l
 
 ## Reasons by code
 
-The web app offers for each code [the step that solves it](web-app.md#the-action-of-a-handover). The reason of a handover is a sentence of the dispatcher. Beside it every handover carries a code, which names the kind of the reason; the event `tracker.write` holds it as `code` ([events](events.md#merges-and-writes)). The web app shows one short sentence per code, with the reason behind **more**. The comment on the issue and `partition status` show the reason only, and a handover recorded before there were codes has none. Find the sentence in a section below; `<n>` and `<commit>` stand for what yours names. When each one happens is in [the default flow](flow.md#the-default-flow) and [repair sessions](flow.md#repair-sessions).
+The web app offers for each code [the step that solves it](web-app-control-room.md#the-action-of-a-handover). The reason of a handover is a sentence of the dispatcher. Beside it every handover carries a code, which names the kind of the reason; the event `tracker.write` holds it as `code` ([events](events.md#merges-and-writes)). The web app shows one short sentence per code, with the reason behind **more**. The comment on the issue and `partition status` show the reason only, and a handover recorded before there were codes has none. Find the sentence in a section below; `<n>` and `<commit>` stand for what yours names. When each one happens is in [the default flow](flow.md#the-default-flow) and [repair sessions](flow.md#repair-sessions).
 
 A reason may go on after a semicolon or colon with what a repair session found or the last failed session: the code is that of its start. After a repair session that ended without a verdict, the code is that of the disturbance it looked at, such as `merge_failed`.
 

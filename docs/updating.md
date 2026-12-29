@@ -166,7 +166,7 @@ After a stop no further worker is asked, and those that have the version keep it
 
 ### Update the workers in the web app
 
-Once the dispatcher has the new version, by `partition update --restart dispatcher.pid` or by hand, `partition-admin` can start step 3 on the page **Workers** with [**Update the workers**](web-app.md#update-the-workers), without a shell on `server`. It asks for the version the dispatcher runs and for no other, and everything above holds for it: the order, the stop and which workers are passed over. While an [update of partition](#update-partition-in-the-web-app) goes on it is refused, as that one asks the workers itself.
+Once the dispatcher has the new version, by `partition update --restart dispatcher.pid` or by hand, `partition-admin` can start step 3 on the page **Workers** with [**Update the workers**](web-app-control-room.md#update-the-workers), without a shell on `server`. It asks for the version the dispatcher runs and for no other, and everything above holds for it: the order, the stop and which workers are passed over. While an [update of partition](#update-partition-in-the-web-app) goes on it is refused, as that one asks the workers itself.
 
 ### Update partition in the web app
 
@@ -275,7 +275,7 @@ partition token revoke alice laptop
 
 Commits a session had not pushed stay on the old machine, on [kept branches](worker.md#kept-branches). Do not run two workers with one token: the dispatcher takes them for one.
 
-An admin does the same in the [web app](web-app.md#add-and-remove-workers).
+An admin does the same in the [web app](web-app-settings.md#add-and-remove-workers).
 
 `token create` with the name of an existing worker replaces its token. The running worker is refused at its next request: it drops its sessions without reporting them, and ends.
 

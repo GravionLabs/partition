@@ -27,7 +27,7 @@ const waiting = (state: ReadState) => needsYou(state, '', Date.parse(state.read_
 
 /**
  * Follows the new rows of "Needs you": unfolds its list, and tells a person through
- * the browser while the page is hidden (docs/web-app.md, "Web app").
+ * the browser while the page is hidden (docs/web-app-control-room.md, "Notifications of the browser").
  */
 @Injectable({ providedIn: 'root' })
 export class Notifications {

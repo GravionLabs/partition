@@ -569,7 +569,7 @@ A refusal changes nothing:
 
 ### Limits
 
-`GET /v1/limits` on the web listener says what the pages [Flows and Tasks and backup](web-app.md#flows-tasks-and-backup) show, to a person with the role `partition-operator` or `partition-admin`; without one it answers 403 `no_right`. Its shape is [`read-limits.schema.json`](../schema/protocol/read-limits.schema.json). `policies` are those of `flows` in `partition.yaml`, `tasks` the kinds of task and `backup` the times of the backup. Each has the `name` of its setting, the `revision` and `value` that `POST /v1/settings` takes, and `keys`: every key that can be set, with its `default`, empty when nothing holds without it, and, when it is set, `by` and `at` of the change that set it, not of a change of another key. A key that is `unused` is set in the store and not known by the flow of the policy. `may_change` says that the person is an admin. `backup_command` says whether the dispatcher has a `backup.command`, and is absent before one said so.
+`GET /v1/limits` on the web listener says what the pages [Flows and Tasks and backup](web-app-settings.md#flows-tasks-and-backup) show, to a person with the role `partition-operator` or `partition-admin`; without one it answers 403 `no_right`. Its shape is [`read-limits.schema.json`](../schema/protocol/read-limits.schema.json). `policies` are those of `flows` in `partition.yaml`, `tasks` the kinds of task and `backup` the times of the backup. Each has the `name` of its setting, the `revision` and `value` that `POST /v1/settings` takes, and `keys`: every key that can be set, with its `default`, empty when nothing holds without it, and, when it is set, `by` and `at` of the change that set it, not of a change of another key. A key that is `unused` is set in the store and not known by the flow of the policy. `may_change` says that the person is an admin. `backup_command` says whether the dispatcher has a `backup.command`, and is absent before one said so.
 
 ## Read and change prompts
 
@@ -657,7 +657,7 @@ The two events belong to no item, so only a token with `--all` gets them on the 
 
 `untold_releases` of the state lists the open release pull requests of the reader's repositories that [need a person](flow.md#a-conflicting-release-pull-request) and on which GitHub [refuses the comment](github-app.md#the-comment-on-a-release-pull-request) that says so. A reader sees those of the repositories of its user, with `--all` every one. Each has `repo`, `pull`, `text` (what the comment would have said), `code` (`forbidden` or `not_found`), `reason` (the sentence of the code) and `since`, when partition stopped to try. A pull request is listed once, with its newest comment, and leaves the list when it is merged, closed or clean again. The field is left out when there is none, and by a dispatcher of an older version of partition.
 
-`partition status` lists them too, the tool `state` of [`partition mcp`](watching.md#ask-from-a-coding-agent) has them under `needs_person`, and the web app under [Needs you](web-app.md#what-needs-you).
+`partition status` lists them too, the tool `state` of [`partition mcp`](watching.md#ask-from-a-coding-agent) has them under `needs_person`, and the web app under [Needs you](web-app-control-room.md#what-needs-you).
 
 ## Merge trains
 

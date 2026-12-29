@@ -21,10 +21,10 @@ func TestTheWebAppHasOneDefaultPort(t *testing.T) {
 		`|https://<server name>:(\d+)/(?:items/|` + "`" + `, the address of)` +
 		`|PARTITION_WEB_PORT=(\d+)`)
 	count := 0
-	for _, path := range []string{
+	for _, path := range append([]string{
 		"../deploy/compose.dispatcher.web.yaml", "../deploy/compose.demo.yaml",
-		"../deploy/.env.example", "../deploy/service.env.example", "running.md", "services.md", "container.md", "web-setup.md", "web-app.md",
-	} {
+		"../deploy/.env.example", "../deploy/service.env.example", "running.md", "services.md", "container.md", "web-setup.md",
+	}, manualPages(t)...) {
 		for _, m := range named.FindAllStringSubmatch(read(t, path), -1) {
 			// The guide says how to keep the port the default was before.
 			if m[4] == "8444" && path == "container.md" {

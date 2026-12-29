@@ -1,6 +1,9 @@
 import type { ReadTotals } from '../data/read';
 
-/** The three times of a delivery, as both pages name them (docs/web-app.md). */
+/**
+ * The three times of a delivery, as both pages name them
+ * (docs/web-app-control-room.md, "The times of a delivery").
+ */
 export const timeNames = {
   lead: 'Lead time',
   wait: 'Wait time',

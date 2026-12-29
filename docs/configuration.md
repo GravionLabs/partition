@@ -313,7 +313,7 @@ The order of the steps belongs to the flow. An item accepted before its `item.ac
 
 ### Prompts in the web app
 
-A prompt is changed on the page [**Prompts**](web-app.md#prompts) of the web app, without a restart and for the whole instance; a stored one takes precedence over `prompt` of `flows` and `tasks` and over the default. The two keys still work in this release, and a later one no longer reads them. While the file has one, the dispatcher warns at its start, as `partition config check` does, with the key and the name of the prompt. To move a text, store it under that name and take the key out. The keys of two policies with different texts for one role have no such place: a stored prompt holds for both.
+A prompt is changed on the page [**Prompts**](web-app-settings.md#prompts) of the web app, without a restart and for the whole instance; a stored one takes precedence over `prompt` of `flows` and `tasks` and over the default. The two keys still work in this release, and a later one no longer reads them. While the file has one, the dispatcher warns at its start, as `partition config check` does, with the key and the name of the prompt. To move a text, store it under that name and take the key out. The keys of two policies with different texts for one role have no such place: a stored prompt holds for both.
 
 ## Backup
 
@@ -343,7 +343,7 @@ partition settings backup --default at,time_zone --by alice
 | `time_zone` | `--time-zone` | none | the IANA name of the zone of `at`, such as `Europe/Berlin`, required with it; `Local` is refused |
 | `warn_after` | `--warn-after` | none | a duration such as `26h`: the age of the last good backup above which the [state](read.md#backups) and `partition status` warn |
 
-A change holds for the next backup. Without `backup.command` in the file of the dispatcher no backup runs, and `partition settings backup` says so. An admin changes them in the [web app](web-app.md#flows-tasks-and-backup) too. A file that still has one of these three keys below `backup` is refused; [take them over](updating.md#take-the-settings-over-into-the-store).
+A change holds for the next backup. Without `backup.command` in the file of the dispatcher no backup runs, and `partition settings backup` says so. An admin changes them in the [web app](web-app-settings.md#flows-tasks-and-backup) too. A file that still has one of these three keys below `backup` is refused; [take them over](updating.md#take-the-settings-over-into-the-store).
 
 **Keeping and removing old dumps is the business of the command;** partition removes none. The command above writes a dated file with mode 0600, gives it its name only when the dump is whole, and keeps the newest 7.
 
@@ -384,7 +384,7 @@ partition settings flow standard --budget 8 --tier review=strong --by alice
 partition settings flow standard --default budget,roles.review.tier --by alice
 ```
 
-Without a flag the command prints every key with its value and `default` or who set it; `partition settings show` does that for every policy the store holds a limit of. An admin changes them in the [web app](web-app.md#flows-tasks-and-backup) too.
+Without a flag the command prints every key with its value and `default` or who set it; `partition settings show` does that for every policy the store holds a limit of. An admin changes them in the [web app](web-app-settings.md#flows-tasks-and-backup) too.
 
 | Key of the setting | Flag | Default | What it does |
 | :-- | :-- | :-- | :-- |
@@ -476,7 +476,7 @@ partition settings worker alice laptop --from worker.yaml --by alice  # take the
 
 `--from` reads a whole `worker.yaml` and adds the [keys that moved](worker.md#keys-that-moved) for which the store has neither a value of the worker nor a default ([take the settings of a worker over](updating.md#take-the-settings-of-a-worker-over)).
 
-The [web app](web-app.md#all-workers-and-the-settings-of-a-worker) shows and changes them too.
+The [web app](web-app-settings.md#all-workers-and-the-settings-of-a-worker) shows and changes them too.
 
 The file has any of these keys, and setting it replaces what was set before:
 
@@ -521,7 +521,7 @@ partition settings task observe --default run_cost_usd --by alice
 | `run_cost_usd` | `--run-cost-usd` | `5`; `25` for `project-review` and `breakdown` | the known cost of one run in a repository past which a start needs `--allow-cost` |
 | `week_cost_usd` | `--week-cost-usd` | `20`; `100` for `project-review` and `breakdown` | the same for the runs of 7 days |
 
-An admin changes them in the [web app](web-app.md#flows-tasks-and-backup) too. A change of `tier` and `budget` holds for the tasks started after it, a change of a cost limit for the next start. A file that still has one of these keys is refused; [take them over](updating.md#take-the-settings-over-into-the-store).
+An admin changes them in the [web app](web-app-settings.md#flows-tasks-and-backup) too. A change of `tier` and `budget` holds for the tasks started after it, a change of a cost limit for the next start. A file that still has one of these keys is refused; [take them over](updating.md#take-the-settings-over-into-the-store).
 
 The kinds `red-base`, `plan`, `breakdown`, `observe`, `learn`, `onboard`, `project-review`, `refine`, `refine-answers` and `sync` have the strong tier by default. The kinds [`project-review`](flow.md#reviewing-a-project) and [`breakdown`](flow.md#breaking-a-feature-down) have a budget of 5, as their result may go back once.
 

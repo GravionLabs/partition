@@ -554,7 +554,7 @@ _Avoid_: stage, step (of a flow)
 
 ### Details
 
-The details are what the cards of the dashboard say beyond name, value, change, small chart and link: what a figure counts, its reasons, kinds and parts, and for a time the change of the period against the days before; one switch shows them on all cards ([how](docs/web-app.md#the-dashboard)).
+The details are what the cards of the dashboard say beyond name, value, change, small chart and link: what a figure counts, its reasons, kinds and parts, and for a time the change of the period against the days before; one switch shows them on all cards ([how](docs/web-app-dashboard.md#the-dashboard)).
 
 Names: command line none; protocol none; labels none; web app "Details", the switch in the header of the dashboard.
 
@@ -562,7 +562,7 @@ _Avoid_: explanations, expert view
 
 ### Status
 
-The status is the judgment of the dashboard on the instance now: disturbed, needs attention, runs well or unknown ([how it is judged](docs/web-app.md#the-dashboard)).
+The status is the judgment of the dashboard on the instance now: disturbed, needs attention, runs well or unknown ([how it is judged](docs/web-app-dashboard.md#the-dashboard)).
 
 Names: command line none; protocol none, the web app works it out; labels none; web app "Status".
 
