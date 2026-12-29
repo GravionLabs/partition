@@ -57,7 +57,7 @@ partition keeps at most two versions of a flow, so an update can drop the versio
 ```sh
 docker compose --file deploy/compose.yaml exec -T postgres psql -U partition partition -c "
   SELECT repo, number, flow_name, flow_version, step FROM items
-  WHERE kind = 'issue' AND flow_name = 'default' AND flow_version < 18
+  WHERE kind = 'issue' AND flow_name = 'default' AND flow_version < 19
     AND step NOT IN ('new', 'merged', 'closed')
   ORDER BY repo, number"
 ```
