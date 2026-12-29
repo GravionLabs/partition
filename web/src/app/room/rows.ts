@@ -17,6 +17,7 @@ import { mayGiveBack } from '../item/give-back';
 import { PriorityChoice } from '../item/priority';
 import { RepoName } from './repo-name';
 import { Ago } from './ago';
+import { runningTag } from './board-view';
 import { handoverAction } from './handover-action';
 import { PriorityMark } from './priority-mark';
 import { More, Prose } from './reason';
@@ -279,6 +280,9 @@ import type { Row } from './view';
           <hx-tag class="paused" severity="warn" icon="pi pi-pause" value="Paused" />
         }
         <strong [title]="row.title">{{ row.title || 'No title' }}</strong>
+        @if (row.running) {
+          <span class="told">Running.</span>
+        }
         @if (row.under) {
           <span class="told">Waits for {{ row.under }}.</span>
         }
@@ -297,7 +301,7 @@ import type { Row } from './view';
           <hx-tag class="kind" severity="secondary" [value]="row.tag" />
         }
         @if (row.step; as step) {
-          <hx-tag class="step" severity="secondary" [icon]="step.icon" [value]="step.value" />
+          <hx-tag class="step" [severity]="row.running ? running.severity : 'secondary'" [icon]="row.running ? running.icon : step.icon" [value]="step.value" />
         }
         @if (lines()) {
           <span class="line" [title]="row.line">
@@ -489,6 +493,8 @@ export class Rows {
   protected readonly me = inject(Me);
   protected readonly mayGiveBack = mayGiveBack;
   protected readonly mayDismiss = mayDismiss;
+
+  protected readonly running = runningTag;
 
   /** The step that solves the handover of a row, from the table the page of the item reads. */
   protected action(item: ReadItem) {

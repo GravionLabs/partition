@@ -638,7 +638,7 @@ describe('the counts of the diagram of an item', () => {
 
   const word = (id: string) =>
     content(id).querySelector('.hx-flow-state')!.textContent!.trim().replace(/\s+/g, ' ');
-  const moving = () => content('review').querySelector('.running .pi-play');
+  const moving = () => content('review').querySelector('.running .pi-spinner.pi-spin');
   const name = () => node('review')!.getAttribute('aria-label');
   const send = async (event: ReadEvent) => {
     dispatcher.stream.send({ ...event });
