@@ -21,7 +21,7 @@ The two button rules do not read a bound `[variant]` or `[severity]`. An excepti
 
 | Use                      | Component                                                              | Rule of the app |
 | :----------------------- | :--------------------------------------------------------------------- | :-------------- |
-| A list of items          | `hx-list` with `hx-list-row` ([lists][lists])                          | A row that is an item opens its page. |
+| A list of items          | `hx-list` with `hx-list-row` ([lists][lists])                          | A row that is an item opens its page. In the control room [an entry is one line](#the-lists-of-the-control-room). |
 | A table of figures       | by default `app-grid` for a list of records; `table[hx-table]` for the values of a chart | A figure that is not known says so in words, never `0` or an empty cell. |
 | A list of records, whatever its length | by default `app-grid` (`web/src/app/grid/`): AG Grid (Community) with `helixGridTheme` of `@gravionlabs/helix-ag-grid` | [Below](#ag-grid-or-another-table). The list of items, the items of a period, the figures per repository, the repositories, the workers and all releases. |
 | A long text with a syntax, such as a prompt | `hx-code-editor` of `@gravionlabs/helix-code`, `hx-diff-view` for what changed | [Below](#an-editor-of-code). |
@@ -37,6 +37,15 @@ The two button rules do not read a bound `[variant]` or `[severity]`. An excepti
 [confirm]: https://github.com/GravionLabs/helix/blob/main/docs/styleguide/dialogs.md#confirmations
 [states]: https://github.com/GravionLabs/helix/blob/main/docs/styleguide/ux-rules.md#empty-and-error-states
 [loading]: https://github.com/GravionLabs/helix/blob/main/docs/styleguide/STYLEGUIDE.md#ux-rules
+
+## The lists of the control room
+
+**Running** and **Waiting** stay `hx-list` and do not become an `app-grid`, although they are lists of records: they are short, their order has a meaning, and the page **Items** sorts and filters.
+
+- Where there is room, an entry is one line in columns that both lists share. A title, repository or reason that does not fit ends in an ellipsis; `title` gives it to the pointer, and the focused row shows it whole.
+- In a narrow window an entry is a block: the title wraps, and the rest follows below.
+- What is changed seldom, such as the priority, is behind a **⋯** button that opens an `hx-menu`. What it says stays visible as a mark.
+- A row under **Needs you** has title and reason below each other, then repository, kind, age and the button that solves it. Its heading says what it holds, also folded.
 
 ## AG Grid or another table
 

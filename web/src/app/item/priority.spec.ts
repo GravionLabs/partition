@@ -321,29 +321,37 @@ describe('the priority of a blocked issue in the control room', () => {
     await render(state(16, { items: merged, blocked_issues: [blocked(2), blocked(3)] }), '/');
     expect(rows()).toEqual(['#2', '#3']);
 
-    const second = () =>
-      [...element.querySelectorAll('app-priority')].find((p) =>
-        p.querySelector('[aria-label="Priority of acme/shop #3"]'),
-      )!;
-    const high = () =>
-      [...second().querySelectorAll('button')].find((b) => b.textContent!.trim() === 'High')!;
+    const trigger = () =>
+      element.querySelector<HTMLButtonElement>('button[aria-label="Priority of acme/shop #3"]')!;
+    const choices = () => [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')];
+    // The choice is behind the menu, not open in the row.
+    expect(element.querySelector('app-priority hx-select-button')).toBeNull();
+    expect(choices()).toEqual([]);
     dispatcher.snapshot = state(17, { items: merged, blocked_issues: [blocked(2), blocked(3, 'high')] });
-    high().focus();
-    high().click();
+    trigger().focus();
+    trigger().click();
+    await settle(1);
+    expect(choices().map((c) => c.textContent!.trim())).toEqual(['High', 'Normal', 'Low']);
+    expect(choices()[1].getAttribute('aria-current')).toBe('true');
+    choices()[0].click();
     await settle(1);
 
     expect(JSON.parse(String(writes()[0].init.body)).number).toBe(3);
     expect(rows()).toEqual(['#3', '#2']);
-    expect(document.activeElement).toBe(high());
-    expect(second().textContent).toContain('The priority was set to high.');
+    expect(document.activeElement).toBe(trigger());
+    const changed = trigger().closest('li')!;
+    expect(changed.textContent).toContain('The priority was set to high.');
+    expect(changed.textContent).toContain('High priority');
   });
 
-  it('is only its value without a role', async () => {
+  it('has no menu without a role, and keeps the mark', async () => {
     dispatcher.me = { user: 'alice', roles: [] };
     await render(state(16, { items: merged, blocked_issues: [blocked(2, 'low')] }), '/');
 
-    expect(group()).toBeNull();
-    expect(text()).toContain('Priority: Low');
+    expect(element.querySelector('button[aria-label^="Priority of"]')).toBeNull();
+    expect(element.querySelector('section[aria-labelledby="waiting"] li')!.textContent).toContain(
+      'Low priority',
+    );
   });
 });
 
