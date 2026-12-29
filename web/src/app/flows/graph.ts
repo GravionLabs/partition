@@ -33,7 +33,8 @@ function drawnWays(flow: ReadFlowVersion, all: boolean): (t: Transition) => stri
 
 /**
  * A flow as a diagram. It has the steps of the normal way and those with a session, with their
- * ways, and with `all` every step and way. It shows no run: nothing in it has a state.
+ * ways, and with `all` every step and way. It describes the flow alone: nothing in it has a state;
+ * the page puts the items on it (numbers.ts).
  */
 export function graph(flow: ReadFlowVersion, all = false): Diagram {
   const normal = normalSteps(flow);
@@ -60,7 +61,7 @@ export function graph(flow: ReadFlowVersion, all = false): Diagram {
 /**
  * How the graph marks what is open in the panel: a step or one line by `chosen`. A way from every
  * step may be several lines, more than `hx-flow` marks by `chosen`: they get the label
- * {@link chosenLabel}, not a state, which the graph of a flow has none of.
+ * {@link chosenLabel}, not a state, which a line of the graph of a flow has none of.
  * What the graph does not draw is not marked.
  */
 export function marked(
