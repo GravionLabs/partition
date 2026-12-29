@@ -1059,7 +1059,8 @@ func newBrowserAppFor(t *testing.T, blocked func() ([]store.BlockedIssue, []stri
 // The repository of a row is whole where the window has room for it, and its owner
 // is cut off first: the name after the slash stays down to the width at which a row
 // becomes a block, and the title keeps its width beside it; the focused row shows
-// both parts whole, wrapped as one text.
+// both parts whole, wrapped as one text. In a block a name longer than its row wraps
+// within it.
 func TestTheNameOfARepositoryStaysWholeInTheRows(t *testing.T) {
 	t.Parallel()
 	if !web.Built() {
@@ -1068,8 +1069,10 @@ func TestTheNameOfARepositoryStaysWholeInTheRows(t *testing.T) {
 	chrome := browsertest.Chrome(t)
 	const sandbox = "GravionLabs/delivery-sandbox"
 	const mobile = "acme/field-service-mobile-app"
+	// Longer than a row at 400 px, and than the column of a line.
+	const long = "GravionLabs/elysion-business-backend-integration-tests"
 
-	// Two issues need a person, two wait for a blocker: each names its repository.
+	// Three issues need a person, three wait for a blocker: each names its repository.
 	blockedRef := func(ref store.ItemRef, blockers ...string) store.BlockedIssue {
 		return store.BlockedIssue{Ref: ref, Title: "Held back", Blockers: blockers, ReadAt: time.Unix(0, 0)}
 	}
@@ -1077,13 +1080,14 @@ func TestTheNameOfARepositoryStaysWholeInTheRows(t *testing.T) {
 		return []store.BlockedIssue{
 			blockedRef(store.ItemRef{Repo: sandbox, Number: 5}, mobile+"#1"),
 			blockedRef(store.ItemRef{Repo: mobile, Number: 6}, sandbox+"#1"),
+			blockedRef(store.ItemRef{Repo: long, Number: 7}, sandbox+"#1"),
 		}, nil
-	}, sandbox, mobile)
-	e.worker("owner", "mac", 2, sandbox, mobile)
+	}, sandbox, mobile, long)
+	e.worker("owner", "mac", 2, sandbox, mobile, long)
 	if err := e.store.LinkAccount(e.ctx, "owner", "account-1"); err != nil {
 		t.Fatal(err)
 	}
-	for _, ref := range []store.ItemRef{{Repo: sandbox, Number: 1}, {Repo: mobile, Number: 2}} {
+	for _, ref := range []store.ItemRef{{Repo: sandbox, Number: 1}, {Repo: mobile, Number: 2}, {Repo: long, Number: 3}} {
 		err := e.store.InTx(e.ctx, func(ctx context.Context, tx store.Tx) error {
 			if err := e.store.PutItem(ctx, tx, store.Item{
 				Ref: ref, Owner: "owner", FlowName: "default", FlowVersion: latestDefault, Step: "handover",
@@ -1103,9 +1107,10 @@ func TestTheNameOfARepositoryStaysWholeInTheRows(t *testing.T) {
 	}
 
 	b := browsertest.Start(t, chrome)
+	// High enough for all rows from 620 px on: a scrollbar would take its width from the titles.
 	resize := func(width int) {
 		b.Call("Emulation.setDeviceMetricsOverride", map[string]any{
-			"width": width, "height": 1000, "deviceScaleFactor": 1, "mobile": false,
+			"width": width, "height": 1600, "deviceScaleFactor": 1, "mobile": false,
 		})
 	}
 	resize(1920)
@@ -1114,7 +1119,7 @@ func TestTheNameOfARepositoryStaysWholeInTheRows(t *testing.T) {
 		map[string]any{"name": "prefers-reduced-motion", "value": "reduce"},
 	}})
 	b.Call("Page.navigate", map[string]any{"url": app.URL + "/"})
-	b.Until("the rows of two repositories", `document.querySelectorAll('app-rows .repo').length >= 4
+	b.Until("the rows of three repositories", `document.querySelectorAll('app-rows .repo').length >= 6
 		&& document.querySelector('app-rows.lines .repo') !== null && document.querySelector('app-rows.solving .repo') !== null
 		&& document.fonts.status === 'loaded'`, 2*time.Minute)
 	// A part of a pixel too few already ends a text in an ellipsis.
@@ -1123,6 +1128,8 @@ func TestTheNameOfARepositoryStaysWholeInTheRows(t *testing.T) {
 			text.selectNodeContents(n);
 			return text.getBoundingClientRect().width <= n.getBoundingClientRect().width + 0.05;
 		};
+		// The repositories whose name fits the column of a line.
+		window.fitting = () => [...document.querySelectorAll('app-rows .repo')].filter((r) => r.title !== '` + long + `');
 		// Of the column of the title: a row under a blocker is indented within it.
 		window.narrowest = (list) => Math.min(...[...document.querySelectorAll(list + ' .main')]
 			.map((n) => n.getBoundingClientRect().width + parseFloat(getComputedStyle(n).marginLeft)));`)
@@ -1135,7 +1142,7 @@ func TestTheNameOfARepositoryStaysWholeInTheRows(t *testing.T) {
 	} {
 		resize(at.width)
 		// Until, not Expect: the menu follows the width a moment later.
-		b.Until(fmt.Sprintf("the name of every repository is whole at %d px", at.width), `[...document.querySelectorAll('app-rows .repo')].every((r) =>
+		b.Until(fmt.Sprintf("the name of every repository is whole at %d px", at.width), `window.fitting().every((r) =>
 			window.whole(r.querySelector('.name')) && r.querySelector('.name').textContent.startsWith('/') && r.title === r.textContent)`, 5*time.Second)
 		b.Until(fmt.Sprintf("an entry is one line from 620 px on, at %d px", at.width),
 			fmt.Sprintf(`[...document.querySelectorAll('app-rows .facts')].every((n) => (getComputedStyle(n).display === 'contents') === %t)`, at.line > 0), 5*time.Second)
@@ -1143,7 +1150,21 @@ func TestTheNameOfARepositoryStaysWholeInTheRows(t *testing.T) {
 		b.Until(fmt.Sprintf("a title under Needs you keeps room at %d px", at.width), fmt.Sprintf(`window.narrowest('app-rows.solving') >= %d`, at.solving), 5*time.Second)
 	}
 	b.Expect("the whole repositories are whole at 1920 px",
-		`[...document.querySelectorAll('app-rows .repo')].every((r) => window.whole(r.querySelector('.owner')) && window.whole(r))`)
+		`window.fitting().every((r) => window.whole(r.querySelector('.owner')) && window.whole(r))`)
+
+	// In a block nothing of a name longer than the row is cut off or leaves the row.
+	resize(400)
+	b.Until("a name longer than its row wraps within it at 400 px", `(() => {
+		const repos = [...document.querySelectorAll('app-rows .repo')].filter((r) => r.title === '`+long+`');
+		return repos.length === 2 && repos.every((r) => {
+			const row = r.closest('li').getBoundingClientRect();
+			const text = document.createRange();
+			text.selectNodeContents(r);
+			const lines = [...text.getClientRects()];
+			return new Set(lines.map((l) => l.top)).size > 1
+				&& lines.every((l) => l.left >= row.left - 0.5 && l.right <= row.right + 0.5 && l.bottom <= row.bottom + 0.5);
+		}) && document.documentElement.scrollWidth <= window.innerWidth;
+	})()`, 5*time.Second)
 
 	// Where the owner is cut off in its line, the focused row shows it whole: owner and name
 	// wrap as one text within the column.

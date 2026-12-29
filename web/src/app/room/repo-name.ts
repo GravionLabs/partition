@@ -1,8 +1,10 @@
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
 
 /**
- * A repository as its owner and its name. The owner is cut off first; the name after its
- * slash stays whole where there is room. A screen reader reads the whole repository once.
+ * A repository as its owner and its name: one text, which wraps where it is too long. As a
+ * flex box without wrapping, which a list with columns makes it, the owner is cut off first and
+ * the name after its slash stays whole where there is room. A screen reader reads the whole
+ * repository once.
  */
 @Component({
   selector: 'app-repo-name',
@@ -14,10 +16,8 @@ import { ChangeDetectionStrategy, Component, computed, input } from '@angular/co
   },
   styles: `
     :host {
-      display: flex;
-      flex: none;
+      display: block;
       min-width: 0;
-      white-space: nowrap;
     }
     .owner {
       flex: 0 1 auto;

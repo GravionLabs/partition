@@ -60,6 +60,7 @@ export const columnStyles = `
     :host(.lines) .repo {
       grid-column: c-repo;
       grid-row: 1;
+      display: flex;
     }
     :host(.lines) .step {
       grid-column: c-tag;
@@ -99,8 +100,6 @@ export const columnStyles = `
     :host(.solving) .repo {
       grid-column: c-title;
       grid-row: 2;
-      display: block;
-      white-space: normal;
     }
     :host(.solving.repos) :is(.number, .kind, app-ago) {
       grid-row: 1 / span 2;
