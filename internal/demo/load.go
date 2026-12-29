@@ -617,6 +617,8 @@ func (d *loader) blockedIssues(ctx context.Context) error {
 	for _, b := range []blocked{
 		{Shop, 115, "Share a saved address between accounts", []string{Shop + "#111"}},
 		{Mobile, 47, "Queue changes made while offline", []string{Mobile + "#45", Shop + "#113"}},
+		// A chain: it waits for #115, which is blocked itself.
+		{Shop, 120, "Show who shares an address", []string{Shop + "#115"}},
 	} {
 		if err := d.note(ctx, eventBlocked, fmt.Sprintf("blocked/%s#%d", b.Repo, b.Number), b); err != nil {
 			return err
@@ -640,6 +642,7 @@ func (d *loader) intake(ctx context.Context) error {
 		{Shop, 116, "Cache the product list between builds", store.IntakeProposal, 3 * time.Hour},
 		{Shop, 117, "Let a customer change the delivery date", store.IntakeNoMark, 26 * time.Hour},
 		{Mobile, 47, "Queue changes made while offline", store.IntakeBlocked, 2 * 24 * time.Hour},
+		{Shop, 120, "Show who shares an address", store.IntakeBlocked, 4 * 24 * time.Hour},
 	} {
 		if err := d.note(ctx, eventIntake, fmt.Sprintf("intake/%s#%d", i.repo, i.number), intake{
 			Repo: i.repo, Number: i.number, Title: i.title, Code: i.code, Created: d.clock.Add(-i.age).UTC(),

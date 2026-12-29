@@ -160,10 +160,10 @@ func TestTheControlRoomInABrowser(t *testing.T) {
 		return main.scrollTop > 1000 && box.top >= page.top && box.bottom <= page.bottom;
 	})()`)
 	b.Screenshot("control-room-end.png")
-	b.Eval(`document.querySelector('#waiting button').click()`)
-	b.Until("the closed list", `document.querySelector('#waiting-list').getBoundingClientRect().height === 0`, 5*time.Second)
+	b.Eval(`document.querySelector('#next button').click()`)
+	b.Until("the closed list", `document.querySelector('#next-list').getBoundingClientRect().height === 0`, 5*time.Second)
 	b.Screenshot("control-room-closed.png")
-	b.Eval(`document.querySelector('#waiting button').click()`)
+	b.Eval(`document.querySelector('#next button').click()`)
 	b.Eval(`document.querySelector('app-control-room h2').scrollIntoView({ block: 'center' })`)
 	b.Screenshot("control-room.png")
 	b.Eval(`document.querySelector('hx-dark-mode-action button').click()`)
@@ -351,8 +351,7 @@ func TestTheControlRoomInABrowser(t *testing.T) {
 	b.Screenshot("hand-over-done.png")
 
 	// The priority of an issue that waits for a blocker is set from its row,
-	// narrow and with the keyboard: the row moves to the top of the rows without a
-	// place, after the jobs that have one, and keeps the focus.
+	// narrow and with the keyboard: it has the mark then, and keeps the focus.
 	blocked.Store(true)
 	enter := func() {
 		for _, kind := range []string{"keyDown", "keyUp"} {
@@ -372,16 +371,14 @@ func TestTheControlRoomInABrowser(t *testing.T) {
 	b.Until("the focus in the menu", `document.activeElement.getAttribute('role') === 'menuitem'
 		&& document.activeElement.textContent.trim() === 'High'`, 5*time.Second)
 	enter()
-	unplaced := `[...document.querySelectorAll('#waiting-list li')]
-		.find((li) => !li.querySelector('.line').textContent.trim().startsWith('Place '))`
-	b.Until("the row on top of those without a place", unplaced+`?.querySelector('.number').textContent === '#300'
-		&& `+unplaced+`.textContent.includes('High priority')`, 10*time.Second)
+	b.Until("the mark of the blocked issue",
+		menu+`?.closest('li').textContent.includes('High priority') === true`, 10*time.Second)
 	b.Expect("the focus stays on the control", `document.activeElement === `+menu)
-	b.Expect("the jobs with a place come first", `document.querySelector('#waiting-list li .line').textContent.trim().startsWith('Place 1 ')`)
+	b.Expect("the jobs with a place come first", `document.querySelector('#next-list li .line').textContent.trim().startsWith('Place 1 ')`)
 	b.Expect("no sideways scrolling with the menu at 400 px", fitsPage)
 	// Narrow, an entry is a block: what else it says follows below the title.
 	b.Expect("an entry is a block at 400 px", `(() => {
-		const row = document.querySelector('#waiting-list li a');
+		const row = document.querySelector('#next-list li a');
 		const title = row.querySelector('strong').getBoundingClientRect();
 		return [...row.querySelectorAll('.step, .line')]
 			.every((n) => n.getBoundingClientRect().top >= title.bottom - 1);
@@ -394,21 +391,21 @@ func TestTheControlRoomInABrowser(t *testing.T) {
 		"width": 1280, "height": 800, "deviceScaleFactor": 1, "mobile": false,
 	})
 	b.Expect("one line", `(() => {
-		const row = [...document.querySelectorAll('#waiting-list li a')][0];
+		const row = [...document.querySelectorAll('#next-list li a')][0];
 		const middle = (n) => { const box = n.getBoundingClientRect(); return (box.top + box.bottom) / 2; };
 		const parts = [...row.querySelectorAll('.number, strong, .step, .line, app-ago')];
 		return parts.length === 5 && parts.every((n) => Math.abs(middle(n) - middle(parts[0])) < 6);
 	})()`)
 	b.Expect("the columns of both lists are aligned", `['.number', 'strong', '.step', '.line'].every((part) => {
 		const left = (list) => document.querySelector('#' + list + '-list li a ' + part).getBoundingClientRect().left;
-		return Math.abs(left('running') - left('waiting')) < 1;
+		return Math.abs(left('running') - left('next')) < 1;
 	})`)
-	long := `document.querySelector('#waiting-list li a strong')`
+	long := `document.querySelector('#next-list li a strong')`
 	b.Eval(long + `.textContent = 'A very long title '.repeat(20)`)
 	b.Expect("a long title is cut off", `getComputedStyle(`+long+`).textOverflow === 'ellipsis'
 		&& `+long+`.scrollWidth > `+long+`.clientWidth && `+fitsPage[:len(fitsPage)-6]+` <= 1280`)
 	// The keyboard reads it in the row it is on.
-	b.Eval(`document.querySelector('#waiting button').focus()`)
+	b.Eval(`document.querySelector('#next button').focus()`)
 	tab()
 	b.Expect("the focused row shows its whole title", `document.activeElement.contains(`+long+`)
 		&& `+long+`.scrollWidth <= `+long+`.clientWidth + 1`)
@@ -416,14 +413,14 @@ func TestTheControlRoomInABrowser(t *testing.T) {
 
 	// Also the reason of a blocked issue: its blockers are cut off, and all of
 	// them are read by the pointer and in the row the keyboard is on.
-	waits := `document.querySelector('#waiting-list app-waits-for')`
+	waits := `document.querySelector('#blocked-list app-waits-for')`
 	cut := `(() => {
 		const reason = ` + waits + `;
 		return reason.getBoundingClientRect().height < 1.8 * parseFloat(getComputedStyle(reason).fontSize)
 			&& reason.scrollWidth > reason.clientWidth && getComputedStyle(reason).textOverflow === 'ellipsis';
 	})()`
 	b.Expect("one line with several blockers", cut)
-	b.Expect("the pointer reads every blocker", waits+`.title === 'Waits for #1, `+otherRepo+`#2, `+otherRepo+`#3, `+otherRepo+`#4.'`)
+	b.Expect("the pointer reads every blocker", waits+`.title === 'also waits for #1, `+otherRepo+`#3, `+otherRepo+`#4.'`)
 	b.Eval(waits + `.closest('li').querySelector('a').focus({ focusVisible: true })`)
 	whole := waits + `.scrollWidth <= ` + waits + `.clientWidth + 1`
 	b.Expect("the focused row shows every blocker", whole)

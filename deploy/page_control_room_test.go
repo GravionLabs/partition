@@ -14,15 +14,24 @@ func init() {
 			{"control-room-empty", "/?empty=1", emptyData},
 		},
 		check: func(d demoBrowser) {
-			// The control room: what needs a person, runs and waits, workers, figures.
-			d.visit("/", "the control room", `document.querySelectorAll('app-rows li > a:not(.poimen)').length === 13`)
+			// The control room: what needs a person, runs, is next and blocked, workers, figures.
+			d.visit("/", "the control room", `document.querySelectorAll('app-rows li > a:not(.poimen)').length === 17`)
 			rows := func(section string, n int) {
 				d.b.Expect(section, fmt.Sprintf(`document.querySelectorAll('section[aria-labelledby="%s"] app-rows li > a:not(.poimen)').length === %d`, section, n))
 			}
 			rows("needs", 5)
 			rows("running", 3)
-			rows("waiting", 5)
-			d.b.Expect("blocked issues", `document.querySelector('#waiting-list').textContent.replace(/\s+/g, ' ').includes('Waits for #111.')`)
+			rows("next", 3)
+			// Three blocked issues below three blockers, one of them in a chain.
+			rows("blocked", 6)
+			d.b.Expect("a chain of blockers", `[...document.querySelectorAll('#blocked-list li')]
+				.map((li) => li.getAttribute('aria-level')).includes('3')
+				&& document.querySelector('#blocked-list').textContent.replace(/\s+/g, ' ').includes('Waits for #115.')`)
+			d.b.Expect("the chain is indented", `(() => {
+				const left = [...document.querySelectorAll('#blocked-list li .number')].slice(0, 3)
+					.map((n) => n.getBoundingClientRect().left);
+				return left[1] > left[0] && left[2] > left[1];
+			})()`)
 			d.b.Expect("workers that are not silent", `document.querySelectorAll('app-workers li').length === 2
 				&& document.querySelector('app-workers .silent') === null`)
 			d.b.Until("the figures of today", `(() => {

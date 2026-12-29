@@ -40,9 +40,10 @@ The two button rules do not read a bound `[variant]` or `[severity]`. An excepti
 
 ## The lists of the control room
 
-**Running** and **Waiting** stay `hx-list` and do not become an `app-grid`, although they are lists of records: they are short, their order has a meaning, and the page **Items** sorts and filters.
+**Running**, **Next** and **Blocked** stay `hx-list` and do not become an `app-grid`, although they are lists of records: they are short, their order has a meaning, and the page **Items** sorts and filters.
 
-- Where there is room, an entry is one line in columns that both lists share. A title, repository or reason that does not fit ends in an ellipsis; `title` gives it to the pointer, and the focused row shows it whole.
+- **Blocked** is one list, grouped by what holds issues up: a row below a blocker stands a step to the right with `└`, three steps at most, and has no line above it. The structure is not told by indentation alone: the row has `aria-level`, and a text for screen readers says what it waits for.
+- Where there is room, an entry is one line in columns that these lists share. A title, repository or reason that does not fit ends in an ellipsis; `title` gives it to the pointer, and the focused row shows it whole.
 - In a narrow window an entry is a block: the title wraps, and the rest follows below.
 - What is changed seldom, such as the priority, is behind a **⋯** button that opens an `hx-menu`. What it says stays visible as a mark.
 - A row under **Needs you** has title and reason below each other, then repository, kind, age and the button that solves it. Its heading says what it holds, also folded.
@@ -169,7 +170,7 @@ The line on what runs has no color: no value is judged without a target.
 
 ### Step of an item
 
-The rows under **Running** and **Waiting** of the control room have the tag of the step of their item. The text is the name of the step with a capital first letter. All are `secondary`: a step is neither good nor bad.
+The rows under **Running**, **Next** and **Blocked** of the control room have the tag of the step of their item. The text is the name of the step with a capital first letter. All are `secondary`: a step is neither good nor bad.
 
 | Step        | Color (`severity`) | Icon                | Text                 |
 | :---------- | :----------------- | :------------------ | :------------------- |

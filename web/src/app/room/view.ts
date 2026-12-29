@@ -25,7 +25,7 @@ export interface Row {
   paused?: boolean;
   /** The kind of a row that waits for a person. */
   tag?: string;
-  /** The tag of the step, of a row under Running or Waiting. */
+  /** The tag of the step, of a row under Running, Next or Blocked. */
   step?: StepTag;
   since?: string;
   /** The place of its waiting job in the order jobs start. */
@@ -46,8 +46,12 @@ export interface Row {
   raisedBy?: string;
   /** Of an issue that waits for a blocker: its priority is set in its row. */
   change?: PriorityTarget;
-  /** The open blockers, each as owner/repo#n, shown below the row with their links. */
+  /** Of Blocked: the open blockers it does not stand below, each as owner/repo#n. */
   blockers?: string[];
+  /** Of Blocked: how many steps it stands below the head of its group. */
+  depth?: number;
+  /** Of Blocked: what it stands below, as `#n` or `owner/repo#n`; told to a screen reader. */
+  under?: string;
 }
 
 /** The tag of a step, of the table of states in docs/STYLEGUIDE.md; its color is `secondary`. */
@@ -69,7 +73,7 @@ const stepIcons: Record<string, string> = {
 const otherStepIcon = 'pi pi-circle';
 
 /** The tag of a step, or of the role of a session or job whose item the state does not have. */
-function stepTag(step: string): StepTag {
+export function stepTag(step: string): StepTag {
   return {
     value: step.charAt(0).toUpperCase() + step.slice(1),
     icon: Object.hasOwn(stepIcons, step) ? stepIcons[step] : otherStepIcon,
@@ -77,11 +81,11 @@ function stepTag(step: string): StepTag {
 }
 
 /** Of a blocked issue that is no item: it is in no step. */
-const notStarted: StepTag = { value: 'Not started', icon: otherStepIcon };
+export const notStarted: StepTag = { value: 'Not started', icon: otherStepIcon };
 
 export interface Room {
   running: Row[];
-  waiting: Row[];
+  next: Row[];
 }
 
 /** What marks the row of a job that waits because new work is paused. */
@@ -142,7 +146,7 @@ export function byPriority(rows: Row[]): Row[] {
 }
 
 /** What a row says of the priority of its issue. */
-const priorityOf = (e?: { priority?: 'high' | 'low'; raised_by?: string }) => ({
+export const priorityOf = (e?: { priority?: 'high' | 'low'; raised_by?: string }) => ({
   priority: e?.priority,
   raisedBy: e?.raised_by,
 });
@@ -195,8 +199,9 @@ export function idleRows(state: ReadState, repo: string): Row[] {
 }
 
 /**
- * The running and waiting lists of the control room; what waits for a person is
- * needsYou (needs.ts). `repo` narrows them, "" is every repository.
+ * The lists Running and Next of the control room; what waits for a person is needsYou
+ * (needs.ts), and the blocked issues are blockedList (blocked.ts). `repo` narrows them, "" is
+ * every repository.
  */
 export function room(state: ReadState, repo: string): Room {
   const items = new Map(state.items.map((i) => [`${i.repo}#${i.number}`, i]));
@@ -233,10 +238,11 @@ export function room(state: ReadState, repo: string): Room {
   // The jobs with a place, in the order they start in; the places of several
   // users are alike, and then the oldest is first.
   const placed = jobs.filter((j) => j.place).sort((a, b) => a.place! - b.place!);
-  const blocked = (state.blocked_issues ?? []).filter(shown);
-  // An item with a session, a job or a blocked issue is listed by that.
+  // An item with a session or a job is listed by that, a blocked one under Blocked.
   const listed = new Set(
-    [...state.leases, ...state.waiting_jobs, ...blocked].map((e) => `${e.repo}#${e.number}`),
+    [...state.leases, ...state.waiting_jobs, ...(state.blocked_issues ?? [])].map(
+      (e) => `${e.repo}#${e.number}`,
+    ),
   );
   const withoutJob = state.items
     .filter(
@@ -245,29 +251,14 @@ export function room(state: ReadState, repo: string): Room {
     .sort((a, b) => a.repo.localeCompare(b.repo) || a.number - b.number)
     .map((i) => row(i, `item-${i.repo}#${i.number}`, stepTag(i.step), itemWaits(i)));
   // Everything else keeps the order by priority and age.
-  const rest = byPriority([
-    ...jobs.filter((j) => !j.place).map(jobRow),
-    ...withoutJob,
-    ...blocked.map((b) => {
-      const item = items.get(`${b.repo}#${b.number}`);
-      const tag = item ? stepTag(item.step) : notStarted;
-      return {
-        ...row(b, `blocked-${b.repo}#${b.number}`, tag, '', undefined, b.title),
-        blockers: b.blockers,
-        ...priorityOf(b),
-        change: b,
-        // A handed-over one has its page; any other is no item.
-        ...(item?.waits_for_blockers ? {} : { route: undefined, href: issue(b.repo, b.number) }),
-      };
-    }),
-  ]);
+  const rest = byPriority([...jobs.filter((j) => !j.place).map(jobRow), ...withoutJob]);
 
   return {
     running: bySince(state.leases.filter(shown)).map((l) => {
       const { tag, role } = roleOf(l);
       return row(l, l.lease, tag, role ? `${role} on ${l.worker}` : `on ${l.worker}`, l.since);
     }),
-    waiting: [...placed.map(jobRow), ...rest],
+    next: [...placed.map(jobRow), ...rest],
   };
 }
 
