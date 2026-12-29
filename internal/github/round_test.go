@@ -295,6 +295,9 @@ func TestAReadAtOnceNeverRunsBesideARound(t *testing.T) {
 	}
 	cancel()
 	<-done
+	// The handler of a canceled call may still be running.
+	mu.Lock()
+	defer mu.Unlock()
 	if lists != 2 || most != 1 {
 		t.Errorf("%d reads of the repository, %d calls for it at the same time", lists, most)
 	}
