@@ -1,9 +1,14 @@
 /** What the page of the workers says about versions and the update of the workers. */
 import type { ReadWorker } from '../data/read';
-import type { ReadStoppedUpdate, ReadUpdate, ReadVersions } from '../data/read-instance';
+import type {
+  ReadPartitionUpdateRun,
+  ReadStoppedUpdate,
+  ReadUpdate,
+  ReadVersions,
+} from '../data/read-instance';
 
 export interface UpdateTag {
-  severity: 'info' | 'secondary' | 'success';
+  severity: 'info' | 'secondary' | 'success' | 'danger';
   icon: string;
   value: string;
 }
@@ -16,6 +21,13 @@ export const updateTags: Record<ReadUpdate['state'], UpdateTag> = {
   done: { severity: 'success', icon: 'pi pi-check', value: 'Done' },
 };
 
+/** The tag of the update of partition itself. */
+export const partitionTags: Record<ReadPartitionUpdateRun['state'], UpdateTag> = {
+  goes_on: updateTags.goes_on,
+  done: updateTags.done,
+  failed: { severity: 'danger', icon: 'pi pi-times-circle', value: 'Failed' },
+};
+
 /** What each refusal of POST /v1/update-workers says to the person (docs/read.md). */
 export const updateRefusals: Record<string, string> = {
   no_right: 'You may not start the update. It needs the admin role.',
@@ -25,6 +37,24 @@ export const updateRefusals: Record<string, string> = {
   github_read_failed:
     'GitHub does not say whether the release of the dispatcher is withdrawn, so nothing was ' +
     'started. Try again later.',
+  update_runs: 'An update of partition goes on. It asks the workers itself.',
+};
+
+/** What each refusal of POST /v1/update-partition says to the person (docs/read.md). */
+export const partitionRefusals: Record<string, string> = {
+  no_right: 'You may not start the update. It needs the admin role.',
+  account_not_linked: 'Your account is not linked to a user, so it may not start the update.',
+  update_off: 'The web app may not update partition here. Run the command on server.',
+  update_unsafe: 'This dispatcher cannot be updated from the web app. Run the command on server.',
+  no_release: 'The dispatcher is a build of its own without a release version.',
+  not_newest: 'This is not the release to update to any more. Nothing was started.',
+  release_withdrawn: 'The release is withdrawn. Nothing was started.',
+  not_signed: 'The release has no signature, so nothing shows who built it. Nothing was started.',
+  github_read_failed: 'GitHub does not name the newest release, so nothing was started. Try again later.',
+  update_runs: 'An update goes on already.',
+  backup_runs: 'A backup of the database runs. Try again once it has ended.',
+  restart_runs: 'The dispatcher restarts just now. Try again in a moment.',
+  update_not_started: 'The update did not begin. Nothing was changed.',
 };
 
 const nameOf = (worker: { user: string; name: string }) => `${worker.user}/${worker.name}`;

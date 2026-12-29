@@ -18,6 +18,7 @@ import {
 import { RouterLink } from '@angular/router';
 import { HxButton, HxTab, HxTabList, HxTabs } from '@gravionlabs/helix-ui';
 import { Api, SessionEnded } from '../data/api';
+import { injectDraft } from '../data/drafts';
 import type { ReadPrompt, ReadPrompts, ReadPromptVersion } from '../data/read-prompts';
 import { StateStore } from '../data/state.store';
 import { Ago } from '../room/ago';
@@ -278,6 +279,8 @@ export class Prompts {
   private reads = 0;
 
   constructor() {
+    // The draft outlives its editor, so a new version of the app asks here too.
+    injectDraft(() => this.dirty());
     // A change is an event, and the state is read anew for it.
     effect(() => {
       this.store.state();

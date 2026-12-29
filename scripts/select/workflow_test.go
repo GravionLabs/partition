@@ -24,12 +24,27 @@ type job struct {
 	With    map[string]any
 	Env     map[string]string
 	Outputs map[string]string
-	Steps   []struct {
-		Name, Run, Shell, Uses string
-		ID, If                 string
-		With                   map[string]any
-		Env                    map[string]string
+	Steps   []jobStep
+	Timeout int `yaml:"timeout-minutes"`
+}
+
+type jobStep struct {
+	Name, Run, Shell, Uses string
+	ID, If                 string
+	With                   map[string]any
+	Env                    map[string]string
+}
+
+// stepOf returns the step of a job of ci.yml with the id.
+func stepOf(t *testing.T, job, id string) jobStep {
+	t.Helper()
+	for _, step := range workflow(t, "ci.yml")[job].Steps {
+		if step.ID == id {
+			return step
+		}
 	}
+	t.Fatalf("the job %s has no step %s", job, id)
+	return jobStep{}
 }
 
 func workflow(t *testing.T, name string) map[string]job {
@@ -129,8 +144,7 @@ func TestCIRunsTheSelectionOfTheBase(t *testing.T) {
 // selectParts runs the step of ci.yml that says which parts start, in dir, and returns its outputs.
 func selectParts(t *testing.T, dir string, env ...string) (parts, plan, out string) {
 	t.Helper()
-	steps := workflow(t, "ci.yml")["select"].Steps
-	step := steps[len(steps)-1]
+	step := stepOf(t, "select", "select")
 	outputs := filepath.Join(t.TempDir(), "outputs")
 	cmd := exec.Command("bash", "-eo", "pipefail", "-c", step.Run)
 	cmd.Dir = dir
@@ -156,8 +170,16 @@ func TestThePartsComeFromTheSelection(t *testing.T) {
 	t.Parallel()
 	jobs := workflow(t, "ci.yml")
 	from, gate := jobs["select"], jobs["gate"]
-	if from.If != "" || gate.If != "needs.select.outputs.train == '' && needs.select.outputs.tested == ''" {
+	if from.If != "" || gate.If != "needs.select.outputs.train == '' && needs.select.outputs.tested == '' && needs.select.outputs.step != 'light'" {
 		t.Errorf("a condition: select %q, gate %q", from.If, gate.If)
+	}
+	// One cache for the light check and the part that fills it; the short job of a push must not write it.
+	for name, want := range map[string]string{"select": "${{ github.event_name == 'pull_request' && 'tools/go.sum' || '' }}", "gate": "${{ matrix.part == 'rest' && 'tools/go.sum' || '' }}"} {
+		for _, step := range jobs[name].Steps {
+			if got := step.With["cache-dependency-path"]; strings.HasPrefix(step.Uses, "actions/setup-go@") && got != want {
+				t.Errorf("the cache of %s goes by %v", name, got)
+			}
+		}
 	}
 	if gate.Needs != "select" || gate.Strategy.Matrix.Part != "${{ fromJSON(needs.select.outputs.parts) }}" {
 		t.Errorf("the gate needs %v and runs the parts %q", gate.Needs, gate.Strategy.Matrix.Part)
@@ -167,19 +189,20 @@ func TestThePartsComeFromTheSelection(t *testing.T) {
 			t.Errorf("the output %s is %q", name, got)
 		}
 	}
-	last := len(from.Steps) - 1
 	for i, step := range from.Steps {
 		want := ""
 		switch {
 		case step.Uses != "" && strings.HasPrefix(step.Uses, "actions/checkout@"):
 			want = "env.PULL_BASE != '' || env.PUSHED == 'true' || env.RELEASED == 'true'"
+		case step.ID == "light" || strings.HasPrefix(step.Uses, "actions/setup-node@"):
+			want = "steps.select.outputs.step == 'light'"
 		case step.Uses != "":
 			want = "steps.base.outputs.sha != ''"
 		case step.ID == "train":
 			want = "env.PUSHED == 'true'"
 		case step.ID == "tested":
 			want = "env.RELEASED == 'true'"
-		case i == last || step.ID == "base":
+		case step.ID == "select" || step.ID == "base":
 			want = "steps.train.outputs.state == '' && steps.tested.outputs.run == ''"
 		default:
 			t.Errorf("step %d of select is not known", i)
@@ -188,8 +211,8 @@ func TestThePartsComeFromTheSelection(t *testing.T) {
 			t.Errorf("step %d of select runs if %q, want %q", i, step.If, want)
 		}
 	}
-	if step := from.Steps[last]; step.ID != "select" || step.Shell != "bash" {
-		t.Errorf("without shell bash a failed git archive is not seen: id %q, shell %q", step.ID, step.Shell)
+	if step := stepOf(t, "select", "select"); step.Shell != "bash" {
+		t.Errorf("without shell bash a failed git archive is not seen: shell %q", step.Shell)
 	} else if step.Env["BASE"] != "${{ steps.base.outputs.sha }}" {
 		t.Errorf("the selection compares with %q", step.Env["BASE"])
 	} else if step.Env["EVENT"] != "${{ github.event_name }}" {

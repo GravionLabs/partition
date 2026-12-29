@@ -164,20 +164,32 @@ const followLimitOfTests = "4s"
 // the Sigstore of the run. A worker of it gives a new version limit to come up.
 func buildFollowing(t *testing.T, path, v, limit string) {
 	t.Helper()
+	goBuild(t, path, "-ldflags", followingFlags(t, v, limit), ".")
+}
+
+func followingFlags(t *testing.T, v, limit string) string {
+	t.Helper()
 	s := &sigstoreOfTheRun
 	s.once.Do(func() { s.store = updatetest.New(t); s.root = s.store.Root(t) })
-	goBuild(t, path, "-ldflags", "-X main.version="+v+" -X main.releasesURL="+releasesOfTests+" -X main.followLimit="+limit+
-		" -X github.com/GravionLabs/partition/internal/update.linkedRoot="+s.root, ".")
+	return "-X main.version=" + v + " -X main.releasesURL=" + releasesOfTests + " -X main.followLimit=" + limit +
+		" -X github.com/GravionLabs/partition/internal/update.linkedRoot=" + s.root
 }
 
 // signedRelease serves a signed release v whose binary updates from there too,
 // and returns the entry of the environment with which a process finds it.
 func signedRelease(t *testing.T, v string) string {
 	t.Helper()
-	dir := release(t, v, func(path string) { buildFollowing(t, path, v, followLimitOfTests) }, func(archive, binary []byte) []byte {
+	return signedReleaseOf(t, v, func(path string) { buildFollowing(t, path, v, followLimitOfTests) })
+}
+
+// signedReleaseOf is signedRelease with the binary put makes at a path; it is
+// the latest one.
+func signedReleaseOf(t *testing.T, v string, put func(path string)) string {
+	t.Helper()
+	dir := release(t, v, put, func(archive, binary []byte) []byte {
 		return sigstoreOfTheRun.store.Attest(t, updatetest.Release(), archive, binary)
 	})
-	return releaseSite(t, "/releases/tags/v"+v, v, dir)
+	return releaseSite(t, v, dir, "/releases/tags/v"+v, "/releases/latest")
 }
 
 // startFollowing starts a built worker of version 1.0.0 with one session, that

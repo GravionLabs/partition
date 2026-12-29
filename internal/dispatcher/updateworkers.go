@@ -52,8 +52,8 @@ func (s *Server) wantedVersion(r *http.Request, id store.Identity) string {
 }
 
 // addUpdate adds what the state says of versions beside those of addVersions:
-// the newest release, the last update of the instance, and what one to the
-// version of the dispatcher would do.
+// the newest release, the last update of the instance, what one to the version
+// of the dispatcher would do, and the update of partition itself.
 func (s *Server) addUpdate(ctx context.Context, out *protocol.ReadState, reader store.Reader) error {
 	u, err := s.store.InstanceUpdate(ctx)
 	if err != nil {
@@ -62,5 +62,13 @@ func (s *Server) addUpdate(ctx context.Context, out *protocol.ReadState, reader 
 	out.NewestRelease = s.releases.read(s.version)
 	out.Update = readUpdate(u, reader, s.version, s.now())
 	out.WorkersUpdate = readWorkersUpdate(u, reader, s.version, s.now())
+	if s.selfUpdate == nil {
+		return nil
+	}
+	last, err := s.store.PartitionUpdate(ctx)
+	if err != nil {
+		return err
+	}
+	out.PartitionUpdate = readPartitionUpdate(last, s.selfUpdate, out.NewestRelease, reader)
 	return nil
 }

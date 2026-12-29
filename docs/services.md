@@ -79,7 +79,7 @@ partition status --dispatcher https://<server name>:8443 …
 - **A stop by you stays a stop** until you start the unit, or, when it is enabled, until the next restart of the machine.
 - **A stop waits for sessions.** `systemctl --user stop 'partition-worker@*'` sends SIGTERM to the worker alone, which lets its sessions end within `grace` (10 minutes), and the command waits as long. systemd kills after 12 minutes (`TimeoutStopSec`): when you raise `grace`, in the file or in the [settings of the store](worker.md#settings-of-the-dispatcher), raise it too.
 - **A restart of the machine** does not wait that long for your user manager: systemd limits the stop of the whole user. Stop the workers yourself before you restart.
-- **Updates stay with you.** [`partition update --restart`](updating.md#update-with-one-command) takes the pid files of the units, `$XDG_RUNTIME_DIR/partition-dispatcher/dispatcher.pid` and `$XDG_RUNTIME_DIR/partition-worker-server/worker.pid`, and leaves the start of a process to systemd. When a release changes the units, copy them again and run `systemctl --user daemon-reload`.
+- **Updates stay with you.** An admin can [start one in the web app](updating.md#update-partition-in-the-web-app) when `partition.yaml` allows it. [`partition update --restart`](updating.md#update-with-one-command) takes the pid files of the units, `$XDG_RUNTIME_DIR/partition-dispatcher/dispatcher.pid` and `$XDG_RUNTIME_DIR/partition-worker-server/worker.pid`, and leaves the start of a process to systemd. When a release changes the units, copy them again and run `systemctl --user daemon-reload`.
 
 ### Read the log
 

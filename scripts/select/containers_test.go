@@ -25,6 +25,7 @@ var noContainers = map[string]string{
 	"internal/leftovers/leftovers_test.go": "a docker of its own in the PATH",
 	"internal/worker/leftovers_test.go":    "a fake in place of docker",
 	"scripts/select/containers_test.go":    "the sources of its own cases",
+	"scripts/select/leaves_test.go":        "runs verify.sh with a docker of its own in the PATH",
 	"scripts/select/light_test.go":         "a docker of its own in the PATH of verify.sh",
 	"scripts/select/main_test.go":          "a docker of its own in the PATH of verify.sh",
 	"scripts/select/parts_test.go":         "runs verify.sh with a docker of its own in the PATH",

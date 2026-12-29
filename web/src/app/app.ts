@@ -29,6 +29,7 @@ import { Me } from './data/me';
 import { StateStore } from './data/state.store';
 import { Follower } from './data/follower';
 import { Gate } from './gate';
+import { NewVersion } from './new-version';
 import { PageLoad } from './page-load';
 import { Palette } from './palette/palette';
 import { pages } from './palette/pages';
@@ -48,7 +49,18 @@ const CONTROL_ROOM = 'control-room';
 /** The frame: navigation, top bar with the breadcrumb, status bar. The pages render in its router outlet, once there is a state. */
 @Component({
   selector: 'app-root',
-  imports: [Account, Gate, HxKbd, HxPopover, HxStatusItem, HxWebLayout, PageLoad, Palette, Trail],
+  imports: [
+    Account,
+    Gate,
+    HxKbd,
+    HxPopover,
+    HxStatusItem,
+    HxWebLayout,
+    NewVersion,
+    PageLoad,
+    Palette,
+    Trail,
+  ],
   host: { '[class.stale]': 'lost()' },
   styles: `
     /* While the connection is lost, what a page shows is old: the content panel says and frames it. */
@@ -251,6 +263,7 @@ const CONTROL_ROOM = 'control-room';
     }
     <!-- Always there: the code of the first page may fail before there is a state. -->
     <app-page-load />
+    <app-new-version />
   `,
 })
 export class App {

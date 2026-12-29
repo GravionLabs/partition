@@ -129,6 +129,7 @@ func (s *Server) webHandler(opts *WebOptions) http.Handler {
 		mux.HandleFunc("POST "+protocol.PathPriority, s.priorityHandler(opts.Verifier))
 		mux.HandleFunc("POST "+protocol.PathWorkers, s.workerHandler(opts.Verifier))
 		mux.HandleFunc("POST "+protocol.PathUpdateWorkers, s.updateWorkersHandler(opts.Verifier))
+		mux.HandleFunc("POST "+protocol.PathUpdatePartition, s.updatePartitionHandler(opts.Verifier))
 		mux.HandleFunc("POST "+protocol.PathSlots, s.slotsHandler(opts.Verifier))
 		mux.HandleFunc("POST "+protocol.PathGiveBack, s.giveBackHandler(opts.Verifier))
 		mux.HandleFunc("POST "+protocol.PathDismissTask, s.dismissTaskHandler(opts.Verifier))

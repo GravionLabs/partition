@@ -166,7 +166,42 @@ After a stop no further worker is asked, and those that have the version keep it
 
 ### Update the workers in the web app
 
-Once the dispatcher has the new version, by `partition update --restart dispatcher.pid` or by hand, `partition-admin` can start step 3 on the page **Workers** with [**Update the workers**](web-app.md#update-the-workers), without a shell on `server`. It asks for the version the dispatcher runs and for no other, and everything above holds for it: the order, the stop and which workers are passed over. The dispatcher itself is not updated there.
+Once the dispatcher has the new version, by `partition update --restart dispatcher.pid` or by hand, `partition-admin` can start step 3 on the page **Workers** with [**Update the workers**](web-app.md#update-the-workers), without a shell on `server`. It asks for the version the dispatcher runs and for no other, and everything above holds for it: the order, the stop and which workers are passed over. While an [update of partition](#update-partition-in-the-web-app) goes on it is refused, as that one asks the workers itself.
+
+### Update partition in the web app
+
+`partition-admin` can start the whole [update of every machine](#update-every-machine-with-one-command) on the page **Workers**, without a shell on `server`, once the owner of the instance allows it in `partition.yaml`, read at the start of the dispatcher:
+
+```yaml
+update:
+  web: true
+```
+
+It is off by default; the page then shows the command to run instead. What an admin account that was taken over can do with it is in [security](security.md#releases-and-updates).
+
+**What it does.** The dispatcher takes the newest release only, when that one is newer than itself, signed and not withdrawn. Then it starts `partition update --version <version> --workers --restart <pid file>` with the installed binary, as a process of its own that goes on while the dispatcher is exchanged. So the checks, the backup, the migration and the way back are those of the command, and a version that does not come up is taken back without the web app and without a person. The page then shows the version before and why. As with the command, nothing is put back after a migration that the version before [cannot run on](store.md#compatible-migrations): the web app then stays away, and the steps are in the log of the dispatcher and under [the way back](#the-way-back).
+
+**What it needs**, else the page names the reason and the command:
+
+| The dispatcher | What is needed |
+| :-- | :-- |
+| Started in a terminal | `--pid-file`. When a version is taken back, the dispatcher runs on in the background of that terminal, and the reason in the web app does not name its process: the pid file does |
+| A [user service](services.md) of systemd | `--pid-file`, `PARTITION_SERVICE` as in the units of `deploy/`, and `systemd-run`, with which the update runs outside of the unit: else systemd would end it with the dispatcher |
+| A service of launchd | `--pid-file` and `PARTITION_SERVICE` |
+| In a container | not possible: [update the image](container.md) |
+
+**When it is refused.** While an update, by hand or from the web app, a backup of the database or a restart of the dispatcher goes on. One installation has one update at a time, so `partition update` at a shell fails too while another one goes on.
+
+**What stays.** Start, person, versions and end are the events [`update.started` and `update.ended`](events.md). The output of the process is in the log of the dispatcher as `partition update`, one line each, without the secrets of the database address. An update whose process ended without a word, such as after a restart of the machine, is shown as failed.
+
+**The way back by hand.** Once the new version serves, the web app offers no way back. On `server`, in the directory of the dispatcher:
+
+```sh
+partition update --back
+partition restart --pid-file dispatcher.pid
+```
+
+Read [the way back](#the-way-back) first when the update had migrations. When the page does not come back at all, look at the log of the dispatcher and run the command from there again; `partition version` says which version is installed.
 
 ## The signature of a release
 

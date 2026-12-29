@@ -2802,6 +2802,21 @@ describe('SettingsPage, the labels', () => {
     expect(posts().map((p) => p.value)).toEqual([null, [], ['a', 'b'], null]);
   });
 
+  it('asks before a new version drops an entry that left its field', async () => {
+    dispatcher.settings = [skip(null)];
+    dispatcher.snapshot = { ...dispatcher.snapshot, dispatcher_version: '1.0.0' };
+    await render('labels');
+    const assign = vi.spyOn(TestBed.inject(BROWSER), 'assign');
+    await type(input('skip_labels'), 'later');
+    expect(input('skip_labels').value).toBe('');
+
+    dispatcher.snapshot = { ...dispatcher.snapshot, dispatcher_version: '1.1.0' };
+    await TestBed.inject(Follower).reread();
+    await settle();
+    expect(assign).not.toHaveBeenCalled();
+    expect(text(element.querySelector('app-new-version')!)).toContain('version 1.1.0 now');
+  });
+
   it('asks nothing for what is already set, and takes a blank label as the default', async () => {
     dispatcher.settings = [accept('go')];
     await render('labels');

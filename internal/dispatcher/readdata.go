@@ -68,6 +68,7 @@ var (
 		"worker.added": named("user worker by"), "worker.token_replaced": named("user worker by"),
 		"worker.removed":           named("user worker by"),
 		store.EventUpdateRequested: named("version by"), store.EventUpdateStopped: named("version user worker reason"),
+		store.EventUpdateStarted: named("version from by"), store.EventUpdateEnded: named("version from reason"),
 		store.EventUpdateAsked:     named("version user worker"),
 		"setting.changed":          named("repo user worker name old new removed by"),
 		"priority.changed":         named("repo number old new by reason"),

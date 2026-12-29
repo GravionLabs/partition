@@ -32,8 +32,10 @@ type dispatchService struct {
 	intake   intakeReaders
 	reactor  *dispatcher.Reactor
 	releases *dispatcher.Releases // nil without the web app
-	exchange *dispatcherExchange
-	requests chan os.Signal
+	// selfUpdate is nil without the web app.
+	selfUpdate *dispatcher.SelfUpdate
+	exchange   *dispatcherExchange
+	requests   chan os.Signal
 	// stoppedAt is when serving stopped for an exchange, zero otherwise.
 	stoppedAt time.Time
 	// backupEvery is how often the backup of the day is looked for; zero is the
@@ -191,6 +193,7 @@ func (d *dispatchService) newServer(resumed bool) (*dispatcher.Server, error) {
 		OpenIssues:            d.intake.openIssues,
 		RepositoryCheck:       repositoryCheckSource(gh, settings),
 		Releases:              d.releases,
+		SelfUpdate:            d.selfUpdate,
 		WorkerListener:        workerListener(d.files.pair, d.flags.listen),
 		Reactor:               d.reactor.Loop(),
 		Issues:                d.reactor,

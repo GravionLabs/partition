@@ -619,11 +619,19 @@ It answers **Who does the work?**
 
 The repository filter narrows the sessions and tasks only; slots stay whole, and the card says how many of them are used outside the filter.
 
+#### Update partition
+
+When a newer release is there and [`update.web`](configuration.md#keys) allows it, **Version** has the button **Update partition to** that version for `partition-admin`. The dialog names both versions, links the release notes and says that the web app is away for a moment while running sessions go on. The dispatcher updates itself first, then the workers that follow it ([what it does and needs](updating.md#update-partition-in-the-web-app)). Without `update.web`, or where the dispatcher cannot be updated safely, the reason and the command to run on `server` stand there instead, with **Copy the command**.
+
+- Meanwhile the line of the update is **Running**. While the dispatcher is away, the page says that the update goes on, and it asks again by itself.
+- Afterwards the line is **Done**, or **Failed** with the reason and the version the dispatcher has then.
+- The new web app is loaded by itself, on every page, once the dispatcher has another version than the page was loaded with. When a field holds something you entered, or a page keeps a draft that is not saved, such as the prompt of another role, the page asks first: **Reload the page**, or **Not now** to save it before.
+
 #### Update the workers
 
 Above the cards, **Version** shows the version of the dispatcher and, when there is one, the [newer release](read.md#the-newest-release) of partition; when that cannot be read, it says so. Below stands the update of the workers that goes on or ended last: **Running**, **Waiting** (the dispatcher has another version, so it asks nobody), **Stopped** or **Done**, with the wanted version, who started it and when, whose turn it is and why it stopped. After an update that stopped was started again, the one before stays named with its reason. You see a worker and its reason only when you may see that worker.
 
-`partition-admin` has the button **Update the workers** when a worker that [follows](worker.md#follow-the-version-of-the-dispatcher) lacks the version of the dispatcher and no update goes on. It asks first: the dialog names the version, the workers that will be asked and those that will not, each with the reason. After a stop the same button starts it again. It does what [`partition update --workers`](updating.md#update-every-machine-with-one-command) does for the workers, takes no version from you and leaves the dispatcher as it is. A dispatcher that is a build of its own offers none, and one whose release is withdrawn refuses with the reason ([read.md](read.md#start-the-update-of-the-workers)).
+`partition-admin` has the button **Update the workers** when a worker that [follows](worker.md#follow-the-version-of-the-dispatcher) lacks the version of the dispatcher and no update goes on. It asks first: the dialog names the version, the workers that will be asked and those that will not, each with the reason. After a stop the same button starts it again. It does what [`partition update --workers`](updating.md#update-every-machine-with-one-command) does for the workers, takes no version from you and leaves the dispatcher as it is. While an update of partition goes on it is refused. A dispatcher that is a build of its own offers none, and one whose release is withdrawn refuses with the reason ([read.md](read.md#start-the-update-of-the-workers)).
 
 ![The page of the workers of the demo: the version with an update that goes on, and below it a card for each of two workers with its health, slots, kept worktrees, sessions and task, and the link to its settings.](https://gravionlabs.github.io/partition/pictures/workers-light.png)
 

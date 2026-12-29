@@ -103,7 +103,7 @@ The [image of the dispatcher](container.md#the-dispatcher-in-a-container) has th
 | :-- | :-- | :-- |
 | `partition version` | print the version | [install](running.md#install-from-a-release) |
 | `partition help` | print the usage | [running](running.md) |
-| `partition update` | install a release in the place of the binary, refuse one without a valid [signature](updating.md#the-signature-of-a-release), compare with `--check`, with `--restart` exchange the running processes and go back from a bad version, with `--workers` have the workers of every machine follow, which the [web app](web-app.md#update-the-workers) starts too, or with `--back` return to the one before | [partition update](running.md#with-partition-update), [one command](updating.md#update-with-one-command), [every machine](updating.md#update-every-machine-with-one-command) |
+| `partition update` | install a release in the place of the binary, refuse one without a valid [signature](updating.md#the-signature-of-a-release), compare with `--check`, with `--restart` exchange the running processes and go back from a bad version, with `--workers` have the workers of every machine follow, which the web app starts too, [for the workers](web-app.md#update-the-workers) and, where it is allowed, [for the dispatcher as well](web-app.md#update-partition), or with `--back` return to the one before | [partition update](running.md#with-partition-update), [one command](updating.md#update-with-one-command), [every machine](updating.md#update-every-machine-with-one-command) |
 
 ## Flags
 

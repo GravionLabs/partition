@@ -38,6 +38,9 @@ type TrainHost interface {
 	FailedJobs(ctx context.Context, repo, run string) ([]string, error)
 	// CommitTree returns the tree of a commit.
 	CommitTree(ctx context.Context, repo, commit string) (string, error)
+	// CancelTrainRuns cancels the runs a push to exactly this branch of a train
+	// started and that have not ended.
+	CancelTrainRuns(ctx context.Context, repo, branch string) error
 	// DeleteTrainBranch deletes the branch of a train; one that is gone is no
 	// error.
 	DeleteTrainBranch(ctx context.Context, repo, branch string) error
@@ -88,6 +91,9 @@ type trainData struct {
 	Steps []string `json:"steps,omitempty"`
 	// Tries counts the failed calls of the merge under way.
 	Tries int `json:"tries,omitempty"`
+	// CancelTried is the newest dropped build whose runs were canceled, or
+	// whose cancel failed: it is tried once.
+	CancelTried int `json:"cancel_tried,omitempty"`
 
 	// RunURL is the run of CI of build RunTrain.
 	RunTrain int    `json:"run_train,omitempty"`
@@ -533,7 +539,8 @@ func (r trainDriver) mergeCar(ctx context.Context, d *trainData, q train.Decisio
 	return true, []train.Event{failed}, nil
 }
 
-// closeTrain deletes the branch of a build that is over. After a merge of all
+// closeTrain deletes the branch of a build that is over, and cancels the runs
+// of one that was dropped. After a merge of all
 // of it, the tree of the base has to be the tree that was tested. The last commit
 // of one that was dropped before its end has another tree and stays a step.
 func (r trainDriver) closeTrain(ctx context.Context, d *trainData, q train.Decision) (bool, []train.Event, error) {
@@ -551,10 +558,32 @@ func (r trainDriver) closeTrain(ctx context.Context, d *trainData, q train.Decis
 				"commit", d.Last, "tested", d.Tested)
 		}
 	}
+	if err := r.cancelDropped(ctx, d, q); err != nil {
+		return false, nil, err
+	}
 	if err := r.trains.DeleteTrainBranch(ctx, d.repo, q.Branch); err != nil {
 		return false, nil, err
 	}
 	return true, nil, nil
+}
+
+// cancelDropped cancels the runs of a dropped build, whose result nobody reads.
+// The next train does not depend on it, so a failure is only logged. When the
+// dispatcher stops meanwhile, the error keeps the decision for the next start.
+func (r trainDriver) cancelDropped(ctx context.Context, d *trainData, q train.Decision) error {
+	if !dropped(q.Code) || d.CancelTried == q.Train {
+		return nil
+	}
+	err := r.trains.CancelTrainRuns(ctx, d.repo, q.Branch)
+	if err != nil && ctx.Err() != nil {
+		return err
+	}
+	d.CancelTried = q.Train
+	if err != nil {
+		r.log.Warn("the CI of a dropped train is not canceled and runs on", "repo", d.repo, "base", d.State.Base,
+			"train", q.Train, "error", err)
+	}
+	return nil
 }
 
 // leftOut gives the request of a pull request that is off its outcome. One

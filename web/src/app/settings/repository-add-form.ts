@@ -10,6 +10,7 @@ import {
 } from '@angular/core';
 import { HxButton, HxDialog, HxField, HxForm, HxInput, HxListbox } from '@gravionlabs/helix-ui';
 import { Api } from '../data/api';
+import { injectDraft } from '../data/drafts';
 import type { ReadReachable } from '../data/read';
 import { Additions, type Chosen } from './additions';
 import { validName } from './repository';
@@ -288,6 +289,8 @@ export class RepositoryAddForm {
   });
 
   constructor() {
+    // A repository that was put to the chosen ones is in no field any more.
+    injectDraft(this.dirty);
     inject(DestroyRef).onDestroy(() => {
       this.gone = true;
       // What was said is seen; what is still on its way is said on return.

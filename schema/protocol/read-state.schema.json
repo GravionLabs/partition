@@ -63,6 +63,30 @@
       },
       "additionalProperties": false
     },
+    "partition_update": {
+      "type": "object",
+      "required": ["offered"],
+      "properties": {
+        "offered": { "type": "boolean" },
+        "refused": { "type": "string", "minLength": 1 },
+        "command": { "type": "string", "minLength": 1 },
+        "last": {
+          "type": "object",
+          "required": ["version", "from", "by", "since", "state"],
+          "properties": {
+            "version": { "$ref": "common.schema.json#/$defs/version" },
+            "from": { "$ref": "common.schema.json#/$defs/version" },
+            "by": { "type": "string", "minLength": 1 },
+            "since": { "$ref": "common.schema.json#/$defs/timestamp" },
+            "state": { "enum": ["goes_on", "done", "failed"] },
+            "ended": { "$ref": "common.schema.json#/$defs/timestamp" },
+            "reason": { "type": "string", "minLength": 1 }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
     "workers_update": {
       "type": "object",
       "required": ["offered", "lacking"],

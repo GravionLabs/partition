@@ -437,6 +437,7 @@ const elsewhere = [
   ...['backup_command.configured'],
   ...['worker.added', 'worker.token_replaced'],
   ...['update.requested', 'update.asked', 'update.stopped'],
+  ...['update.started', 'update.ended'],
   ...['user.grant_revoked', 'user.disabled', 'user.enabled'],
   ...['user.github_linked', 'user.github_unlinked'],
   // Of the instance.

@@ -8,7 +8,6 @@ package dispatcher
 
 import (
 	"context"
-	"crypto/rand"
 	"crypto/tls"
 	"encoding/json"
 	"errors"
@@ -17,7 +16,6 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
-	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -104,6 +102,9 @@ type Options struct {
 	// Releases are those of partition, for the web listener: the newest one is
 	// shown, and an update of the workers needs that of the dispatcher.
 	Releases *Releases
+	// SelfUpdate is how a person updates partition in the web app; nil offers
+	// and says nothing of it.
+	SelfUpdate *SelfUpdate
 	// RepositoryCheck is what GET /v1/github/repository-check is made of; nil
 	// without a GitHub App.
 	RepositoryCheck *RepositoryCheckSource
@@ -187,6 +188,8 @@ type Server struct {
 	workerListener WorkerListener
 	checkSource    *RepositoryCheckSource
 	releases       *Releases
+	selfUpdate     *SelfUpdate
+	selfUpdateMu   sync.Mutex
 	checks         repositoryChecks
 	sessionTokens  SessionTokens
 	tokenFailures  tokenFailures
@@ -239,6 +242,7 @@ func New(opts Options) (*Server, error) {
 		workerListener: opts.WorkerListener,
 		checkSource:    opts.RepositoryCheck,
 		releases:       opts.Releases,
+		selfUpdate:     opts.SelfUpdate,
 		sessionTokens:  opts.SessionTokens,
 
 		reactorLoop: opts.Reactor,
@@ -399,85 +403,6 @@ func (s *Server) spareLeases(ctx context.Context) error {
 	return nil
 }
 
-// recordStart appends the version of this start to the event log.
-func (s *Server) recordStart(ctx context.Context) error {
-	if s.version == "" {
-		return nil
-	}
-	// A server that goes on after a refused exchange is no new start: it
-	// records only repositories that changed, see recordReleaseRepos.
-	if s.resumed {
-		return nil
-	}
-	return s.appendStart(ctx, s.repositories().ReleaseRepositories())
-}
-
-// releaseRecord is what the last recorded start says about releases.
-type releaseRecord struct {
-	mu    sync.Mutex
-	known bool
-	repos []string
-}
-
-// recordReleaseRepos records the start again when the repositories a release
-// can start for are not those of the last record: partition release start asks
-// the log.
-func (s *Server) recordReleaseRepos(ctx context.Context) error {
-	if s.version == "" {
-		return nil
-	}
-	repos := s.repositories().ReleaseRepositories()
-	if err := s.readRecorded(ctx); err != nil {
-		return err
-	}
-	s.recorded.mu.Lock()
-	same := s.recorded.known && slices.Equal(s.recorded.repos, repos)
-	s.recorded.mu.Unlock()
-	if same {
-		return nil
-	}
-	return s.appendStart(ctx, repos)
-}
-
-// readRecorded learns what the last recorded start says, once: a server that
-// goes on after a refused exchange did not record one itself.
-func (s *Server) readRecorded(ctx context.Context) error {
-	s.recorded.mu.Lock()
-	defer s.recorded.mu.Unlock()
-	if s.recorded.known {
-		return nil
-	}
-	starts, err := s.store.RepoEventsSince(ctx, store.SourceDispatcher, store.EventDispatcherStarted, time.Time{})
-	if err != nil || len(starts) == 0 {
-		return err
-	}
-	var last store.DispatcherStart
-	if err := json.Unmarshal(starts[len(starts)-1].Payload, &last); err != nil {
-		return fmt.Errorf("dispatcher: the last start: %w", err)
-	}
-	s.recorded.known, s.recorded.repos = true, last.ReleaseRepos
-	return nil
-}
-
-func (s *Server) appendStart(ctx context.Context, repos []string) error {
-	payload, err := json.Marshal(store.DispatcherStart{Version: s.version, ReleaseRepos: repos})
-	if err != nil {
-		return err
-	}
-	// A stop that comes while the server starts does not lose the start.
-	_, _, err = s.store.AppendEvent(context.WithoutCancel(ctx), store.NewEvent{
-		Source: store.SourceDispatcher, Key: "dispatcher_started/" + rand.Text(),
-		Type: store.EventDispatcherStarted, Payload: payload,
-	})
-	if err != nil {
-		return fmt.Errorf("dispatcher: record the start: %w", err)
-	}
-	s.recorded.mu.Lock()
-	defer s.recorded.mu.Unlock()
-	s.recorded.known, s.recorded.repos = true, slices.Clone(repos)
-	return nil
-}
-
 // ServeWeb serves HTTPS for the web app and its API on ln until ctx ends. It
 // is a listener of its own beside the one of Serve, whose RunStream wakes the
 // streams of both.
@@ -573,6 +498,7 @@ func (s *Server) RunExpiry(ctx context.Context) {
 	var waits sync.WaitGroup
 	waits.Go(func() { s.runWaits(ctx) })
 	waits.Go(func() { s.runReleases(ctx) })
+	waits.Go(func() { s.runSettle(ctx) })
 	defer waits.Wait()
 	s.logCost(ctx)
 	for {
