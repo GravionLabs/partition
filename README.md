@@ -96,7 +96,7 @@ partition is young: started by a person, by hand or as services of their account
 | :-- | :-- |
 | Works | Dispatcher, event log and leases, headless worker for Claude Code, the default flow with review, fix, repair and merge, the merge train, a second flow that only opens a pull request and the `report` flow, tasks, releases, the web app, sign-in, the MCP server, notifications, update and restart, services, the image of the dispatcher, pause, priority, slot limits, schedules, the cost limit, flows and policies from `partition.yaml`, `partition status`, `partition report`, `partition issue ready`, shares of the slots of a worker, new issues ordered by the files their `Touches:` line names, log lines to Seq, release binaries for Linux and macOS |
 | Shown so far | On 2026-12-22 two machines merged 79 items in one day without a double take ([research log](docs/research-log.md)) |
-| Still open | [What is not built yet](docs/running.md#not-built-yet), also the measurements and the use by a second person |
+| Still open | [What is not built yet](docs/running.md#not-built-yet) |
 | Delivered with it | [GravionLabs/cartouche](https://github.com/GravionLabs/cartouche), a new UML editor, [GravionLabs/delivery-sandbox](https://github.com/GravionLabs/delivery-sandbox) and this repository itself |
 
 The design is in [ADR 0004](docs/adr/0004-events-dispatcher-workers-and-jobs.md). An earlier study (delivery as a declared `WORKFLOW.md`) ended with [ADR 0002](docs/adr/0002-stop-the-research-the-schema-criterion-is-met.md); its documents and code are at the tag [`study-1`](https://github.com/GravionLabs/partition/tree/study-1).
