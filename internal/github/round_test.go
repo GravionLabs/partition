@@ -295,6 +295,9 @@ func TestAReadAtOnceNeverRunsBesideARound(t *testing.T) {
 	}
 	cancel()
 	<-done
+	// The fake may still answer a call that the end of the run gave up.
+	mu.Lock()
+	defer mu.Unlock()
 	if lists != 2 || most != 1 {
 		t.Errorf("%d reads of the repository, %d calls for it at the same time", lists, most)
 	}
