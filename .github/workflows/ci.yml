@@ -49,15 +49,18 @@ jobs:
       light: ${{ steps.light.outcome }}
       train: ${{ steps.train.outputs.state }}
       train_run: ${{ steps.train.outputs.run }}
+      tested: ${{ steps.tested.outputs.run }}
     env:
       # A pull request into release/next and a push to it run what they reach; everything else runs
       # everything (inputs.full is empty without workflow_call).
       PULL_BASE: ${{ !inputs.full && github.event_name == 'pull_request' && github.base_ref == 'release/next' && github.event.pull_request.base.sha || '' }}
       PUSHED: ${{ !inputs.full && github.event_name == 'push' && github.ref == 'refs/heads/release/next' }}
+      # The gate of a release, which release.yml calls for a push to main.
+      RELEASED: ${{ inputs.full && inputs.ref == '' && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
     steps:
       # Without a base there is nothing to compare, and the job only names every part.
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        if: env.PULL_BASE != '' || env.PUSHED == 'true'
+        if: env.PULL_BASE != '' || env.PUSHED == 'true' || env.RELEASED == 'true'
         with:
           ref: ${{ inputs.ref }}
           fetch-depth: 0 # the base of a selection
@@ -81,11 +84,24 @@ jobs:
             echo "state=$state"
             echo "run=$run"
           } >>"$GITHUB_OUTPUT"
+      # A push to main whose tree its release pull request tested as a whole starts no part (docs/gate.md). In doubt
+      # the run is empty and the whole gate runs.
+      - name: Tested
+        id: tested
+        if: env.RELEASED == 'true'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          run=$(scripts/release-tested.sh) || run=''
+          [[ "$run" =~ ^https://[^[:space:]]+$ ]] || run=''
+          [[ -z "$run" ]] || echo "gate: the release pull request tested this tree in $run"
+          echo "run=$run" >>"$GITHUB_OUTPUT"
       # A push compares with the last commit that was tested green, not with the one before it: the commits
       # between may have had no run. Without an answer the base is empty and everything runs.
       - name: Base
         id: base
-        if: steps.train.outputs.state == ''
+        if: steps.train.outputs.state == '' && steps.tested.outputs.run == ''
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -106,7 +122,7 @@ jobs:
       # The selection and its rules are those of the base commit, so that a change does not choose its own checks.
       - name: Select
         id: select
-        if: steps.train.outputs.state == ''
+        if: steps.train.outputs.state == '' && steps.tested.outputs.run == ''
         shell: bash
         env:
           BASE: ${{ steps.base.outputs.sha }}
@@ -181,7 +197,7 @@ jobs:
   gate:
     name: gate (${{ matrix.part }})
     needs: select
-    if: needs.select.outputs.train == '' && needs.select.outputs.step != 'light'
+    if: needs.select.outputs.train == '' && needs.select.outputs.tested == '' && needs.select.outputs.step != 'light'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     strategy:
@@ -225,19 +241,42 @@ jobs:
           fi
           exec scripts/verify.sh --part "$PART"
 
+  # What is left of the gate for a release whose tree was tested: a vulnerability can become known since then.
+  vulnerabilities:
+    needs: select
+    if: needs.select.outputs.tested != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: govulncheck
+        run: scripts/verify.sh --vulnerabilities
+
   # The check partition and the ruleset wait for. It is green only when the selection and every part it started
   # ended green. It runs even when cancelled, as a required check that is skipped counts as passed. A push to
   # release/next is the exception: there a failed verify makes the base red, and a cancelled run says nothing. Nor
-  # does the run of a commit inside a merge train. The last commit of a green train is green without a part.
+  # does the run of a commit inside a merge train. The last commit of a green train is green without a part, and so is
+  # a push to main whose tree was tested, once govulncheck is green.
   # After the light check it reports as light, and no check verify is there: GitHub then blocks a merge by hand. So
   # this is one job with two names, never two jobs: a skipped verify would count as passed.
   verify:
     name: ${{ needs.select.outputs.step == 'light' && 'light' || 'verify' }}
-    needs: [select, gate]
+    needs: [select, gate, vulnerabilities]
     if: ${{ (!cancelled() && needs.select.outputs.train != 'step') || github.event_name != 'push' || github.ref != 'refs/heads/release/next' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
+      # scripts/release-tested.sh reads this step and the last one by their names: whether the run was for a pull
+      # request into main, also when it is red, and whether it tested the tree of the head as a whole.
+      - name: A pull request into main
+        if: github.event_name == 'pull_request' && github.base_ref == 'main'
+        run: echo "a pull request into main"
       - name: Result of the parts
         shell: bash
         env:
@@ -247,17 +286,43 @@ jobs:
           LIGHT: ${{ needs.select.outputs.light }}
           TRAIN: ${{ needs.select.outputs.train }}
           RUN: ${{ needs.select.outputs.train_run }}
+          TESTED: ${{ needs.select.outputs.tested }}
+          VULNERABILITIES: ${{ needs.vulnerabilities.result }}
         run: |
-          echo "the selection: $SELECT, the parts of the gate: $GATE, the light check: ${LIGHT:-skipped}"
+          echo "the selection: $SELECT, the parts of the gate: $GATE, the light check: ${LIGHT:-skipped}, govulncheck by itself: $VULNERABILITIES"
           if [[ "$STEP" == light ]]; then
             [[ "$SELECT" == success && "$LIGHT" == success && "$GATE" == skipped ]]
             exit
+          fi
+          if [[ "$SELECT" == success && "$GATE" == skipped && -n "$TESTED" && "$VULNERABILITIES" == success ]]; then
+            echo "::notice::The release pull request tested this tree: $TESTED"
+            exit 0
           fi
           if [[ "$SELECT" == success && "$GATE" == skipped && "$TRAIN" == tested && -n "$RUN" ]]; then
             echo "::notice::The merge train tested this tree: $RUN"
             exit 0
           fi
           [[ "$SELECT" == success && "$GATE" == success ]]
+      # The run tested the merge of the head into main. Its tree is that of the head only when main has nothing the
+      # head lacks. Without an answer the release tests again; this check stays green.
+      - name: Compare the tested tree with the head
+        id: tree
+        if: >-
+          github.event_name == 'pull_request' && github.base_ref == 'main' &&
+          needs.select.outputs.step == 'gate' && needs.select.outputs.plan == ''
+        continue-on-error: true
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          tested=$(gh api "repos/$GITHUB_REPOSITORY/git/commits/$GITHUB_SHA" --jq .tree.sha)
+          head=$(gh api "repos/$GITHUB_REPOSITORY/git/commits/$HEAD" --jq .tree.sha)
+          echo "the tested tree: $tested, that of the head: $head"
+          if [[ "$tested" =~ ^[0-9a-f]{40}$ && "$tested" == "$head" ]]; then echo "same=true" >>"$GITHUB_OUTPUT"; fi
+      - name: Everything was tested for main
+        if: steps.tree.outputs.same == 'true'
+        run: echo "a release of this tree is not tested again"
 
   # Says on a commit that it was spared as one inside a merge train. partition reads this check by its name and does
   # not take the commit for green, also when a person merged it (docs/gate.md, "The merges of a green train").

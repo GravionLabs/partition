@@ -266,7 +266,21 @@ describe('the order of a column', () => {
     [2, 10, -1],
     [undefined, 0, -1],
     [undefined, undefined, 0],
+    [null, 0, 1],
+    ['z', null, -1],
+    [null, null, 0],
   ])('compares %s with %s', (a, b, sign) => {
     expect(Math.sign(compare(a, b))).toBe(sign);
+  });
+
+  // The grid turns the answer around for a descending column, so a value not known is last there.
+  it.each([
+    [null, 'a', -1],
+    [1, null, 1],
+    [null, null, 0],
+    [2, 10, -1],
+  ])('answers a descending column for %s and %s', (a, b, sign) => {
+    // `|| 0`: an answer of -0 is one of equal values too.
+    expect(Math.sign(compare(a, b, true)) || 0).toBe(sign);
   });
 });

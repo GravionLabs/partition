@@ -7,6 +7,7 @@ import (
 )
 
 func TestOnlyADispatcherWithAGitHubAppListsItsRepositories(t *testing.T) {
+	t.Parallel()
 	if reachableRepositories(nil) != nil {
 		t.Error("a list without an app")
 	}

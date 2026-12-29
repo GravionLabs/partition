@@ -9,6 +9,7 @@ import (
 )
 
 func TestPrintStatusShowsTheCostLimit(t *testing.T) {
+	t.Parallel()
 	state := protocol.ReadState{CostLimit: &protocol.ReadCostLimit{
 		Day: "2030-01-02", TimeZone: "UTC", LimitUSD: 40, SpentUSD: 41.2, State: protocol.CostReached,
 		SessionsWithoutCost: 2, WithoutCost: []string{"o/r#1", "o/r#task-2"},

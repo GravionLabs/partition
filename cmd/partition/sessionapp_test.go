@@ -14,6 +14,7 @@ import (
 	"github.com/GravionLabs/partition/internal/config"
 )
 
+// Not parallel: it sets environment variables.
 func TestLoadGitHubWithASessionApp(t *testing.T) {
 	key, err := rsa.GenerateKey(rand.Reader, 2048)
 	if err != nil {

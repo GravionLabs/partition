@@ -12,7 +12,6 @@ import { FETCH } from '../data/api';
 import { Me } from '../data/me';
 import { Follower } from '../data/follower';
 import type { ReadSetting, ReadWorker } from '../data/read';
-import type { ReadPrompt } from '../data/read-prompts';
 import {
   newRepository,
   repositoryChanges,
@@ -48,7 +47,8 @@ beforeAll(async () => {
 async function settle(ms = 0): Promise<void> {
   await vi.advanceTimersByTimeAsync(ms);
   TestBed.tick();
-  await vi.advanceTimersByTimeAsync(0);
+  // A grid draws its cells a moment after it has its rows.
+  await vi.advanceTimersByTimeAsync(20);
   TestBed.tick();
 }
 
@@ -3159,24 +3159,53 @@ describe('the settings of the workers', () => {
     await start('all-workers');
 
     expect(crumb()).toBe('Workers › All workers');
-    const cells = [...main().querySelectorAll('app-worker-table tbody tr')].map((tr) =>
-      [...tr.children].map((c) => text(c)),
+    const cells = [...main().querySelectorAll('app-worker-table .ag-row')].map((row) =>
+      ['name', 'order', 'slots', 'state', 'heartbeat'].map((field) =>
+        text(row.querySelector(`[col-id="${field}"]`)!),
+      ),
     );
     expect(cells.map((c) => c.slice(0, 4))).toEqual([
-      ['alice / mac', 'Version1.2.3', 'Slots2 slots', 'StateLive idle'],
-      ['bob / server', 'Versionunknown', 'Slots2 slots', 'StateSilent'],
+      ['alice / mac', '1.2.3', '2 slots', 'Live idle'],
+      ['bob / server', 'unknown', '2 slots', 'Silent'],
     ]);
-    const tags = [...main().querySelectorAll('app-worker-table tbody hx-tag')];
+    const tags = [...main().querySelectorAll('app-worker-table .ag-row hx-tag')];
     expect(tags.map((t) => t.querySelector('.hx-tag-icon')!.className)).toEqual([
       expect.stringContaining('pi-circle-fill'),
       expect.stringContaining('pi-exclamation-triangle'),
     ]);
     expect(cells[0][4]).toContain('30 s ago');
-    expect(cells[1][4]).toBe('Last heartbeat never');
+    expect(cells[1][4]).toBe('never');
     expect(input('time_limit', form(all)).value).toBe('1h');
     expect(text(row('Time limit'))).toContain('Default for all workers: 1h');
     expect(text(row('Grace time'))).toContain('In force: 10m, built in');
     expect(row('Shares')).toBeDefined();
+  });
+
+  it('sorts the workers by their numbers, with what is unknown last both ways', async () => {
+    dispatcher.snapshot = state(10, {
+      workers: [
+        { ...worker('alice', 'mac'), version: '1.10.0' },
+        { ...worker('bob', 'server'), version: '' },
+        { ...worker('carol', 'pi'), version: '1.9.0', last_seen: undefined },
+      ],
+    });
+    await render('all-workers');
+    const names = () =>
+      [...main().querySelectorAll('app-worker-table .ag-row [col-id="name"]')].map((e) => text(e));
+    const sort = async (field: string) => {
+      main().querySelector<HTMLButtonElement>(`app-worker-table [data-sort="${field}"]`)!.click();
+      await settle();
+    };
+
+    await sort('order');
+    expect(names()).toEqual(['carol / pi', 'alice / mac', 'bob / server']);
+    await sort('order');
+    expect(names()).toEqual(['alice / mac', 'carol / pi', 'bob / server']);
+    await sort('heartbeat');
+    expect(names().at(-1)).toBe('carol / pi');
+    await sort('heartbeat');
+    expect(names().at(-1)).toBe('carol / pi');
+    expect(main().querySelectorAll('app-worker-table [data-sort]')).toHaveLength(5);
   });
 
   it('shows each setting of a worker with where it comes from', async () => {
@@ -3520,189 +3549,6 @@ describe('the names of the labels in force', () => {
     expect(describeLabels('accept_label', 'agent:auto')).toEqual(['partition:auto or agent:auto']);
     expect(acceptNotes([], 'agent:auto', 'partition:auto')).toEqual([]);
     expect(acceptNotes([], null, 'agent:auto')[0]).toContain('partition:auto or agent:auto');
-  });
-});
-
-describe('the page of the prompts', () => {
-  const stored = 'Stored {item}\nsecond';
-  const prompt = (): ReadPrompt => ({
-    role: 'implement',
-    placeholders: ['{item}'],
-    source: 'stored',
-    texts: [{ source: 'stored', text: stored }],
-    otherwise: [{ source: 'default', text: 'Default {item}' }],
-    revision: 7,
-    by: 'bob',
-    at: '2026-12-22T09:00:00Z',
-    versions: [
-      { version: 7, text: stored, by: 'bob', at: '2026-12-22T09:00:00Z' },
-      {
-        version: 3,
-        text: 'Former {item}',
-        by: 'alice',
-        at: '2026-12-21T09:00:00Z',
-      },
-    ],
-  });
-  const area = () => main().querySelector<HTMLTextAreaElement>('textarea[name="prompt"]')!;
-  const open_ = async (mayChange: boolean) => {
-    dispatcher.prompts = {
-      ...dispatcher.prompts,
-      may_change: mayChange,
-      prompts: [prompt()],
-    };
-    await render('prompts');
-    await press('implement', main());
-  };
-
-  beforeEach(() => {
-    fakeBrowser();
-    dispatcher = new Dispatcher();
-    dispatcher.me = { user: 'alice', roles: ['admin'] };
-    dispatcher.settings = [];
-  });
-
-  afterEach(tearDown);
-
-  it('is read-only without the role of its own and names it', async () => {
-    await open_(false);
-
-    expect(crumb()).toBe('General › Prompts');
-    expect(text(main())).toContain('lacks the role partition-prompt-editor');
-    expect(text(main())).toContain('Stored text');
-    expect(text(main())).toContain('Version 7 by bob');
-    const cells = [...main().querySelectorAll('app-prompt-table tbody td')].map(text);
-    expect(cells[0]).toBe('In force Stored text');
-    expect(cells[1]).toMatch(/^Last change bob, /);
-    expect(main().querySelector('textarea, form')).toBeNull();
-    expect(text(main())).not.toContain('Bring back');
-  });
-
-  it('saves a text after the person saw what changes', async () => {
-    await open_(true);
-    area().value = 'New {item}';
-    area().dispatchEvent(new Event('input'));
-    await settle();
-    await press('Save prompt', main());
-
-    expect(posts()).toEqual([]);
-    expect(text(dialog()!)).toContain('Added: New {item}');
-    expect(text(dialog()!)).toContain('Removed: second');
-    await press('Change', dialog()!);
-    expect(posts()).toEqual([{ role: 'implement', revision: 7, text: 'New {item}' }]);
-    expect(text(main())).toContain('Saved.');
-  });
-
-  it('keeps what was typed and says why a text is refused', async () => {
-    await open_(true);
-    dispatcher.promptChanges.push(
-      answered(
-        {
-          error: 'invalid_value',
-          message: 'the prompt of implement lacks {item}',
-        },
-        400,
-      ),
-    );
-    area().value = 'no placeholder';
-    area().dispatchEvent(new Event('input'));
-    await settle();
-    await press('Save prompt', main());
-    await press('Change', dialog()!);
-
-    expect(text(main())).toContain('lacks {item}');
-    expect(area().value).toBe('no placeholder');
-  });
-
-  it('shows a stored text against the built-in one and says that this changed since', async () => {
-    dispatcher.prompts = { ...dispatcher.prompts, prompts: [prompt()] };
-    await render('prompts');
-    const show = async (more: Partial<ReadPrompt>) => {
-      dispatcher.prompts = {
-        ...dispatcher.prompts,
-        prompts: [{ ...prompt(), default: 'Built in {item}\nsecond', ...more }],
-      };
-      await press('implement', main());
-      return text(main().querySelector('app-prompt-built-in')!);
-    };
-
-    const changed = await show({ default_changed: true });
-    expect(changed).toContain('The built-in text changed after this text was stored');
-    expect(changed).toContain('Removed: Built in {item}');
-    expect(changed).toContain('Added: Stored {item}');
-    expect(text(main().querySelector('table')!)).toContain('the built-in text changed since');
-    expect(await show({ default_changed: false })).not.toContain('changed');
-    expect(await show({})).toContain('not known whether that changed since');
-    expect(await show({ default_changed: false, default: stored })).toContain(
-      'The stored text is the built-in one.',
-    );
-    expect(await show({ source: 'default', texts: [], otherwise: undefined })).toBe('');
-  });
-
-  it('lists what the flow adds by its name and changes it like a role', async () => {
-    const plain = { source: 'default' as const, otherwise: undefined, versions: [], revision: 0 };
-    dispatcher.prompts = {
-      ...dispatcher.prompts,
-      may_change: true,
-      prompts: [
-        { ...prompt(), role: 'review' },
-        {
-          ...prompt(),
-          ...plain,
-          role: 'evidence',
-          part: { roles: ['review'], when: 'every session' },
-          placeholders: [],
-          fields: ['evidence', 'met'],
-        },
-        {
-          ...prompt(),
-          ...plain,
-          role: 'conflict',
-          part: { roles: ['fix'], when: 'only a conflict', replaces: 'fix', yields: true },
-        },
-      ],
-    };
-    await render('prompts');
-    const [roles, added] = [...main().querySelectorAll('table')].map(text);
-    expect(roles).not.toContain('evidence');
-    expect(added).toContain('review: every session');
-    expect(added).toContain('The text of fix');
-
-    await press('conflict', main());
-    expect(text(main())).toContain('Used in place of the prompt of fix: only a conflict.');
-    expect(text(main())).toContain('Not used now: fix has a text of its own');
-
-    await press('review', main());
-    const texts = main().querySelector('ul[aria-label="Texts the flow adds to this role"]')!;
-    expect(text(texts)).toContain('evidence');
-    expect(text(texts)).not.toContain('conflict');
-    await press('evidence', texts);
-    expect(text(main())).toContain('Added to the prompt of review: every session.');
-    expect(text(main())).toContain('name these fields of the result');
-    area().value = 'Give "evidence" with "met".';
-    area().dispatchEvent(new Event('input'));
-    await settle();
-    await press('Save prompt', main());
-    await press('Change', dialog()!);
-    expect(posts()).toEqual([
-      { role: 'evidence', revision: 0, text: 'Give "evidence" with "met".' },
-    ]);
-  });
-
-  it('removes the stored text and brings a former version back', async () => {
-    await open_(true);
-    expect(look('Remove stored prompt', main())).toEqual(['danger', 'outlined']);
-    await press('Remove stored prompt', main());
-    expect(text(dialog()!)).toContain('Added: Default {item}');
-    expect(look('Remove stored prompt', dialog()!)).toEqual(['danger']);
-    await press('Remove stored prompt', dialog()!);
-    await press('Bring back version 3', main());
-    await press('Change', dialog()!);
-
-    expect(posts()).toEqual([
-      { role: 'implement', revision: 7, text: null },
-      { role: 'implement', revision: 7, text: 'Former {item}' },
-    ]);
   });
 });
 

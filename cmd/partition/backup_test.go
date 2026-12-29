@@ -131,6 +131,7 @@ func wantEnded(t *testing.T, path string) {
 	}
 }
 
+// Not parallel: it sets environment variables and changes the current directory.
 func TestDBBackupNeedsACommandAndADatabase(t *testing.T) {
 	t.Setenv(envDatabaseURL, "")
 	for name, tc := range map[string]struct {
@@ -158,6 +159,7 @@ func TestDBBackupNeedsACommandAndADatabase(t *testing.T) {
 	}
 }
 
+// Not parallel: it sets environment variables.
 func TestDBBackupRunsTheCommandAndRecordsIt(t *testing.T) {
 	pool := backupDatabase(t)
 
@@ -185,6 +187,7 @@ func TestDBBackupRunsTheCommandAndRecordsIt(t *testing.T) {
 	}
 }
 
+// Not parallel: it sets environment variables and the limit of a backup.
 func TestDBBackupByHandHasALimitOfItsOwn(t *testing.T) {
 	if backupByHandTimeout != time.Hour {
 		t.Errorf("the limit by hand is %s", backupByHandTimeout)
@@ -206,6 +209,7 @@ func TestDBBackupByHandHasALimitOfItsOwn(t *testing.T) {
 	}
 }
 
+// Not parallel: it sets environment variables and signals this process.
 func TestAnInterruptedDBBackupIsRecorded(t *testing.T) {
 	pool := backupDatabase(t)
 	// The shell signals its parent, which is this test while db backup runs.
@@ -233,6 +237,7 @@ func refuseEvents(t *testing.T, pool *pgxpool.Pool, typ string) {
 	}
 }
 
+// Not parallel: it sets environment variables.
 func TestDBBackupFailsWhenItCannotRecord(t *testing.T) {
 	for typ, tc := range map[string]struct {
 		command, want string
@@ -261,17 +266,18 @@ func TestDBBackupFailsWhenItCannotRecord(t *testing.T) {
 
 // The dispatcher takes warn_after from the setting backup.
 func TestStatusWarnsOfAnOldBackupOfABuiltDispatcher(t *testing.T) {
+	t.Parallel()
 	d := startDispatcher(t, "backup: {command: 'true'}\n",
 		[]string{"settings", "backup", "--warn-after", "1ns", "--by", "owner"})
 	d.serves(1)
-	if code, _, stderr := runDBBackup(d.config); code != 0 {
+	if code, _, stderr := d.run("db", "backup", "--config", d.config); code != 0 {
 		t.Fatalf("db backup: %d %s", code, stderr)
 	}
-	var token, stderr bytes.Buffer
-	if code := run([]string{"token", "create-read", "owner"}, &token, &stderr); code != 0 {
-		t.Fatalf("token: %d %s", code, stderr.String())
+	code, token, stderr := d.run("token", "create-read", "owner")
+	if code != 0 {
+		t.Fatalf("token: %d %s", code, stderr)
 	}
-	code, stdout, errOut := runStatus(t, "https://"+d.addr, tokenFileWith(t, strings.TrimSpace(token.String())), d.print)
+	code, stdout, errOut := runStatus(t, "https://"+d.addr, tokenFileWith(t, strings.TrimSpace(token)), d.print)
 	if code != 0 || !strings.Contains(stdout, "WARNING: older than warn_after of settings backup") {
 		t.Errorf("%d %q %q", code, stdout, errOut)
 	}

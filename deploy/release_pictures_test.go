@@ -65,7 +65,8 @@ func runStep(t *testing.T, dir, script string, stubs map[string]string, env ...s
 }
 
 // The pictures are taken by a job that may only read, a release does not wait
-// for them, and the website is deployed once it has them.
+// for them, a job after it attaches them with no other right to write, and the
+// website is deployed once the release has them.
 func TestReleaseWorkflowTakesThePictures(t *testing.T) {
 	jobs := releaseJobs(t)
 	pictures := jobs["pictures"]
@@ -84,14 +85,29 @@ func TestReleaseWorkflowTakesThePictures(t *testing.T) {
 		t.Error("a failed job pictures fails the run")
 	}
 	release := jobs["release"]
-	if !slices.Contains(release.Needs, "pictures") || !strings.Contains(release.If, "!cancelled()") ||
-		strings.Contains(release.If, "needs.pictures") {
+	if !slices.Equal(release.Needs, []string{"gate", "build", "image"}) || !strings.Contains(release.If, "!cancelled()") {
 		t.Errorf("release: %v if %s", release.Needs, release.If)
 	}
+	attach := jobs["attach"]
+	if !slices.Equal(attach.Needs, []string{"build", "release", "pictures"}) || !maps.Equal(attach.Permissions, map[string]string{"contents": "write"}) ||
+		attach.If != "${{ !cancelled() && github.event_name == 'push' && needs.release.result == 'success' }}" {
+		t.Errorf("attach: %v with %v if %s", attach.Needs, attach.Permissions, attach.If)
+	}
+	for _, s := range attach.Steps {
+		if strings.HasPrefix(s.Uses, "actions/checkout@") {
+			t.Error("the job that may write to the release checks out the repository")
+		}
+		if strings.HasPrefix(s.Uses, "actions/download-artifact@") && (s.If != "needs.pictures.outputs.uploaded == 'success'" || s.ContinueOnError) {
+			t.Errorf("the pictures are downloaded if %q", s.If)
+		}
+	}
+	if got := pictures.Outputs["uploaded"]; got != "${{ steps.upload.outcome }}" {
+		t.Errorf("pictures says %q", got)
+	}
 	website := jobs["website"]
-	if website.Uses != "./.github/workflows/pages.yml" || !slices.Equal(website.Needs, []string{"release"}) ||
-		!strings.Contains(website.If, "!cancelled()") || !strings.Contains(website.If, "needs.release.outputs.pictures == 'true'") ||
-		website.Permissions["pages"] != "write" || release.Outputs["pictures"] == "" {
+	if website.Uses != "./.github/workflows/pages.yml" || !slices.Equal(website.Needs, []string{"attach"}) ||
+		!strings.Contains(website.If, "!cancelled()") || !strings.Contains(website.If, "needs.attach.outputs.pictures == 'true'") ||
+		website.Permissions["pages"] != "write" || attach.Outputs["pictures"] == "" {
 		t.Errorf("website: %+v", website)
 	}
 }
@@ -137,61 +153,64 @@ func TestReleaseTakesThePicturesIntoOneArchive(t *testing.T) {
 	}
 }
 
-// A draft of an earlier attempt is completed, a published release stays, and the
-// step says whether the release has the pictures.
-func TestReleaseIsPublishedWithAndWithoutPictures(t *testing.T) {
-	script := stepScript(t, releaseJobs(t)["release"], "Attach the archives and publish")
+// The pictures are added to the published release, also by a run that is run
+// again: what is there stays, and half of it is replaced as a whole.
+func TestThePicturesAreAttachedToTheRelease(t *testing.T) {
+	script := stepScript(t, releaseJobs(t)["attach"], "Attach the pictures")
 	const gh = `echo "$*" >>"$STUB/calls"
 case "$*" in
-*isDraft*) echo "$DRAFT" ;;
-*"json assets"*) cat "$STUB/assets" 2>/dev/null || true ;;
-"release upload"*) shift 3; for f in "$@"; do [ "$f" = --clobber ] || basename "$f" >>"$STUB/assets"; done ;;
+"release view v1.2.3 --json assets"*) [ -z "$DOWN" ] || exit 1; cat "$STUB/assets" ;;
+"release upload v1.2.3 "*" --clobber") [ "${4##*/}" != "$REFUSED" ] || exit 1; echo "${4##*/}" >>"$STUB/uploaded" ;;
+*) exit 1 ;;
 esac
 `
-	archive := []string{"partition-pictures-1.2.3.tar.gz", "partition-pictures-1.2.3.tar.gz.sha256"}
+	const archive, sum = "partition-pictures-1.2.3.tar.gz", "partition-pictures-1.2.3.tar.gz.sha256"
+	both := []string{archive, sum}
 	for name, c := range map[string]struct {
-		draft        string
-		dist, assets []string
-		pictures     string
+		taken, assets, uploaded []string
+		env                     string
+		output                  string
+		fails                   bool
 	}{
-		"a draft with pictures":       {"true", archive, nil, "true"},
-		"a draft without them":        {"true", []string{"partition-1.2.3-linux-amd64.tar.gz"}, nil, "false"},
-		"published with them":         {"false", nil, archive, "true"},
-		"published without their sum": {"false", nil, archive[:1], "false"},
+		"taken":                        {taken: both, uploaded: both, output: "pictures=true\n"},
+		"not taken":                    {output: "pictures=false\n"},
+		"attached by an earlier run":   {taken: both, assets: both, output: "pictures=true\n"},
+		"attached, and now not taken":  {assets: both, output: "pictures=true\n"},
+		"half attached":                {taken: both, assets: both[:1], uploaded: both, output: "pictures=true\n"},
+		"half attached, and not taken": {assets: both[:1], output: "pictures=false\n"},
+		"without its sum":              {taken: both[:1], output: "pictures=false\n"},
+		"a wrong sum":                  {taken: both, env: "SUM_STATUS=1", fails: true},
+		"an upload that fails":         {taken: both, env: "REFUSED=" + sum, uploaded: both[:1], fails: true},
+		"a release that is not read":   {taken: both, env: "DOWN=1", fails: true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			dir := t.TempDir()
-			write := func(file, text string) {
-				if err := os.MkdirAll(filepath.Dir(filepath.Join(dir, file)), 0o755); err != nil {
-					t.Fatal(err)
-				}
-				if err := os.WriteFile(filepath.Join(dir, file), []byte(text), 0o644); err != nil {
+			for file, lines := range map[string][]string{"assets": append([]string{"partition-1.2.3-linux-amd64.tar.gz"}, c.assets...), "uploaded": nil, "output": nil} {
+				if err := os.WriteFile(filepath.Join(dir, file), []byte(strings.Join(append(lines, ""), "\n")), 0o644); err != nil {
 					t.Fatal(err)
 				}
 			}
-			write("scripts/publish-image.sh", "")
-			if err := os.Chmod(filepath.Join(dir, "scripts/publish-image.sh"), 0o755); err != nil {
+			if err := os.Mkdir(filepath.Join(dir, "pictures"), 0o755); err != nil {
 				t.Fatal(err)
 			}
-			for _, f := range c.dist {
-				write("dist/"+f, "x")
+			for _, file := range c.taken {
+				if err := os.WriteFile(filepath.Join(dir, "pictures", file), []byte("x"), 0o644); err != nil {
+					t.Fatal(err)
+				}
 			}
-			if c.assets != nil {
-				write("assets", strings.Join(c.assets, "\n")+"\n")
-			}
-			out, err := runStep(t, dir, script, map[string]string{"gh": gh}, "STUB="+dir, "RUNNER_TEMP="+dir,
-				"DRAFT="+c.draft, "TAG=v1.2.3", "VERSION=1.2.3", "GITHUB_OUTPUT="+filepath.Join(dir, "output"))
-			if err != nil {
+			out, err := runStep(t, dir, script, map[string]string{"gh": gh, "sha256sum": "exit ${SUM_STATUS:-0}\n"}, "STUB="+dir, "RUNNER_TEMP="+dir,
+				"TAG=v1.2.3", "VERSION=1.2.3", "GITHUB_OUTPUT="+filepath.Join(dir, "output"), c.env)
+			if (err != nil) != c.fails {
 				t.Fatalf("%v\n%s", err, out)
 			}
-			if got := readFile(t, filepath.Join(dir, "output")); got != "pictures="+c.pictures+"\n" {
+			if got := readFile(t, filepath.Join(dir, "output")); got != c.output {
 				t.Errorf("output %q", got)
 			}
-			if warned := strings.Contains(out, "::warning title=Release without pictures::"); warned != (c.pictures == "false") {
-				t.Errorf("warned %v:\n%s", warned, out)
+			if got := strings.Fields(readFile(t, filepath.Join(dir, "uploaded"))); !slices.Equal(got, c.uploaded) {
+				t.Errorf("uploaded %q", got)
 			}
-			if published := strings.Contains(readFile(t, filepath.Join(dir, "calls")), "--draft=false"); published != (c.draft == "true") {
-				t.Errorf("published %v", published)
+			if warned := strings.Contains(out, "::warning title=Release without pictures::"); warned != (c.output == "pictures=false\n") {
+				t.Errorf("warned %v:\n%s", warned, out)
 			}
 		})
 	}

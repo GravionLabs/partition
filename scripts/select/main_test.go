@@ -548,6 +548,7 @@ func TestVerify(t *testing.T) {
 			want: append(checked(""), "go test -race -timeout 30m -run ^(TestX)$ ./b full=")},
 		{name: "a pull request", args: []string{"--changed", "--pull", "abc"}, plan: "all=0\nweb=none\nsite=0\npackage=./a\n",
 			want: append(checked(""), tested("a"))},
+		{name: "govulncheck alone", args: []string{"--vulnerabilities"}, want: []string{vulncheck}},
 		{name: "everything with --local", args: []string{"--changed", "--local"}, plan: "all=1\n", want: everything},
 	} {
 		dir, env := fake(t)
@@ -663,7 +664,7 @@ func TestVerify(t *testing.T) {
 
 	dir, env = fake(t)
 	write(t, dir, map[string]string{"scripts/verify.sh": string(script)})
-	for _, args := range [][]string{{"--change"}, {"--local"}, {"--changed", "abc", "--local"}, {"--changed", "--loca"}, {"--changed", "--pull", "--local"}, {"--changed", "--light", "--pull"}, {"--pull"}} {
+	for _, args := range [][]string{{"--change"}, {"--local"}, {"--changed", "abc", "--local"}, {"--changed", "--loca"}, {"--changed", "--pull", "--local"}, {"--changed", "--light", "--pull"}, {"--pull"}, {"--vulnerabilities", "--changed"}, {"--part", "rest", "--vulnerabilities"}} {
 		cmd = exec.Command("bash", append([]string{filepath.Join(dir, "scripts/verify.sh")}, args...)...)
 		cmd.Env = env
 		if out, err := cmd.CombinedOutput(); err == nil || !strings.Contains(string(out), "usage:") {
@@ -685,14 +686,16 @@ func TestVerify(t *testing.T) {
 		dir, env := fake(t)
 		write(t, dir, map[string]string{"scripts/verify.sh": string(script), "web/x": "", "site/x": ""})
 		git(t, dir, "init", "--quiet")
-		cmd := exec.Command("bash", filepath.Join(dir, "scripts/verify.sh"))
-		cmd.Env = append(env, "VULN_REPORT="+c.report, "VULN_STATUS="+c.status)
-		out, err := cmd.CombinedOutput()
-		if (err == nil) != (c.said == "") || !strings.Contains(string(out), c.report) || !strings.Contains(string(out), c.said) {
-			t.Errorf("%s: %v, %s", c.name, err, out)
-		}
-		if blamed := strings.Contains(string(out), "could not load its vulnerability database"); blamed != strings.Contains(c.said, "vulnerability database") {
-			t.Errorf("%s: the database is blamed: %v: %s", c.name, blamed, out)
+		for _, args := range [][]string{nil, {"--vulnerabilities"}} {
+			cmd := exec.Command("bash", append([]string{filepath.Join(dir, "scripts/verify.sh")}, args...)...)
+			cmd.Env = append(env, "VULN_REPORT="+c.report, "VULN_STATUS="+c.status)
+			out, err := cmd.CombinedOutput()
+			if (err == nil) != (c.said == "") || !strings.Contains(string(out), c.report) || !strings.Contains(string(out), c.said) {
+				t.Errorf("%s, %q: %v, %s", c.name, args, err, out)
+			}
+			if blamed := strings.Contains(string(out), "could not load its vulnerability database"); blamed != strings.Contains(c.said, "vulnerability database") {
+				t.Errorf("%s, %q: the database is blamed: %v: %s", c.name, args, blamed, out)
+			}
 		}
 	}
 }

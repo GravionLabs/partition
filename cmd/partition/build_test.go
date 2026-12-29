@@ -2,12 +2,15 @@ package main
 
 import (
 	"crypto/sha256"
+	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
 	"sync"
+	"syscall"
 	"testing"
 
 	"github.com/GravionLabs/partition/internal/store/storetest"
@@ -36,7 +39,8 @@ func TestMain(m *testing.M) {
 }
 
 // once returns the path of what key names and makes it at the first call. A
-// call that failed the test is made again.
+// call that failed the test is made again. One is made at a time: each build
+// takes all processors, and the next one uses the packages it compiled.
 func once(t *testing.T, key string, build func(path string)) string {
 	t.Helper()
 	builds.Lock()
@@ -56,32 +60,51 @@ func once(t *testing.T, key string, build func(path string)) string {
 	return path
 }
 
+// writeProgram writes a file that a test runs. No process starts meanwhile: it
+// would hold the open file until its own program runs, and Linux does not run a
+// file that is open for writing (ETXTBSY).
+func writeProgram(path string, content []byte, mode os.FileMode) error {
+	syscall.ForkLock.RLock()
+	defer syscall.ForkLock.RUnlock()
+	return os.WriteFile(path, content, mode)
+}
+
 // cached puts a copy of the binary of key at path, which the test may change or
 // replace; build makes the binary at the first call. The copy takes the place
 // of a file at path as a new file, so a running one goes on.
 func cached(t *testing.T, path, key string, build func(out string)) {
 	t.Helper()
-	data, err := os.ReadFile(once(t, key, build))
-	if err != nil {
+	replaceProgram(t, path, once(t, key, build))
+}
+
+// replaceProgram puts a copy of the program from in the place of path. Copies
+// go from file to file: a binary has some 50 MB, and many tests run at once.
+func replaceProgram(t *testing.T, path, from string) {
+	t.Helper()
+	next := path + ".copy"
+	if err := copyProgram(next, from); err != nil {
 		t.Fatal(err)
 	}
-	f, err := os.CreateTemp(filepath.Dir(path), "copy")
-	if err != nil {
+	if err := os.Rename(next, path); err != nil {
 		t.Fatal(err)
 	}
-	_, err = f.Write(data)
-	if err == nil {
-		err = f.Chmod(0o755)
-	}
-	if closed := f.Close(); err == nil {
-		err = closed
-	}
-	if err == nil {
-		err = os.Rename(f.Name(), path)
-	}
+}
+
+// copyProgram is writeProgram with the content of the file from.
+func copyProgram(path, from string) error {
+	in, err := os.Open(from)
 	if err != nil {
-		t.Fatal(err)
+		return err
 	}
+	defer func() { _ = in.Close() }()
+	syscall.ForkLock.RLock()
+	defer syscall.ForkLock.RUnlock()
+	out, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o755)
+	if err != nil {
+		return err
+	}
+	_, err = io.Copy(out, in)
+	return errors.Join(err, out.Close())
 }
 
 // goBuild is go build of this source with args, to path, once for these args.
@@ -113,6 +136,7 @@ func releaseArchive(t *testing.T, v string) string {
 }
 
 func TestABinaryIsBuiltOnceAndCopied(t *testing.T) {
+	t.Parallel()
 	made := map[string]int{}
 	build := func(content string) func(string) {
 		return func(out string) {

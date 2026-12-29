@@ -81,7 +81,9 @@ export class Trail {
         ? second
         : first === 'tasks' && segments.length === 4
           ? `#${segments[3]}`
-          : this.title.thing();
+          : first === 'releases' && second === 'all'
+            ? 'All releases'
+            : this.title.thing();
     return thing
       ? [{ label: entry.label, routerLink: this.link(entry.url) }, { label: thing }]
       : [{ label: entry.label }];

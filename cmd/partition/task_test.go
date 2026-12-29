@@ -20,6 +20,7 @@ import (
 	"github.com/GravionLabs/partition/internal/store/storetest"
 )
 
+// Not parallel: it sets environment variables.
 func TestTaskStartStartsOneTaskPerCause(t *testing.T) {
 	t.Setenv(envDatabaseURL, storetest.NewMigratedDatabase(t, store.Migrate))
 	cmd := func(wantCode int, args ...string) string {
@@ -49,6 +50,7 @@ func TestTaskStartStartsOneTaskPerCause(t *testing.T) {
 }
 
 func TestTaskStartChecksItsArguments(t *testing.T) {
+	t.Parallel()
 	for _, args := range [][]string{
 		{"task"}, {"task", "stop"}, {"task", "start", "red-base"}, {"task", "start", "red-base", "no-repo"},
 		{"task", "start", "red-base", "o/r", "more"},
@@ -61,6 +63,7 @@ func TestTaskStartChecksItsArguments(t *testing.T) {
 }
 
 func TestStatusListsTasksApartFromTheItems(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 12, 23, 12, 0, 0, 0, time.UTC)
 	task := func(number int, step string) protocol.ReadTask {
 		return protocol.ReadTask{Repo: "o/r", Number: number, Kind: "red-base", Step: step}
@@ -88,6 +91,7 @@ func TestStatusListsTasksApartFromTheItems(t *testing.T) {
 	}
 }
 
+// Not parallel: it sets environment variables and the address of GitHub.
 func TestTaskStartAcceptanceSaysWhatWasMergedAndWhoIsMissing(t *testing.T) {
 	database := storetest.NewMigratedDatabase(t, store.Migrate)
 	t.Setenv(envDatabaseURL, database)
@@ -202,6 +206,7 @@ func TestTaskStartAcceptanceSaysWhatWasMergedAndWhoIsMissing(t *testing.T) {
 }
 
 func TestTaskStartChecksSinceAndNeeds(t *testing.T) {
+	t.Parallel()
 	for _, args := range [][]string{
 		{"task", "start", "red-base", "o/r", "--since", "2026-12-01"},
 		{"task", "start", "acceptance", "o/r", "--since", "yesterday"},
@@ -214,6 +219,7 @@ func TestTaskStartChecksSinceAndNeeds(t *testing.T) {
 	}
 }
 
+// Not parallel: it sets environment variables.
 func TestAnObservationByHandTakesThePeriodOfItsRhythm(t *testing.T) {
 	database(t)
 	ran(t, 0, []string{"settings", "repo", "add", "o/r", "--base", "main", "--user", "alice", "--by", "alice"})
@@ -238,6 +244,7 @@ func TestAnObservationByHandTakesThePeriodOfItsRhythm(t *testing.T) {
 	}
 }
 
+// Not parallel: it sets environment variables.
 func TestTaskStartObserveAndShow(t *testing.T) {
 	database := storetest.NewMigratedDatabase(t, store.Migrate)
 	t.Setenv(envDatabaseURL, database)
@@ -273,6 +280,7 @@ func TestTaskStartObserveAndShow(t *testing.T) {
 	cmd(2, "task", "show")
 }
 
+// Not parallel: it sets environment variables.
 func TestTaskStartLearn(t *testing.T) {
 	database := storetest.NewMigratedDatabase(t, store.Migrate)
 	t.Setenv(envDatabaseURL, database)
@@ -365,6 +373,7 @@ func TestTaskStartLearn(t *testing.T) {
 
 // A sync task comes from a conflict of a release pull request only.
 func TestTaskStartRefusesASync(t *testing.T) {
+	t.Parallel()
 	var stdout, stderr bytes.Buffer
 	if code := run([]string{"task", "start", "sync", "o/r"}, &stdout, &stderr); code != 2 ||
 		!strings.Contains(stderr.String(), "started by a conflict") {
@@ -372,6 +381,7 @@ func TestTaskStartRefusesASync(t *testing.T) {
 	}
 }
 
+// Not parallel: it sets environment variables and the address of GitHub.
 func TestTaskStartProjectReviewGivesWhatIsKnown(t *testing.T) {
 	database := storetest.NewMigratedDatabase(t, store.Migrate)
 	t.Setenv(envDatabaseURL, database)
@@ -425,6 +435,7 @@ func TestTaskStartProjectReviewGivesWhatIsKnown(t *testing.T) {
 	}
 }
 
+// Not parallel: it sets environment variables and the address of GitHub.
 func TestTaskStartProjectReviewStartsOneTaskPerRepository(t *testing.T) {
 	database := storetest.NewMigratedDatabase(t, store.Migrate)
 	t.Setenv(envDatabaseURL, database)
@@ -473,6 +484,7 @@ func TestTaskStartProjectReviewStartsOneTaskPerRepository(t *testing.T) {
 	}
 }
 
+// Not parallel: it sets environment variables.
 func TestTaskStartRefineStartsOneTaskPerIssueAndShowsItsResult(t *testing.T) {
 	url := storetest.NewMigratedDatabase(t, store.Migrate)
 	t.Setenv(envDatabaseURL, url)
@@ -509,6 +521,7 @@ func TestTaskStartRefineStartsOneTaskPerIssueAndShowsItsResult(t *testing.T) {
 }
 
 func TestTaskStartRefusesTheTaskThatOnlyAnAnswerStarts(t *testing.T) {
+	t.Parallel()
 	var stdout, stderr bytes.Buffer
 	if code := run([]string{"task", "start", "refine-answers", "o/r"}, &stdout, &stderr); code != 2 ||
 		!strings.Contains(stderr.String(), "started by an answer") {
@@ -516,6 +529,7 @@ func TestTaskStartRefusesTheTaskThatOnlyAnAnswerStarts(t *testing.T) {
 	}
 }
 
+// Not parallel: it sets environment variables.
 func TestTaskDismissDismissesAFailedTaskOnce(t *testing.T) {
 	url := storetest.NewMigratedDatabase(t, store.Migrate)
 	t.Setenv(envDatabaseURL, url)

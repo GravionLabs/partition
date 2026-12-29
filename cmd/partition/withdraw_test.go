@@ -64,6 +64,7 @@ func runWithdraw(stdin string, args ...string) (int, string) {
 }
 
 func TestReleaseWithdrawChecksItsArguments(t *testing.T) {
+	t.Parallel()
 	for _, args := range [][]string{{}, {"o/r", "1.0.0"}, {"--reason", " ", "o/r", "1.0.0"}, {"--reason", "x", "o/r"},
 		{"--reason", "x", "--issue", "-1", "o/r", "1.0.0"}, {"--reason", "x", "nope", "1.0.0"}} {
 		var stdout, stderr bytes.Buffer
@@ -77,6 +78,7 @@ func TestReleaseWithdrawChecksItsArguments(t *testing.T) {
 	}
 }
 
+// Not parallel: it sets environment variables and the address of GitHub.
 func TestReleaseWithdrawShowsAsksAndWrites(t *testing.T) {
 	// Without a database.
 	t.Setenv(envDatabaseURL, "")

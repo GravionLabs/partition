@@ -71,6 +71,7 @@ func runDemo(args ...string) (int, string) {
 	return code, out.String() + errOut.String()
 }
 
+// Not parallel: it sets environment variables.
 func TestDemoLoadBringsInOneMomentOfADelivery(t *testing.T) {
 	config := demoConfig(t)
 	pool, s := demoStore(t)
@@ -316,6 +317,7 @@ func TestDemoLoadBringsInOneMomentOfADelivery(t *testing.T) {
 }
 
 // With a fixed clock the demo is loaded relative to it, not to the machine.
+// Not parallel: it sets environment variables.
 func TestDemoLoadGoesByTheFixedClock(t *testing.T) {
 	config := demoConfig(t)
 	pool, _ := demoStore(t)
@@ -336,6 +338,7 @@ func TestDemoLoadGoesByTheFixedClock(t *testing.T) {
 	}
 }
 
+// Not parallel: it sets environment variables.
 func TestDemoLoadRefusesADatabaseThatHoldsAnything(t *testing.T) {
 	config := demoConfig(t)
 	ref := store.ItemRef{Repo: "owner/name", Number: 1}
@@ -370,6 +373,7 @@ func TestDemoLoadRefusesADatabaseThatHoldsAnything(t *testing.T) {
 	}
 }
 
+// Not parallel: it sets environment variables.
 func TestDemoLoadNeedsItsConfiguration(t *testing.T) {
 	for _, args := range [][]string{nil, {"load"}, {"drop"}} {
 		if code, out := runDemo(args...); code != 2 || !strings.Contains(out, "usage") {
@@ -392,6 +396,7 @@ func TestDemoLoadNeedsItsConfiguration(t *testing.T) {
 }
 
 func TestCertInitKeepLeavesAPairThatIsThere(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	args := []string{"cert", "init", "--keep", "--host", "localhost",
 		"--cert", filepath.Join(dir, "a.crt"), "--key", filepath.Join(dir, "a.key")}

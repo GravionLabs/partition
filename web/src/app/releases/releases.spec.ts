@@ -42,6 +42,11 @@ async function render(
   await settle();
 }
 
+// Loaded once, so that no test waits for the code of the page.
+beforeAll(async () => {
+  await import('./releases-page');
+});
+
 const section = (repo: string, more: object | null = {}): ReadSetting => ({
   name: 'repository',
   repo,

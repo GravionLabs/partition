@@ -17,19 +17,14 @@ import { map } from "rxjs";
 import { Api } from "../data/api";
 import { injectPolled } from "../data/poll";
 import type { ReadReport, ReadTotals, ReadTrends } from "../data/read";
-import {
-  counted,
-  dayRange,
-  type Outcome,
-  periodParams,
-} from "../items/period";
+import { counted, dayRange, periodParams } from "../items/period";
 import { Ago } from "../room/ago";
 import { browserZone, dollars, number, shortDay } from "../room/format";
 import { injectNow, injectRepoFilter } from "../room/page";
 import { FilterSelect } from "../room/filter-select";
 import { RepoFilter } from "../room/repo-filter";
 import { readEvery } from "../room/today";
-import { costSeries, timeSeries, useSeries } from "./chart-series";
+import { costSeries, deliverySeries, timeSeries, useSeries } from "./chart-series";
 import { injectDetails } from "./details";
 import { FigureSection } from "./figure-section";
 import { type Days, localDay, periods, quiet, ranges } from "./figures";
@@ -196,6 +191,7 @@ type Range = ReturnType<typeof ranges>["current"];
         @if (s.releases; as releases) {
           <app-release-section
             [releases]="releases"
+            [repo]="filter.repo()"
             [days]="days()"
             [now]="now()"
             [details]="details.on()"
@@ -448,39 +444,9 @@ export class DashboardPage {
       name: `Items of ${shortDay(d.day)}`,
     })),
   );
-  protected readonly deliveries = computed(() => {
-    const figures = this.figures();
-    const days = figures?.trends.days ?? [];
-    const items = this.items();
-    const repo = this.filter.repo();
-    // A count of a day is listed from the whole period, as it was counted there: a merge taken
-    // back later in the period counts on no day.
-    const links = (label: string, outcome: Outcome, values: number[]) =>
-      days.map((d, at) =>
-        values[at]
-          ? itemsLink(
-              periodParams(figures!.range, { repo, outcome, day: d.day }),
-              items && counted(items, outcome, d.day).length,
-              // The figure is all the cell shows, so the name has it too, as in the table per repository.
-              `${shortDay(d.day)}: ${number(values[at])} ${label.toLowerCase()},`,
-            )
-          : null,
-      );
-    const merged = days.map((d) => d.merged);
-    const handovers = days.map((d) => d.handovers);
-    return [
-      {
-        label: "Merged",
-        values: merged,
-        links: links("Merged", "merged", merged),
-      },
-      {
-        label: "Handed over",
-        values: handovers,
-        links: links("Handed over", "handed_over", handovers),
-      },
-    ];
-  });
+  protected readonly deliveries = computed(() =>
+    deliverySeries(this.figures(), this.items(), this.filter.repo()),
+  );
   protected readonly costs = computed(() => costSeries(this.figures()?.trends.days ?? []));
   protected readonly times = computed(() => timeSeries(this.figures()?.trends.days ?? []));
   protected readonly use = computed(() => useSeries(this.figures()?.trends));
