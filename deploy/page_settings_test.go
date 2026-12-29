@@ -14,7 +14,7 @@ func init() {
 			{"settings-tasks", "/settings/tasks", settingsLimitsData},
 			{"settings-prompts", "/settings/prompts/implement", `document.querySelector('app-prompt-text .prompt-placeholder') !== null`},
 			{"settings-workers", "/settings/all-workers", settingsWorkersData},
-			{"settings-worker", "/settings/workers/demo/atlas/schedule", `document.querySelector('app-worker-slots .heartbeat app-ago') !== null`},
+			{"settings-worker", "/settings/workers/demo/atlas/slots", `document.querySelector('app-worker-page .heartbeat app-ago') !== null && document.querySelector('app-worker-slots') !== null`},
 		},
 	})
 }

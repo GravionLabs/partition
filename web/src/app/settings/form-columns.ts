@@ -13,6 +13,10 @@ export const columnStyles = `
   .columns > * {
     min-width: 0;
   }
+  /* A table of entries, a long text and what holds for the whole group take the whole width. */
+  .columns > .wide {
+    grid-column: 1 / -1;
+  }
   @media (width < 640px) {
     .columns {
       grid-template-columns: minmax(0, 1fr);

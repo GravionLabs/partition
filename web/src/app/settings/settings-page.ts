@@ -29,7 +29,6 @@ import { changes, isAdmin, isOperator, Me } from '../data/me';
 import { StateStore } from '../data/state.store';
 import { PageTitle } from '../page-title';
 import type { ReadMe, ReadSetting } from '../data/read';
-import { Ago } from '../room/ago';
 import { injectNow } from '../room/page';
 import { CostLimitForm } from './cost-limit-form';
 import { LabelForm } from './label-form';
@@ -49,15 +48,16 @@ import { viewPage } from './limits-tabs';
 import { keyOf, newest, readAnew, repositoriesOf } from './setting-entries';
 import { type Card, limitWhy, page, spentToday, type WorkerCard } from './settings-view';
 import { type Repository, reviewKind } from './repository';
-import { ScheduleForm } from './schedule-form';
+import { SearchedTab, searchedTab } from './searched-tab';
 import { rowStyles } from './setting-form';
 import { Sends } from './setting-save';
 import { nowAndNext } from './slots';
 import { describe, type Schedule } from './values';
+import { WorkerDefaults } from './worker-defaults';
 import { WorkerFileKeys } from './worker-file-keys';
-import { WorkerSettings } from './worker-settings';
-import { WorkerSlots } from './worker-slots';
+import { WorkerPage } from './worker-page';
 import { WorkerTable } from './worker-table';
+import { tabsFor, tabWords, workerBase, workerPageId, workerViewPage } from './worker-tabs';
 import type { WorkerValues } from './worker-values';
 import { Workers, type WorkerName } from './workers';
 
@@ -88,19 +88,6 @@ const promptPath = `${promptsPage}/`;
 const flowsPage = 'flows';
 const tasksPage = 'tasks';
 
-/** The item of the slots on the page of the worker whose schedule item is `item`. */
-const slotsItem = (item: string) => `slots ${item}`;
-
-/** The item of the settings on the page of the worker whose schedule item is `item`. */
-const settingsItem = (item: string) => `settings ${item}`;
-
-/** The item of the actions on the page of the worker whose schedule item is `item`. */
-const actionsItem = (item: string) => `actions ${item}`;
-
-/** The id of the page of a worker, which is also its path below `/settings`. A worker name may
- * have a dot, and the dispatcher takes a last segment with a dot for a file, so one more follows. */
-const workerPage = (user: string, worker: string) => `workers/${user}/${worker}/schedule`;
-
 /**
  * The cost limit of the day, the settings, slots and schedules of the workers, the workers themselves, the repositories and the labels
  * of the instance, to read and to change, in the settings view of Helix. The address names the page
@@ -109,7 +96,6 @@ const workerPage = (user: string, worker: string) => `workers/${user}/${worker}/
 @Component({
   selector: 'app-settings-page',
   imports: [
-    Ago,
     CostLimitForm,
     FixedLabels,
     LastChange,
@@ -124,10 +110,10 @@ const workerPage = (user: string, worker: string) => `workers/${user}/${worker}/
     RepositoryAddForm,
     RepositoryList,
     RepositorySettings,
-    ScheduleForm,
+    SearchedTab,
     WorkerFileKeys,
-    WorkerSettings,
-    WorkerSlots,
+    WorkerDefaults,
+    WorkerPage,
     WorkerTable,
     Workers,
   ],
@@ -149,11 +135,6 @@ const workerPage = (user: string, worker: string) => `workers/${user}/${worker}/
       }
       .back {
         align-self: flex-start;
-      }
-      .worker-actions {
-        display: flex;
-        flex-wrap: wrap;
-        gap: var(--h-space-2);
       }
       ul {
         margin: 0;
@@ -180,6 +161,8 @@ const workerPage = (user: string, worker: string) => `workers/${user}/${worker}/
         [narrow]="narrow()"
         [page]="shown()"
         (pageChange)="leaveFor($event)"
+        [appSearchedTab]="pages()"
+        (tabPicked)="open($event)"
         [(collapsed)]="collapsed"
       >
         <ng-template hxSettingItem let-item>
@@ -278,10 +261,10 @@ const workerPage = (user: string, worker: string) => `workers/${user}/${worker}/
           } @else if (item.id === 'worker-defaults') {
             @if (cards.defaults; as defaults) {
               <p>A default holds for each worker without a value of its own.</p>
-              <app-worker-settings
+              <app-worker-defaults
                 [setting]="defaults"
                 [workers]="cards.ownValues"
-                [mayChange]="true"
+                [now]="now()"
                 (answered)="take($event)"
               />
             } @else {
@@ -303,81 +286,19 @@ const workerPage = (user: string, worker: string) => `workers/${user}/${worker}/
             </p>
           } @else {
             @for (card of cards.schedules; track card.id) {
-              @if (actionsItem(card.id) === item.id && cards.admin) {
-                <p>
-                  The worker is started on its machine: partition starts and stops no process there.
-                </p>
-                <p class="add worker-actions">
-                  @if (card.worker) {
-                    <button hx-button severity="secondary" type="button" (click)="workers().askNewToken(nameOf(card))">
-                      New token
-                    </button>
-                  }
-                  <button
-                    hx-button
-                    variant="outlined" severity="danger"
-                    type="button"
-                    (click)="workers().askRemove(nameOf(card))"
-                  >
-                    Remove worker
-                  </button>
-                </p>
-              }
-              @if (settingsItem(card.id) === item.id) {
-                <app-worker-settings
-                  [setting]="card.values"
-                  [name]="card.title"
-                  [defaults]="cards.defaults ? $any(cards.defaults.value) : undefined"
-                  [worker]="card.worker"
-                  [mayChange]="card.mayChange"
-                  [why]="card.why"
-                  (answered)="take($event)"
-                />
-                <app-worker-file-keys />
-              }
-              @if (slotsItem(card.id) === item.id) {
-                <app-worker-slots
-                  [user]="card.user"
-                  [worker]="card.worker"
-                  [why]="card.limitWhy"
-                  [now]="now()"
-                />
-              }
               @if (card.id === item.id) {
-                @if (card.next.length) {
-                  <hx-field label="Now and next" hint="As the dispatcher says it" group>
-                    <ul class="value next">
-                      @for (line of card.next; track $index) {
-                        <li>{{ line }}</li>
-                      }
-                    </ul>
-                  </hx-field>
-                }
-                <hx-field label="In force" [hint]="card.why || 'The schedule that is set'" group>
-                  <ul class="value">
-                    @for (line of card.lines; track $index) {
-                      <li>{{ line }}</li>
-                    }
-                  </ul>
-                </hx-field>
-                <hx-field label="Last change" hint="Who set it, and when" group>
-                  <span class="changed">
-                    @if (card.setting.at; as at) {
-                      Changed by {{ card.setting.by }},
-                      <app-ago [at]="at" [now]="now()" />
-                    } @else {
-                      Never changed.
-                    }
-                  </span>
-                </hx-field>
-                @if (card.mayChange) {
-                  <app-schedule-form
-                    [setting]="card.setting"
-                    [worker]="card.title"
-                    [timeZone]="timeZone"
-                    (answered)="take($event)"
-                  />
-                }
+                <app-worker-page
+                  [card]="card"
+                  [admin]="cards.admin"
+                  [defaults]="cards.defaults ? $any(cards.defaults.value) : undefined"
+                  [now]="now()"
+                  [timeZone]="timeZone"
+                  [address]="address()"
+                  (picked)="open($event)"
+                  (answered)="take($event)"
+                  (newToken)="workers().askNewToken(nameOf(card))"
+                  (removal)="workers().askRemove(nameOf(card))"
+                />
               }
             }
           }
@@ -415,9 +336,6 @@ const workerPage = (user: string, worker: string) => `workers/${user}/${worker}/
   `,
 })
 export class SettingsPage {
-  protected readonly slotsItem = slotsItem;
-  protected readonly settingsItem = settingsItem;
-  protected readonly actionsItem = actionsItem;
   protected readonly workers = viewChild.required(Workers);
   private readonly api = inject(Api);
   protected readonly store = inject(StateStore);
@@ -453,10 +371,12 @@ export class SettingsPage {
   /** The repository page that is shown. It follows the address, unless something is typed. */
   protected readonly opened = signal<Place | null>(null);
   private readonly limitsPage = viewChild(LimitsPage);
+  private readonly workerPage = viewChild(WorkerPage);
+  private readonly workerDefaults = viewChild(WorkerDefaults);
   /** The page of the view that the address asks for; that of a repository is within the one of the
    * repositories. */
   private readonly target = computed(() =>
-    this.opened() || this.named() ? repositoriesPage : viewPage(this.address()),
+    this.opened() || this.named() ? repositoriesPage : workerViewPage(viewPage(this.address())),
   );
   private readonly promptsPage = viewChild<Prompts>('prompts');
   /** The page or prompt that is shown: that of the address, unless something is typed in one. */
@@ -532,7 +452,7 @@ export class SettingsPage {
       const mayChange = changes(me, user);
       return {
         id,
-        page: workerPage(user ?? '', worker ?? ''),
+        page: workerPageId(user ?? '', worker ?? ''),
         title: `${user} / ${worker}`,
         setting,
         mayChange,
@@ -654,7 +574,7 @@ export class SettingsPage {
       });
     });
 
-    // The address left a page of limits or a prompt with something typed: ask what becomes of it.
+    // The address left a page or a prompt with something typed: ask what becomes of it.
     effect(() => {
       const target = this.target();
       untracked(() => {
@@ -787,18 +707,8 @@ export class SettingsPage {
               page(
                 // Wide: an entry of the table takes one line.
                 { id: w.id, group: workersGroup, title: w.title, wide: true },
-                ['Slots', slotsItem(w.item), 'Slots and limit by hand'],
-                ['Settings', settingsItem(w.item), 'Paths, slots and limits'],
-                ['Schedule', w.item, 'Schedule'],
-                ...(pages.admin
-                  ? [
-                      ['Token and removal', actionsItem(w.item), 'New token and removal'] as [
-                        string,
-                        string,
-                        string,
-                      ],
-                    ]
-                  : []),
+                // One part: the page has tabs of its own, whose words the search reads here.
+                ['', w.item, tabWords(tabsFor(pages.admin))],
               ),
             ),
           ),
@@ -830,7 +740,7 @@ export class SettingsPage {
 
   /** The page of a removed worker is gone with it. */
   protected workerRemoved({ user, worker }: WorkerName): void {
-    if (this.address() === workerPage(user, worker)) {
+    if (this.address().startsWith(`${workerBase(user, worker)}/`)) {
       this.open(addWorkerPage);
     }
   }
@@ -853,7 +763,7 @@ export class SettingsPage {
       return;
     }
     const dirty = this.dirty();
-    this.open(id);
+    this.open(searchedTab(id, this.view(), this.pages()) || id);
     if (dirty) {
       this.stay(this.view()!);
     }
@@ -934,7 +844,7 @@ export class SettingsPage {
       if (opened && !samePlace(this.named(), opened)) {
         this.open(repositoryPath(opened));
       } else if (this.place() !== this.target()) {
-        this.open(this.limitsPage()?.here() ?? this.place());
+        this.open((this.limitsPage() ?? this.workerPage())?.here() ?? this.place());
       }
     }
   }
@@ -945,7 +855,7 @@ export class SettingsPage {
     this.leaving = null;
     this.adding.set(false);
     this.repositoryForm()?.discard();
-    this.limitsPage()?.discard();
+    this.typedPage()?.discard();
     this.promptsPage()?.discard();
     if (leaving) {
       leaving(true);
@@ -959,9 +869,14 @@ export class SettingsPage {
     return !!(this.repositoryForm()?.dirty() || this.addForm()?.dirty()) || this.typed();
   }
 
-  /** Whether something is typed in a page of limits or a prompt. */
+  /** Whether something is typed in a page of limits or of workers, or in a prompt. */
   private typed(): boolean {
-    return !!(this.limitsPage()?.dirty() || this.promptsPage()?.dirty());
+    return !!(this.typedPage()?.dirty() || this.promptsPage()?.dirty());
+  }
+
+  /** The shown page that keeps what is typed, beside those of a repository and of the prompts. */
+  private typedPage() {
+    return this.limitsPage() ?? this.workerPage() ?? this.workerDefaults();
   }
 
   private show(place: Place | null): void {

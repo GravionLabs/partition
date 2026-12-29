@@ -80,7 +80,7 @@ A text that a person reads or changes as Markdown is in `hx-code-editor`; today 
 ## Settings
 
 - A value in force stands once, in its field: no row beside the form repeats it. An empty field with a default says it as the inherited value, and only what a field cannot show, such as a former name of a label that still counts, stands as text.
-- The last change of a setting is one muted line, such as **Changed by owner, 12 h ago** or **Never changed** (`app-last-change`). The pages **Cost limit** and **Labels** follow these two rules.
+- The last change of a setting is one muted line, such as **Changed by owner, 12 h ago** or **Never changed** (`app-last-change`). The pages **Cost limit** and **Labels** and the page of a worker follow these two rules.
 
 ## Deviations
 
@@ -312,11 +312,11 @@ A page with a list of texts, such as **Prompts** of the settings, has the list o
 
 ## Several subjects on a page
 
-A page of the settings with one form per subject, such as per policy or kind of task, has a tab of `hx-tabs` for each, as the page of a repository has for its groups. The address names the tab, so that a link, the back button and a reload show it, and a name that is not there shows the first. The tabs wrap; scroll buttons would cover one. With one subject alone its title stands there without tabs. While something is typed, another tab asks first.
+A page of the settings with one form per subject, such as per policy or kind of task, has a tab of `hx-tabs` for each, as the page of a repository has for its groups and the page of a worker for its parts. The address names the tab, so that a link, the back button and a reload show it, and a name that is not there shows the first. The tabs wrap; scroll buttons would cover one. With one subject alone its title stands there without tabs. While something is typed, another tab asks first.
 
 ## Forms in two columns
 
-The fields of a group of a wide form stand in two columns, and in one below 640 px, by `columnStyles` of `web/src/app/settings/form-columns.ts`: `columns` on the container and one cell per field, with its label, hint, value in force, who set it and its error. Tab follows the order of reading. No page writes its own columns. The button that saves a form longer than the window stays at the lower edge (`position: sticky`), and a focused field scrolls clear of it.
+The fields of a group of a wide form stand in two columns, and in one below 640 px, by `columnStyles` of `web/src/app/settings/form-columns.ts`: `columns` on the container and one cell per field, with its label, hint, value in force, who set it and its error. Tab follows the order of reading. A table of entries, a field with a long text and what holds for the whole group take the whole width, with `wide` on their cell. No page writes its own columns. The button that saves a form longer than the window stays at the lower edge (`position: sticky`), and a focused field scrolls clear of it.
 
 ## A page at 400 px
 
