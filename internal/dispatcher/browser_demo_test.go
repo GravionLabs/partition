@@ -135,10 +135,10 @@ var demoPages = []demoPage{
 	{"settingsPages", "/settings/prompts/" + demoPrompt, promptVersionsReady, false},
 	{"settingsPages", "/settings/flows", `document.querySelector('app-limits-page form hx-input-number') !== null`, false},
 	{"settingsPages", "/settings/tasks", `document.querySelector('app-limits-page form hx-input-number') !== null`, false},
-	{"items/:owner/:name/:number", "/items/acme/mobile/44", itemReady + ` && document.querySelector('app-item .needs') !== null`, false},
+	{"items/:owner/:name/:number", "/items/acme/field-service-mobile-app/44", itemReady + ` && document.querySelector('app-item .needs') !== null`, false},
 	{"items/:owner/:name/:number", "/items/acme/shop/103", itemReady, false},
 	// The diagram is behind a tab, which is opened as soon as it is there.
-	{"items/:owner/:name/:number", "/items/acme/mobile/44", itemReady + ` && (document.querySelector('app-item hx-flow [data-node-id="handover"]') !== null ||
+	{"items/:owner/:name/:number", "/items/acme/field-service-mobile-app/44", itemReady + ` && (document.querySelector('app-item hx-flow [data-node-id="handover"]') !== null ||
 		(document.querySelector('app-item [role="tab"][aria-selected="false"]')?.click(), false))`, true},
 }
 
@@ -919,7 +919,7 @@ func TestTheFlowGraphsPassTheAccessibilityCheckInForcedColors(t *testing.T) {
 				check(b.open(p, theme) + ", " + theme)
 			}
 		}
-		b.open(demoPage{path: "/items/acme/mobile/44", ready: itemReady + ` && ` + tab + ` !== undefined`}, theme)
+		b.open(demoPage{path: "/items/acme/field-service-mobile-app/44", ready: itemReady + ` && ` + tab + ` !== undefined`}, theme)
 		b.Expect("forced colors", `matchMedia('(forced-colors: active)').matches`)
 		b.Eval(tab + `.click()`)
 		b.Until("the tab Flow", `document.querySelector('app-flow-diagram hx-badge') !== null`, 30*time.Second)

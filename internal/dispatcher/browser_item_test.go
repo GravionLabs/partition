@@ -27,7 +27,7 @@ func TestTheDiagramFillsTheItemPage(t *testing.T) {
 		b.Until(what, script, 10*time.Second)
 	}
 	// One that needs a person, with a message above the diagram, and one without.
-	for _, path := range []string{"/items/acme/mobile/44", "/items/acme/shop/103"} {
+	for _, path := range []string{"/items/acme/field-service-mobile-app/44", "/items/acme/shop/103"} {
 		for _, theme := range []string{"light", "dark"} {
 			b.media(theme, "reduce")
 			window(1440, 900)
@@ -94,7 +94,7 @@ func TestAStepOfTheDiagramHasATooltip(t *testing.T) {
 	b.media("light", "reduce")
 	b.viewport(1440)
 	b.WatchPolicy()
-	b.open(demoPage{path: "/items/acme/mobile/44", ready: itemReady + ` && document.querySelectorAll('app-item [role="tab"]').length === 2`}, "light")
+	b.open(demoPage{path: "/items/acme/field-service-mobile-app/44", ready: itemReady + ` && document.querySelectorAll('app-item [role="tab"]').length === 2`}, "light")
 	b.Eval(diagramChecks)
 	b.Eval(`document.querySelectorAll('app-item [role="tab"]')[1].click()`)
 	b.Until("the flow is drawn", `fitted() && document.querySelector('app-item [data-node-id="review"] hx-badge') !== null`, 10*time.Second)
@@ -156,9 +156,9 @@ func TestTheTimelineStandsBesideTheDiagram(t *testing.T) {
 	for _, theme := range []string{"light", "dark"} {
 		b.media(theme, "reduce")
 		window(1440, 900)
-		b.open(demoPage{path: "/items/acme/mobile/44", ready: ready}, theme)
+		b.open(demoPage{path: "/items/acme/field-service-mobile-app/44", ready: ready}, theme)
 		b.Eval(`localStorage.removeItem('partition.item.timeline-panel')`)
-		b.open(demoPage{path: "/items/acme/mobile/44", ready: ready}, theme)
+		b.open(demoPage{path: "/items/acme/field-service-mobile-app/44", ready: ready}, theme)
 		b.Eval(diagramChecks)
 		b.Eval(panelChecks)
 		b.Eval(flow)
@@ -213,7 +213,7 @@ func TestTheTimelineStandsBesideTheDiagram(t *testing.T) {
 		window(1023, 900)
 		until("no panel in a narrower window", `!panel() && !document.querySelector('app-item hx-splitter') && !document.querySelector('app-item [aria-expanded]')?.textContent.includes('timeline')`)
 		window(400, 2400)
-		b.open(demoPage{path: "/items/acme/mobile/44", ready: itemReady}, theme)
+		b.open(demoPage{path: "/items/acme/field-service-mobile-app/44", ready: itemReady}, theme)
 		b.Screenshot(fmt.Sprintf("item-panel-400-%s.png", theme))
 	}
 }
@@ -226,7 +226,7 @@ func TestASessionOfTheTimelineOpensItsDetails(t *testing.T) {
 	t.Parallel()
 	axe := browsertest.Axe(t, "../../web")
 	b := newDemoBrowser(t)
-	item := demoPage{path: "/items/acme/mobile/44", ready: itemReady}
+	item := demoPage{path: "/items/acme/field-service-mobile-app/44", ready: itemReady}
 	const (
 		review  = `[...document.querySelectorAll('app-item details.session')].find((d) => d.closest('li').textContent.includes('Review on'))`
 		openAll = `document.querySelectorAll('app-item [data-entry] details').forEach((d) => d.open = true)`

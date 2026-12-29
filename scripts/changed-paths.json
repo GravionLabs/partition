@@ -146,6 +146,7 @@
      "TestTheGraphOfAFlowFillsThePage",
      "TestTheHelpOfAFigureOpensByKeyboard",
      "TestTheItemsInABrowser",
+     "TestTheNameOfARepositoryStaysWholeInTheRows",
      "TestTheOpenStreamsOfAPersonAreLimited",
      "TestThePromptsFitANarrowPage",
      "TestTheSignOfRunningStandsStillWithReducedMotion",

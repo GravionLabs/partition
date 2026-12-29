@@ -6,7 +6,7 @@ Part of the manual of [the web app](web-app.md#web-app).
 
 `https://<server name>:8446/items/<owner>/<repo>/<number>` tells what happened to one item, also a merged one. The address can be kept and shared; who may not see the item is told the same as for one that does not exist.
 
-![The page of the handed-over item acme/mobile #44 of the demo: its title with the actions Review and merge #205, Open in poimen, Give back to partition and Open issue, tags, five figures, the choice of the priority, the notice why it needs a person, and the tab Timeline with its sessions and events.](https://gravionlabs.github.io/partition/pictures/item-handed-over-light.png)
+![The page of the handed-over item acme/field-service-mobile-app #44 of the demo: its title with the actions Review and merge #205, Open in poimen, Give back to partition and Open issue, tags, five figures, the choice of the priority, the notice why it needs a person, and the tab Timeline with its sessions and events.](https://gravionlabs.github.io/partition/pictures/item-handed-over-light.png)
 
 The same page [in the dark theme](https://gravionlabs.github.io/partition/pictures/item-handed-over-dark.png), and at 400 px [light](https://gravionlabs.github.io/partition/pictures/item-handed-over-narrow-light.png) and [dark](https://gravionlabs.github.io/partition/pictures/item-handed-over-narrow-dark.png).
 
@@ -36,7 +36,7 @@ In a window at least 1024 px wide, **Show timeline** beside the switch of the di
 - The browser keeps whether the panel is open, and its width, for every item; neither is in the address. Where it gives no storage, or what it kept cannot be read, the panel is closed and has its first width, 400 px.
 - In a narrower window there is neither button nor panel.
 
-![The tab Flow of the page of the handed-over item acme/mobile #44: the switch Show all disturbances, the button Show timeline, and the diagram of the flow default with new, implement and review done, merge failed, handover as the current step, fix and merged open, and the ways the item took marked and counted.](https://gravionlabs.github.io/partition/pictures/item-flow-light.png)
+![The tab Flow of the page of the handed-over item acme/field-service-mobile-app #44: the switch Show all disturbances, the button Show timeline, and the diagram of the flow default with new, implement and review done, merge failed, handover as the current step, fix and merged open, and the ways the item took marked and counted.](https://gravionlabs.github.io/partition/pictures/item-flow-light.png)
 
 The same tab [in the dark theme](https://gravionlabs.github.io/partition/pictures/item-flow-dark.png).
 
@@ -172,7 +172,7 @@ Each entry has the number and title of the issue (the number alone for one witho
 
 A repository whose issues were not read completely since the dispatcher started is named as such. Without an entry and without such a repository the page says **Nothing waits.** It says when the list cannot be read, and when the dispatcher runs an older version without it. A person with the right also [hands an issue over](#hand-an-issue-over) there.
 
-![The intake of the demo: acme/mobile with a blocked issue, and acme/shop with blocked issues, a proposal and an issue without a ready mark, the last two each with the command, Copy and Hand over to partition.](https://gravionlabs.github.io/partition/pictures/intake-light.png)
+![The intake of the demo: acme/field-service-mobile-app with a blocked issue, and acme/shop with blocked issues, a proposal and an issue without a ready mark, the last two each with the command, Copy and Hand over to partition.](https://gravionlabs.github.io/partition/pictures/intake-light.png)
 
 The same page [in the dark theme](https://gravionlabs.github.io/partition/pictures/intake-dark.png), and at 400 px [light](https://gravionlabs.github.io/partition/pictures/intake-narrow-light.png) and [dark](https://gravionlabs.github.io/partition/pictures/intake-narrow-dark.png).
 
