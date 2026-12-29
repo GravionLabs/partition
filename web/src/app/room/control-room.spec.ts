@@ -416,6 +416,11 @@ describe('ControlRoom', () => {
     const rows = [...list.querySelectorAll('li')];
     expect(rows.map((li) => li.getAttribute('aria-level'))).toEqual(['1', '2', '3', '1']);
     expect(rows[0].textContent).toContain('Holds up 2 · running');
+    // The head runs, and its tag of the step stays as it is here.
+    const tag = rows[0].querySelector('hx-tag.step')!;
+    expect(tag.className).toContain('secondary');
+    expect(tag.querySelector('.hx-tag-icon')!.classList).toContain('pi-eye');
+    expect(list.querySelector('.pi-spin')).toBeNull();
     expect(rows[1].querySelector('.told')!.textContent).toBe('Waits for #2.');
     expect(rows[2].querySelector('.told')!.textContent).toBe('Waits for #5.');
     expect(rows[2].querySelector('app-waits-for')!.textContent!.replace(/\s+/g, ' ').trim()).toBe(
