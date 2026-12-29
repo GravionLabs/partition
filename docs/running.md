@@ -2,7 +2,7 @@
 
 For the short way to a first merged issue on one machine, follow the [quick start](quick-start.md). This guide takes you from nothing to a running dispatcher on `server` with one worker on `server` and one on `laptop`, and back to nothing. It starts everything by hand, in terminals: nothing of partition starts by itself, and after a reboot nothing runs until you start it again. Each subject of a running instance, such as updating or the queue, has [a page of its own](#operate). Once that works, you can have it [run as services](services.md#run-as-services) of your account on `server`; partition installs none. Machines are named by role; the host names stay out of the repository.
 
-**Operation in this guide: reader only.** The dispatcher stays in a home LAN, and nothing [lets GitHub reach it](#not-built-yet). It reads GitHub on its own interval and turns changes into events. No webhook endpoint is served, no port is reachable from outside the LAN, and no webhook secret is needed. Once it runs, the [delivery log](github-app.md#the-delivery-log) of the app brings changes within seconds, still without an open port.
+**Operation in this guide: reader only.** The dispatcher stays in a home LAN, and nothing lets GitHub reach it. It reads GitHub on its own interval and turns changes into events. No webhook endpoint is served, no port is reachable from outside the LAN, and no webhook secret is needed. Once it runs, the [delivery log](github-app.md#the-delivery-log) of the app brings changes within seconds, still without an open port.
 
 ## Prerequisites
 
@@ -77,28 +77,18 @@ This is the one place that names what partition does not do yet, with the issue 
 
 | What | Today | Issue |
 | :-- | :-- | :-- |
-| A dispatcher GitHub can reach | nothing makes it reachable for posted webhooks; the [delivery log](github-app.md#the-delivery-log) gives the same changes without it | [#470](https://github.com/GravionLabs/partition/issues/470), [#547](https://github.com/GravionLabs/partition/issues/547) |
+| The web app reached from outside the home network, and a guide for it | the dispatcher, the sign-in and the web app are set up for the home network; webhooks need no open port, as the [delivery log](github-app.md#the-delivery-log) brings them | [#547](https://github.com/GravionLabs/partition/issues/547) |
 | Flows as a subprocess, gates that are scripts | flows and gates are Go in the binary | none |
-| Work on found faults, and later improvements, without a ready mark by a person, within limits | a person marks every issue as ready, also [proposals](flow.md#proposals-from-a-report) and the [faults of a candidate](flow.md#faults-and-the-loop) | [#226](https://github.com/GravionLabs/partition/issues/226), [#297](https://github.com/GravionLabs/partition/issues/297) |
+| Other found faults, and improvements, without a ready mark by a person, within limits | a person marks them as ready, also [proposals](flow.md#proposals-from-a-report) and the [faults of a candidate](flow.md#faults-and-the-loop); partition releases only the [repair of a red base](flow.md#the-dispatcher-releases-the-repair), where that is switched on | none |
 | Accepted lessons reach later sessions | a [`learn` task](tasks.md#learn-from-findings) that a person starts, or a [rhythm](configuration.md#rhythms-of-observe-and-learn), proposes rules for findings that come back; an accepted one takes effect as an ordinary issue, and partition gives no accepted lesson to a session itself, so one counts as far as the repository or the harness reads it | [#153](https://github.com/GravionLabs/partition/issues/153) |
-| Sorting what users and a running product report | a person reads new issues; signals from operation do not reach the tracker | [#533](https://github.com/GravionLabs/partition/issues/533), [#535](https://github.com/GravionLabs/partition/issues/535) |
-| Breaking an idea down into ready issues | a planning task proposes a better text for one written issue | [#510](https://github.com/GravionLabs/partition/issues/510) |
 | A second coding agent | sessions run with Claude Code only | [#536](https://github.com/GravionLabs/partition/issues/536) |
-| Checks of a change beside its review and the checks of the repository | a second session and those checks verify a change | [#527](https://github.com/GravionLabs/partition/issues/527) |
-| A check that pull requests which are green alone are green together | a red base is repaired after the merge | [#240](https://github.com/GravionLabs/partition/issues/240) |
-| A check of what a release published | a release ends with a green release run | [#540](https://github.com/GravionLabs/partition/issues/540) |
-| [Deployment](../GLOSSARY.md#deployment) to an [environment](../GLOSSARY.md#environment) | the workflows of a repository publish, deploying is outside partition | [#541](https://github.com/GravionLabs/partition/issues/541) |
-| A second review of a risky change, by another model | every pull request gets one review at a time | [#143](https://github.com/GravionLabs/partition/issues/143) |
-| A person approves the merge of a risky change | an approved commit with green checks is merged; only the flow `draft` leaves the merge of a pull request to a person | [#384](https://github.com/GravionLabs/partition/issues/384) |
-| Named kinds of work with labels of their own | the labels `flow:research` and `flow:review`, where a route names them | [#380](https://github.com/GravionLabs/partition/issues/380) |
-| A change of documentation only, held to documentation and reviewed cheaper | it takes the way of a change of code | [#382](https://github.com/GravionLabs/partition/issues/382) |
-| A release that starts by the label `release:candidate` | a person starts it with `partition release start`, or a [done milestone](flow.md#the-start-by-a-done-milestone) does | [#398](https://github.com/GravionLabs/partition/issues/398) |
+| Checks of a change beside its review and the checks of the repository | a second session and those checks verify a change; a person can start an [`acceptance` task](tasks.md#try-out-the-merged-result) that tries the merged result | [#527](https://github.com/GravionLabs/partition/issues/527) |
 | A check of a waiting issue against the code before it starts | its session finds out while it works | [#247](https://github.com/GravionLabs/partition/issues/247) |
 | The worker as a service on macOS | on `laptop` you start it in a terminal | [#360](https://github.com/GravionLabs/partition/issues/360) |
-| Signed and notarized binaries | a release has a SHA-256 file for each archive | none |
+| Binaries signed and notarized for the operating system | a release has a SHA-256 file for each archive and an [attestation](updating.md#the-signature-of-a-release) that `partition update` checks; macOS knows neither | none |
 | Use by a second person in operation | one user so far; a second one is shown in tests | [#469](https://github.com/GravionLabs/partition/issues/469), [#544](https://github.com/GravionLabs/partition/issues/544) |
-| Measured figures of a working day: the GitHub quota per hour and a lease loss | not measured in operation | [#40](https://github.com/GravionLabs/partition/issues/40) |
-| A caching proxy | parked until a measurement asks for it | [#51](https://github.com/GravionLabs/partition/issues/51) |
+
+What was decided against is not listed; such decisions are in the ADRs and the closed issues.
 
 ## Install from a release
 

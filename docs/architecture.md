@@ -38,7 +38,7 @@ Two machines take part here: `server`, a Linux machine that runs the dispatcher,
 
 Workers reach the dispatcher over HTTPS in the home LAN with one token each; a token belongs to a user. The laptop takes part while it is at home.
 
-One reader with the token of a GitHub App and ETags turns GitHub changes into events. The dispatcher also takes webhooks, which give the same events with the same keys, but they need an endpoint GitHub can reach, which the home LAN is not. With `github.ingress: deliveries` the dispatcher reads the same webhooks from the [delivery log](github-app.md#the-delivery-log) of the app, where GitHub keeps them, and nothing has to be reachable. No ingress for posted webhooks is set up ([not built yet](running.md#not-built-yet)).
+One reader with the token of a GitHub App and ETags turns GitHub changes into events. The dispatcher also takes webhooks, which give the same events with the same keys, but they need an endpoint GitHub can reach, which the home LAN is not. With `github.ingress: deliveries` the dispatcher reads the same webhooks from the [delivery log](github-app.md#the-delivery-log) of the app, where GitHub keeps them, and nothing has to be reachable. partition sets up no ingress for posted webhooks.
 
 ## Architecture
 

@@ -17,7 +17,7 @@ The running dispatcher goes on with it, and a worker of the repository's user ta
 
 `--needs <tag>` names a tag the worker must have, such as `browser`, as the label `needs:<tag>` does for an issue; give it once per tag. When no worker of a user of the repository has all of them, the command says that the task waits.
 
-The dispatcher also starts three kinds by itself, on a rhythm a person set per repository with `partition settings repo set`, within the limits of the kind and of the [day](queue.md#daily-cost-limit) and not while [paused](queue.md#pause): a [project review](configuration.md#rhythm-of-project-reviews) every few weeks, and an [observation and a `learn` task](configuration.md#rhythms-of-observe-and-learn) every few days or weeks. `partition settings repo show` says when each is due and why none starts. The guide [Refinement and project reviews](refinement.md) explains how to have issues refined and a project reviewed.
+The dispatcher starts some kinds by itself at an event, such as the [repair of a red base](flow.md#a-red-base-leads-to-a-bug-issue) or the [check after a release](flow.md#the-check-after-a-release). It also starts three kinds on a rhythm a person set per repository with `partition settings repo set`, within the limits of the kind and of the [day](queue.md#daily-cost-limit) and not while [paused](queue.md#pause): a [project review](configuration.md#rhythm-of-project-reviews) every few weeks, and an [observation and a `learn` task](configuration.md#rhythms-of-observe-and-learn) every few days or weeks. `partition settings repo show` says when each is due and why none starts. The guide [Refinement and project reviews](refinement.md) explains how to have issues refined and a project reviewed.
 
 ### Onboard a repository
 

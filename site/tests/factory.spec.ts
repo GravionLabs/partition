@@ -15,11 +15,12 @@ const notBuilt = section(running, 'Not built yet');
 
 /** The stations the picture draws, in order; `issues` are those a planned one names. */
 const drawn = (source: string) =>
-  [...source.matchAll(/\{ title: '([^']+)', by: '([^']*)'(, person: true)?(, planned: true)? \}/g)].map(
-    ([, title = '', by = '', person, planned]) => ({
+  [...source.matchAll(/\{ title: '([^']+)', by: '([^']*)'(, person: true)?(, planned: true)?(, outside: true)? \}/g)].map(
+    ([, title = '', by = '', person, planned, outside]) => ({
       title,
       person: person !== undefined,
       planned: planned !== undefined,
+      outside: outside !== undefined,
       issues: issues(by),
     }),
   );
@@ -77,6 +78,15 @@ describe('the page about the software factory', () => {
     expect(component).toContain('nodes.map(');
   });
 
+  it('draws what is outside partition dotted, and plans nothing for it', () => {
+    const outside = drawn(component).filter((s) => s.outside).map((s) => s.title);
+    expect(outside).toEqual(['Deployment', 'Operation']);
+    for (const [station = '', , planned] of rows(factory)) if (outside.includes(station)) expect(planned, station).toBe('');
+    expect(component).toContain('.line .dotted, .outside .box { stroke-dasharray: 2 4; }');
+    expect(component).toContain('>outside partition</text>');
+    expect(read('../src/components/Stations.astro')).toContain('.outside { border-style: dotted;');
+  });
+
   it('draws the ways back to intake from operation and from learning', () => {
     expect(component).toContain('d={`M70 ${learning + 40} H18 V${intake + 14} H68`}');
     expect(component).toContain('d={`M70 ${operation + 27} H34 V${intake + 40} H68`}');
@@ -98,17 +108,20 @@ describe('the page about the software factory', () => {
   it('finds a table and a picture that disagree', () => {
     expect(disagreements(component, factory.replace('| Merge |', '| Delivery |'), notBuilt)).toHaveLength(1);
     expect(disagreements(component.replace("title: 'Build'", "title: 'Make'"), factory, notBuilt)).toHaveLength(1);
-    expect(disagreements(component.replace('planned: #541', 'planned: #1'), factory, notBuilt)).toEqual([
+    const deployment = "by: 'outside partition', outside: true";
+    expect(disagreements(component.replace(deployment, "by: 'planned: #1', planned: true"), factory, notBuilt)).toEqual([
       '#1 is not under "Not built yet"',
       'the table does not plan #1 for Deployment',
     ]);
-    expect(disagreements(component.replace('planned: #541', 'planned'), factory, notBuilt)).toEqual([
+    expect(disagreements(component.replace(deployment, "by: 'planned', planned: true"), factory, notBuilt)).toEqual([
       'Deployment is planned and names no issue',
     ]);
   });
 
   it('lists every planned issue of the table under "Not built yet"', () => {
-    for (const [station, , planned = ''] of rows(factory)) {
+    const planning = rows(factory).filter(([, , planned]) => planned !== '');
+    expect(planning.length).toBeGreaterThan(0);
+    for (const [station, , planned = ''] of planning) {
       expect(issues(planned).length, station).toBeGreaterThan(0);
       for (const issue of issues(planned)) expect(notBuilt, station).toContain(`/issues/${issue})`);
     }
