@@ -96,12 +96,14 @@ A state is an `hx-tag`. Its color is the `severity`, its icon a class of PrimeIc
 
 | State     | Color (`severity`) | Icon                | Text      |
 | :-------- | :----------------- | :------------------ | :-------- |
-| Running   | `info`             | `pi pi-play`        | Running   |
+| Running   | `info`             | `pi pi-spinner pi-spin` | Running |
 | Waiting   | `secondary`        | `pi pi-clock`       | Waiting   |
 | Needs you | `warn`             | `pi pi-user`        | Needs you |
 | Paused    | `warn`             | `pi pi-pause`       | Paused    |
 | Done      | `success`          | `pi pi-check`       | Done      |
 | Dropped   | `secondary`        | `pi pi-stop-circle` | Dropped   |
+
+The turning circle of **Running** means that a session works on it now. It is the one sign of that on every page, and nothing else moves so: what waits, is paused, needs a person or has ended stands still. With reduced motion the circle stands still too, and color and text tell the state. Its classes stand in `runningTag` of `web/src/app/room/board-view.ts`, which every page takes them from. In the diagram of the tab **Flow** of an item the running step has the same circle. `pi pi-play` is not this sign: it is the icon of the [step a flow starts with](#kind-of-a-step).
 
 The cards of the board use the states Running, Needs you, Paused and Waiting of this table, the first of these that applies ([web-app.md](web-app-control-room.md#the-board)).
 
@@ -144,7 +146,7 @@ A worker has one tag; the first that applies counts: silent, at its limit, other
 
 | State   | Color (`severity`) | Icon                | Text    |
 | :------ | :----------------- | :------------------ | :------ |
-| Goes on | `info`             | `pi pi-play`        | Running |
+| Goes on | `info`             | `pi pi-spinner pi-spin` | Running |
 | Held    | `secondary`        | `pi pi-clock`       | Waiting |
 | Stopped | `secondary`        | `pi pi-stop-circle` | Stopped |
 | Done    | `success`          | `pi pi-check`       | Done    |
@@ -170,7 +172,7 @@ The line on what runs has no color: no value is judged without a target.
 
 ### Step of an item
 
-The rows under **Running**, **Next** and **Blocked** of the control room have the tag of the step of their item. The text is the name of the step with a capital first letter. All are `secondary`: a step is neither good nor bad.
+The rows under **Running**, **Next** and **Blocked** of the control room have the tag of the step of their item. The text is the name of the step with a capital first letter. All are `secondary`: a step is neither good nor bad. The exception is a row under **Running**: its tag is `info` and has the turning circle of [Running](#work) in place of the icon of the step, with the name of the step as its text, and a screen reader reads **Running** in the row. Under **Next**, **Blocked** and **Needs you** the tag of a step stays as in this table.
 
 | Step        | Color (`severity`) | Icon                | Text                 |
 | :---------- | :----------------- | :------------------ | :------------------- |

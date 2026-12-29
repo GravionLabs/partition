@@ -1,4 +1,5 @@
 /** What the page of the workers says about versions and the update of the workers. */
+import { runningTag } from './board-view';
 import type { ReadWorker } from '../data/read';
 import type {
   ReadPartitionUpdateRun,
@@ -15,7 +16,7 @@ export interface UpdateTag {
 
 /** The tag of where an update stands (docs/STYLEGUIDE.md, "States"). */
 export const updateTags: Record<ReadUpdate['state'], UpdateTag> = {
-  goes_on: { severity: 'info', icon: 'pi pi-play', value: 'Running' },
+  goes_on: runningTag,
   held: { severity: 'secondary', icon: 'pi pi-clock', value: 'Waiting' },
   stopped: { severity: 'secondary', icon: 'pi pi-stop-circle', value: 'Stopped' },
   done: { severity: 'success', icon: 'pi pi-check', value: 'Done' },

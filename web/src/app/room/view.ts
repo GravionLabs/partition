@@ -27,6 +27,8 @@ export interface Row {
   tag?: string;
   /** The tag of the step, of a row under Running, Next or Blocked. */
   step?: StepTag;
+  /** Of Running: a session works on it now. */
+  running?: true;
   since?: string;
   /** The place of its waiting job in the order jobs start. */
   place?: number;
@@ -256,7 +258,8 @@ export function room(state: ReadState, repo: string): Room {
   return {
     running: bySince(state.leases.filter(shown)).map((l) => {
       const { tag, role } = roleOf(l);
-      return row(l, l.lease, tag, role ? `${role} on ${l.worker}` : `on ${l.worker}`, l.since);
+      const line = role ? `${role} on ${l.worker}` : `on ${l.worker}`;
+      return { ...row(l, l.lease, tag, line, l.since), running: true };
     }),
     next: [...placed.map(jobRow), ...rest],
   };

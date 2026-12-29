@@ -867,6 +867,31 @@ func TestMotionIsReducedWhenTheBrowserAsks(t *testing.T) {
 	}
 }
 
+// runningSign is the circle of the first row under Running of the control room:
+// whether it turns, and what tells the state beside it.
+const runningSign = `(() => {
+	const tag = document.querySelector('section[aria-labelledby="running"] li hx-tag.step');
+	const icon = tag.querySelector('.pi-spinner.pi-spin');
+	const s = getComputedStyle(icon);
+	const turns = s.animationName !== 'none' && (s.animationIterationCount === 'infinite' || parseFloat(s.animationDuration) > 0.001);
+	return [turns ? 'turns' : 'still', tag.classList.contains('hx-tag-info') ? 'info' : tag.className,
+		tag.closest('li').querySelector('.told')?.textContent.trim(), tag.textContent.trim() !== ''].join(' ');
+})()`
+
+// The circle of what runs turns, and stands still where the browser asks for
+// reduced motion; color and text tell the state either way.
+func TestTheSignOfRunningStandsStillWithReducedMotion(t *testing.T) {
+	t.Parallel()
+	b := newDemoBrowser(t)
+	for _, theme := range []string{"light", "dark"} {
+		for motion, want := range map[string]string{"no-preference": "turns", "reduce": "still"} {
+			b.media(theme, motion)
+			b.open(demoPages[0], theme)
+			b.Expect(motion+", "+theme, runningSign+` === '`+want+` info Running. true'`)
+		}
+	}
+}
+
 // The graphs of a flow have no finding in forced colors either, in which the
 // browser paints with the colors of the person, light or dark: the pages of a
 // flow, and the tab Flow of an item, which no address opens.

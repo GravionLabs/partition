@@ -15,6 +15,7 @@ import { map } from "rxjs";
 import { type Days, periods, ranges } from "../dashboard/figures";
 import type { ReadTask, ReadWritten } from "../data/read";
 import { StateStore } from "../data/state.store";
+import { runningTag } from "../room/board-view";
 import { Ago } from "../room/ago";
 import { FilterSelect } from "../room/filter-select";
 import { number } from "../room/format";
@@ -381,11 +382,7 @@ export class TasksPage {
         } as const;
       default:
         return task.lease
-          ? ({
-              severity: "info",
-              icon: "pi pi-play",
-              value: "Running",
-            } as const)
+          ? runningTag
           : ({
               severity: "secondary",
               icon: "pi pi-clock",
