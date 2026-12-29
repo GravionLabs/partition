@@ -154,9 +154,10 @@ type headSuites struct {
 
 // readSuites reads the check suites of a head. A suite without check runs says
 // nothing, as GitHub creates one for every app that may write checks, but for
-// that of a run that replaced an older one. The suites do not name their
-// workflow, so the runs are read too when more than one is of GitHub Actions
-// and one of these has not passed: else no order changes the answer.
+// that of a run that replaced an older one and that of a run of GitHub Actions
+// that has not ended, which has none before its first job. The suites do not
+// name their workflow, so the runs are read too when more than one is of GitHub
+// Actions and one of these has not passed: else no order changes the answer.
 func (c *Client) readSuites(ctx context.Context, repo, head string) (headSuites, error) {
 	type suite struct {
 		ID         int64  `json:"id"`
@@ -198,8 +199,11 @@ func (c *Client) readSuites(ctx context.Context, repo, head string) (headSuites,
 	known := map[int64]bool{}
 	for _, su := range suites {
 		known[su.ID] = true
+		// A run that was canceled before it had a job says nothing.
+		state := suiteRun{status: su.Status, conclusion: su.Conclusion}.unfinished()
+		waits := su.App.ID == actionsApp && state != "" && state != "CANCELLED"
 		switch {
-		case out.order.replaced[su.ID] || (su.Runs == 0 && !out.order.replaces(su.ID)):
+		case out.order.replaced[su.ID] || (su.Runs == 0 && !waits && !out.order.replaces(su.ID)):
 		case su.Status != "completed":
 			out.running = true
 		default:

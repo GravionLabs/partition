@@ -30,6 +30,8 @@ type runOf struct {
 type commitOf struct {
 	runs          []runOf
 	other, status string
+	// idle is the app of a queued suite without check runs, 0 for none.
+	idle int
 }
 
 func endedAs(state string) (status string, conclusion any) {
@@ -81,6 +83,9 @@ func (c commitOf) serve(f *fake) {
 	if c.other != "" {
 		suite(100, 999, c.other, 1)
 		check(100, 999, "external", c.other)
+	}
+	if c.idle != 0 {
+		suite(101, c.idle, "queued", 0)
 	}
 	countedStatuses := []m{}
 	if c.status != "" {
@@ -287,5 +292,54 @@ func TestNotStartedChecksLeavesOutAReplacedRun(t *testing.T) {
 	f.set("/actions/jobs/2", m{"conclusion": "failure", "runner_name": "r", "steps": []m{{"name": "a"}}})
 	if got, err := newAppClient(t, f).NotStartedChecks(context.Background(), repo, sha1); err != nil || len(got) != 0 {
 		t.Errorf("NotStartedChecks = %+v, %v", got, err)
+	}
+}
+
+// A run of GitHub Actions that waits, such as for its concurrency group, has no
+// check runs yet: the head is not done before the run has ended.
+func TestARunWithoutJobsIsWaitedFor(t *testing.T) {
+	const pr = "pull_request"
+	ci := runOf{workflow: 1, number: 5, event: pr, state: "success", check: "ci"}
+	for _, conclusion := range []string{events.ConclusionSuccess, events.ConclusionFailure} {
+		t.Run(conclusion, func(t *testing.T) {
+			f := newFake(t)
+			s, log := newSource(t, f)
+			observe := func(second runOf) {
+				t.Helper()
+				commitOf{runs: []runOf{ci, second}}.serve(f)
+				if err := s.observeChecks(context.Background(), ViaReader, repo, 9, sha1); err != nil {
+					t.Fatal(err)
+				}
+			}
+			observe(runOf{2, 7, pr, "queued", ""})
+			equal(t, log.keys())
+			ended := runOf{2, 7, pr, conclusion, "title"}
+			observe(ended)
+			observe(ended)
+			equal(t, log.keys(), opened9, "checks.completed "+repo+"#9/checks/"+sha1+"/"+conclusion)
+		})
+	}
+}
+
+// What has no check runs and is not waited for holds the event back no longer.
+func TestSuitesWithoutCheckRunsThatAreNotWaitedFor(t *testing.T) {
+	const pr = "pull_request"
+	ci := runOf{workflow: 1, number: 5, event: pr, state: "success", check: "ci"}
+	for name, c := range map[string]struct {
+		runs []runOf
+		// app is that of a queued suite without check runs beside the runs.
+		app int
+	}{
+		"a suite of another app":   {[]runOf{ci}, 999},
+		"a replaced run":           {[]runOf{ci, {2, 7, pr, "queued", ""}, {2, 8, pr, "success", "title"}}, 0},
+		"a run skipped as a whole": {[]runOf{ci, {2, 7, pr, "skipped", ""}}, 0},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newFake(t)
+			commitOf{runs: c.runs, idle: c.app}.serve(f)
+			s, log := newSource(t, f)
+			checksDone(t, s)
+			equal(t, log.keys(), opened9, "checks.completed "+repo+"#9/checks/"+sha1+"/success")
+		})
 	}
 }
