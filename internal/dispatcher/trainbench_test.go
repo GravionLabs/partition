@@ -1,6 +1,7 @@
 package dispatcher
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -27,7 +28,10 @@ type trainBench struct {
 	m    *memoryStore
 	host *fake.CodeHost
 	// asked is what the merges ask; a test may put something around host.
-	asked   CodeHost
+	asked CodeHost
+	// trains is what the trains ask, and logged takes the log when it is set.
+	trains  TrainHost
+	logged  *bytes.Buffer
 	size    int
 	listed  []string
 	mu      sync.Mutex
@@ -50,7 +54,7 @@ func (l hostLog) AppendEvent(ctx context.Context, ev store.NewEvent) (int64, boo
 func newTrainBench(t *testing.T, size int) *trainBench {
 	m := newMemoryStore(t)
 	host := fake.NewCodeHost(hostLog{m: m})
-	b := &trainBench{t: t, m: m, host: host, asked: host, size: size, waiting: map[string]mergeWait{}}
+	b := &trainBench{t: t, m: m, host: host, asked: host, trains: host, size: size, waiting: map[string]mergeWait{}}
 	b.gate = fullGate{host: host, now: m.clock.Now, log: b.log(), mu: &b.mu, waits: map[string]gateWait{}, missing: new(bool)}
 	return b
 }
@@ -62,7 +66,12 @@ func (b *trainBench) check(err error) {
 	}
 }
 
-func (b *trainBench) log() *slog.Logger { return slog.New(slog.DiscardHandler) }
+func (b *trainBench) log() *slog.Logger {
+	if b.logged != nil {
+		return slog.New(slog.NewTextHandler(b.logged, nil))
+	}
+	return slog.New(slog.DiscardHandler)
+}
 
 func (b *trainBench) reads() itemReads {
 	return itemReads{
@@ -84,7 +93,7 @@ func (b *trainBench) merger() merger {
 }
 
 func (b *trainBench) driver() trainDriver {
-	return trainDriver{store: b.m, trains: b.host, host: b.asked, now: b.m.clock.Now, log: b.log(),
+	return trainDriver{store: b.m, trains: b.trains, host: b.asked, now: b.m.clock.Now, log: b.log(),
 		mu: &sync.Mutex{}, ciMu: &sync.Mutex{}, ci: map[string]time.Time{},
 		record: func(_ context.Context, ref store.ItemRef, typ, key string, payload json.RawMessage) error {
 			b.append(ref, typ, key, payload)

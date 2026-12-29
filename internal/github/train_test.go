@@ -249,3 +249,57 @@ func TestTheChecksOfATrainAreTheRunsOfItsPush(t *testing.T) {
 		}
 	}
 }
+
+func TestOnlyTheOpenRunsOfADroppedTrainAreCanceled(t *testing.T) {
+	const branch = "partition/train/main/1"
+	run := func(id, status, event, branch string) string {
+		return `{"id":` + id + `,"status":"` + status + `","event":"` + event + `","head_branch":"` + branch + `"}`
+	}
+	// GitHub is taken to answer more than it was asked for.
+	runs := strings.Join([]string{
+		run("1", "queued", "push", branch),
+		run("2", "in_progress", "push", branch),
+		run("3", "completed", "push", branch),
+		run("4", "in_progress", "push", "partition/train/main/12"),
+		run("5", "in_progress", "push", "main"),
+		run("6", "in_progress", "workflow_dispatch", branch),
+		run("7", "waiting", "push", branch),
+	}, ",")
+	listed := reply(http.StatusOK, `{"total_count":7,"workflow_runs":[`+runs+`]}`)
+	cancels := []string{
+		"POST /repos/o/r/actions/runs/1/cancel ", "POST /repos/o/r/actions/runs/2/cancel ", "POST /repos/o/r/actions/runs/7/cancel ",
+	}
+	for name, c := range map[string]struct {
+		first  int
+		failed string
+	}{
+		"canceled":           {http.StatusAccepted, ""},
+		"it ended meanwhile": {http.StatusConflict, ""},
+		"refused":            {http.StatusForbidden, "HTTP 403"},
+	} {
+		client, writes := trainServer(t, map[string]func(http.ResponseWriter){
+			"GET /repos/o/r/actions/runs":           listed,
+			"POST /repos/o/r/actions/runs/":         reply(http.StatusAccepted, `{}`),
+			"POST /repos/o/r/actions/runs/1/cancel": reply(c.first, `{}`),
+		})
+		err := client.CancelTrainRuns(context.Background(), "o/r", branch)
+		if c.failed == "" && err != nil || c.failed != "" && (err == nil || !strings.Contains(err.Error(), c.failed)) {
+			t.Errorf("%s: %v, want %q", name, err, c.failed)
+		}
+		// A refused one does not keep the others running.
+		if !slices.Equal(*writes, cancels) {
+			t.Errorf("%s: writes %q, want %q", name, *writes, cancels)
+		}
+	}
+}
+
+func TestTheRunsOfABranchThatIsNoTrainAreNotCanceled(t *testing.T) {
+	client, writes := trainServer(t, map[string]func(http.ResponseWriter){
+		"GET /repos/o/r/actions/runs": reply(http.StatusOK,
+			`{"total_count":1,"workflow_runs":[{"id":1,"status":"queued","event":"push","head_branch":"main"}]}`),
+		"POST /repos/o/r/actions/runs/": reply(http.StatusAccepted, `{}`),
+	})
+	if err := client.CancelTrainRuns(context.Background(), "o/r", "main"); err == nil || len(*writes) != 0 {
+		t.Errorf("error %v, writes %q", err, *writes)
+	}
+}
