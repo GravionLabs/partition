@@ -22,7 +22,8 @@ ag-grid-angular {
 :host ::ng-deep .ag-header-cell {
   align-items: flex-start;
 }
-:host ::ng-deep .ag-row:focus-visible {
+/* The browser lets Tab reach the rows as a whole where they scroll and hold no control. */
+:host ::ng-deep :is(.ag-row, .ag-grid-viewport):focus-visible {
   outline: 2px solid var(--h-primary-color);
   outline-offset: -2px;
 }

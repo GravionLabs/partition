@@ -18,6 +18,7 @@ import {
   HxSelectButton,
 } from '@gravionlabs/helix-ui';
 import { alone, FieldError } from './field-error';
+import { columnStyles } from './form-columns';
 import type { ReadSetting, ReadWorker } from '../data/read';
 import { numberOf, textOf } from './controls';
 import { injectInvalidFocus, recheck, rowStyles } from './setting-form';
@@ -44,7 +45,6 @@ import {
   workerNotes,
   type WorkerValues,
 } from './worker-values';
-import { WorkerTiers } from './worker-tiers';
 
 interface Row {
   key: WorkerKey;
@@ -76,17 +76,17 @@ interface Row {
     HxSelectButton,
     NgTemplateOutlet,
     SettingSave,
-    WorkerTiers,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [
     rowStyles,
+    columnStyles,
     `
       /* The fields stand in a form, or for a reader alone. */
       input,
       textarea {
         box-sizing: border-box;
-        width: 20rem;
+        width: 100%;
         max-width: 100%;
       }
       .applied {
@@ -123,68 +123,71 @@ interface Row {
       @if (stale()) {
         <p role="status">The setting changed while you were typing.</p>
       }
-      @for (row of rows(); track row.key) {
-        <hx-field
-          [label]="row.label"
-          [hint]="mayChange() && !row.set ? row.help : row.hint + '. ' + row.help"
-          [inherited]="row.inherited"
-          [inheritedMessage]="row.set ? 'Without a value of its own: {0} ({1})' : row.hint"
-          [error]="errors()[row.key]"
-          [group]="!mayChange() || row.key === 'lend'"
-        >
-          @if (!mayChange()) {
-            <p class="value">{{ text(row.key) || 'Not set here' }}</p>
-          } @else if (row.key === 'lend') {
-            <hx-select-button
-              [ariaLabel]="row.label"
-              [options]="lendOptions"
-              optionLabel="label"
-              optionValue="value"
-              [ngModel]="draft().lend"
-              [ngModelOptions]="alone"
-              [appFieldError]="errors()[row.key]"
-              (ngModelChange)="edit('lend', $event ?? '')"
-            />
-          } @else if (row.key === 'shares') {
-            <textarea
-              hx-input
-              rows="3"
-              [attr.name]="row.key"
-              [attr.aria-label]="row.label"
-              [ngModel]="draft()[row.key]"
-              [ngModelOptions]="alone"
-              [appFieldError]="errors()[row.key]"
-              (ngModelChange)="edit(row.key, $event ?? '')"
-            ></textarea>
-          } @else if (row.key === 'slots') {
-            <hx-input-number
-              name="slots"
-              [ariaLabel]="row.label"
-              [min]="1"
-              [maxFractionDigits]="0"
-              [useGrouping]="false"
-              [ngModel]="number(draft().slots)"
-              [ngModelOptions]="alone"
-              [appFieldError]="errors()[row.key]"
-              (ngModelChange)="edit('slots', asText($event))"
-            />
-          } @else {
-            <input
-              hx-input
-              autocomplete="off"
-              [attr.name]="row.key"
-              [attr.aria-label]="row.label"
-              [ngModel]="draft()[row.key]"
-              [ngModelOptions]="alone"
-              [appFieldError]="errors()[row.key]"
-              (ngModelChange)="edit(row.key, $event ?? '')"
-            />
-          }
-          @for (line of row.applied; track $index) {
-            <p class="applied">{{ line }}</p>
-          }
-        </hx-field>
-      }
+      <div class="columns">
+        @for (row of rows(); track row.key) {
+          <hx-field
+            [class.wide]="row.key === 'shares'"
+            [label]="row.label"
+            [hint]="mayChange() && !row.set ? row.help : row.hint + '. ' + row.help"
+            [inherited]="row.inherited"
+            [inheritedMessage]="row.set ? 'Without a value of its own: {0} ({1})' : row.hint"
+            [error]="errors()[row.key]"
+            [group]="!mayChange() || row.key === 'lend'"
+          >
+            @if (!mayChange()) {
+              <p class="value">{{ text(row.key) || 'Not set here' }}</p>
+            } @else if (row.key === 'lend') {
+              <hx-select-button
+                [ariaLabel]="row.label"
+                [options]="lendOptions"
+                optionLabel="label"
+                optionValue="value"
+                [ngModel]="draft().lend"
+                [ngModelOptions]="alone"
+                [appFieldError]="errors()[row.key]"
+                (ngModelChange)="edit('lend', $event ?? '')"
+              />
+            } @else if (row.key === 'shares') {
+              <textarea
+                hx-input
+                rows="3"
+                [attr.name]="row.key"
+                [attr.aria-label]="row.label"
+                [ngModel]="draft()[row.key]"
+                [ngModelOptions]="alone"
+                [appFieldError]="errors()[row.key]"
+                (ngModelChange)="edit(row.key, $event ?? '')"
+              ></textarea>
+            } @else if (row.key === 'slots') {
+              <hx-input-number
+                name="slots"
+                [ariaLabel]="row.label"
+                [min]="1"
+                [maxFractionDigits]="0"
+                [useGrouping]="false"
+                [ngModel]="number(draft().slots)"
+                [ngModelOptions]="alone"
+                [appFieldError]="errors()[row.key]"
+                (ngModelChange)="edit('slots', asText($event))"
+              />
+            } @else {
+              <input
+                hx-input
+                autocomplete="off"
+                [attr.name]="row.key"
+                [attr.aria-label]="row.label"
+                [ngModel]="draft()[row.key]"
+                [ngModelOptions]="alone"
+                [appFieldError]="errors()[row.key]"
+                (ngModelChange)="edit(row.key, $event ?? '')"
+              />
+            }
+            @for (line of row.applied; track $index) {
+              <p class="applied">{{ line }}</p>
+            }
+          </hx-field>
+        }
+      </div>
       @if (errors()['']; as message) {
         <p class="error" role="alert">{{ message }}</p>
       }
@@ -208,14 +211,6 @@ interface Row {
       (answered)="take($event)"
       (saved)="saved()"
       (refused)="refused($event)"
-    />
-    <app-worker-tiers
-      [setting]="setting()"
-      [name]="name()"
-      [worker]="worker()"
-      [defaults]="defaults()"
-      [mayChange]="mayChange()"
-      (answered)="answered.emit($event)"
     />
   `,
 })
@@ -300,14 +295,13 @@ export class WorkerSettings {
   private hint(key: WorkerKey, set: boolean): string {
     const { value: builtIn } = inheritedOf(key, '', undefined);
     if (!this.name()) {
-      return set
-        ? `Default for all workers: ${readable(key, this.own())}`
-        : unsetHint(undefined, builtIn);
+      return set ? 'Default for all workers' : unsetHint(undefined, builtIn);
     }
     const worker = this.worker();
     if (set) {
+      // The value stands in its field.
       const applied = applies(worker, key, this.own()[key]);
-      return heldHint(readable(key, this.own()), 'own value of the worker', applied);
+      return heldHint('', 'own value of the worker', applied);
     }
     const defaults = this.defaults();
     if (worker && key === 'slots' && defaults?.slots === undefined) {
@@ -355,6 +349,21 @@ export class WorkerSettings {
       lines.push('Not applied yet');
     }
     return lines;
+  }
+
+  /** Whether something is typed that is neither saved nor on its way. */
+  dirty(): boolean {
+    const had = workerDraft(this.own());
+    const sent = this.sending() ? this.sent : [];
+    return Object.entries(this.typed()).some(
+      ([key, value]) => value !== had[key as WorkerKey] && !sent.includes(key),
+    );
+  }
+
+  discard(): void {
+    this.typed.set({});
+    this.errors.set({});
+    this.hxForm()?.reset();
   }
 
   protected text(key: WorkerKey): string {

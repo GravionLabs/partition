@@ -62,6 +62,9 @@ type demoPage struct {
 
 const itemReady = `document.querySelectorAll('app-item [data-entry]').length > 3`
 
+// demoWorker is the address of a worker of the demo, which its tab follows.
+const demoWorker = "/settings/workers/demo/atlas/"
+
 const repositoryReady = `document.querySelector('app-repository-settings [role="tabpanel"]') !== null`
 
 const dashboardReady = `document.querySelector('app-dashboard-page canvas') !== null && document.querySelector('app-dashboard-page table') !== null
@@ -119,6 +122,12 @@ var demoPages = []demoPage{
 	{"settingsPages", "/settings/repositories/" + demo.Shop + "/remove", repositoryReady, false},
 	{"settingsPages", "/settings/labels", `document.querySelector('app-settings-page app-label-form, app-settings-page hx-settings-view') !== null`, false},
 	{"settingsPages", "/settings/workers", `document.querySelector('app-settings-page hx-settings-view') !== null`, false},
+	{"settingsPages", "/settings/all-workers", `document.querySelector('app-worker-defaults form') !== null`, false},
+	{"settingsPages", demoWorker + "slots", `document.querySelector('app-worker-slots') !== null`, false},
+	{"settingsPages", demoWorker + "settings", `document.querySelector('app-worker-settings form') !== null`, false},
+	{"settingsPages", demoWorker + "models", `document.querySelector('app-worker-tiers') !== null`, false},
+	{"settingsPages", demoWorker + "schedule", `document.querySelector('app-schedule-form') !== null`, false},
+	{"settingsPages", demoWorker + "token", `document.querySelector('app-worker-page .worker-actions') !== null`, false},
 	{"settingsPages", "/settings/cost-limit", `document.querySelector('app-settings-page app-cost-limit-form, app-settings-page hx-settings-view') !== null`, false},
 	{"settingsPages", "/settings/prompts/" + demoPrompt, promptReady, false},
 	// Its versions are behind a tab, and what one changed behind a line; both are opened as soon as they are there.
@@ -680,10 +689,15 @@ const keyboard = `(() => {
 	const still = new CSSStyleSheet();
 	still.replaceSync('*, *::before, *::after { transition: none !important; }');
 	document.adoptedStyleSheets = [...document.adoptedStyleSheets, still];
+	let last;
 	window.kb = {
 		// Takes the element that has the focus now and says whether it is new.
 		step() {
 			const n = document.activeElement;
+			// A field of date and time keeps the focus while Tab goes through its parts.
+			const within = n === last && n.type === 'datetime-local';
+			last = n;
+			if (within) return true;
 			if (!n || n === document.body) return reached.size === 0;
 			if (reached.has(n)) return false;
 			reached.add(n);

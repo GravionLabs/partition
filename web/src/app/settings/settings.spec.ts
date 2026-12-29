@@ -54,6 +54,11 @@ async function settle(ms = 0): Promise<void> {
 
 const mac = 'workers/alice/mac/schedule';
 const server = 'workers/bob/server/schedule';
+/** The other tabs of the worker of `mac`. */
+const macSlots = 'workers/alice/mac/slots';
+const macSettings = 'workers/alice/mac/settings';
+const macModels = 'workers/alice/mac/models';
+const macToken = 'workers/alice/mac/token';
 
 /** Goes to a page of the settings by its address. */
 async function open(path: string): Promise<void> {
@@ -251,11 +256,11 @@ describe('SettingsPage', () => {
     expect(text(main())).toContain('Spent today so far: $0.00');
     expect(text(main())).toContain('Changed by bob, 1 d ago');
     await open(mac);
-    expect(text(main())).toContain('mon, tue 22:00–06:00: 1 slot');
+    expect(main().querySelectorAll('tr.entry')).toHaveLength(1);
     expect(text(main())).toContain('Changed by alice, 1 h ago');
     await open(server);
     expect(text(main())).toContain('No schedule');
-    expect(text(main())).toContain('Never changed.');
+    expect(text(main())).toContain('Never changed');
   });
 
   const breadcrumb = () =>
@@ -339,7 +344,7 @@ describe('SettingsPage', () => {
     router.setUpLocationChangeListener();
     node.querySelector<HTMLElement>('.hx-tree-node-label')!.click();
     await settle(1);
-    expect(router.url).toBe(`/settings/${mac}`);
+    expect(router.url).toBe(`/settings/${macSlots}`);
     expect(crumb()).toBe('Workers › alice / mac');
 
     TestBed.inject(Location).back();
@@ -366,7 +371,7 @@ describe('SettingsPage', () => {
       [...main().querySelectorAll('button')]
         .filter((b) => !b.closest('app-worker-settings'))
         .map((b) => text(b)),
-    ).toEqual(['Add entry', 'New token', 'Remove worker']);
+    ).toEqual(['Add entry']);
 
     await press('Add entry');
     expect(main().querySelectorAll('tr.entry')).toHaveLength(1);
@@ -395,6 +400,8 @@ describe('SettingsPage', () => {
     await render(mac);
     await zone('schedule-zone-alice / mac', 'Europe/Paris');
     await open(server);
+    // Another page asks before what is typed is lost.
+    await press('Discard', dialog()!);
     await press('Add entry');
 
     expect(chosen('schedule-zone-bob / server')).not.toContain('Europe/Paris');
@@ -480,7 +487,7 @@ describe('SettingsPage', () => {
       .find((b) => text(b) === 'bob / server')!
       .click();
     await settle(1);
-    expect(TestBed.inject(Router).url).toBe(`/settings/${server}`);
+    expect(TestBed.inject(Router).url).toBe('/settings/workers/bob/server/slots');
     expect(crumb()).toBe('Workers › bob / server');
 
     await press('All settings');
@@ -2359,11 +2366,11 @@ describe('SettingsPage, the slots of a worker', () => {
     [
       'a limit by hand',
       byHand,
-      ['May use now: 0 slots', 'In use: 1 slot', 'Decided by: a limit set by hand, until'],
+      ['May use now: 0 slots', 'Decided by: a limit set by hand, until'],
     ],
   ])('shows the slots and that %s decides', async (_, more, lines) => {
     workers({ ...worker('alice', 'mac'), slots_by: 'maximum', ...more });
-    await render(mac);
+    await render(macSlots);
 
     expect(shown()).toContain('Maximum: 2 slots');
     for (const line of lines) {
@@ -2372,7 +2379,7 @@ describe('SettingsPage, the slots of a worker', () => {
   });
 
   it('sets a limit without an end, after showing old and new value', async () => {
-    await render(mac);
+    await render(macSlots);
     dispatcher.states.push(Dispatcher.answer(state(11, { workers: [byHand] }), 200));
     await type(input('slots'), '0');
     await press('Set limit', limit());
@@ -2389,7 +2396,7 @@ describe('SettingsPage, the slots of a worker', () => {
   });
 
   it('sets a limit until a time, up to the maximum', async () => {
-    await render(mac);
+    await render(macSlots);
     await type(input('slots'), '2');
     await type(input('until'), '2026-12-23T06:00');
     await press('Set limit', limit());
@@ -2406,7 +2413,7 @@ describe('SettingsPage, the slots of a worker', () => {
   });
 
   it('removes a limit set by hand, and offers that only then', async () => {
-    await render(mac);
+    await render(macSlots);
     expect(button('Remove limit', limit())).toBeUndefined();
 
     workers(byHand);
@@ -2425,7 +2432,7 @@ describe('SettingsPage, the slots of a worker', () => {
   });
 
   it.each(['', 'two'])('sends no limit of "%s"', async (slots) => {
-    await render(mac);
+    await render(macSlots);
     await type(input('slots'), slots);
     await press('Set limit', limit());
 
@@ -2438,14 +2445,14 @@ describe('SettingsPage, the slots of a worker', () => {
     ['1.5', '2'],
     ['7', '2'],
   ])('holds a limit of "%s" to the bounds and whole numbers: %s', async (typed, held) => {
-    await render(mac);
+    await render(macSlots);
     await type(input('slots'), typed);
 
     expect(input('slots').value).toBe(held);
   });
 
   it('does not take a time filled in only in part for no end', async () => {
-    await render(mac);
+    await render(macSlots);
     await type(input('slots'), '1');
     Object.defineProperty(input('until'), 'validity', {
       value: { badInput: true },
@@ -2460,7 +2467,7 @@ describe('SettingsPage, the slots of a worker', () => {
     ['slots', 'store: alice/mac takes at most 2 slots, not 3'],
     ['until', 'store: 2026-12-22T09:00:00Z is not in the future'],
   ])('puts a refusal at the field %s and keeps the input', async (name, message) => {
-    await render(mac);
+    await render(macSlots);
     dispatcher.slots.push(Dispatcher.answer({ error: 'invalid_value', message }, 400));
     await type(input('slots'), '2');
     await press('Set limit', limit());
@@ -2478,7 +2485,7 @@ describe('SettingsPage, the slots of a worker', () => {
     [Dispatcher.answer({}, 500), 'The dispatcher failed'],
     [new TypeError('offline'), 'No answer came'],
   ])('says what became of a limit that was not taken (%#)', async (answer, said) => {
-    await render(mac);
+    await render(macSlots);
     dispatcher.slots.push(answer);
     await type(input('slots'), '1');
     await press('Set limit', limit());
@@ -2490,7 +2497,7 @@ describe('SettingsPage, the slots of a worker', () => {
 
   it('keeps what became of a limit for a page left before the answer', async () => {
     workers(worker('alice', 'mac'), worker('bob', 'server'));
-    await render(mac);
+    await render(macSlots);
     let answer!: (response: Response) => void;
     dispatcher.slots.push(new Promise<Response>((resolve) => (answer = resolve)));
     await type(input('slots'), '1');
@@ -2500,17 +2507,18 @@ describe('SettingsPage, the slots of a worker', () => {
     answer(Dispatcher.answer({ error: 'no_right' }, 403));
     await settle(1);
     expect(shown()).not.toContain('You may not limit');
-    await open(mac);
+    await open(macSlots);
 
     expect(shown()).toContain('You may not limit the slots');
   });
 
   it('says that a limit by hand holds beside the schedule, and which number applies', async () => {
     workers(byHand);
-    await render(mac);
+    await render(macSlots);
 
     expect(shown()).toContain('A limit set by hand holds beside the schedule.');
     expect(shown()).toContain('While both hold, the number set by hand applies');
+    await open(mac);
     expect(shown()).toContain('Now: the limit set by hand applies: 0 slots.');
     expect(shown()).toContain(
       `the limit ends on ${at('2026-12-22T12:00:00Z')}; then the schedule counts again.`,
@@ -2526,7 +2534,7 @@ describe('SettingsPage, the slots of a worker', () => {
     });
     await render(mac);
 
-    expect(shown()).toContain('tue 08:00–18:00: 1 slot');
+    expect(main().querySelectorAll('tr.entry')).toHaveLength(1);
     expect(shown()).toContain('Now: an entry of the schedule applies: 1 slot.');
     expect(shown()).toContain(
       `Next: on ${at('2026-12-22T17:00:00Z')} the maximum applies again: 2 slots.`,
@@ -2535,7 +2543,7 @@ describe('SettingsPage, the slots of a worker', () => {
 
   it('marks a silent worker with the time of its last heartbeat', async () => {
     workers({ ...worker('alice', 'mac'), last_seen: '2026-12-22T09:00:00Z' });
-    await render(mac);
+    await render(macSlots);
 
     const state = () => main().querySelector('.heartbeat hx-tag')!;
     expect(state().textContent!.trim()).toBe('Silent');
@@ -2564,7 +2572,7 @@ describe('SettingsPage, the slots of a worker', () => {
       dispatcher.me = { user: 'alice', roles };
       dispatcher.settings = [];
       workers(worker(user, 'mac'));
-      await render(`workers/${user}/mac/schedule`);
+      await render(`workers/${user}/mac/slots`);
 
       if (ofLimit === true) {
         expect(form(`Limit of ${user} / mac`)).not.toBeNull();
@@ -2572,6 +2580,7 @@ describe('SettingsPage, the slots of a worker', () => {
         expect(form(`Limit of ${user} / mac`)).toBeNull();
         expect(shown()).toContain(ofLimit);
       }
+      await open(`workers/${user}/mac/schedule`);
       if (ofSchedule === true) {
         expect(form(`Schedule of ${user} / mac`)).not.toBeNull();
       } else {
@@ -2969,7 +2978,7 @@ describe('SettingsPage, adding and removing workers', () => {
       roles: role === 'operator' ? ['operator'] : [],
     };
 
-    await render(mac);
+    await render(macToken);
 
     expect(tree()).not.toContain('Add a worker');
     expect(text()).not.toContain('Remove worker');
@@ -2980,7 +2989,7 @@ describe('SettingsPage, adding and removing workers', () => {
     await render('workers');
 
     expect(text(main())).toContain('partition starts no process there');
-    await open(mac);
+    await open(macToken);
     expect(text(main())).toContain('partition starts and stops no process there');
   });
 
@@ -3050,7 +3059,7 @@ describe('SettingsPage, adding and removing workers', () => {
   });
 
   it('asks before a new token, and says that the running worker ends', async () => {
-    await render(mac);
+    await render(macToken);
 
     await press('New token', main());
     expect(dialogText()).toContain('The running worker ends at its next request');
@@ -3076,7 +3085,7 @@ describe('SettingsPage, adding and removing workers', () => {
         409,
       ),
     );
-    await render(mac);
+    await render(macToken);
 
     await press('Remove worker', main());
     await press('Remove worker', dialog()!);
@@ -3099,7 +3108,7 @@ describe('SettingsPage, adding and removing workers', () => {
         at: '2026-12-22T09:00:00Z',
       },
     ];
-    await render(mac);
+    await render(macToken);
 
     await press('Remove worker', main());
     expect(dialogText()).toContain('History and figures stay.');
@@ -3151,7 +3160,7 @@ describe('the settings of the workers', () => {
       `input[name="${name}"], textarea[name="${name}"], [name="${name}"] input`,
     )!;
   const notes = () => [...dialog()!.querySelectorAll('.follows')].map((e) => text(e));
-  const start = async (path = mac, more: Partial<ReadWorker> = {}) => {
+  const start = async (path = macSettings, more: Partial<ReadWorker> = {}) => {
     dispatcher.snapshot = state(10, {
       workers: [following(more), { ...worker('bob', 'server'), used: 1 }],
     });
@@ -3191,7 +3200,7 @@ describe('the settings of the workers', () => {
     expect(cells[0][4]).toContain('30 s ago');
     expect(cells[1][4]).toBe('never');
     expect(input('time_limit', form(all)).value).toBe('1h');
-    expect(text(row('Time limit'))).toContain('Default for all workers: 1h');
+    expect(text(row('Time limit'))).toContain('Default for all workers.');
     expect(text(row('Grace time'))).toContain('In force: 10m, built in');
     expect(row('Shares')).toBeDefined();
   });
@@ -3245,7 +3254,7 @@ describe('the settings of the workers', () => {
   });
 
   it('does not call a refused value in force', async () => {
-    await start(mac, {
+    await start(macSettings, {
       slots: 2,
       refused_settings: [
         { key: 'slots', reason: 'above max_slots of worker.yaml' },
@@ -3254,18 +3263,18 @@ describe('the settings of the workers', () => {
     });
 
     expect(text(row('Maximum of the slots'))).toContain(
-      'Set, but not in force: 3, own value of the worker',
+      'Set, but not in force, own value of the worker',
     );
     expect(text(row('Shares'))).toContain(
-      'Set, but not in force: acme/shop 2, own value of the worker',
+      'Set, but not in force, own value of the worker',
     );
     expect(text(row('Time limit'))).toContain('In force: 1h, from the defaults for all workers');
   });
 
   it('calls nothing of the dispatcher in force for a worker that does not follow it', async () => {
-    await start(mac, { follows_settings: false });
+    await start(macSettings, { follows_settings: false });
 
-    expect(text(row('Maximum of the slots'))).toContain('Set, but not in force: 3');
+    expect(text(row('Maximum of the slots'))).toContain('Set, but not in force');
     expect(text(row('Maximum of the slots'))).toContain('In force: 2 slots, from worker.yaml');
     expect(text(row('Time limit'))).toContain(
       'Set, but not in force: 1h, from the defaults for all workers',
@@ -3306,7 +3315,7 @@ describe('the settings of the workers', () => {
       ...(roles.includes('admin') ? [setting('worker_defaults', { time_limit: '1h' })] : []),
       setting('worker', { grace: '5m' }),
     ];
-    await start(mac, { slots: 2, ...more });
+    await start(macSettings, { slots: 2, ...more });
 
     expect(input('slots').value).toBe('');
     expect(text(row('Maximum of the slots'))).toContain(hint);
@@ -3380,7 +3389,7 @@ describe('the settings of the workers', () => {
   });
 
   it('shows what the worker applies while it differs, and why it refused a setting', async () => {
-    await start(mac, {
+    await start(macSettings, {
       slots: 2,
       refused_settings: [{ key: 'shares', reason: 'their sum is above the slots' }],
     });
@@ -3394,7 +3403,7 @@ describe('the settings of the workers', () => {
   });
 
   it('shows the registered slots beside the reason it refused the number set', async () => {
-    await start(mac, {
+    await start(macSettings, {
       slots: 2,
       refused_settings: [{ key: 'slots', reason: 'above max_slots of worker.yaml' }],
     });
@@ -3405,7 +3414,7 @@ describe('the settings of the workers', () => {
   });
 
   it('says that a refusal is of earlier settings while the latest are not applied', async () => {
-    await start(mac, {
+    await start(macSettings, {
       slots: 2,
       settings_current: false,
       refused_settings: [
@@ -3429,7 +3438,7 @@ describe('the settings of the workers', () => {
   });
 
   it('shows nothing beside a setting the worker applies', async () => {
-    await start(mac, { slots: 3 });
+    await start(macSettings, { slots: 3 });
 
     expect(main().querySelector('app-worker-settings .applied')).toBeNull();
     expect(text(main())).not.toContain('not applied');
@@ -3462,7 +3471,7 @@ describe('the settings of the workers', () => {
   it('names the keys of worker.yaml with a link, on both pages', async () => {
     await start();
 
-    for (const path of [mac, 'all-workers']) {
+    for (const path of [macSettings, 'all-workers']) {
       await open(path);
       const keys = main().querySelector('app-worker-file-keys')!;
       for (const key of ['name', 'tags', 'repositories', 'worktree_dir', 'harnesses', 'inherit']) {
@@ -3570,7 +3579,7 @@ describe('the names of the labels in force', () => {
 describe('the models of the workers', () => {
   const harnesses = [{ harness: 'claude', efforts: ['low', 'high'] }];
   const models = () => form('Models of alice / mac');
-  const start = async (more: Partial<ReadWorker> = {}, path = mac) => {
+  const start = async (more: Partial<ReadWorker> = {}, path = macModels) => {
     dispatcher.snapshot = state(10, {
       workers: [
         {
@@ -3715,6 +3724,6 @@ describe('the models of the workers', () => {
     await start({}, 'all-workers');
 
     expect(await options('effort-claude-standard')).toEqual(['low', 'high']);
-    expect(text(form('Models of all workers'))).toContain('Default for all workers: high');
+    expect(text(form('Models of all workers'))).toContain('Default for all workers');
   });
 });
