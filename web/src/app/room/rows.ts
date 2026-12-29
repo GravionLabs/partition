@@ -160,7 +160,8 @@ import type { Row } from './view';
       text-decoration: underline;
     }
     @container (width >= 40rem) {
-      /* One line each: fixed or shared widths, so the columns of both lists are aligned. */
+      /* One line each: fixed or shared widths, so the columns of both lists are aligned. The
+         repository column holds the name of a repository whole; its owner is cut off first. */
       :host(.lines) li {
         grid-template-columns:
           [c-number] 3rem [c-title] minmax(0, 3fr)
@@ -170,7 +171,7 @@ import type { Row } from './view';
       }
       :host(.lines.repos) li {
         grid-template-columns:
-          [c-number] 3rem [c-title] minmax(0, 3fr) [c-repo] 9.5rem
+          [c-number] 3rem [c-title] minmax(0, 3fr) [c-repo] minmax(13rem, 16rem)
           [c-tag] 7.5rem [c-line] minmax(0, 2fr) [c-age] 4.75rem [c-end] 2rem;
       }
       :host(.lines) a.hx-list-row {
@@ -199,6 +200,10 @@ import type { Row } from './view';
       /* The keyboard reads what is cut off in the row it is on; the pointer by its title. */
       :host(.lines) a:focus-visible :is(strong, .repo, .line) {
         white-space: normal;
+      }
+      /* The owner and the name of the focused row wrap as one text, not beside each other. */
+      :host(.lines) a:focus-visible .repo {
+        display: block;
       }
       /* Its links are reached one by one, and their outline is not to be cut off. */
       :host(.lines) li:has(a:focus-visible) .waits {
@@ -234,7 +239,7 @@ import type { Row } from './view';
       }
       :host(.solving.repos) ul {
         grid-template-columns:
-          [c-number] 3rem [c-title] minmax(0, 1fr) [c-repo] 9.5rem
+          [c-number] 3rem [c-title] minmax(0, 1fr) [c-repo] minmax(13rem, 16rem)
           [c-kind] 7.5rem [c-age] 4.75rem [c-end] auto;
       }
       :host(.solving) li {

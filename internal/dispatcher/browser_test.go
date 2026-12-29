@@ -160,19 +160,6 @@ func TestTheControlRoomInABrowser(t *testing.T) {
 		return main.scrollTop > 1000 && box.top >= page.top && box.bottom <= page.bottom;
 	})()`)
 	b.Screenshot("control-room-end.png")
-	// In a wide window the name of a repository is whole: the room comes from the
-	// empty part of the column of the reason, and the owner is cut off first.
-	b.Call("Emulation.setDeviceMetricsOverride", map[string]any{
-		"width": 1920, "height": 1000, "deviceScaleFactor": 1, "mobile": false,
-	})
-	b.Expect("the names of the repositories are whole at 1920 px", `(() => {
-		const names = [...document.querySelectorAll('app-rows .repo')];
-		return names.length > 0 && names.every((r) => {
-			const name = r.querySelector('.name');
-			return r.scrollWidth <= r.clientWidth + 1 && name.scrollWidth <= name.clientWidth + 1
-				&& r.title === r.textContent;
-		});
-	})()`)
 	b.Eval(`document.querySelector('#next button').click()`)
 	b.Until("the closed list", `document.querySelector('#next-list').getBoundingClientRect().height === 0`, 5*time.Second)
 	b.Screenshot("control-room-closed.png")
@@ -1022,6 +1009,22 @@ func TestTheControlRoomInABrowser(t *testing.T) {
 // names the issues that wait for a blocker.
 func newBrowserApp(t *testing.T, blocked func() ([]store.BlockedIssue, []string)) (*env, *httptest.Server, *atomic.Value) {
 	t.Helper()
+	return newBrowserAppFor(t, blocked, repo, otherRepo)
+}
+
+// repoUsers gives each repository to the user "owner".
+func repoUsers(repos ...string) map[string]string {
+	users := map[string]string{}
+	for _, r := range repos {
+		users[r] = "owner"
+	}
+	return users
+}
+
+// newBrowserAppFor is newBrowserApp with the repositories of the user, for a test
+// that needs names of its own.
+func newBrowserAppFor(t *testing.T, blocked func() ([]store.BlockedIssue, []string), repos ...string) (*env, *httptest.Server, *atomic.Value) {
+	t.Helper()
 	signer := webauthtest.New(t)
 	var clock *fakeClock
 	// The role the next sign-in gets.
@@ -1039,7 +1042,7 @@ func newBrowserApp(t *testing.T, blocked func() ([]store.BlockedIssue, []string)
 	}
 	e := newEnv(t, Options{
 		Blocked:        blocked,
-		RepoUsers:      map[string]string{repo: "owner", otherRepo: "owner"},
+		RepoUsers:      repoUsers(repos...),
 		Web:            &WebOptions{Verifier: verifier, Issuer: idp.URL, IssuerOrigin: idp.URL, ClientID: "app", DocsURL: "https://docs.example/partition"},
 		WorkerListener: testListener,
 	})
@@ -1051,6 +1054,102 @@ func newBrowserApp(t *testing.T, blocked func() ([]store.BlockedIssue, []string)
 	t.Cleanup(app.Close)
 
 	return e, app, role
+}
+
+// The repository of a row is whole where the window has room for it, and its owner
+// is cut off first: the name after the slash stays down to the width at which a row
+// becomes a block; the focused row shows both parts whole, wrapped as one text.
+func TestTheNameOfARepositoryStaysWholeInTheRows(t *testing.T) {
+	t.Parallel()
+	if !web.Built() {
+		t.Skip("the binary holds no web app: npm run build in web/")
+	}
+	chrome := browsertest.Chrome(t)
+	const sandbox = "GravionLabs/delivery-sandbox"
+	const mobile = "acme/field-service-mobile-app"
+
+	// Two issues need a person, two wait for a blocker: each names its repository.
+	blockedRef := func(ref store.ItemRef, blockers ...string) store.BlockedIssue {
+		return store.BlockedIssue{Ref: ref, Title: "Held back", Blockers: blockers, ReadAt: time.Unix(0, 0)}
+	}
+	e, app, _ := newBrowserAppFor(t, func() ([]store.BlockedIssue, []string) {
+		return []store.BlockedIssue{
+			blockedRef(store.ItemRef{Repo: sandbox, Number: 5}, mobile+"#1"),
+			blockedRef(store.ItemRef{Repo: mobile, Number: 6}, sandbox+"#1"),
+		}, nil
+	}, sandbox, mobile)
+	e.worker("owner", "mac", 2, sandbox, mobile)
+	if err := e.store.LinkAccount(e.ctx, "owner", "account-1"); err != nil {
+		t.Fatal(err)
+	}
+	for _, ref := range []store.ItemRef{{Repo: sandbox, Number: 1}, {Repo: mobile, Number: 2}} {
+		err := e.store.InTx(e.ctx, func(ctx context.Context, tx store.Tx) error {
+			if err := e.store.PutItem(ctx, tx, store.Item{
+				Ref: ref, Owner: "owner", FlowName: "default", FlowVersion: latestDefault, Step: "handover",
+			}); err != nil {
+				return err
+			}
+			write, _ := json.Marshal(map[string]any{"action": map[string]string{"kind": "handover", "reason": "Checks are red."}})
+			_, _, err := e.store.AppendEventTx(ctx, tx, store.NewEvent{
+				Source: store.SourceDispatcher, Key: "handover:" + ref.String(), Type: "tracker.write",
+				Item: &ref, Payload: write,
+			})
+			return err
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	b := browsertest.Start(t, chrome)
+	widths := []int{400, 680, 1024, 1280, 1440, 1920}
+	b.Call("Emulation.setDeviceMetricsOverride", map[string]any{
+		"width": widths[len(widths)-1], "height": 1000, "deviceScaleFactor": 1, "mobile": false,
+	})
+	b.Call("Page.navigate", map[string]any{"url": app.URL + "/"})
+	b.Until("the rows of two repositories", `document.querySelectorAll('app-rows .repo').length >= 4`, 2*time.Minute)
+
+	// Every repository is whole in its title, and its name is whole at every width.
+	nameWhole := `[...document.querySelectorAll('app-rows .repo')].every((r) => {
+		const name = r.querySelector('.name');
+		return name.scrollWidth <= name.clientWidth + 1 && name.textContent.startsWith('/')
+			&& r.title === r.textContent;
+	})`
+	for _, width := range widths {
+		b.Call("Emulation.setDeviceMetricsOverride", map[string]any{
+			"width": width, "height": 1000, "deviceScaleFactor": 1, "mobile": false,
+		})
+		b.Expect(fmt.Sprintf("the name of every repository is whole at %d px", width), nameWhole)
+	}
+
+	// At 1920 px the whole repository of the row is whole: the owner is not cut either,
+	// and the title keeps room beside it.
+	b.Call("Emulation.setDeviceMetricsOverride", map[string]any{
+		"width": 1920, "height": 1000, "deviceScaleFactor": 1, "mobile": false,
+	})
+	b.Expect("the whole repositories are whole at 1920 px", `[...document.querySelectorAll('app-rows .repo')].every((r) => {
+		const owner = r.querySelector('.owner');
+		return owner.scrollWidth <= owner.clientWidth + 1 && r.scrollWidth <= r.clientWidth + 1;
+	})`)
+	b.Expect("the title of a line keeps room beside the repository at 1920 px", `[...document.querySelectorAll('app-rows.lines .repo')].length > 0
+		&& [...document.querySelectorAll('app-rows.lines .repo')].every((r) => {
+		const main = r.closest('a').querySelector('.main');
+		return main.getBoundingClientRect().width >= 10 * parseFloat(getComputedStyle(document.documentElement).fontSize);
+	})`)
+
+	// The focused row shows both parts whole, one text wrapped within the column.
+	b.Call("Emulation.setDeviceMetricsOverride", map[string]any{
+		"width": 680, "height": 1000, "deviceScaleFactor": 1, "mobile": false,
+	})
+	b.Eval(`document.querySelector('a[data-key="` + mobile + `#6"]').focus()`)
+	b.Expect("the focused row shows its repository whole", `(() => {
+		const row = document.activeElement;
+		const repo = row.querySelector('.repo');
+		const box = repo.getBoundingClientRect();
+		return row.matches(':focus-visible') && row.querySelector('.owner').getBoundingClientRect().width > 0
+			&& [...repo.querySelectorAll('.owner, .name')].every((n) => n.getBoundingClientRect().right <= box.right + 0.5)
+			&& repo.textContent === '`+mobile+`';
+	})()`)
 }
 
 // The grid of items with 2,000 of them: the rows scroll without pages and only

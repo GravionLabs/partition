@@ -15,17 +15,21 @@ import { ChangeDetectionStrategy, Component, computed, input } from '@angular/co
   styles: `
     :host {
       display: flex;
+      flex: none;
       min-width: 0;
       white-space: nowrap;
     }
     .owner {
-      flex: 0 1 auto;
+      flex: 0 100 auto;
       min-width: 0;
       overflow: hidden;
       text-overflow: ellipsis;
     }
     .name {
-      flex: none;
+      flex: 0 1 auto;
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
     }
   `,
   template: `<span class="owner" aria-hidden="true">{{ owner() }}</span><span class="name" aria-hidden="true">{{ name() }}</span>`,
