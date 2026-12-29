@@ -110,6 +110,7 @@ describe('The versions on the page of the workers', () => {
     const { element } = await render({ update: { ...update, turn, before } });
 
     expect(clean(element.querySelector('.update hx-tag')!)).toBe('Running');
+    expect(element.querySelector('.update hx-tag .hx-tag-icon')!.className.split(' ')).toEqual(expect.arrayContaining(['pi-spinner', 'pi-spin']));
     expect(clean(element.querySelector('.update')!)).toContain(
       'Update of the workers to 1.1.0, started by alice',
     );

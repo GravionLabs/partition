@@ -348,9 +348,18 @@ describe('ControlRoom', () => {
     expect(rows.map((li) => li.querySelectorAll('hx-tag.step').length)).toEqual([1, 1, 1, 1]);
     const tag = (number: number) => row(number).querySelector('hx-tag.step')!;
     expect(tag(2).textContent!.trim()).toBe('Review');
-    expect(tag(2).querySelector('.hx-tag-icon')!.className).toContain('pi-eye');
-    expect(tag(2).className).toContain('secondary');
+    // Under Running the tag has the circle and the color info, and the row says that it runs.
+    expect(tag(2).querySelector('.hx-tag-icon')!.className.split(' ')).toEqual(expect.arrayContaining(['pi-spinner', 'pi-spin']));
+    expect(tag(2).className).toContain('info');
+    expect(row(2).querySelector('.told')!.textContent!.trim()).toBe('Running.');
     expect(tag(5).textContent!.trim()).toBe('Merge');
+    expect(tag(5).className).toContain('secondary');
+    expect(tag(5).querySelector('.hx-tag-icon')!.className).toContain('pi-code-branch');
+    // Nothing under Next or Needs you moves or says that it runs.
+    const still = element.querySelectorAll(
+      'section[aria-labelledby="next"], section[aria-labelledby="needs"]',
+    );
+    expect([...still].flatMap((s) => [...s.querySelectorAll('.pi-spin, .told')])).toEqual([]);
     // The mark of the priority stands beside the title.
     expect(row(3).querySelector('.main app-priority-mark')).not.toBeNull();
     expect(section('next')).toContain('Waits for the merge.');

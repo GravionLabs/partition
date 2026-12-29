@@ -692,6 +692,8 @@ describe('ItemPage', () => {
     dispatcher.snapshot = state(5, { items: [merged()] });
     await render();
     expect(said('job-1')).toBe('Implement on mac Running');
+    const icon = () => entry('job-1').querySelector('hx-tag .hx-tag-icon')!.className;
+    expect(icon().split(' ')).toEqual(expect.arrayContaining(['pi-spinner', 'pi-spin']));
     expect(page()).toContain('1 tool call, last Bash');
 
     // One it has, one new one, and one of another item.
@@ -708,6 +710,7 @@ describe('ItemPage', () => {
     dispatcher.stream.send({ ...recorded[6], position: 8 });
     await settle();
     expect(said('job-1')).toBe('Implement on mac Succeeded');
+    expect(icon()).not.toContain('pi-spin');
   });
 
   const cards = () =>

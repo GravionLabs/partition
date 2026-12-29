@@ -110,7 +110,7 @@ describe('board', () => {
 
   it('has the tags of the table of work in the style guide', () => {
     expect(workTags).toEqual({
-      running: { severity: 'info', icon: 'pi pi-play', value: 'Running' },
+      running: { severity: 'info', icon: 'pi pi-spinner pi-spin', value: 'Running' },
       needs_you: { severity: 'warn', icon: 'pi pi-user', value: 'Needs you' },
       paused: { severity: 'warn', icon: 'pi pi-pause', value: 'Paused' },
       waiting: { severity: 'secondary', icon: 'pi pi-clock', value: 'Waiting' },

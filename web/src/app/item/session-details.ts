@@ -7,6 +7,7 @@ import {
 } from "@angular/core";
 import { HxTag, type HxTagSeverity } from "@gravionlabs/helix-ui";
 import type { ReadEvidence } from "../data/read";
+import { runningTag } from "../room/board-view";
 import { number } from "../room/format";
 import { Prose } from "../room/reason";
 import { timeOfDay } from "../room/time";
@@ -23,7 +24,7 @@ interface Tag {
 }
 
 const tags = {
-  running: { severity: "info", icon: "pi pi-play", value: "Running" },
+  running: runningTag,
   succeeded: {
     severity: "success",
     icon: "pi pi-check-circle",
