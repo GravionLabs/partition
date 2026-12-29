@@ -79,7 +79,7 @@ The figures that show whether partition gets more complicated are no cards of th
 
 ## Known cost
 
-- **Counted:** The sum of the cost that the sessions started in the period reported. **Today** shows it with the number of sessions it is known for.
+- **Counted:** The sum of the cost that the sessions started in the period reported. **Today** shows it as **Cost**, with the number of sessions it is known for when it is not known for all.
 - **Better:** Less is better. The change has no color, as it depends on how much work there was.
 - **How to read it:** It is a lower bound: a session that was stopped or lost, or reported no cost, is unknown and adds nothing. It is of all items, merged or not; for merged items see [Cost per item](#cost-per-item).
 - **In `partition report`:** **Cost** (`cost`), see [report.md](report.md#report).

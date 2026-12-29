@@ -10,7 +10,7 @@ import {
   untracked,
   viewChild,
 } from '@angular/core';
-import { HxSelectButton } from '@gravionlabs/helix-ui';
+import { HxButton, HxMenu, type HxMenuItem, HxSelectButton } from '@gravionlabs/helix-ui';
 import { Api, SessionEnded, TokenNotRenewed } from '../data/api';
 import { StateStore } from '../data/state.store';
 import { Follower } from '../data/follower';
@@ -60,15 +60,31 @@ interface Answer {
 
 /**
  * The priority of one issue: a choice for who may set it, else its value. What
- * it shows is always the value of the state of the dispatcher.
+ * it shows is always the value of the state of the dispatcher. In a row of a list
+ * (`menu`) the choice is in a menu, and the row says the value with its mark.
  */
 @Component({
   selector: 'app-priority',
-  imports: [HxSelectButton],
+  imports: [HxButton, HxMenu, HxSelectButton],
   changeDetection: ChangeDetectionStrategy.OnPush,
+  host: { '[class.menu]': 'menu()' },
   styles: `
     :host {
       display: block;
+    }
+    /* In a list row the button is in the last column and what became of a change below. */
+    :host(.menu) {
+      display: contents;
+    }
+    .at {
+      grid-column: -2 / -1;
+      grid-row: 1;
+      align-self: center;
+      position: relative;
+      z-index: 1;
+    }
+    :host(.menu) p:not(:empty) {
+      grid-column: 2 / -1;
     }
     .choice {
       display: flex;
@@ -87,7 +103,28 @@ interface Answer {
     }
   `,
   template: `
-    @if (offered()) {
+    @if (menu()) {
+      @if (offered()) {
+        <div class="at" [attr.data-key]="key()">
+          <button
+            hx-button
+            type="button"
+            variant="text"
+            severity="secondary"
+            size="small"
+            iconOnly
+            aria-haspopup="menu"
+            [attr.aria-expanded]="popup.open()"
+            [attr.aria-busy]="sending()"
+            [attr.aria-label]="'Priority of ' + name()"
+            (click)="popup.toggle($event)"
+          >
+            <i class="pi pi-ellipsis-h" aria-hidden="true"></i>
+          </button>
+          <hx-menu #popup popup [model]="items()" [ariaLabel]="'Priority of ' + name()" />
+        </div>
+      }
+    } @else if (offered()) {
       <div class="choice" [attr.data-key]="key()">
         <span aria-hidden="true">{{ tagged() ? 'Set priority' : 'Priority' }}</span>
         <hx-select-button
@@ -105,7 +142,8 @@ interface Answer {
     } @else if (!tagged()) {
       <p>Priority: {{ names[value()] }}</p>
     }
-    @if (target().raised_by; as by) {
+    <!-- The mark of a list row names the issue that raises it. -->
+    @if (!menu() && target().raised_by; as by) {
       <p>Raised by {{ by }}, which is high.</p>
     }
     <p role="status">{{ message() }}</p>
@@ -121,6 +159,8 @@ export class PriorityChoice {
   readonly target = input.required<PriorityTarget>();
   /** The place around it shows the value as a tag, so it is not said again. */
   readonly tagged = input(false, { transform: booleanAttribute });
+  /** Stands in a list row: the choice is behind a menu. */
+  readonly menu = input(false, { transform: booleanAttribute });
 
   protected readonly names = names;
   protected readonly options = (['high', 'normal', 'low'] as const).map((value) => ({
@@ -130,6 +170,17 @@ export class PriorityChoice {
   protected readonly sending = signal(false);
   protected readonly message = signal('');
   protected readonly value = computed<Priority>(() => this.target().priority ?? 'normal');
+  protected readonly items = computed<HxMenuItem[]>(() => [
+    {
+      label: 'Priority',
+      items: this.options.map(({ value, label }) => ({
+        label,
+        active: value === this.value(),
+        icon: value === this.value() ? 'pi pi-check' : undefined,
+        command: () => void this.choose(value),
+      })),
+    },
+  ]);
   protected readonly name = computed(() => `${this.target().repo} #${this.target().number}`);
   protected readonly key = computed(() => `${this.target().repo}#${this.target().number} priority`);
   protected readonly offered = computed(() => {

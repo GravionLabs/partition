@@ -116,6 +116,8 @@ func TestTheControlRoomInABrowser(t *testing.T) {
 	tab()
 	b.Expect("the keyboard reaches the first row", `document.activeElement.dataset.key === '`+repo+`#1'`)
 	tab()
+	b.Expect("the keyboard reaches the button that solves it", `document.activeElement.textContent.trim() === 'Give back to partition'`)
+	tab()
 	b.Expect("the keyboard reaches the guide of the handover", `document.activeElement.getAttribute('href') === 'https://docs.example/partition/handover'`)
 	tab()
 	b.Expect("the keyboard reaches the link to poimen", `document.activeElement.getAttribute('href') === 'poimen://task?repo=`+repo+`&issue=1'`)
@@ -360,38 +362,62 @@ func TestTheControlRoomInABrowser(t *testing.T) {
 	option := func(number int, at int) string {
 		return fmt.Sprintf(`document.querySelectorAll('[aria-label="Priority of %s #%d"] button')[%d]`, repo, number, at)
 	}
+	// In the control room the choice is behind the menu of the row.
+	menu := fmt.Sprintf(`document.querySelector('button[aria-label="Priority of %s #%d"]')`, repo, 300)
 	fitsPage := `document.documentElement.scrollWidth <= 400`
 	b.Call("Page.navigate", map[string]any{"url": app.URL + "/"})
-	b.Until("the choice of the blocked issue", option(300, 0)+` !== undefined`, 30*time.Second)
-	b.Eval(option(300, 0) + `.focus()`)
+	b.Until("the menu of the blocked issue", menu+` !== null`, 30*time.Second)
+	b.Eval(menu + `.focus()`)
+	enter()
+	b.Until("the focus in the menu", `document.activeElement.getAttribute('role') === 'menuitem'
+		&& document.activeElement.textContent.trim() === 'High'`, 5*time.Second)
 	enter()
 	unplaced := `[...document.querySelectorAll('#waiting-list li')]
 		.find((li) => !li.querySelector('.line').textContent.trim().startsWith('Place '))`
-	b.Until("the row on top of those without a place", unplaced+`?.querySelector('.number').textContent === '#300' && `+option(300, 0)+`.getAttribute('aria-pressed') === 'true'`, 10*time.Second)
-	b.Expect("the focus stays on the control", `document.activeElement === `+option(300, 0))
+	b.Until("the row on top of those without a place", unplaced+`?.querySelector('.number').textContent === '#300'
+		&& `+unplaced+`.textContent.includes('High priority')`, 10*time.Second)
+	b.Expect("the focus stays on the control", `document.activeElement === `+menu)
 	b.Expect("the jobs with a place come first", `document.querySelector('#waiting-list li .line').textContent.trim().startsWith('Place 1 ')`)
-	b.Expect("high is said in words", unplaced+`.textContent.includes('High priority')`)
-	b.Expect("no sideways scrolling with the choice at 400 px", fitsPage)
-	// The tag of the step stands before the mark in one line; where both do not
-	// fit, the mark is below it.
-	tags := func(check string) string {
-		return `(() => {
-			const tags = ` + unplaced + `.querySelector('.tags');
-			const step = tags.querySelector('hx-tag.step').getBoundingClientRect();
-			const mark = tags.querySelector('app-priority-mark').getBoundingClientRect();
-			` + check + `
-		})()`
-	}
-	b.Expect("the tag and the mark are in one line", tags(`return step.right <= mark.left && mark.top < step.bottom && step.top < mark.bottom;`))
-	b.Expect("the mark wraps below the tag", tags(`tags.style.width = Math.ceil(step.width) + 8 + 'px';
-			const below = tags.querySelector('app-priority-mark').getBoundingClientRect();
-			const tag = tags.querySelector('hx-tag.step').getBoundingClientRect();
-			tags.style.width = '';
-			return below.top >= tag.bottom;`))
-	b.Eval(option(300, 0) + `.scrollIntoView({ block: 'center' })`)
+	b.Expect("no sideways scrolling with the menu at 400 px", fitsPage)
+	// Narrow, an entry is a block: what else it says follows below the title.
+	b.Expect("an entry is a block at 400 px", `(() => {
+		const row = document.querySelector('#waiting-list li a');
+		const title = row.querySelector('strong').getBoundingClientRect();
+		return [...row.querySelectorAll('.step, .line')]
+			.every((n) => n.getBoundingClientRect().top >= title.bottom - 1);
+	})()`)
+	b.Eval(menu + `.scrollIntoView({ block: 'center' })`)
 	b.Screenshot("priority-blocked-narrow.png")
 
-	// On the page of an item.
+	// Wide, an entry is one line, and the columns of both lists are aligned.
+	b.Call("Emulation.setDeviceMetricsOverride", map[string]any{
+		"width": 1280, "height": 800, "deviceScaleFactor": 1, "mobile": false,
+	})
+	b.Expect("one line", `(() => {
+		const row = [...document.querySelectorAll('#waiting-list li a')][0];
+		const middle = (n) => { const box = n.getBoundingClientRect(); return (box.top + box.bottom) / 2; };
+		const parts = [...row.querySelectorAll('.number, strong, .step, .line, app-ago')];
+		return parts.length === 5 && parts.every((n) => Math.abs(middle(n) - middle(parts[0])) < 6);
+	})()`)
+	b.Expect("the columns of both lists are aligned", `['.number', 'strong', '.step', '.line'].every((part) => {
+		const left = (list) => document.querySelector('#' + list + '-list li a ' + part).getBoundingClientRect().left;
+		return Math.abs(left('running') - left('waiting')) < 1;
+	})`)
+	long := `document.querySelector('#waiting-list li a strong')`
+	b.Eval(long + `.textContent = 'A very long title '.repeat(20)`)
+	b.Expect("a long title is cut off", `getComputedStyle(`+long+`).textOverflow === 'ellipsis'
+		&& `+long+`.scrollWidth > `+long+`.clientWidth && `+fitsPage[:len(fitsPage)-6]+` <= 1280`)
+	// The keyboard reads it in the row it is on.
+	b.Eval(`document.querySelector('#waiting button').focus()`)
+	tab()
+	b.Expect("the focused row shows its whole title", `document.activeElement.contains(`+long+`)
+		&& `+long+`.scrollWidth <= `+long+`.clientWidth + 1`)
+	b.Screenshot("control-room-lines.png")
+
+	// On the page of an item, narrow again.
+	b.Call("Emulation.setDeviceMetricsOverride", map[string]any{
+		"width": 400, "height": 800, "deviceScaleFactor": 1, "mobile": false,
+	})
 	b.Call("Page.navigate", map[string]any{"url": app.URL + "/items/" + repo + "/150"})
 	b.Until("the choice of the item", option(150, 2)+` !== undefined`, 30*time.Second)
 	b.Eval(option(150, 2) + `.focus()`)

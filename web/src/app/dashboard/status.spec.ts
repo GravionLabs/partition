@@ -1,9 +1,9 @@
 import { item, state } from '../../testing/dispatcher';
 import type { ReadState, ReadWorker } from '../data/read';
+import { kindReasons } from '../room/kind-words';
 import {
   judgmentOf,
   judgments,
-  kindReasons,
   nowWords,
   type Source,
   statusOf,

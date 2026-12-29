@@ -310,7 +310,7 @@ describe('ControlRoom', () => {
     const headings = [...element.querySelectorAll('app-control-room h2')].map((h) =>
       h.textContent!.replace(/\s+/g, ' ').trim(),
     );
-    expect(headings).toEqual(['Needs you 1', 'Running 1', 'Waiting 2', 'Workers 2', 'Today']);
+    expect(headings).toEqual(['Needs you 1 1 handover', 'Running 1', 'Waiting 2', 'Workers 2', 'Today']);
     expect(section('needs')).toContain('<b>Checks</b> red');
     expect(section('running')).toContain('Review');
     expect(section('running')).toContain('on mac');
@@ -351,13 +351,8 @@ describe('ControlRoom', () => {
     expect(tag(2).querySelector('.hx-tag-icon')!.className).toContain('pi-eye');
     expect(tag(2).className).toContain('secondary');
     expect(tag(5).textContent!.trim()).toBe('Merge');
-    // Alone below the muted line; with a mark of the priority in one line, before it.
-    const tags = row(3).querySelector('.tags')!;
-    expect(tags.previousElementSibling!.className).toBe('line');
-    expect([...tags.children].map((c) => c.localName)).toEqual(['hx-tag', 'app-priority-mark']);
-    expect([...row(2).querySelector('.tags')!.children].map((c) => c.localName)).toEqual([
-      'hx-tag',
-    ]);
+    // The mark of the priority stands beside the title.
+    expect(row(3).querySelector('.main app-priority-mark')).not.toBeNull();
     expect(section('waiting')).toContain('Waits for the merge.');
     expect(section('waiting')).toContain('Waiting 3');
     // What needs a person has no tag of the step.
@@ -369,7 +364,9 @@ describe('ControlRoom', () => {
     s.waiting_jobs[0].place = 2;
     await render(s);
 
-    expect(row(3).textContent!.replace(/\s+/g, ' ')).toContain('Place 2 · acme/shop · No suitable');
+    expect(row(3).querySelector('.line')!.textContent!.replace(/\s+/g, ' ').trim()).toMatch(
+      /^Place 2 · No suitable/,
+    );
     expect(section('waiting')).not.toContain('Place 1');
   });
 
@@ -416,14 +413,16 @@ describe('ControlRoom', () => {
       li.textContent!.replace(/\s+/g, ' '),
     );
     expect(mac).toContain('1 of 2 slots in use');
-    expect(mac).toContain('Tags: linux');
+    // Tags are left out, and a live worker says no heartbeat.
+    expect(mac).not.toContain('linux');
+    expect(mac).not.toContain('heartbeat');
     const tags = [...element.querySelectorAll('app-workers li hx-tag')];
     expect(tags.map((t) => t.textContent!.trim())).toEqual(['Live', 'Silent']);
     expect(tags.map((t) => t.querySelector('.hx-tag-icon')!.className)).toEqual([
       expect.stringContaining('pi-circle-fill'),
       expect.stringContaining('pi-exclamation-triangle'),
     ]);
-    expect(server).toContain('3 min ago');
+    expect(server).toContain('Last heartbeat 3 min ago');
     expect(server).toContain('claude account main , resets in 2 h');
   });
 
@@ -472,6 +471,100 @@ describe('ControlRoom', () => {
       'No worker.',
     ]);
     expect(element.querySelector('app-rows ul')).toBeNull();
+  });
+
+  it('says the heartbeat of a worker that is not live, and an account at its limit', async () => {
+    const limited = { harness: 'claude', account: 'main' } as never;
+    await render(
+      state(10, {
+        items: [item(1, 'merged')],
+        workers: [
+          { ...worker('full', 5), accounts_at_limit: [limited] },
+          { ...worker('twin', 5), user: 'alice' },
+          { ...worker('twin', 5), user: 'bob' },
+          { ...worker('new', 5), last_seen: undefined },
+        ],
+      }),
+    );
+
+    const of = [...element.querySelectorAll('app-workers li')].map((li) =>
+      li.textContent!.replace(/\s+/g, ' '),
+    );
+    expect(of[0]).toContain('Last heartbeat');
+    expect(of[0]).toContain('At its limit: claude account main');
+    // Only workers of one name say their user.
+    expect(of[0]).not.toContain('User');
+    expect(of[1]).toContain('User alice');
+    expect(of[2]).toContain('User bob');
+    expect(of[1]).not.toContain('heartbeat');
+    expect(of[3]).toContain('Never seen');
+  });
+
+  it('has a column for the repository only while more than one is shown', async () => {
+    await render(full());
+    const repos = () => [...element.querySelectorAll('app-rows .repo')].map((r) => r.textContent);
+    const host = () => element.querySelector('#waiting-list app-rows')!;
+
+    expect(repos().length).toBeGreaterThan(0);
+    expect(host().classList).toContain('repos');
+
+    await pick('repo', 'acme/shop', settle);
+    expect(repos()).toEqual([]);
+    expect(host().classList).not.toContain('repos');
+  });
+
+  it('has lines under Running and Waiting, and the full title for the pointer', async () => {
+    await render(full());
+
+    const lines = [...element.querySelectorAll('app-rows.lines')].map((r) =>
+      r.closest('section')!.getAttribute('aria-labelledby'),
+    );
+    expect(lines).toEqual(['running', 'waiting']);
+    expect(row(2).querySelector('strong')!.title).toBe('Runs');
+    expect(row(2).querySelector('.line')!.getAttribute('title')).toBe('on mac');
+  });
+
+  const heading = () => element.querySelector('#needs')!.textContent!.replace(/\s+/g, ' ').trim();
+
+  it('names in the heading of "Needs you" the kinds and since when the oldest waits', async () => {
+    await render(
+      state(10, {
+        items: [
+          { ...item(1, 'handover'), handover_since: '2026-12-22T09:00:00Z' },
+          { ...item(2, 'handover'), handover_since: '2026-12-22T08:00:00Z' },
+        ],
+        red_bases: [{ repo: 'acme/shop', branch: 'main', commit: 'abcdef012', since: at(60) }],
+      }),
+    );
+    const words = 'Needs you 3 1 red base, for 1 minute · 2 handovers, the oldest for 2 hours';
+    expect(heading()).toBe(words);
+
+    element.querySelector<HTMLButtonElement>('#needs button')!.click();
+    await settle();
+    expect(element.querySelector<HTMLElement>('#needs-list')!.hidden).toBe(true);
+    expect(heading()).toBe(words);
+  });
+
+  it('opens a folded "Needs you" for a new row, not for those of the load', async () => {
+    stored.set(foldsKey, '["needs"]');
+    await render(state(10, { items: [item(1, 'handover'), item(2)] }));
+    const hidden = () => element.querySelector<HTMLElement>('#needs-list')!.hidden;
+    const next = async (items: ReadState['items']) => {
+      dispatcher.snapshot = state(10, { items });
+      await settle(pollEvery);
+    };
+    expect(hidden()).toBe(true);
+
+    await next([item(1, 'handover'), item(2)]);
+    expect(hidden()).toBe(true);
+
+    await next([item(1, 'handover'), item(2, 'handover')]);
+    expect(hidden()).toBe(false);
+    expect(stored.get(foldsKey)).toBe('[]');
+
+    element.querySelector<HTMLButtonElement>('#needs button')!.click();
+    await next([item(1, 'handover'), item(2, 'handover')]);
+    expect(hidden()).toBe(true);
   });
 
   it('lists the rows in the list of the library, one of them reached with Tab', async () => {
@@ -740,6 +833,16 @@ describe('ControlRoom', () => {
       (dt) => `${dt.textContent!.trim()}: ${dt.nextElementSibling!.textContent!.trim()}`,
     );
   const asked = () => dispatcher.requests.filter((r) => r.url.pathname === '/v1/totals');
+
+  it('says for how many sessions the cost is known only when it is not for all', async () => {
+    dispatcher.figures = totals({ cost: { usd: 9.1, sessions: 34, sessions_with_cost: 34 } });
+    await render(full());
+
+    const figures = element.querySelector('app-today dl')!.textContent!.replace(/\s+/g, ' ');
+    expect(figures).toContain('Cost $9.10');
+    expect(figures).not.toContain('known for');
+    expect(element.querySelector('app-today [aria-label="About known cost"]')).not.toBeNull();
+  });
 
   it('shows the figures of the day of the browser', async () => {
     dispatcher.figures = totals({

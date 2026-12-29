@@ -93,8 +93,12 @@ export function day(now: number): { since: string; until: string } {
           <dd>{{ time(t.median_start_to_merged_seconds) }}</dd>
         }
         <dt>
-          Cost, known for {{ number(t.cost.sessions_with_cost) }} of
-          {{ number(t.cost.sessions) }} sessions
+          @if (t.cost.sessions_with_cost < t.cost.sessions) {
+            Cost, known for {{ number(t.cost.sessions_with_cost) }} of
+            {{ number(t.cost.sessions) }} sessions
+          } @else {
+            Cost
+          }
           <app-figure-help name="Known cost" />
         </dt>
         <dd>{{ cost(t) }}</dd>
