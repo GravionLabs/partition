@@ -160,6 +160,19 @@ func TestTheControlRoomInABrowser(t *testing.T) {
 		return main.scrollTop > 1000 && box.top >= page.top && box.bottom <= page.bottom;
 	})()`)
 	b.Screenshot("control-room-end.png")
+	// In a wide window the name of a repository is whole: the room comes from the
+	// empty part of the column of the reason, and the owner is cut off first.
+	b.Call("Emulation.setDeviceMetricsOverride", map[string]any{
+		"width": 1920, "height": 1000, "deviceScaleFactor": 1, "mobile": false,
+	})
+	b.Expect("the names of the repositories are whole at 1920 px", `(() => {
+		const names = [...document.querySelectorAll('app-rows .repo')];
+		return names.length > 0 && names.every((r) => {
+			const name = r.querySelector('.name');
+			return r.scrollWidth <= r.clientWidth + 1 && name.scrollWidth <= name.clientWidth + 1
+				&& r.title === r.textContent;
+		});
+	})()`)
 	b.Eval(`document.querySelector('#next button').click()`)
 	b.Until("the closed list", `document.querySelector('#next-list').getBoundingClientRect().height === 0`, 5*time.Second)
 	b.Screenshot("control-room-closed.png")

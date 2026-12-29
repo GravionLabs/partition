@@ -574,6 +574,19 @@ describe('ControlRoom', () => {
     expect(host().classList).not.toContain('repos');
   });
 
+  it('names the whole repository in the title and in the text, cut into owner and name', async () => {
+    const long = 'GravionLabs/delivery-sandbox';
+    const state = full();
+    state.items[2] = { ...state.items[2], repo: long };
+    await render(state);
+    const name = element.querySelector(`a[data-key="${long}#3"] .repo`)!;
+
+    expect(name.getAttribute('title')).toBe(long);
+    expect(name.textContent).toBe(long);
+    expect(name.querySelector('.owner')!.textContent).toBe('GravionLabs');
+    expect(name.querySelector('.name')!.textContent).toBe('/delivery-sandbox');
+  });
+
   it('has lines under Running, Next and Blocked, and the full title for the pointer', async () => {
     await render(full());
 

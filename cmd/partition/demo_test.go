@@ -244,7 +244,7 @@ func TestDemoLoadBringsInOneMomentOfADelivery(t *testing.T) {
 		}
 		entries = append(entries, fmt.Sprintf("%s#%d %s", i.Repo, i.Number, i.Code))
 	}
-	wantIntake := []string{"acme/mobile#47 blocked", "acme/shop#115 blocked", "acme/shop#116 proposal", "acme/shop#117 no_mark", "acme/shop#120 blocked"}
+	wantIntake := []string{"acme/field-service-mobile-app#47 blocked", "acme/shop#115 blocked", "acme/shop#116 proposal", "acme/shop#117 no_mark", "acme/shop#120 blocked"}
 	if !slices.Equal(entries, wantIntake) || len(listed.UnreadRepos) != 0 {
 		t.Errorf("intake: %v, unread %v", entries, listed.UnreadRepos)
 	}
