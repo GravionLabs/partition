@@ -148,6 +148,7 @@
      "TestTheItemsInABrowser",
      "TestTheOpenStreamsOfAPersonAreLimited",
      "TestThePromptsFitANarrowPage",
+     "TestTheSignOfRunningStandsStillWithReducedMotion",
      "TestTheTimelineStandsBesideTheDiagram",
      "TestTheUpdateOfPartitionInABrowser",
      "TestTheUpdateOfTheWorkersIsStartedAgainByKeyboard",
