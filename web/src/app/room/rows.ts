@@ -15,6 +15,7 @@ import type { ReadItem, ReadTask } from '../data/read';
 import { mayDismiss } from '../tasks/dismiss';
 import { mayGiveBack } from '../item/give-back';
 import { PriorityChoice } from '../item/priority';
+import { RepoName } from './repo-name';
 import { Ago } from './ago';
 import { handoverAction } from './handover-action';
 import { PriorityMark } from './priority-mark';
@@ -30,7 +31,7 @@ import type { Row } from './view';
  */
 @Component({
   selector: 'app-rows',
-  imports: [Ago, HandoverHelp, HxButton, HxEmptyState, HxList, HxListRow, HxTag, More, NgTemplateOutlet, PriorityChoice, PriorityMark, Prose, RouterLink, WaitsFor],
+  imports: [Ago, HandoverHelp, HxButton, HxEmptyState, HxList, HxListRow, HxTag, More, NgTemplateOutlet, PriorityChoice, PriorityMark, Prose, RepoName, RouterLink, WaitsFor],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
     '[class.lines]': 'lines()',
@@ -124,20 +125,6 @@ import type { Row } from './view';
     .main .line {
       display: block;
     }
-    /* The owner is cut off first; the name after its slash stays whole where there is room. */
-    .repo {
-      display: flex;
-      min-width: 0;
-    }
-    .repo .owner {
-      flex: 0 1 auto;
-      min-width: 0;
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }
-    .repo .name {
-      flex: none;
-    }
     /* Whatever is beside or below the link lies above it. */
     .waits,
     .solve,
@@ -183,7 +170,7 @@ import type { Row } from './view';
       }
       :host(.lines.repos) li {
         grid-template-columns:
-          [c-number] 3rem [c-title] minmax(0, 3fr) [c-repo] minmax(8.5rem, 2fr)
+          [c-number] 3rem [c-title] minmax(0, 3fr) [c-repo] 9.5rem
           [c-tag] 7.5rem [c-line] minmax(0, 2fr) [c-age] 4.75rem [c-end] 2rem;
       }
       :host(.lines) a.hx-list-row {
@@ -247,7 +234,7 @@ import type { Row } from './view';
       }
       :host(.solving.repos) ul {
         grid-template-columns:
-          [c-number] 3rem [c-title] minmax(0, 1fr) [c-repo] minmax(8.5rem, 1fr)
+          [c-number] 3rem [c-title] minmax(0, 1fr) [c-repo] 9.5rem
           [c-kind] 7.5rem [c-age] 4.75rem [c-end] auto;
       }
       :host(.solving) li {
@@ -299,7 +286,7 @@ import type { Row } from './view';
       </span>
       <span class="facts">
         @if (repos() && row.repo) {
-          <span class="repo" [title]="row.repo"><span class="owner">{{ owner(row.repo) }}</span><span class="name">{{ name(row.repo) }}</span></span>
+          <app-repo-name class="repo" [repo]="row.repo" />
         }
         @if (row.tag) {
           <hx-tag class="kind" severity="secondary" [value]="row.tag" />
@@ -497,18 +484,6 @@ export class Rows {
   protected readonly me = inject(Me);
   protected readonly mayGiveBack = mayGiveBack;
   protected readonly mayDismiss = mayDismiss;
-
-  /** The owner of a repository: what is before its slash. */
-  protected owner(repo: string): string {
-    const at = repo.indexOf('/');
-    return at < 0 ? '' : repo.slice(0, at);
-  }
-
-  /** The name of a repository from its slash on, so that owner and name join to the whole. */
-  protected name(repo: string): string {
-    const at = repo.indexOf('/');
-    return at < 0 ? repo : repo.slice(at);
-  }
 
   /** The step that solves the handover of a row, from the table the page of the item reads. */
   protected action(item: ReadItem) {

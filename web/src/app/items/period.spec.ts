@@ -79,10 +79,10 @@ describe('the items of a period', () => {
   });
 
   const cases: [Outcome, number, string[]][] = [
-    ['merged', demo.merged, ['acme/mobile#41', 'acme/shop#101', 'acme/shop#102', 'acme/shop#104']],
+    ['merged', demo.merged, ['acme/field-service-mobile-app#41', 'acme/shop#101', 'acme/shop#102', 'acme/shop#104']],
     ['merged_by_hand', demo.merged_by_hand, ['acme/shop#103']],
     // 3 handovers of 3 items.
-    ['handed_over', demo.handovers, ['acme/mobile#44', 'acme/shop#103', 'acme/shop#110']],
+    ['handed_over', demo.handovers, ['acme/field-service-mobile-app#44', 'acme/shop#103', 'acme/shop#110']],
     ['reverted', demo.reverted, []],
     ['conflicts', demo.conflicts, []],
     ['lease_losses', demo.lease_losses, []],
@@ -98,12 +98,12 @@ describe('the items of a period', () => {
 
   it('lists every item of the period without an outcome, for one repository when filtered', async () => {
     dispatcher.report = report({
-      items: demo.items.filter((i) => i.repo === 'acme/mobile'),
+      items: demo.items.filter((i) => i.repo === 'acme/field-service-mobile-app'),
     });
-    await render(path({ repo: 'acme/mobile' }));
+    await render(path({ repo: 'acme/field-service-mobile-app' }));
     expect(shown()).toHaveLength(4);
     const asked = dispatcher.requests.find((r) => r.url.pathname === '/v1/report')!.url.searchParams;
-    expect(asked.get('repo')).toBe('acme/mobile');
+    expect(asked.get('repo')).toBe('acme/field-service-mobile-app');
     expect(clean(page().querySelector('hx-page-header')!)).toContain('All items, 12/21/2026 to 12/22/2026');
   });
 
