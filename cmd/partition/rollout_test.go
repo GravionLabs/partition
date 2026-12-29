@@ -3,8 +3,10 @@ package main
 import (
 	"bytes"
 	"crypto/sha256"
+	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -158,6 +160,10 @@ func wantVersion(t *testing.T, binary, v string) {
 func pidFileVersion(t *testing.T, path string) string {
 	t.Helper()
 	data, err := os.ReadFile(path)
+	// A process that takes the file over removes it before it writes its own.
+	if errors.Is(err, fs.ErrNotExist) {
+		return ""
+	}
 	if err != nil {
 		t.Fatal(err)
 	}
