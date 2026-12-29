@@ -154,17 +154,15 @@ Its pull request says `Closes #<n>`.
 
 A label chooses the [kind of work](../GLOSSARY.md#kind-of-work): through a route it chooses the policy, and the policy names the flow. Labels in the table without a fixed name are examples of a route.
 
-| Kind | Label | Flow | What differs from the default | Who merges | Built or planned |
-| :-- | :-- | :-- | :-- | :-- | :-- |
-| Delivery | none: the default route | [`default`](flow.md#the-default-flow) | nothing | partition, after the review approved the commit and the checks are green; a person when it changes [workflow files](github-app.md#workflow-files) | built |
-| Bug fix | a route, as `flow:bug` | `default` | the policy of the route, such as another budget or tier | as a delivery | built |
-| Draft | a route, as `draft` | [`draft`](flow.md#the-draft-flow) | one session opens a pull request | a person | built |
-| Question | `flow:research`, with a route to the flow | [`report`](flow.md#the-report-flow) | a session researches, a second checks the findings, the answer is a comment and the issue is closed. The issue needs a `Cost limit:` line | nobody: there is no pull request | built |
-| Review of an application | `flow:review`, with a route to the flow | `report` | as a question, with the role `review-app` | nobody | built |
-| Plan of an issue | `partition:plan`, per repository `--plan-issues` | `plan`, a [task](flow.md#planning-an-issue), no item | proposes a better text in a comment | nobody | built |
-| Breakdown of a Feature | `partition:breakdown`, per repository `--breakdown-issues` | `breakdown`, a [task](flow.md#breaking-a-feature-down), no item | proposes the sub-issues | nobody | built |
-| Refinement of an issue | none; `partition task start refine`, or several in a run with `partition:refine`, per repository `--refine-issues`, and `partition refine start` | `refine`, a [task](flow.md#refining-an-issue), no item | returns a new text and questions, writes nothing; the dispatcher shows those of a run in a [collecting issue](github-app.md#the-collecting-issue) and works the [answers](flow.md#answers-in-the-collecting-issue) there into them | nobody | built |
-| Change of documentation only | none yet | none | held to documentation and reviewed cheaper | | planned ([#382](https://github.com/GravionLabs/partition/issues/382), [Not built yet](running.md#not-built-yet)) |
-| Risky change | none yet | none | a second review by another model; a person approves the merge | a person | planned ([#143](https://github.com/GravionLabs/partition/issues/143), [#384](https://github.com/GravionLabs/partition/issues/384), [Not built yet](running.md#not-built-yet)) |
+| Kind | Label | Flow | What differs from the default | Who merges |
+| :-- | :-- | :-- | :-- | :-- |
+| Delivery | none: the default route | [`default`](flow.md#the-default-flow) | nothing | partition, after the review approved the commit and the checks are green; a person when it changes [workflow files](github-app.md#workflow-files) |
+| Bug fix | a route, as `flow:bug` | `default` | the policy of the route, such as another budget or tier | as a delivery |
+| Draft | a route, as `draft` | [`draft`](flow.md#the-draft-flow) | one session opens a pull request | a person |
+| Question | `flow:research`, with a route to the flow | [`report`](flow.md#the-report-flow) | a session researches, a second checks the findings, the answer is a comment and the issue is closed. The issue needs a `Cost limit:` line | nobody: there is no pull request |
+| Review of an application | `flow:review`, with a route to the flow | `report` | as a question, with the role `review-app` | nobody |
+| Plan of an issue | `partition:plan`, per repository `--plan-issues` | `plan`, a [task](flow.md#planning-an-issue), no item | proposes a better text in a comment | nobody |
+| Breakdown of a Feature | `partition:breakdown`, per repository `--breakdown-issues` | `breakdown`, a [task](flow.md#breaking-a-feature-down), no item | proposes the sub-issues | nobody |
+| Refinement of an issue | none; `partition task start refine`, or several in a run with `partition:refine`, per repository `--refine-issues`, and `partition refine start` | `refine`, a [task](flow.md#refining-an-issue), no item | returns a new text and questions, writes nothing; the dispatcher shows those of a run in a [collecting issue](github-app.md#the-collecting-issue) and works the [answers](flow.md#answers-in-the-collecting-issue) there into them | nobody |
 
 What a person starts by command and no label asks for, such as an observation or a release, is in [flow.md](flow.md#tasks).

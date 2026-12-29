@@ -96,6 +96,7 @@ func runIssue(stdin string, args ...string) (int, string) {
 	return code, out.String()
 }
 
+// Not parallel: it sets environment variables and the address of GitHub.
 func TestIssueReadyAsksThenMarks(t *testing.T) {
 	h := newIssueHub(t)
 	code, out := runIssue("", "ready", "--check", "--label", "ready", "o/r#7")
@@ -128,6 +129,7 @@ func TestIssueReadyAsksThenMarks(t *testing.T) {
 	}
 }
 
+// Not parallel: it sets environment variables and the address of GitHub.
 func TestIssueReadyCheckLeavesAMarkOfAnAppToTheDispatcher(t *testing.T) {
 	h := newIssueHub(t)
 	h.body = "Do it."
@@ -149,6 +151,7 @@ const missingWarning = "A session that delivers code will miss:\n" +
 
 const wholeIssue = "## Acceptance criteria\n\n1. It works.\n\nTouches: internal/\nTests: the runs themselves\nLevel: low\n"
 
+// Not parallel: it sets environment variables and the address of GitHub.
 func TestIssueReadyCheckNamesTheMissingPartsAndKeepsItsExitStatus(t *testing.T) {
 	h := newIssueHub(t)
 	code, out := runIssue("", "ready", "--check", "--label", "ready", "o/r#7")
@@ -173,6 +176,7 @@ func TestIssueReadyCheckNamesTheMissingPartsAndKeepsItsExitStatus(t *testing.T) 
 	}
 }
 
+// Not parallel: it sets environment variables and the address of GitHub.
 func TestIssueReadyShowsTheMissingPartsBeforeItAsks(t *testing.T) {
 	h := newIssueHub(t)
 	code, out := runIssue("n\n", "ready", "--label", "ready", "o/r#7")
@@ -185,6 +189,7 @@ func TestIssueReadyShowsTheMissingPartsBeforeItAsks(t *testing.T) {
 	}
 }
 
+// Not parallel: it sets environment variables and the address of GitHub.
 func TestIssueReadyHintsAtTheTestsThatTouchesLeavesOut(t *testing.T) {
 	const hint = "`Touches:` does not cover these paths of the `Tests:` line:\n  deploy\n  web/src/testing\\u{202E}\n"
 	h := newIssueHub(t)
@@ -209,6 +214,7 @@ func TestIssueReadyHintsAtTheTestsThatTouchesLeavesOut(t *testing.T) {
 }
 
 // The warnings come from the text that is read already.
+// Not parallel: it sets environment variables and the address of GitHub.
 func TestIssueReadyAsksTheAPINothingForTheMissingParts(t *testing.T) {
 	const (
 		issue    = "GET /repos/o/r/issues/7"
@@ -231,6 +237,7 @@ func TestIssueReadyAsksTheAPINothingForTheMissingParts(t *testing.T) {
 	}
 }
 
+// Not parallel: it sets environment variables and the address of GitHub.
 func TestIssueReadyNeedsWriteAccess(t *testing.T) {
 	h := newIssueHub(t)
 	h.push = false
@@ -240,6 +247,7 @@ func TestIssueReadyNeedsWriteAccess(t *testing.T) {
 	}
 }
 
+// Not parallel: it sets environment variables and the address of GitHub.
 func TestIssueReadyWritesNothingWhenTheTextChanges(t *testing.T) {
 	h := newIssueHub(t)
 	h.shown = func(h *issueHub) { h.body = "Delete everything." }
@@ -249,6 +257,7 @@ func TestIssueReadyWritesNothingWhenTheTextChanges(t *testing.T) {
 	}
 }
 
+// Not parallel: it sets environment variables and the address of GitHub.
 func TestIssueReadyTakesTheLabelOfTheStore(t *testing.T) {
 	h := newIssueHub(t)
 	// Without the store the label is a flag, and the command says so.
@@ -276,6 +285,7 @@ func TestIssueReadyTakesTheLabelOfTheStore(t *testing.T) {
 	}
 }
 
+// Not parallel: it sets environment variables.
 func TestPersonTokenComesFromGh(t *testing.T) {
 	t.Setenv("GH_TOKEN", "")
 	dir := t.TempDir()
@@ -289,6 +299,7 @@ func TestPersonTokenComesFromGh(t *testing.T) {
 }
 
 func TestIssueUsage(t *testing.T) {
+	t.Parallel()
 	for _, args := range [][]string{nil, {"close"}, {"ready"}, {"ready", "o/r#7", "o/r#8"}, {"ready", "--check", "--yes", "o/r#7"}} {
 		if code, _ := runIssue("", args...); code != 2 {
 			t.Errorf("%q: exit %d", args, code)
@@ -297,6 +308,7 @@ func TestIssueUsage(t *testing.T) {
 }
 
 func TestIssueReadyRefusesATask(t *testing.T) {
+	t.Parallel()
 	if code, out := runIssue("", "ready", "o/r#task-7"); code != 1 || !strings.Contains(out, "is a task, not an issue") {
 		t.Errorf("exit %d: %s", code, out)
 	}

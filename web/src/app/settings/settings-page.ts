@@ -29,30 +29,35 @@ import { changes, isAdmin, isOperator, Me } from '../data/me';
 import { StateStore } from '../data/state.store';
 import { PageTitle } from '../page-title';
 import type { ReadMe, ReadSetting } from '../data/read';
-import { Ago } from '../room/ago';
 import { injectNow } from '../room/page';
 import { CostLimitForm } from './cost-limit-form';
 import { LabelForm } from './label-form';
+import { LastChange } from './last-change';
+import { FixedLabels } from './fixed-labels';
+import { columnStyles } from './form-columns';
+// Its type only, so that its code and the editor are loaded with that page.
 import { Prompts } from './prompts';
 import { browserZone } from '../room/format';
-import { fixedLabels, instanceLabels } from './labels';
+import { instanceLabels } from './labels';
 import { RepositoryAddForm } from './repository-add-form';
-import { type Group, type Place, repositoryPath, repositoryPlace } from './repository-groups';
+import { type Group, type Place, repositoryPath, repositoryPlace, samePlace } from './repository-groups';
 import { RepositoryList } from './repository-list';
 import { RepositorySettings } from './repository-settings';
 import { LimitsPage } from './limits-page';
 import { viewPage } from './limits-tabs';
-import { type Card, limitWhy, page, repositoriesOf, type WorkerCard } from './settings-view';
+import { keyOf, newest, readAnew, repositoriesOf } from './setting-entries';
+import { type Card, limitWhy, page, spentToday, type WorkerCard } from './settings-view';
 import { type Repository, reviewKind } from './repository';
-import { ScheduleForm } from './schedule-form';
+import { SearchedTab, searchedTab } from './searched-tab';
 import { rowStyles } from './setting-form';
 import { Sends } from './setting-save';
 import { nowAndNext } from './slots';
 import { describe, type Schedule } from './values';
+import { WorkerDefaults } from './worker-defaults';
 import { WorkerFileKeys } from './worker-file-keys';
-import { WorkerSettings } from './worker-settings';
-import { WorkerSlots } from './worker-slots';
+import { WorkerPage } from './worker-page';
 import { WorkerTable } from './worker-table';
+import { tabsFor, tabWords, workerBase, workerPageId, workerViewPage } from './worker-tabs';
 import type { WorkerValues } from './worker-values';
 import { Workers, type WorkerName } from './workers';
 
@@ -78,24 +83,10 @@ const costPage = 'cost-limit';
 const repositoriesPage = 'repositories';
 const labelsPage = 'labels';
 const promptsPage = 'prompts';
+/** The path of one prompt below `/settings`, before its name. */
+const promptPath = `${promptsPage}/`;
 const flowsPage = 'flows';
 const tasksPage = 'tasks';
-
-/** The item of the slots on the page of the worker whose schedule item is `item`. */
-const slotsItem = (item: string) => `slots ${item}`;
-
-/** The item of the settings on the page of the worker whose schedule item is `item`. */
-const settingsItem = (item: string) => `settings ${item}`;
-
-/** The item of the actions on the page of the worker whose schedule item is `item`. */
-const actionsItem = (item: string) => `actions ${item}`;
-
-/** The id of the page of a worker, which is also its path below `/settings`. A worker name may
- * have a dot, and the dispatcher takes a last segment with a dot for a file, so one more follows. */
-const workerPage = (user: string, worker: string) => `workers/${user}/${worker}/schedule`;
-
-const keyOf = (s: { name: string; repo?: string; user?: string; worker?: string }) =>
-  `${s.name} ${s.repo?.toLowerCase() ?? ''} ${s.user ?? ''} ${s.worker ?? ''}`;
 
 /**
  * The cost limit of the day, the settings, slots and schedules of the workers, the workers themselves, the repositories and the labels
@@ -105,8 +96,9 @@ const keyOf = (s: { name: string; repo?: string; user?: string; worker?: string 
 @Component({
   selector: 'app-settings-page',
   imports: [
-    Ago,
     CostLimitForm,
+    FixedLabels,
+    LastChange,
     HxButton,
     HxDialog,
     HxField,
@@ -118,10 +110,10 @@ const keyOf = (s: { name: string; repo?: string; user?: string; worker?: string 
     RepositoryAddForm,
     RepositoryList,
     RepositorySettings,
-    ScheduleForm,
+    SearchedTab,
     WorkerFileKeys,
-    WorkerSettings,
-    WorkerSlots,
+    WorkerDefaults,
+    WorkerPage,
     WorkerTable,
     Workers,
   ],
@@ -129,6 +121,7 @@ const keyOf = (s: { name: string; repo?: string; user?: string; worker?: string 
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [
     rowStyles,
+    columnStyles,
     `
       :host {
         display: flex;
@@ -143,26 +136,14 @@ const keyOf = (s: { name: string; repo?: string; user?: string; worker?: string 
       .back {
         align-self: flex-start;
       }
-      .worker-actions {
-        display: flex;
-        flex-wrap: wrap;
-        gap: var(--h-space-2);
-      }
       ul {
         margin: 0;
         padding: 0;
         list-style: none;
       }
-      h3 {
-        margin: var(--h-space-4) 0 var(--h-space-1);
-        font-size: var(--h-font-size-sm);
-      }
-      dt {
-        margin-top: var(--h-space-2);
-        font-weight: 600;
-      }
-      dd {
-        margin: 0;
+      /* The prompts take the height of the view (prompts.ts). */
+      :host ::ng-deep .hx-settings-scroll:has(app-prompts) {
+        container-type: size;
       }
     `,
   ],
@@ -180,33 +161,19 @@ const keyOf = (s: { name: string; repo?: string; user?: string; worker?: string 
         [narrow]="narrow()"
         [page]="shown()"
         (pageChange)="leaveFor($event)"
+        [appSearchedTab]="pages()"
+        (tabPicked)="open($event)"
         [(collapsed)]="collapsed"
       >
         <ng-template hxSettingItem let-item>
           @if (item.id === 'cost') {
             @if (cards.cost; as card) {
-              <hx-field label="In force" hint="What holds now" group>
-                <ul class="value">
-                  @for (line of card.lines; track $index) {
-                    <li>{{ line }}</li>
-                  }
-                </ul>
-              </hx-field>
-              <hx-field label="Last change" hint="Who set it, and when" group>
-                <span class="changed">
-                  @if (card.setting.at; as at) {
-                    Changed by {{ card.setting.by }},
-                    <app-ago [at]="at" [now]="now()" />
-                  } @else {
-                    Never changed.
-                  }
-                </span>
-              </hx-field>
               <app-cost-limit-form
                 [setting]="card.setting"
                 [timeZone]="timeZone"
                 (answered)="take($event)"
               />
+              <app-last-change [setting]="card.setting" [now]="now()" />
             } @else {
               <hx-field
                 label="In force"
@@ -220,39 +187,45 @@ const keyOf = (s: { name: string; repo?: string; user?: string; worker?: string 
                 </ul>
               </hx-field>
             }
+            @if (spent(); as line) {
+              <p>{{ line }}</p>
+            }
           } @else if (item.id === 'labels') {
             @if (cards.labels; as labels) {
-              @for (card of labels; track card.name) {
-                <app-label-form
-                  [setting]="card"
-                  [repositories]="cards.instanceRepositories"
-                  [now]="now()"
-                  (answered)="take($event)"
-                />
-              }
+              <div class="columns">
+                @for (card of labels; track card.name) {
+                  <app-label-form
+                    [setting]="card"
+                    [repositories]="cards.instanceRepositories"
+                    [now]="now()"
+                    (answered)="take($event)"
+                  />
+                }
+              </div>
             } @else {
               <p>
                 Read-only: only an admin is shown the accept label and the skip labels of the
                 instance, and only an admin changes them.
               </p>
             }
-            <h3>Labels with a fixed name</h3>
-            <p>
-              Whatever the accept label is, an issue also needs the ready mark for its current text
-              (<code>partition issue ready</code>).
-            </p>
-            <dl>
-              @for (label of fixedLabels; track label.name) {
-                <dt>
-                  <code>{{ label.name }}</code>
-                </dt>
-                <dd>{{ label.use }}</dd>
-              }
-            </dl>
+            <app-fixed-labels />
           } @else if (item.id === 'flows' || item.id === 'tasks') {
             <app-limits-page [page]="item.id" [address]="address()" (picked)="open($event)" />
           } @else if (item.id === 'prompts') {
-            <app-prompts />
+            <!-- Its editor is loaded with this page alone. -->
+            @defer (on immediate) {
+              <app-prompts
+                #prompts
+                [role]="promptRole()"
+                [narrow]="narrow()"
+                (picked)="open('prompts/' + $event)"
+                (first)="open('prompts/' + $event, true)"
+              />
+            } @placeholder {
+              <p role="status">Reading the prompts …</p>
+            } @error {
+              <p role="alert">This page could not be loaded. Load the app again.</p>
+            }
           } @else if (item.id === 'repositories') {
             @if (opened(); as place) {
               @for (repo of [place.repo]; track repo) {
@@ -288,10 +261,10 @@ const keyOf = (s: { name: string; repo?: string; user?: string; worker?: string 
           } @else if (item.id === 'worker-defaults') {
             @if (cards.defaults; as defaults) {
               <p>A default holds for each worker without a value of its own.</p>
-              <app-worker-settings
+              <app-worker-defaults
                 [setting]="defaults"
                 [workers]="cards.ownValues"
-                [mayChange]="true"
+                [now]="now()"
                 (answered)="take($event)"
               />
             } @else {
@@ -313,81 +286,19 @@ const keyOf = (s: { name: string; repo?: string; user?: string; worker?: string 
             </p>
           } @else {
             @for (card of cards.schedules; track card.id) {
-              @if (actionsItem(card.id) === item.id && cards.admin) {
-                <p>
-                  The worker is started on its machine: partition starts and stops no process there.
-                </p>
-                <p class="add worker-actions">
-                  @if (card.worker) {
-                    <button hx-button severity="secondary" type="button" (click)="workers().askNewToken(nameOf(card))">
-                      New token
-                    </button>
-                  }
-                  <button
-                    hx-button
-                    variant="outlined" severity="danger"
-                    type="button"
-                    (click)="workers().askRemove(nameOf(card))"
-                  >
-                    Remove worker
-                  </button>
-                </p>
-              }
-              @if (settingsItem(card.id) === item.id) {
-                <app-worker-settings
-                  [setting]="card.values"
-                  [name]="card.title"
-                  [defaults]="cards.defaults ? $any(cards.defaults.value) : undefined"
-                  [worker]="card.worker"
-                  [mayChange]="card.mayChange"
-                  [why]="card.why"
-                  (answered)="take($event)"
-                />
-                <app-worker-file-keys />
-              }
-              @if (slotsItem(card.id) === item.id) {
-                <app-worker-slots
-                  [user]="card.user"
-                  [worker]="card.worker"
-                  [why]="card.limitWhy"
-                  [now]="now()"
-                />
-              }
               @if (card.id === item.id) {
-                @if (card.next.length) {
-                  <hx-field label="Now and next" hint="As the dispatcher says it" group>
-                    <ul class="value next">
-                      @for (line of card.next; track $index) {
-                        <li>{{ line }}</li>
-                      }
-                    </ul>
-                  </hx-field>
-                }
-                <hx-field label="In force" [hint]="card.why || 'The schedule that is set'" group>
-                  <ul class="value">
-                    @for (line of card.lines; track $index) {
-                      <li>{{ line }}</li>
-                    }
-                  </ul>
-                </hx-field>
-                <hx-field label="Last change" hint="Who set it, and when" group>
-                  <span class="changed">
-                    @if (card.setting.at; as at) {
-                      Changed by {{ card.setting.by }},
-                      <app-ago [at]="at" [now]="now()" />
-                    } @else {
-                      Never changed.
-                    }
-                  </span>
-                </hx-field>
-                @if (card.mayChange) {
-                  <app-schedule-form
-                    [setting]="card.setting"
-                    [worker]="card.title"
-                    [timeZone]="timeZone"
-                    (answered)="take($event)"
-                  />
-                }
+                <app-worker-page
+                  [card]="card"
+                  [admin]="cards.admin"
+                  [defaults]="cards.defaults ? $any(cards.defaults.value) : undefined"
+                  [now]="now()"
+                  [timeZone]="timeZone"
+                  [address]="address()"
+                  (picked)="open($event)"
+                  (answered)="take($event)"
+                  (newToken)="workers().askNewToken(nameOf(card))"
+                  (removal)="workers().askRemove(nameOf(card))"
+                />
               }
             }
           }
@@ -425,14 +336,10 @@ const keyOf = (s: { name: string; repo?: string; user?: string; worker?: string 
   `,
 })
 export class SettingsPage {
-  protected readonly slotsItem = slotsItem;
-  protected readonly settingsItem = settingsItem;
-  protected readonly actionsItem = actionsItem;
   protected readonly workers = viewChild.required(Workers);
   private readonly api = inject(Api);
   protected readonly store = inject(StateStore);
   protected readonly now = injectNow();
-  protected readonly fixedLabels = fixedLabels;
   protected readonly timeZone = browserZone();
   private readonly me = inject(Me);
   /** Who the person is; a refusal of a write elsewhere does not take the settings away. */
@@ -464,17 +371,28 @@ export class SettingsPage {
   /** The repository page that is shown. It follows the address, unless something is typed. */
   protected readonly opened = signal<Place | null>(null);
   private readonly limitsPage = viewChild(LimitsPage);
+  private readonly workerPage = viewChild(WorkerPage);
+  private readonly workerDefaults = viewChild(WorkerDefaults);
   /** The page of the view that the address asks for; that of a repository is within the one of the
    * repositories. */
   private readonly target = computed(() =>
-    this.opened() || this.named() ? repositoriesPage : viewPage(this.address()),
+    this.opened() || this.named() ? repositoriesPage : workerViewPage(viewPage(this.address())),
   );
-  /** The page that is shown: that of the address, unless something is typed in a page of limits. */
-  protected readonly shown = linkedSignal<string, string>({
+  private readonly promptsPage = viewChild<Prompts>('prompts');
+  /** The page or prompt that is shown: that of the address, unless something is typed in one. */
+  private readonly place = linkedSignal<string, string>({
     source: this.target,
     computation: (target, previous) =>
-      previous && untracked(() => this.limitsPage()?.dirty()) ? previous.value : target,
+      previous && untracked(() => this.typed()) ? previous.value : target,
   });
+  /** The page of the view that is shown; that of a prompt is the one of the prompts. */
+  protected readonly shown = computed(() =>
+    this.place().startsWith(promptPath) ? promptsPage : this.place(),
+  );
+  /** The prompt that is shown, '' for none. */
+  protected readonly promptRole = computed(() =>
+    this.place().startsWith(promptPath) ? this.place().slice(promptPath.length) : '',
+  );
   private readonly view = viewChild(HxSettingsView);
   protected readonly adding = signal(false);
   /** What is said after a repository was removed. */
@@ -502,6 +420,9 @@ export class SettingsPage {
       limit ? { usd: limit.limit_usd, time_zone: limit.time_zone } : null,
     );
   });
+
+  /** What the day has cost so far; the state tells it only where there is a limit. */
+  protected readonly spent = computed(() => spentToday(this.store.state()?.cost_limit));
 
   /** The state of the rhythm of project reviews of a repository. */
   protected rhythmOf(repo: string) {
@@ -531,7 +452,7 @@ export class SettingsPage {
       const mayChange = changes(me, user);
       return {
         id,
-        page: workerPage(user ?? '', worker ?? ''),
+        page: workerPageId(user ?? '', worker ?? ''),
         title: `${user} / ${worker}`,
         setting,
         mayChange,
@@ -645,7 +566,7 @@ export class SettingsPage {
       untracked(() => {
         if (samePlace(named, this.opened())) {
           this.asking.set(false);
-        } else if (this.repositoryForm()?.dirty() || this.limitsPage()?.dirty()) {
+        } else if (this.repositoryForm()?.dirty() || this.typed()) {
           this.asking.set(true);
         } else {
           this.show(named);
@@ -653,11 +574,11 @@ export class SettingsPage {
       });
     });
 
-    // The address left a page of limits with something typed: ask what becomes of it.
+    // The address left a page or a prompt with something typed: ask what becomes of it.
     effect(() => {
       const target = this.target();
       untracked(() => {
-        if (this.limitsPage()?.dirty() && target !== this.shown()) {
+        if (this.typed() && target !== this.place()) {
           this.asking.set(true);
         }
       });
@@ -710,19 +631,17 @@ export class SettingsPage {
             order: 1100,
           }),
           this.registry.registerPage(
-            page({ id: costPage, group: general, title: titles[costPage], order: 1 }, [
-              'Cost limit of the day',
-              'cost',
-              'Limit in USD a day',
-            ]),
+            page(
+              { id: costPage, group: general, title: titles[costPage], order: 1, wide: true },
+              ['Cost limit of the day', 'cost', 'Limit in USD a day'],
+            ),
           ),
           this.registry.registerPage(this.repositoriesView(general)),
           this.registry.registerPage(
-            page({ id: labelsPage, group: general, title: titles[labelsPage], order: 3 }, [
-              'Labels of the instance',
-              'labels',
-              'Accept label and skip labels',
-            ]),
+            page(
+              { id: labelsPage, group: general, title: titles[labelsPage], order: 3, wide: true },
+              ['Labels of the instance', 'labels', 'Accept label and skip labels'],
+            ),
           ),
           this.registry.registerPage(
             page(
@@ -788,18 +707,8 @@ export class SettingsPage {
               page(
                 // Wide: an entry of the table takes one line.
                 { id: w.id, group: workersGroup, title: w.title, wide: true },
-                ['Slots', slotsItem(w.item), 'Slots and limit by hand'],
-                ['Settings', settingsItem(w.item), 'Paths, slots and limits'],
-                ['Schedule', w.item, 'Schedule'],
-                ...(pages.admin
-                  ? [
-                      ['Token and removal', actionsItem(w.item), 'New token and removal'] as [
-                        string,
-                        string,
-                        string,
-                      ],
-                    ]
-                  : []),
+                // One part: the page has tabs of its own, whose words the search reads here.
+                ['', w.item, tabWords(tabsFor(pages.admin))],
               ),
             ),
           ),
@@ -831,14 +740,14 @@ export class SettingsPage {
 
   /** The page of a removed worker is gone with it. */
   protected workerRemoved({ user, worker }: WorkerName): void {
-    if (this.address() === workerPage(user, worker)) {
+    if (this.address().startsWith(`${workerBase(user, worker)}/`)) {
       this.open(addWorkerPage);
     }
   }
 
   /** Goes to a page of the view, so that the address names it. */
-  protected open(id: string): void {
-    void this.router.navigate(['/settings', ...id.split('/').filter(Boolean)]);
+  protected open(id: string, replaceUrl = false): void {
+    void this.router.navigate(['/settings', ...id.split('/').filter(Boolean)], { replaceUrl });
   }
 
   protected openRepository(repo: string, group: Group = 'general'): void {
@@ -854,7 +763,7 @@ export class SettingsPage {
       return;
     }
     const dirty = this.dirty();
-    this.open(id);
+    this.open(searchedTab(id, this.view(), this.pages()) || id);
     if (dirty) {
       this.stay(this.view()!);
     }
@@ -934,8 +843,8 @@ export class SettingsPage {
       const opened = this.opened();
       if (opened && !samePlace(this.named(), opened)) {
         this.open(repositoryPath(opened));
-      } else if (this.shown() !== this.target()) {
-        this.open(this.limitsPage()?.here() ?? this.shown());
+      } else if (this.place() !== this.target()) {
+        this.open((this.limitsPage() ?? this.workerPage())?.here() ?? this.place());
       }
     }
   }
@@ -946,19 +855,28 @@ export class SettingsPage {
     this.leaving = null;
     this.adding.set(false);
     this.repositoryForm()?.discard();
-    this.limitsPage()?.discard();
+    this.typedPage()?.discard();
+    this.promptsPage()?.discard();
     if (leaving) {
       leaving(true);
     } else {
       this.show(this.named());
     }
-    this.shown.set(this.target());
+    this.place.set(this.target());
   }
 
   private dirty(): boolean {
-    return !!(
-      this.repositoryForm()?.dirty() || this.addForm()?.dirty() || this.limitsPage()?.dirty()
-    );
+    return !!(this.repositoryForm()?.dirty() || this.addForm()?.dirty()) || this.typed();
+  }
+
+  /** Whether something is typed in a page of limits or of workers, or in a prompt. */
+  private typed(): boolean {
+    return !!(this.typedPage()?.dirty() || this.promptsPage()?.dirty());
+  }
+
+  /** The shown page that keeps what is typed, beside those of a repository and of the prompts. */
+  private typedPage() {
+    return this.limitsPage() ?? this.workerPage() ?? this.workerDefaults();
   }
 
   private show(place: Place | null): void {
@@ -1009,17 +927,7 @@ export class SettingsPage {
         throw new Error(`status ${settings.status}`);
       }
       const read = ((await settings.json()) as { settings: ReadSetting[] }).settings;
-      // A repository that is not listed any more is not the person's to see, and the schedule of
-      // a removed worker is gone.
-      const listed = new Set(read.map(keyOf));
-      this.settings.update((all) =>
-        newest(
-          (all ?? []).filter(
-            (s) => !['repository', 'schedule', 'worker'].includes(s.name) || listed.has(keyOf(s)),
-          ),
-          read,
-        ),
-      );
+      this.settings.update((all) => readAnew(all ?? [], read));
       this.failed.set(false);
     } catch {
       this.failed.set(true);
@@ -1031,18 +939,4 @@ export class SettingsPage {
       }
     }
   }
-}
-
-const samePlace = (a: Place | null, b: Place | null) =>
-  a?.repo === b?.repo && a?.group === b?.group;
-
-function newest(had: ReadSetting[], read: ReadSetting[]): ReadSetting[] {
-  const all = new Map(had.map((s) => [keyOf(s), s]));
-  for (const setting of read) {
-    const old = all.get(keyOf(setting));
-    if (!old || setting.revision >= old.revision) {
-      all.set(keyOf(setting), setting);
-    }
-  }
-  return [...all.values()];
 }

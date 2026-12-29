@@ -12,10 +12,12 @@ export function blockerLinks(repo: string, blockers: string[]) {
   });
 }
 
-/** "Waits for #796.", with a link to each blocker. */
+/** "Waits for #796.", or what `lead` says instead, with a link to each blocker. */
 @Component({
   selector: 'app-waits-for',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  // Where the reason is one line, the pointer reads here what is cut off.
+  host: { '[title]': 'title()' },
   styles: `
     a {
       color: var(--h-primary-color);
@@ -27,7 +29,7 @@ export function blockerLinks(repo: string, blockers: string[]) {
       outline-offset: 2px;
     }
   `,
-  template: `Waits for
+  template: `{{ lead() }}
     @for (link of links(); track link.href; let last = $last) {
       <a
         [href]="link.href"
@@ -41,6 +43,10 @@ export function blockerLinks(repo: string, blockers: string[]) {
 export class WaitsFor {
   readonly repo = input.required<string>();
   readonly blockers = input.required<string[]>();
+  readonly lead = input('Waits for');
 
   protected readonly links = computed(() => blockerLinks(this.repo(), this.blockers()));
+  protected readonly title = computed(
+    () => `${this.lead()} ${this.links().map((l) => l.text).join(', ')}.`,
+  );
 }

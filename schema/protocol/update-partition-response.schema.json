@@ -1,0 +1,12 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://gravionlabs.github.io/partition/schema/protocol/update-partition-response.schema.json",
+  "title": "update-partition response",
+  "type": "object",
+  "required": ["version", "wanted_version"],
+  "properties": {
+    "version": { "const": 1 },
+    "wanted_version": { "$ref": "common.schema.json#/$defs/version" }
+  },
+  "additionalProperties": false
+}

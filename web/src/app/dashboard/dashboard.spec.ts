@@ -45,7 +45,8 @@ let blocked = false;
 async function settle(ms = 0): Promise<void> {
   await vi.advanceTimersByTimeAsync(ms);
   TestBed.tick();
-  await vi.advanceTimersByTimeAsync(0);
+  // A grid draws its cells a moment after it has its rows.
+  await vi.advanceTimersByTimeAsync(20);
   TestBed.tick();
 }
 
@@ -104,13 +105,15 @@ const clean = (e: Element) => e.textContent!.replace(/\s+/g, ' ').trim();
 const page = () => element.querySelector('app-dashboard-page')!;
 const cards = () =>
   [...page().querySelectorAll('.cards:not(app-figure-section .cards) hx-stat-card')].map((card) =>
-    [...card.querySelectorAll('.hx-stat-card-label, .hx-stat-card-value, .change')]
+    [...card.querySelectorAll('.hx-stat-card-label, .hx-stat-card-value, .period, .change')]
       .map(clean)
       .join(' | '),
   );
-const names = () => [...page().querySelectorAll('app-repo-table tbody th')].map(clean);
+/** The change of the period of a time against the days before, under Details. */
+const earlier = () => [...page().querySelectorAll('.cards .earlier')].map(clean);
+const names = () => [...page().querySelectorAll('app-repo-table [data-repo]')].map(clean);
 const header = (title: string) =>
-  [...page().querySelectorAll<HTMLButtonElement>('app-repo-table thead button')].find((b) =>
+  [...page().querySelectorAll<HTMLButtonElement>('app-repo-table button[data-sort]')].find((b) =>
     clean(b).startsWith(title),
   )!;
 const asked = (path: string) =>
@@ -318,11 +321,14 @@ describe('the dashboard', () => {
     expect(cards()).toEqual([
       'Merged | 6 | Better: up 2 from 4 in the 7 days before.',
       'Handed over | 3 | Neither better nor worse: the same as in the 7 days before.',
-      'Lead time | 1 h | No change to show: no data for the 7 days before.',
-      'Wait time | 10 min | No change to show: no data for the 7 days before.',
-      'Delivery time | 40 min | No change to show: no data for the 7 days before.',
+      'Lead time | No data | 7 days: 1 h | No change to show: no data for today.',
+      'Wait time | No data | 7 days: 10 min | No change to show: no data for today.',
+      'Delivery time | No data | 7 days: 40 min | No change to show: no data for today.',
       'Known cost | $3.50 | Better: down $1.50 from $5.00 in the 7 days before.',
     ]);
+    expect(earlier()).toEqual(
+      Array(3).fill('7 days: No change to show: no data for the 7 days before.'),
+    );
     // The arrow goes with the words and is not read out.
     const arrows = [...page().querySelectorAll('.cards:not(app-figure-section .cards) .change')].map(
       (change) => change.querySelector('i')?.className ?? '',
@@ -353,16 +359,48 @@ describe('the dashboard', () => {
       cost: { usd: 5, sessions: 4, sessions_with_cost: 2 },
     });
     await render();
-    const changes = cards().map((c) => c.split(' | ')[2]);
-    expect(changes.map((c) => c.split(' in ')[0])).toEqual([
+    const changes = cards().map((c) => c.split(' | ').at(-1)!);
+    const counted = [changes[0], changes[1], changes.at(-1)!];
+    expect(counted.map((c) => c.split(' in ')[0])).toEqual([
       'Worse: down 2 from 4',
       'Worse: up 2 from 3',
-      'Worse: up 1 h from 1 h',
-      'Worse: up 10 min from 10 min',
-      'Worse: up 40 min from 40 min',
       'Worse: up $4.00 from $5.00',
     ]);
     expect(changes.at(-1)).toContain('Then it was known for 2 of 4 sessions.');
+    expect(earlier().map((c) => c.split(' in ')[0])).toEqual([
+      '7 days: Worse: up 1 h from 1 h',
+      '7 days: Worse: up 10 min from 10 min',
+      '7 days: Worse: up 40 min from 40 min',
+    ]);
+  });
+
+  it('shows today beside the period, and under Details the period against the one before', async () => {
+    vi.setSystemTime(new Date(2026, 11, 22, 23, 59, 50));
+    stored = new Map();
+    dispatcher.trends = trends({
+      days: [day('2026-12-22', { merged: 20, median_lead_seconds: 1080 })],
+    });
+    dispatcher.earlier = { ...dispatcher.earlier!, median_lead_seconds: 7200 };
+    dispatcher.figures = { ...dispatcher.figures, p85_lead_seconds: 14400 };
+    await render();
+    const lead = () => page().querySelectorAll('.cards hx-stat-card')[2];
+    const texts = (selector: string) => [...lead().querySelectorAll(selector)].map(clean);
+    expect(cards()[2]).toBe('Lead time | 18 min | 7 days: 1 h | Better: down 70% against 7 days.');
+    expect(texts('.today')).toEqual(['Today']);
+    expect(texts('.earlier, .percentile')).toEqual([]);
+
+    page().querySelector<HTMLInputElement>('input[name="details"]')!.click();
+    await settle(1);
+    expect(texts('.earlier, .percentile')).toEqual([
+      '7 days: Better: down 1 h from 2 h in the 7 days before.',
+      'Median; 85th percentile of 7 days: 4 h.',
+    ]);
+
+    // Past midnight, before the figures are read again.
+    await settle(15_000);
+    expect(cards()[2]).toBe(
+      'Lead time | No data | 7 days: 1 h | No change to show: no data for today.',
+    );
   });
 
   it('draws the course of the period in each card, with a text for screen readers', async () => {
@@ -428,14 +466,14 @@ describe('the dashboard', () => {
       .filter((c) => c.querySelector('.percentile'))
       .map(
         (c) =>
-          `${clean(c.querySelector('.hx-stat-card-value')!)} | ${clean(c.querySelector('.percentile')!)}`,
+          `${clean(c.querySelector('.period')!)} | ${clean(c.querySelector('.percentile')!)}`,
       );
     expect(beside).toEqual([
-      '1 h | Median; 85th percentile: 2 h.',
-      '10 min | Median; 85th percentile: 20 min.',
-      '40 min | Median; 85th percentile: 1 h.',
+      '7 days: 1 h | Median; 85th percentile of 7 days: 2 h.',
+      '7 days: 10 min | Median; 85th percentile of 7 days: 20 min.',
+      '7 days: 40 min | Median; 85th percentile of 7 days: 1 h.',
     ]);
-    expect(clean(page().querySelector('app-repo-table tbody')!)).toContain(
+    expect(clean(page().querySelector('app-repo-table')!)).toContain(
       '10 min (85th percentile 30 min)',
     );
   });
@@ -491,9 +529,9 @@ describe('the dashboard', () => {
     expect(cards()).toEqual([
       'Merged | 1 | No change to show: no data for the 7 days before.',
       'Handed over | 0 | No change to show: no data for the 7 days before.',
-      'Lead time | No data | No change to show: no data for this period.',
-      'Wait time | No data | No change to show: no data for this period.',
-      'Delivery time | No data | No change to show: no data for this period.',
+      'Lead time | No data | 7 days: No data | No change to show: no data for today.',
+      'Wait time | No data | 7 days: No data | No change to show: no data for today.',
+      'Delivery time | No data | 7 days: No data | No change to show: no data for today.',
       'Known cost | No data | No change to show: no data for this period.',
     ]);
   });
@@ -653,7 +691,7 @@ describe('the dashboard', () => {
       header(title).click();
       await settle();
       expect(names()[0], title).toBe(repo);
-      expect(header(title).parentElement!.getAttribute('aria-sort')).toBe('descending');
+      expect(header(title).getAttribute('aria-label')).toBe(`Sort by ${title}, descending`);
     }
     // Turned around, a figure without data still comes last.
     header('Waiting').click();
@@ -661,45 +699,57 @@ describe('the dashboard', () => {
     expect(names()).toEqual(['acme/shop', 'acme/app']);
   });
 
-  it('shows the figures per repository in the data table of the library', async () => {
+  it('has a column per figure in the grid, and a link for the items of a count', async () => {
     await render();
-    const table = page().querySelector('app-repo-table hx-data-table')!;
-    expect(table.querySelector('caption')!.textContent!.trim()).toBe('Figures per repository');
-    expect(table.querySelectorAll('thead .hx-data-table-sort')).toHaveLength(10);
-    expect([...table.querySelectorAll('tbody th')].map((c) => c.getAttribute('scope'))).toEqual([
-      'row',
-      'row',
+    const table = page().querySelector('app-repo-table ag-grid-angular')!;
+    expect(table.getAttribute('aria-label')).toBe('Figures per repository');
+    expect([...table.querySelectorAll('button[data-sort]')].map(clean)).toEqual([
+      'Repository',
+      'Merged',
+      'Merged by hand',
+      'Handed over',
+      'Lead time',
+      'Wait time',
+      'Delivery time',
+      'Known cost',
+      'Working',
+      'Waiting',
     ]);
+    const link = table.querySelector('[col-id="Merged"] a')!;
+    expect(link.getAttribute('href')).toContain('/items?');
+    expect(link.getAttribute('href')).toContain('outcome=merged');
   });
 
   it('turns a sorted column around again and again, and never leaves it unsorted', async () => {
     await render();
-    const sorted = () => header('Merged').parentElement!.getAttribute('aria-sort');
+    const sorted = () => header('Merged').getAttribute('aria-label');
     const seen: (string | null)[] = [];
     for (let i = 0; i < 4; i++) {
       header('Merged').click();
       await settle();
       seen.push(sorted());
     }
-    expect(seen).toEqual(['descending', 'ascending', 'descending', 'ascending']);
+    const down = 'Sort by Merged, descending';
+    const up = 'Sort by Merged, ascending';
+    expect(seen).toEqual([down, up, down, up]);
     expect(names()).toEqual(['acme/app', 'acme/shop']);
     for (let i = 0; i < 3; i++) {
       header('Repository').click();
       await settle();
     }
-    expect(header('Repository').parentElement!.getAttribute('aria-sort')).toBe('ascending');
+    expect(header('Repository').getAttribute('aria-label')).toBe('Sort by Repository, ascending');
   });
 
   it('sets the filter by the name of a repository', async () => {
     await render();
-    page().querySelector<HTMLElement>('app-repo-table tbody th button')!.click();
+    page().querySelector<HTMLElement>('app-repo-table [data-repo]')!.click();
     await settle(1);
     expect(TestBed.inject(Router).url).toContain('repo=acme%2Fapp');
   });
 
   it('sets the filter by a row of the table', async () => {
     await render();
-    page().querySelector<HTMLElement>('app-repo-table tbody tr td')!.click();
+    page().querySelector<HTMLElement>('app-repo-table [col-id="Waiting"].ag-cell')!.click();
     await settle(1);
     expect(TestBed.inject(Router).url).toContain('repo=acme%2Fapp');
     expect(asked('/v1/trends').at(-1)!.get('repo')).toBe('acme/app');
@@ -1197,7 +1247,7 @@ describe('the dashboard', () => {
     const never = () => new Promise<Response>(() => {}) as unknown as Response;
     dispatcher.reportAnswers.push(never(), never());
     await render();
-    expect(clean(waitCard()[0].querySelector('.hx-stat-card-value')!)).toBe('10 min');
+    expect(clean(waitCard()[0].querySelector('.period')!)).toBe('7 days: 10 min');
     expect(waitCard()[0].querySelector('li')).toBeNull();
   });
 
@@ -1432,12 +1482,13 @@ describe('the dashboard', () => {
     dispatcher.earlier = { ...dispatcher.earlier!, median_waited_for_start_seconds: 600 };
     await render();
     // Merged and the known cost depend on how much work there was.
-    expect(tones(top)).toEqual(['', 'better', 'better', 'worse', '', '']);
+    expect(tones(top)).toEqual(['', 'better', '', '', '', '']);
+    expect(tones('.cards .earlier')).toEqual([]);
+    const past = [...page().querySelectorAll('.cards .earlier .better, .cards .earlier .worse')];
+    expect(past.map((e) => e.className)).toEqual(['better', 'worse']);
     const colored = [...page().querySelectorAll(`${top} .change .better, ${top} .change .worse`)];
     expect(colored.map((e) => [clean(e), e.querySelector('i')?.className])).toEqual([
       ['Better', 'pi pi-arrow-down'],
-      ['Better', 'pi pi-arrow-down'],
-      ['Worse', 'pi pi-arrow-up'],
     ]);
     expect(page().querySelector('.hx-stat-card-value .better, .hx-stat-card-value .worse')).toBeNull();
     expect(cards()[0]).toBe('Merged | 20 | Better: up 10 from 10 in the 7 days before.');
@@ -1456,8 +1507,11 @@ describe('the dashboard', () => {
     expect(cards().slice(0, 3)).toEqual([
       `Merged | ${now} | Too few items to compare: ${now} now, ${then} in the 7 days before.`,
       'Handed over | 2 | Too few items to compare: 2 now, 4 in the 7 days before.',
-      'Lead time | 30 min | Too few items to compare: 30 min now, 1 h in the 7 days before.',
+      'Lead time | No data | 7 days: 30 min | No change to show: no data for today.',
     ]);
+    expect(earlier()[0]).toBe(
+      '7 days: Too few items to compare: 30 min now, 1 h in the 7 days before.',
+    );
     expect(cards().at(-1)).toContain('Too few items to compare: $9.00 now, $5.00 in');
     expect(cards().join()).not.toMatch(/Better:|Worse:/);
     expect(arrowsOf(top)).toEqual([]);
@@ -1487,7 +1541,7 @@ describe('the dashboard', () => {
     dispatcher.figures = { ...dispatcher.figures, median_lead_seconds: 3400 };
     await render();
     expect(cards()[0]).toBe('Merged | 1 | Neither better nor worse: the same as in the 7 days before.');
-    expect(cards()[2]).toContain('Little change: 56 min now, 1 h in the 7 days before.');
+    expect(earlier()[0]).toBe('7 days: Little change: 56 min now, 1 h in the 7 days before.');
 
     TestBed.resetTestingModule();
     document.body.innerHTML = '';
@@ -1519,9 +1573,9 @@ describe('the dashboard', () => {
     expect(cards()[0]).toBe('Merged | 100 | Little change: 100 now, 95 in the 7 days before.');
     // Exactly a tenth is not little.
     expect(cards()[1]).toContain('Worse: up 1 from 10');
-    expect(cards()[2]).toContain('Little change: 56 min now, 1 h in the 7 days before.');
-    expect(tones(top)[2]).toBe('');
-    expect(page().querySelectorAll(`${top} .change`)[2].querySelector('i')).toBeNull();
+    expect(earlier()[0]).toBe('7 days: Little change: 56 min now, 1 h in the 7 days before.');
+    expect(page().querySelector('.cards .earlier .better, .cards .earlier .worse')).toBeNull();
+    expect(page().querySelector('.cards .earlier i')).toBeNull();
   });
 
   it('says of a little change of the cost that it was a lower bound', async () => {
@@ -1794,10 +1848,40 @@ describe('the dashboard', () => {
     expect(clean(rows[1])).toContain('Failed');
   });
 
+  const allLink = () => releases().querySelector<HTMLAnchorElement>('.all a')!;
+
+  it('lists the 3 releases that ended last and links to all of them', async () => {
+    dispatcher.report = report({
+      releases: [
+        ended(9, 'released', { ended_at: '2026-12-18T09:00:00Z' }),
+        ended(8, 'failed'),
+        ended(7, 'released', { ended_at: '2026-12-20T09:00:00Z' }),
+        ended(6, 'stopped', { ended_at: '2026-12-22T09:00:00Z' }),
+      ],
+    });
+    await render('/dashboard?days=30&repo=acme%2Fshop');
+    const rows = [...releases().querySelectorAll('li a')];
+    expect(rows.map(clean)).toEqual([
+      'acme/shop release 6',
+      'acme/shop release 8',
+      'acme/shop release 7',
+    ]);
+    expect(clean(allLink())).toBe('All 4 releases');
+    expect(allLink().getAttribute('href')).toBe('/releases/all?days=30&repo=acme%2Fshop');
+  });
+
+  it('links to all releases with one release, and with none', async () => {
+    dispatcher.report = report({ releases: [ended(9, 'released')] });
+    await render();
+    expect(clean(allLink())).toBe('All 1 release');
+    expect(allLink().getAttribute('href')).toBe('/releases/all?days=7');
+  });
+
   it('says that no release ended instead of showing a rate', async () => {
     await render();
     expect(clean(releases().querySelector('h2')!)).toBe('Releases');
     expect(clean(releases().querySelector('p')!)).toBe('No release ended in these 7 days.');
+    expect(clean(allLink())).toBe('All 0 releases');
     expect(releases().querySelector('hx-stat-card')).toBeNull();
   });
 

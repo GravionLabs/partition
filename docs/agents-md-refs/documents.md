@@ -18,7 +18,11 @@ A feature is documented on the page of its subject:
 | `docs/logs.md` | the log server Seq |
 | `docs/releases.md` | releases and candidates |
 | `docs/gate.md` | the gate of this repository |
-| `docs/web-app.md` | the web app |
+| `docs/web-app.md` | the web app: what holds on every page; links to its pages |
+| `docs/web-app-control-room.md` | the control room, the board, the workers, the tasks |
+| `docs/web-app-items.md` | the page of an item with its actions, all items, the intake |
+| `docs/web-app-dashboard.md` | the dashboard, the items of a period, the releases |
+| `docs/web-app-settings.md` | the settings and the flows |
 | `docs/web-setup.md` | its certificates, sign-in and listener |
 | `docs/tasks.md` | tasks: sessions that deliver no issue |
 | `docs/refinement.md` | refinement and project reviews |

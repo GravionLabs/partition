@@ -8,16 +8,16 @@ The pull request passed its review and its checks. The dispatcher still does not
 
 ### Where you see it
 
-- **The control room** of the [web app](web-app.md#the-control-room) lists it first, under **Needs you**, with a short sentence; **more** opens the reason ([a handover in the web app](web-app.md#a-handover-in-the-web-app)).
+- **The control room** of the [web app](web-app-control-room.md#the-control-room) lists it first, under **Needs you**, with a short sentence; **more** opens the reason ([a handover in the web app](web-app-control-room.md#a-handover-in-the-web-app)).
 - **`partition status`** lists it under **Handed over**, with the reason and the title ([read the state](watching.md#read-the-state)).
 - **On GitHub** the issue has the label `agent:handover` and a comment that starts with `Handed over to a person by the partition dispatcher:` and gives the reason.
 - **A notification**, when you [set one up](watching.md#notifications): `partition: handover acme/mobile#44` with the link to the issue. It does not carry the reason.
 
 ### Read the reason and the timeline
 
-Open the item in the web app. Its actions are in the header of the page, and the main one is [the step that solves the handover](web-app.md#the-action-of-a-handover), here **Review and merge #n**; **Open in poimen** and **Give back to partition** stand beside it. A short sentence, with the reason behind **more**, stands below the tags and figures of the item, and below it the [timeline](web-app.md#the-page-of-an-item), the newest entry first: who implemented it, what the review said, and the handover, whose details hold that the merge was asked for and refused.
+Open the item in the web app. Its actions are in the header of the page, and the main one is [the step that solves the handover](web-app-control-room.md#the-action-of-a-handover), here **Review and merge #n**; **Open in poimen** and **Give back to partition** stand beside it. A short sentence, with the reason behind **more**, stands below the tags and figures of the item, and below it the [timeline](web-app-items.md#the-page-of-an-item), the newest entry first: who implemented it, what the review said, and the handover, whose details hold that the merge was asked for and refused. A session shows its outcome, one line and its summary; its [**Details**](web-app-items.md#the-page-of-an-item) hold the criteria and notes of a review.
 
-![The page of the handed-over item acme/mobile #44 in the step handover: its header has the way back to the control room, the main action Review and merge #205, then Open in poimen, Give back to partition and Open issue; below are tags for repository, step, flow, priority and sessions used, figures, the choice of the priority and a box "Needs you" that says that only a person may merge a change to workflow files, above a timeline under a day heading with one entry for the handover with its details, the review session tagged Approved, with the reviewed commit and its criteria, and the implement session tagged Succeeded.](https://gravionlabs.github.io/partition/pictures/item-handed-over-light.png)
+![The page of the handed-over item acme/mobile #44 in the step handover: its header has the way back to the control room, the main action Review and merge #205, then Open in poimen, Give back to partition and Open issue; below are tags for repository, step, flow, priority and sessions used, figures, the choice of the priority and a box "Needs you" that says that only a person may merge a change to workflow files, above a timeline under a day heading with one entry for the handover with its details, the review session tagged Approved, with a line that counts its criteria and notes, its summary and Details, and the implement session tagged Succeeded, closed in the same way.](https://gravionlabs.github.io/partition/pictures/item-handed-over-light.png)
 
 The recorded reason names up to three of the files, such as ``the merge was refused: workflow_files: pull request #205 changes `.github/workflows/build.yml`; workflows run with the secrets of the repository, so a person has to merge it``. The web app says `workflow_files` in plain words. On the machine of the dispatcher, [`partition item show`](items.md#see-the-findings-of-an-item) prints the reviews with their findings and the commit each one is of.
 
@@ -36,7 +36,7 @@ Merge the pull request on GitHub with your own account. Do not give the item bac
 
 The dispatcher reads the pull request of a handed-over item every 15 seconds, beside [its rounds over GitHub](github-app.md#the-two-paths), so it sees your merge within that time, however long a round takes, and records the item as `merged`; the item then leaves **Needs you** without a reload. A rate limit of GitHub delays this until its reset. A pull request you close without a merge is seen as soon; the item stays handed over. A pull request that you close and open again without a new commit is read by the rounds of the reader only. The page says that a person merged it after the handover, and the [report](report.md#report) counts it as merged by hand. Where `--close-issues` is on for the repository ([configuration.md](configuration.md)), the dispatcher closes the issue, also when you merge before any handover ([when it does not](github-app.md#the-close)); else GitHub closes it only after a merge into the default branch, or you close it. The label `agent:handover` goes once the issue is closed.
 
-![The page of the item acme/shop #103 in the step merged: its header has Open pull request #206 as the main action beside Open issue, it says that a person merged it after the handover, and the timeline shows the merge of pull request #206 by a person above the entry for the handover, each with its details, and the sessions tagged with their outcomes, the review with the reviewed commit and its criteria.](https://gravionlabs.github.io/partition/pictures/item-merged-by-person-light.png)
+![The page of the item acme/shop #103 in the step merged: its header has Open pull request #206 as the main action beside Open issue, it says that a person merged it after the handover, and the timeline shows the merge of pull request #206 by a person above the entry for the handover, each with its details, and the sessions tagged with their outcomes and closed, each with one line, its summary and Details.](https://gravionlabs.github.io/partition/pictures/item-merged-by-person-light.png)
 
 ## When the item only waits for a blocker
 
@@ -54,7 +54,7 @@ When the change needs work, not your judgment: repair it on the branch of its pu
 partition item resume <user> <owner/repo#n>
 ```
 
-Or use the button **Give back to partition** in the header of the page of the item or in its row under **Needs you** in the web app ([give back in the web app](web-app.md#give-back-to-partition)). The dispatcher reviews the current head in full and **merges it when the review approves**, with a new budget. Without an open pull request it implements again. You can also repair the branch and merge it yourself. Not every item can be given back, see [give a handed-over item back](items.md#give-a-handed-over-item-back). An item whose issue was taken back is accepted again instead: a new [ready mark](items.md#mark-an-issue-as-ready) after a changed text, or the accept label set again. Repair the branch before that.
+Or use the button **Give back to partition** in the header of the page of the item or in its row under **Needs you** in the web app ([give back in the web app](web-app-items.md#give-back-to-partition)). The dispatcher reviews the current head in full and **merges it when the review approves**, with a new budget. Without an open pull request it implements again. You can also repair the branch and merge it yourself. Not every item can be given back, see [give a handed-over item back](items.md#give-a-handed-over-item-back). An item whose issue was taken back is accepted again instead: a new [ready mark](items.md#mark-an-issue-as-ready) after a changed text, or the accept label set again. Repair the branch before that.
 
 ### Take over an item in work
 
@@ -66,7 +66,7 @@ When the change is not wanted: close the issue. The item ends as `closed`, the l
 
 ## Reasons by code
 
-The web app offers for each code [the step that solves it](web-app.md#the-action-of-a-handover). The reason of a handover is a sentence of the dispatcher. Beside it every handover carries a code, which names the kind of the reason; the event `tracker.write` holds it as `code` ([events](events.md#merges-and-writes)). The web app shows one short sentence per code, with the reason behind **more**. The comment on the issue and `partition status` show the reason only, and a handover recorded before there were codes has none. Find the sentence in a section below; `<n>` and `<commit>` stand for what yours names. When each one happens is in [the default flow](flow.md#the-default-flow) and [repair sessions](flow.md#repair-sessions).
+The web app offers for each code [the step that solves it](web-app-control-room.md#the-action-of-a-handover). The reason of a handover is a sentence of the dispatcher. Beside it every handover carries a code, which names the kind of the reason; the event `tracker.write` holds it as `code` ([events](events.md#merges-and-writes)). The web app shows one short sentence per code, with the reason behind **more**. The comment on the issue and `partition status` show the reason only, and a handover recorded before there were codes has none. Find the sentence in a section below; `<n>` and `<commit>` stand for what yours names. When each one happens is in [the default flow](flow.md#the-default-flow) and [repair sessions](flow.md#repair-sessions).
 
 A reason may go on after a semicolon or colon with what a repair session found or the last failed session: the code is that of its start. After a repair session that ended without a verdict, the code is that of the disturbance it looked at, such as `merge_failed`.
 
@@ -98,8 +98,8 @@ The approved pull request is a draft, which GitHub does not merge. The dispatche
 
 The checks of the approved pull request were red, a fix session found nothing to change, and they are red again. Only for items on `default` ([when it happens](flow.md#red-checks-a-fix-leaves-red)).
 
-- The reason says: `the merge was refused: checks_failed: the checks of <commit> are still red after a fix session without a new commit`, the names of the red checks, and what the session said.
-- What to do: read what the session said and the log of the checks. Repair the branch, or what the checks need outside of it, such as a secret, a service or the base, and run them again. Then [give the item back](#repair-the-branch-and-give-the-item-back), which reviews the head in full, or merge it yourself once the checks are green.
+- The reason says: `the merge was refused: checks_failed: the checks of <commit> are still red after a fix session without a new commit`, the names of the red checks, after a red [merge train](flow.md#merge-train) the address of its run, and what the session said.
+- What to do: read what the session said and the log of the checks. After a red train that is the log of the run the reason names; the checks of the pull request may be green. Repair the branch, or what the checks need outside of it, such as a secret, a service or the base, and run them again. Then [give the item back](#repair-the-branch-and-give-the-item-back), which reviews the head in full, or merge it yourself once the checks are green.
 
 ### `merge_failed`
 
@@ -135,6 +135,13 @@ The checks of the approved pull request were red, a fix session found nothing to
 
 - The reason says: `session cannot be read`, `session named no pull request`, `session named no head commit`, `session gave no report`, `session gave no check`
 - What to do: look at the branch and at the worker; give back. An item of the flow `draft` or `report` cannot be given back.
+
+### `blocked`
+
+Only for items on `default` ([a session that cannot deliver](flow.md#a-session-that-cannot-deliver)).
+
+- The reason says: `the implement session cannot deliver`, and then why, in the words of the session.
+- What to do: read why and check that it is so. Bring what is missing, such as a release of another project, then [give the item back](#repair-the-branch-and-give-the-item-back): without an open pull request it is implemented anew. When the issue itself says to stop, change its text and [mark it as ready](items.md#mark-an-issue-as-ready) anew, or close it. When the session was wrong, give the item back, better with a clearer issue.
 
 ### `criteria_unproven`
 

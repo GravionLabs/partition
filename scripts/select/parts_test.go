@@ -12,8 +12,7 @@ import (
 // partNames are the parts CI runs.
 func partNames(t *testing.T) []string {
 	t.Helper()
-	steps := workflow(t, "ci.yml")["select"].Steps
-	return strings.Fields(steps[len(steps)-1].Env["ALL"])
+	return strings.Fields(stepOf(t, "select", "select").Env["ALL"])
 }
 
 // runPart runs verify.sh with fake programs and returns what it called, without
@@ -295,10 +294,14 @@ func TestTheCheckVerifyIsGreenOnlyForGreenParts(t *testing.T) {
 	if gate.Strategy.FailFast == nil || *gate.Strategy.FailFast || gate.Strategy.Matrix.Part == "" {
 		t.Errorf("the parts: %+v", gate.Strategy)
 	}
-	if needs, ok := verify.Needs.([]any); !ok || !slices.Equal(needs, []any{"select", "gate"}) || verify.If != "${{ (!cancelled() && needs.select.outputs.train != 'step') || github.event_name != 'push' || github.ref != 'refs/heads/release/next' }}" || len(verify.Steps) != 1 {
+	if needs, ok := verify.Needs.([]any); !ok || !slices.Equal(needs, []any{"select", "gate", "vulnerabilities"}) || verify.If != "${{ (!cancelled() && needs.select.outputs.train != 'step') || github.event_name != 'push' || github.ref != 'refs/heads/release/next' }}" {
 		t.Fatalf("verify: needs %v, if %q, %d steps", verify.Needs, verify.If, len(verify.Steps))
 	}
-	step := verify.Steps[0]
+	// The steps around it only say what the run tested (releasetested_test.go).
+	step := verify.Steps[1]
+	if step.Name != "Result of the parts" || step.If != "" {
+		t.Fatalf("verify: the step %q if %q", step.Name, step.If)
+	}
 	if step.Env["SELECT"] != "${{ needs.select.result }}" || step.Env["GATE"] != "${{ needs.gate.result }}" || step.Shell != "bash" ||
 		step.Env["TRAIN"] != "${{ needs.select.outputs.train }}" || step.Env["RUN"] != "${{ needs.select.outputs.train_run }}" {
 		t.Errorf("verify: %v, shell %q", step.Env, step.Shell)
@@ -307,9 +310,10 @@ func TestTheCheckVerifyIsGreenOnlyForGreenParts(t *testing.T) {
 	for _, selection := range results {
 		for _, parts := range results {
 			for _, train := range []string{"", "tested", "step"} {
+				// The light check itself: TestTheCheckLightIsGreenOnlyForAGreenLightCheck.
 				const run = "https://github.com/owner/name/actions/runs/7"
 				cmd := exec.Command("bash", "-eo", "pipefail", "-c", step.Run)
-				cmd.Env = append(os.Environ(), "SELECT="+selection, "GATE="+parts, "TRAIN="+train, "RUN="+run)
+				cmd.Env = append(os.Environ(), "SELECT="+selection, "GATE="+parts, "TRAIN="+train, "RUN="+run, "STEP=gate", "LIGHT=skipped")
 				// The parts of a tree that a green train tested do not start.
 				spared := train == "tested" && parts == "skipped"
 				out, err := cmd.CombinedOutput()

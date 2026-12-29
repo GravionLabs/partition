@@ -31,6 +31,7 @@ func (d *decider) checksFailed(o MergeOutcome) Decision {
 	}
 	red := o.BaseChecks == "failure" || (waiting && o.BaseChecks == "")
 	switch {
+	// A merge train names no check on a red base, so this is a direct merge.
 	case red && len(own) > 0 && o.BaseChecks == "failure":
 		return d.fix("- the checks of " + d.st.Head + " ended failure; these failed and are not failed on " + d.policy.Base + named +
 			". The checks of " + d.policy.Base + " are red too: what fails there as well is not yours to fix\n")
@@ -40,10 +41,10 @@ func (d *decider) checksFailed(o MergeOutcome) Decision {
 		// none to wait for: it may have no checks at all.
 		return d.waitForBase(o)
 	case waiting:
-		return d.fix("- the checks of " + d.st.Head + " ended failure" + named + ". Those of " + d.policy.Base +
+		return d.fix("- " + d.redChecks(o, named) + ". Those of " + d.policy.Base +
 			" were red too and are green now: when the failure came from there, merge " + d.policy.Base + " into " + d.st.Branch + "\n")
 	}
-	return d.fix("- the checks of " + d.st.Head + " ended failure" + named + "\n")
+	return d.fix("- " + d.redChecks(o, named) + "\n")
 }
 
 // headOnly returns the checks that failed on the head and not on the base. It is

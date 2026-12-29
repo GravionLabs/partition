@@ -15,6 +15,9 @@ type ReadVersions struct {
 	// WorkersUpdate is nil when the dispatcher names no version. A dispatcher
 	// of an older release sends none.
 	WorkersUpdate *ReadWorkersUpdate `json:"workers_update,omitempty"`
+	// PartitionUpdate is nil without the web app, and from a dispatcher of an
+	// older release.
+	PartitionUpdate *ReadPartitionUpdate `json:"partition_update,omitempty"`
 }
 
 // ReadNewestRelease is the newest release of partition.

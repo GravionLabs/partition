@@ -10,6 +10,7 @@ import {
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { alone } from './field-error';
+import { columnStyles } from './form-columns';
 import { HxButton, HxField, HxForm, HxInput, HxSelect } from '@gravionlabs/helix-ui';
 import type { ReadSetting, ReadWorker } from '../data/read';
 import { StateStore } from '../data/state.store';
@@ -52,15 +53,11 @@ const fields: { field: TierField; label: string }[] = [
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [
     rowStyles,
+    columnStyles,
     `
       h3 {
         font-size: inherit;
         margin: var(--h-space-3) 0 0;
-      }
-      .choices {
-        display: flex;
-        flex-wrap: wrap;
-        gap: var(--h-space-4);
       }
       hx-field {
         max-width: 100%;
@@ -68,7 +65,7 @@ const fields: { field: TierField; label: string }[] = [
       input,
       hx-select {
         box-sizing: border-box;
-        width: 14rem;
+        width: 100%;
         max-width: 100%;
       }
       .applied {
@@ -90,7 +87,7 @@ const fields: { field: TierField; label: string }[] = [
         (submit)="$event.preventDefault(); submit()"
       >
         @for (row of rows(); track row.harness + ' ' + row.tier) {
-          <div class="choices">
+          <div class="columns">
             @for (f of fields; track f.field) {
               <hx-field
                 [label]="f.label + ' of ' + row.harness + ', tier ' + row.tier"
@@ -209,6 +206,17 @@ export class WorkerTiers {
       .map((r) => `The worker refused${earlier}: ${r.reason}.`);
   });
 
+  /** Whether something is chosen that is neither saved nor on its way. */
+  dirty(): boolean {
+    const chosen = this.choices().length > 0;
+    return chosen && !this.sending() && JSON.stringify(this.next()) !== JSON.stringify(this.own());
+  }
+
+  discard(): void {
+    this.choices.set([]);
+    this.error.set('');
+  }
+
   protected value(row: TierRow, field: TierField): string {
     return this.next()?.[row.harness]?.[row.tier]?.[field] ?? '';
   }
@@ -247,16 +255,18 @@ export class WorkerTiers {
     const own = this.own()?.[row.harness]?.[row.tier]?.[field];
     const known = (value: string) => field === 'model' || row.efforts.includes(value);
     const left = (value: string) => (known(value) ? '' : ', which is not offered');
+    // A value the field offers stands there, so the text does not repeat it.
+    const apart = own && !known(own) ? own : '';
     if (!this.name()) {
       return own
-        ? `Default for all workers: ${own}${left(own)}`
+        ? `Default for all workers${apart && `: ${apart}`}${left(own)}`
         : unsetHint(undefined, this.builtIn(row, field));
     }
     const worker = this.worker();
     const tier = appliesTier(worker, row.harness, row.tier, field);
     const applied = (value: string) => (known(value) || !worker ? tier : false);
     if (own) {
-      return `${heldHint(own, 'own value of the worker', applied(own))}${left(own)}`;
+      return `${heldHint(apart, 'own value of the worker', applied(own))}${left(own)}`;
     }
     const defaults = this.defaults();
     if (defaults === undefined) {

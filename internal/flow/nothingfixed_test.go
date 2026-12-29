@@ -166,26 +166,13 @@ func TestASessionWithoutAResultNeitherCountsNorStartsAnew(t *testing.T) {
 
 // A fix that no verdict changes asked for does not count.
 func TestAFixForSomethingElseDoesNotCount(t *testing.T) {
-	// refused brings an item to a merge and ends the fix its refusal starts
-	// without a new commit.
-	refused := func(reason string) func(t *testing.T, r *run) {
-		return func(t *testing.T, r *run) {
-			job(t, r.refused(r.result(approves(commitA)), reason), flow.RoleFix)
-			r.goesOn(r.fixEnds(commitA), commitA)
-		}
-	}
-	for name, fix := range map[string]func(t *testing.T, r *run){
-		// Only a version before 19 reviews the head after it.
-		"a red check": refused(flow.RefusedChecksFailed),
-		"a conflict":  refused(flow.RefusedConflict),
-	} {
-		t.Run(name, func(t *testing.T) {
-			r := reviewing(t, flow.DefaultV18{})
-			fix(t, r)
-			r.goesOn(r.round(commitA, commitA), commitA)
-			handsOverForNothingFixed(t, r.round(commitA, commitA))
-		})
-	}
+	t.Run("a conflict at the merge", func(t *testing.T) {
+		r := reviewing(t, flow.Default{})
+		job(t, r.refused(r.result(approves(commitA)), flow.RefusedConflict), flow.RoleFix)
+		r.goesOn(r.fixEnds(commitA), commitA)
+		r.goesOn(r.round(commitA, commitA), commitA)
+		handsOverForNothingFixed(t, r.round(commitA, commitA))
+	})
 	// conflictBeforeReview ends the fix of a conflict the read before a review
 	// found, with a head.
 	conflictBeforeReview := func(t *testing.T, r *run, head string) {

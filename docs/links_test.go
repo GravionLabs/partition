@@ -83,7 +83,7 @@ func TestDeadLinks(t *testing.T) {
 	t.Parallel()
 	const page = "running.md"
 	for _, fine := range []string{
-		"[a](web-app.md)", "[a](web-app.md#the-board)", "[a](#not-built-yet)", "[a](../README.md)",
+		"[a](web-app.md)", "[a](web-app-control-room.md#the-board)", "[a](#not-built-yet)", "[a](../README.md)",
 		"[a](https://example.org/x#y)", "`[a](gone.md)`", "```text\n[a](gone.md)\n```",
 	} {
 		if dead := deadLinks(t, page, fine); len(dead) != 0 {

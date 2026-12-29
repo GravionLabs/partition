@@ -112,7 +112,8 @@ func dispatch(flags *dispatchFlags, stdout, stderr io.Writer) error {
 	}
 	service := &dispatchService{
 		flags: flags, files: files, store: s, repos: repos, source: source, intake: intake, reactor: reactor, releases: newReleases(files, s),
-		exchange: exchange, requests: requests, stoppedAt: stoppedAt, logger: logger, shipper: shipper, stdout: stdout,
+		selfUpdate: newSelfUpdate(flags, files, s.demoed, exchange),
+		exchange:   exchange, requests: requests, stoppedAt: stoppedAt, logger: logger, shipper: shipper, stdout: stdout,
 	}
 	if err := service.run(ctx); err != nil {
 		return err

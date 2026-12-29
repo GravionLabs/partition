@@ -156,10 +156,11 @@ export function appliesTier(
   return refused.length < maxTierRefusals ? true : undefined;
 }
 
-/** A value that is set and where it comes from: in force only when the worker applies it. */
+/** A value that is set and where it comes from: in force only when the worker applies it. `''` for a
+ * value that stands in its field. */
 export function heldHint(value: string, origin: string, applied: boolean | undefined): string {
   const state = applied ? 'In force' : applied === false ? 'Set, but not in force' : 'Set';
-  return `${state}: ${value}, ${origin}`;
+  return value ? `${state}: ${value}, ${origin}` : `${state}, ${origin}`;
 }
 
 /**

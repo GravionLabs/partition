@@ -13,6 +13,7 @@ import (
 	"os/signal"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -114,6 +115,8 @@ type dispatcherExchange struct {
 	pidFile string
 	pool    *pgxpool.Pool
 	logger  *slog.Logger
+	// asked is set from a request until it is refused or did not work.
+	asked atomic.Bool
 }
 
 // report says beside the pid file where the dispatcher stands.
@@ -142,11 +145,13 @@ type exchangePlan struct {
 // ctx ends. It runs while the dispatcher serves.
 func (e *dispatcherExchange) wait(ctx context.Context, requests <-chan os.Signal) *exchangePlan {
 	for {
+		e.asked.Store(false)
 		select {
 		case <-ctx.Done():
 			return nil
 		case <-requests:
 		}
+		e.asked.Store(true)
 		e.logger.Info("exchange asked for, checking the installed binary", "path", e.path)
 		plan, err := e.check(ctx)
 		if ctx.Err() != nil {

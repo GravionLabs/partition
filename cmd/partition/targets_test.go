@@ -9,6 +9,7 @@ import (
 )
 
 func TestSettingsTargetsRefuseWhatMakesNoSense(t *testing.T) {
+	t.Parallel()
 	for _, args := range [][]string{
 		{"settings", "targets", "--by", "a"}, {"settings", "targets", "--clear"},
 		{"settings", "targets", "handover-rate", "5%"}, {"settings", "targets", "handover-rate", "--by", "a"},
@@ -26,6 +27,7 @@ func TestSettingsTargetsRefuseWhatMakesNoSense(t *testing.T) {
 	}
 }
 
+// Not parallel: it sets environment variables.
 func TestSettingsTargetsSetClearAndShow(t *testing.T) {
 	s := database(t)
 	ran(t, 0, []string{"settings", "targets"}, "lead-p85: no target", "release-success-rate: no target")
@@ -58,6 +60,7 @@ func TestSettingsTargetsSetClearAndShow(t *testing.T) {
 	}
 }
 
+// Not parallel: it sets environment variables.
 func TestTheReportCommandListsTheTargets(t *testing.T) {
 	database(t)
 	args := []string{"report", "--since", "2026-01-01", "--until", "2026-01-02"}

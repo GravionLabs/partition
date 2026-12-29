@@ -1,0 +1,36 @@
+/* Laid out as the list of items: the rows scroll within the grid. */
+:host {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+:host > * {
+  flex: none;
+}
+:host > app-grid.fill {
+  flex: 1 0 auto;
+}
+.count {
+  margin: 0 0 var(--h-space-2);
+  color: var(--h-text-muted-color);
+}
+.number {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+a {
+  color: var(--h-primary-color);
+}
+a.title {
+  color: inherit;
+  text-decoration: none;
+}
+a.title:hover {
+  text-decoration: underline;
+}
+.note {
+  display: block;
+  color: var(--h-text-muted-color);
+  font-size: var(--h-font-size-sm);
+}

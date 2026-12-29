@@ -1,8 +1,8 @@
 /** What the settings page makes its pages of, and why the limit of a worker is read-only. */
 import type { HxSettingsPage } from '@gravionlabs/helix-app';
 import { isAdmin, isOperator, operates } from '../data/me';
-import type { ReadMe, ReadSetting, ReadWorker } from '../data/read';
-import type { Repository } from './repository';
+import type { ReadCostLimit, ReadMe, ReadSetting, ReadWorker } from '../data/read';
+import { dollars } from '../room/format';
 
 export interface Card {
   id: string;
@@ -49,6 +49,15 @@ export function limitWhy(me: ReadMe, user: string): string {
     : "Read-only: the operator and admin roles are missing, which another user's worker needs.";
 }
 
+/** What the day has cost so far, for the page of the cost limit; empty without a limit. */
+export function spentToday(limit?: ReadCostLimit): string {
+  if (!limit) {
+    return '';
+  }
+  const amount = dollars(limit.spent_usd);
+  return `Spent today so far: ${limit.sessions_without_cost ? 'at least ' : ''}${amount}`;
+}
+
 /** A page of the view; what it shows is rendered by the item template of the settings page. */
 export function page(
   entry: {
@@ -66,16 +75,4 @@ export function page(
     items: [{ id: item, label, kind: 'readonly' as const, value: () => '' }],
   }));
   return { ...entry, sections: () => sections };
-}
-
-/** The listed repositories as their settings, and with what the person may do with each. */
-export function repositoriesOf(settings: ReadSetting[], mayChange: (value: Repository) => boolean) {
-  return {
-    repositorySettings: settings,
-    repositories: settings.map((setting) => ({
-      repo: setting.repo!,
-      setting,
-      mayChange: mayChange(setting.value as Repository),
-    })),
-  };
 }

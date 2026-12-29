@@ -3,10 +3,20 @@
   "$id": "https://gravionlabs.github.io/partition/schema/protocol/result-pull_request.schema.json",
   "title": "result shape pull_request",
   "type": "object",
-  "required": ["number", "head_commit"],
+  "oneOf": [
+    { "required": ["number", "head_commit"], "properties": { "blocked": false } },
+    { "required": ["blocked"], "properties": { "number": false, "head_commit": false } }
+  ],
   "properties": {
     "number": { "type": "integer", "minimum": 1, "maximum": 2147483647 },
     "head_commit": { "$ref": "common.schema.json#/$defs/commit" },
+    "blocked": {
+      "description": "Why the session cannot deliver, instead of a pull request.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 2000,
+      "pattern": "\\S"
+    },
     "conflict_files": {
       "description": "The files that conflicted in the merges of the session, as the worker asks git, at most 50; a worker of an older version names none. The shape is not enforced, so a result is never refused for it: the dispatcher keeps names only and cuts the list."
     }

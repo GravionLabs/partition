@@ -54,7 +54,9 @@ export function injectFolds() {
 function read(storage: Pick<Storage, 'getItem'> | undefined): string[] {
   try {
     const value: unknown = JSON.parse(storage?.getItem(foldsKey) ?? '[]');
-    return Array.isArray(value) ? value.filter((n) => typeof n === 'string') : [];
+    const names = Array.isArray(value) ? value.filter((n) => typeof n === 'string') : [];
+    // The list Waiting is now the two lists Next and Blocked.
+    return names.flatMap((n) => (n === 'waiting' ? ['next', 'blocked'] : [n]));
   } catch {
     return [];
   }

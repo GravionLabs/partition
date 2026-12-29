@@ -34,7 +34,8 @@ const (
 	watchGrace = 10 * time.Second
 )
 
-// followLimit is how long a version may take to come up, a Go duration. The
+// followLimit is how long a version may take to come up when no person waits at
+// a shell, of a worker or for the web app, a Go duration. The
 // tests link a shorter one into a binary; empty, it is update.DefaultLimit.
 var followLimit string
 

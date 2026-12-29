@@ -150,19 +150,21 @@ With the setup of [the guide](worker-account.md), a [worker account](worker-acco
 
 ## Releases and updates
 
-[`release.yml`](../.github/workflows/release.yml) signs what it releases, and [`partition update`](updating.md#the-signature-of-a-release) checks it.
+[`release.yml`](../.github/workflows/release.yml) signs the binaries it releases and their archives, and [`partition update`](updating.md#the-signature-of-a-release) checks it.
 
 ### Enforced
 
 - `partition update` installs a release from `v0.17.0` on only with a signature that is of the downloaded archive, of the repository of partition and of `release.yml` on `main`. Another repository, workflow, branch or file is refused, and so is a check that cannot be made. Nothing in the archive is run before.
-- **An update of every machine is started by a person**: on `server`, with [`partition update --workers`](updating.md#update-every-machine-with-one-command) and the URL of the database, or, for the workers alone, as `partition-admin` in the [web app](web-app.md#update-the-workers). The web app names no version: whoever takes over an admin account can have workers install the signed release the dispatcher runs already, and nothing else. No exchange of a worker starts one. Both refuse a withdrawn release, the dispatcher sends the number only, to one worker at a time, and stops at the first one that does not take it, so a bad release does not reach the machines after it. Who started it and where it stopped are in the event log.
+- **An update of every machine is started by a person**: on `server`, with [`partition update --workers`](updating.md#update-every-machine-with-one-command) and the URL of the database, or, for the workers alone, as `partition-admin` in the [web app](web-app-control-room.md#update-the-workers). For the workers the web app names no version: whoever takes over an admin account can have them install the signed release the dispatcher runs already, and nothing else. No exchange of a worker starts one. Both refuse a withdrawn release, the dispatcher sends the number only, to one worker at a time, and stops at the first one that does not take it, so a bad release does not reach the machines after it. Who started it and where it stopped are in the event log.
+- **The web app updates partition itself only with `update.web: true`** in `partition.yaml` ([how](updating.md#update-partition-in-the-web-app)), which no one can set in the web app. Off is the default. The browser sends a version and nothing else, and the dispatcher takes only the newest release, newer than itself, signed and not withdrawn. The process it starts gets that version and the pid file of the dispatcher, no shell reads them, and it checks the signature before it runs anything of the release.
 - A release from before is installed only with `--allow-unsigned`, and never by a worker that follows its dispatcher.
 
 ### Not enforced
 
 - A signature says which workflow built a file from which commit, not that the code is good. A change of `release.yml`, or of anything it runs, that reaches `main` is signed too: who can merge to `main` decides what is signed. The jobs that build use no cache of GitHub Actions, so nothing of an earlier run gets into a signed file.
+- **With `update.web: true`, whoever takes over an admin account** can choose the moment of an update to the newest release: the instance is away for up to a few minutes, the database is backed up and migrated, and the workers that follow are updated. A migration that is not [marked compatible](store.md#compatible-migrations) makes the way back a restore of that backup, which loses what happened since. They **cannot** choose another version, go back to an older one, or have a file or command of their own run. A faulty release that is not yet withdrawn reaches the instance that way before you looked at it. Leave the key out where only a person on `server` should decide that.
 - `--back` checks nothing: it trusts the file beside the binary, and so whoever can write that directory.
-- A first install by hand is checked only when you run [`gh attestation verify`](updating.md#the-signature-of-a-release). The image of the dispatcher is not signed, and the binaries are not signed or notarized for macOS.
+- A first install by hand is checked only when you run [`gh attestation verify`](updating.md#the-signature-of-a-release). The image of the dispatcher and the archive of the pictures are not signed, and the binaries are not signed or notarized for macOS.
 - An installed `partition` that was replaced on the machine checks what its replacement likes.
 
 ## Display

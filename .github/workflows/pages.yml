@@ -1,7 +1,7 @@
 # Builds site/ (Astro Starlight) and deploys it to GitHub Pages (reusable workflow of GravionLabs/ci).
 # Only site/ is published; docs/ (ADRs, internal specs) never is.
 # The pictures of the web app are those of the newest published release that has them
-# (site/pictures.mjs). release.yml calls this workflow again after it published a release.
+# (site/pictures.mjs). release.yml calls this workflow again after it attached the pictures to a release.
 name: Pages
 
 on:

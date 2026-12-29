@@ -26,8 +26,8 @@ export type NotifyProblem = 'denied' | 'dismissed' | 'unsupported';
 const waiting = (state: ReadState) => needsYou(state, '', Date.parse(state.read_at));
 
 /**
- * Tells a person through the browser when "Needs you" gets a new row while the
- * page is hidden (docs/web-app.md, "Web app").
+ * Follows the new rows of "Needs you": unfolds its list, and tells a person through
+ * the browser while the page is hidden (docs/web-app-control-room.md, "Notifications of the browser").
  */
 @Injectable({ providedIn: 'root' })
 export class Notifications {
@@ -138,6 +138,10 @@ export class Notifications {
     // it was notified already.
     const failing = (state.unreadable_repos ?? []).map(unreadableKey);
     this.known = new Set([...rows.map((r) => r.key), ...failing.filter((k) => known?.has(k))]);
+    // A folded "Needs you" opens for a new row, with notifications or without.
+    if (known && rows.some((r) => !known.has(r.key))) {
+      this.folds.open('needs');
+    }
     if (!known || !this.on() || this.document.visibilityState !== 'hidden') {
       return;
     }

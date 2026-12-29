@@ -1,0 +1,44 @@
+:host {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+ag-grid-angular {
+  display: block;
+}
+/* In a very low window the page scrolls, so that some rows stay to be seen. */
+:host.fill ag-grid-angular {
+  flex: 1 0 24rem;
+}
+:host.fill.none ag-grid-angular {
+  flex: none;
+  height: 10rem;
+}
+/* A grid that is as high as its rows has no least height of its own. */
+:host:not(.fill) ::ng-deep .ag-grid-scrolling-rows {
+  min-height: 0;
+}
+:host ::ng-deep .ag-header-cell {
+  align-items: flex-start;
+}
+/* The browser lets Tab reach the rows as a whole where they scroll and hold no control. */
+:host ::ng-deep :is(.ag-row, .ag-grid-viewport):focus-visible {
+  outline: 2px solid var(--h-primary-color);
+  outline-offset: -2px;
+}
+.headings {
+  flex: none;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr));
+  align-items: start;
+  gap: var(--h-space-2);
+  margin-bottom: var(--h-space-3);
+}
+/* The filters of a page, in a column or above the grid. */
+.filter ::ng-deep :is(input, hx-select),
+.headings ::ng-deep :is(input, hx-select) {
+  width: 100%;
+  min-width: 0;
+  max-width: 20rem;
+}

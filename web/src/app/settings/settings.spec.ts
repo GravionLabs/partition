@@ -12,7 +12,6 @@ import { FETCH } from '../data/api';
 import { Me } from '../data/me';
 import { Follower } from '../data/follower';
 import type { ReadSetting, ReadWorker } from '../data/read';
-import type { ReadPrompt } from '../data/read-prompts';
 import {
   newRepository,
   repositoryChanges,
@@ -25,7 +24,7 @@ import {
 } from './repository';
 import { switches } from './repository-switches';
 import { groups } from './repository-groups';
-import { chosen, pick } from '../../testing/select';
+import { chosen, pick, pick as chooseOption } from '../../testing/select';
 import { acceptNotes, describeLabels, inForce } from './labels';
 import { saveWithin } from './setting-save';
 import { browserZone } from '../room/format';
@@ -41,23 +40,35 @@ let narrow = false;
 // The route loads the board when it is opened, which no fake time waits for.
 beforeAll(async () => {
   await import('../room/board');
+  // So is the grid of the repositories, when its page shows it.
+  await import('./repository-table');
 });
 
 async function settle(ms = 0): Promise<void> {
   await vi.advanceTimersByTimeAsync(ms);
   TestBed.tick();
-  await vi.advanceTimersByTimeAsync(0);
+  // A grid draws its cells a moment after it has its rows.
+  await vi.advanceTimersByTimeAsync(20);
   TestBed.tick();
 }
 
 const mac = 'workers/alice/mac/schedule';
 const server = 'workers/bob/server/schedule';
+/** The other tabs of the worker of `mac`. */
+const macSlots = 'workers/alice/mac/slots';
+const macSettings = 'workers/alice/mac/settings';
+const macModels = 'workers/alice/mac/models';
+const macToken = 'workers/alice/mac/token';
 
 /** Goes to a page of the settings by its address. */
 async function open(path: string): Promise<void> {
   // The code of the page is loaded before the navigation ends.
   await TestBed.inject(Router).navigateByUrl(path ? `/settings/${path}` : '/settings');
   await settle(1);
+  // The grid draws its rows by timers of its own.
+  if (path === 'repositories') {
+    await settle(50);
+  }
 }
 
 async function render(path = ''): Promise<void> {
@@ -226,17 +237,30 @@ describe('SettingsPage', () => {
 
   afterEach(tearDown);
 
+  it('says that there is no cost limit and that nobody set one', async () => {
+    dispatcher.settings = [];
+    dispatcher.snapshot = state(10);
+    await render();
+
+    expect(field('usd').value).toBe('');
+    expect(text(main())).toContain('No limit, the default.');
+    expect(text(main())).toContain('Never changed');
+    expect(text(main())).not.toContain('Spent today');
+  });
+
   it('shows the cost limit and the schedules, with who changed them and when', async () => {
     await render();
 
-    expect(text(main())).toContain('$10.00 a day');
+    expect(field('usd').value).toBe('10.00');
+    expect(field('usd').closest('hx-field')!.textContent).not.toContain('In force');
+    expect(text(main())).toContain('Spent today so far: $0.00');
     expect(text(main())).toContain('Changed by bob, 1 d ago');
     await open(mac);
-    expect(text(main())).toContain('mon, tue 22:00–06:00: 1 slot');
+    expect(main().querySelectorAll('tr.entry')).toHaveLength(1);
     expect(text(main())).toContain('Changed by alice, 1 h ago');
     await open(server);
     expect(text(main())).toContain('No schedule');
-    expect(text(main())).toContain('Never changed.');
+    expect(text(main())).toContain('Never changed');
   });
 
   const breadcrumb = () =>
@@ -320,7 +344,7 @@ describe('SettingsPage', () => {
     router.setUpLocationChangeListener();
     node.querySelector<HTMLElement>('.hx-tree-node-label')!.click();
     await settle(1);
-    expect(router.url).toBe(`/settings/${mac}`);
+    expect(router.url).toBe(`/settings/${macSlots}`);
     expect(crumb()).toBe('Workers › alice / mac');
 
     TestBed.inject(Location).back();
@@ -347,7 +371,7 @@ describe('SettingsPage', () => {
       [...main().querySelectorAll('button')]
         .filter((b) => !b.closest('app-worker-settings'))
         .map((b) => text(b)),
-    ).toEqual(['Add entry', 'New token', 'Remove worker']);
+    ).toEqual(['Add entry']);
 
     await press('Add entry');
     expect(main().querySelectorAll('tr.entry')).toHaveLength(1);
@@ -376,6 +400,8 @@ describe('SettingsPage', () => {
     await render(mac);
     await zone('schedule-zone-alice / mac', 'Europe/Paris');
     await open(server);
+    // Another page asks before what is typed is lost.
+    await press('Discard', dialog()!);
     await press('Add entry');
 
     expect(chosen('schedule-zone-bob / server')).not.toContain('Europe/Paris');
@@ -461,7 +487,7 @@ describe('SettingsPage', () => {
       .find((b) => text(b) === 'bob / server')!
       .click();
     await settle(1);
-    expect(TestBed.inject(Router).url).toBe(`/settings/${server}`);
+    expect(TestBed.inject(Router).url).toBe('/settings/workers/bob/server/slots');
     expect(crumb()).toBe('Workers › bob / server');
 
     await press('All settings');
@@ -478,6 +504,7 @@ describe('SettingsPage', () => {
     expect(controls()).toBeNull();
     expect(text(main())).toContain('$10.00 a day');
     expect(text(main())).toContain('only an admin changes the cost limit');
+    expect(text(main())).toContain('Spent today so far: $0.00');
     await open(mac);
     expect(form('Schedule of alice / mac')).not.toBeNull();
   });
@@ -728,9 +755,9 @@ describe('the repositories on the page', () => {
   const flip = () => sheet().querySelector<HTMLInputElement>('input[role="switch"]')!;
   const notes = () => [...dialog()!.querySelectorAll('p.follows')].map((p) => text(p));
   const dialogs = () => document.querySelectorAll('[role="dialog"]').length;
-  const names = () => [...page().querySelectorAll('tbody [data-repo]')].map((e) => text(e));
+  const names = () => [...page().querySelectorAll('[data-repo]')].map((e) => text(e));
   const row = (repo: string) =>
-    page().querySelector(`[data-repo="${repo}"]`)!.closest<HTMLElement>('tr')!;
+    page().querySelector(`[data-repo="${repo}"]`)!.closest<HTMLElement>('.ag-row')!;
   const address = () => TestBed.inject(Router).url;
   const shopAddress = '/settings/repositories/acme/shop/settings';
   const openShop = (group = 'settings') => render(`repositories/acme/shop/${group}`);
@@ -780,57 +807,124 @@ describe('the repositories on the page', () => {
 
   afterEach(tearDown);
 
-  it('lists the repositories in one table on the wide page', async () => {
+  const headings = () =>
+    [...page().querySelectorAll('.ag-header-cell')].map((h) =>
+      text(h.querySelector('button, span')!),
+    );
+  const sortBy = async (header: string) => {
+    [...page().querySelectorAll<HTMLButtonElement>('button[data-sort]')]
+      .find((b) => text(b) === header)!
+      .click();
+    await settle(50);
+  };
+  const byName = () => page().querySelector<HTMLInputElement>('[aria-label="Filter by name"]')!;
+
+  it('lists the repositories in one grid on the wide page', async () => {
     two();
     await render('repositories');
 
-    expect(page().querySelectorAll('table')).toHaveLength(1);
+    expect(page().querySelectorAll('ag-grid-angular')).toHaveLength(1);
     expect(page().querySelector('.hx-settings-page-wide')).not.toBeNull();
-    expect([...page().querySelectorAll('thead tr:first-child th')].map((h) => text(h))).toEqual([
-      'Name',
-      'State',
-      'Base',
-      'User',
-      'Labels',
-      'Switched on for it',
-    ]);
-    const cells = (repo: string) => [...row(repo).querySelectorAll('td')].map((c) => text(c));
+    expect(headings()).toEqual(['Name', 'State', 'Base', 'User', 'Labels', 'Switched on for it']);
+    const cells = (repo: string) =>
+      ['repo', 'state', 'base', 'user', 'labels', 'switched'].map((column) =>
+        text(row(repo).querySelector(`[col-id="${column}"]`)!),
+      );
     expect(cells('acme/api')).toEqual([
       'acme/api',
       'Switched on',
-      'Basemain',
-      'Userbob',
-      'LabelsAccept goSkip none',
-      'Switched on for itDelete the branch of a merged item',
+      'main',
+      'bob',
+      'Accept goSkip none',
+      'Delete the branch of a merged item',
     ]);
     // The labels of the instance are not named.
     expect(cells('acme/shop')).toEqual([
       'acme/shop',
       'Switched off',
-      'Basemain',
-      'Useralice',
+      'main',
+      'alice',
       '',
-      'Switched on for itClose the issue of a merged itemDelete the branch of a merged item',
+      'Close the issue of a merged itemDelete the branch of a merged item',
     ]);
     expect(text()).toContain('docs/configuration.md');
     expect(page().querySelector('[name="faults"], [name="routes"]')).toBeNull();
   });
 
-  it('sorts and filters the table by name', async () => {
+  it('is as high as its rows', async () => {
+    await render('repositories');
+
+    const grid = page().querySelector('app-grid')!;
+    expect(grid.classList).not.toContain('fill');
+    expect(grid.querySelector('.ag-layout-auto-height')).not.toBeNull();
+  });
+
+  it.each([
+    ['Name', 'repo'],
+    ['State', 'state'],
+    ['Base', 'base'],
+    ['User', 'user'],
+  ])('sorts by %s', async (header, column) => {
+    dispatcher.settings = [
+      { ...shop({ on: true, base: 'next', user: 'bob' }), repo: 'acme/b' },
+      { ...shop({ on: false, base: 'main', user: 'alice' }), repo: 'acme/a' },
+    ];
+    await render('repositories');
+    const values = () =>
+      [...page().querySelectorAll(`.ag-row [col-id="${column}"]`)].map((c) => text(c));
+    // The name is sorted as the grid starts.
+    if (column !== 'repo') {
+      await sortBy(header);
+    }
+    const ascending = values();
+    expect(ascending).toEqual([...ascending].sort());
+
+    await sortBy(header);
+    expect(values()).toEqual([...ascending].reverse());
+    expect(page().querySelector(`[data-sort="${column}"]`)!.getAttribute('aria-label')).toBe(
+      `Sort by ${header}, descending`,
+    );
+  });
+
+  it('does not sort by the labels or by what is switched on', async () => {
+    await render('repositories');
+
+    expect([...page().querySelectorAll('[data-sort]')].map((b) => b.getAttribute('data-sort'))).toEqual(
+      ['repo', 'state', 'base', 'user'],
+    );
+  });
+
+  it('filters by a part of the name, and says when none fits', async () => {
     two();
     await render('repositories');
     expect(names()).toEqual(['acme/api', 'acme/shop']);
-    const header = page().querySelector<HTMLElement>('thead th button')!;
-    header.click();
-    await settle();
-    expect(names()).toEqual(['acme/shop', 'acme/api']);
 
-    const filter = page().querySelector<HTMLInputElement>('[aria-label="Filter by name"]')!;
-    await type(filter, 'SHOP');
+    const filter = async (value: string) => {
+      await type(byName(), value);
+      await settle(50);
+    };
+    await filter(' SHOP ');
     expect(names()).toEqual(['acme/shop']);
-    await type(filter, 'none');
+    await filter('none');
     expect(names()).toEqual([]);
-    expect(text()).toContain('No repository has such a name.');
+    expect(text()).toContain('No repository fits the filters.');
+    await filter('');
+    expect(names()).toEqual(['acme/api', 'acme/shop']);
+  });
+
+  it.each([
+    ['state', 'Switched on', 'All states', ['acme/api']],
+    ['base', 'next', 'All bases', ['acme/web']],
+    ['user', 'alice', 'All users', ['acme/shop', 'acme/web']],
+  ])('filters by %s', async (name, value, all, found) => {
+    two();
+    dispatcher.settings.push({ ...shop({ base: 'next' }), repo: 'acme/web' });
+    await render('repositories');
+
+    await chooseOption(`filter-${name}`, value, () => settle(50));
+    expect(names()).toEqual(found);
+    await chooseOption(`filter-${name}`, all, () => settle(50));
+    expect(names()).toHaveLength(3);
   });
 
   it('says that there is no repository to see', async () => {
@@ -838,6 +932,7 @@ describe('the repositories on the page', () => {
     await render('repositories');
 
     expect(text(main())).toContain('There is no repository you may see.');
+    expect(page().querySelector('ag-grid-angular')).toBeNull();
   });
 
   it.each([
@@ -2271,11 +2366,11 @@ describe('SettingsPage, the slots of a worker', () => {
     [
       'a limit by hand',
       byHand,
-      ['May use now: 0 slots', 'In use: 1 slot', 'Decided by: a limit set by hand, until'],
+      ['May use now: 0 slots', 'Decided by: a limit set by hand, until'],
     ],
   ])('shows the slots and that %s decides', async (_, more, lines) => {
     workers({ ...worker('alice', 'mac'), slots_by: 'maximum', ...more });
-    await render(mac);
+    await render(macSlots);
 
     expect(shown()).toContain('Maximum: 2 slots');
     for (const line of lines) {
@@ -2284,7 +2379,7 @@ describe('SettingsPage, the slots of a worker', () => {
   });
 
   it('sets a limit without an end, after showing old and new value', async () => {
-    await render(mac);
+    await render(macSlots);
     dispatcher.states.push(Dispatcher.answer(state(11, { workers: [byHand] }), 200));
     await type(input('slots'), '0');
     await press('Set limit', limit());
@@ -2301,7 +2396,7 @@ describe('SettingsPage, the slots of a worker', () => {
   });
 
   it('sets a limit until a time, up to the maximum', async () => {
-    await render(mac);
+    await render(macSlots);
     await type(input('slots'), '2');
     await type(input('until'), '2026-12-23T06:00');
     await press('Set limit', limit());
@@ -2318,7 +2413,7 @@ describe('SettingsPage, the slots of a worker', () => {
   });
 
   it('removes a limit set by hand, and offers that only then', async () => {
-    await render(mac);
+    await render(macSlots);
     expect(button('Remove limit', limit())).toBeUndefined();
 
     workers(byHand);
@@ -2337,7 +2432,7 @@ describe('SettingsPage, the slots of a worker', () => {
   });
 
   it.each(['', 'two'])('sends no limit of "%s"', async (slots) => {
-    await render(mac);
+    await render(macSlots);
     await type(input('slots'), slots);
     await press('Set limit', limit());
 
@@ -2350,14 +2445,14 @@ describe('SettingsPage, the slots of a worker', () => {
     ['1.5', '2'],
     ['7', '2'],
   ])('holds a limit of "%s" to the bounds and whole numbers: %s', async (typed, held) => {
-    await render(mac);
+    await render(macSlots);
     await type(input('slots'), typed);
 
     expect(input('slots').value).toBe(held);
   });
 
   it('does not take a time filled in only in part for no end', async () => {
-    await render(mac);
+    await render(macSlots);
     await type(input('slots'), '1');
     Object.defineProperty(input('until'), 'validity', {
       value: { badInput: true },
@@ -2372,7 +2467,7 @@ describe('SettingsPage, the slots of a worker', () => {
     ['slots', 'store: alice/mac takes at most 2 slots, not 3'],
     ['until', 'store: 2026-12-22T09:00:00Z is not in the future'],
   ])('puts a refusal at the field %s and keeps the input', async (name, message) => {
-    await render(mac);
+    await render(macSlots);
     dispatcher.slots.push(Dispatcher.answer({ error: 'invalid_value', message }, 400));
     await type(input('slots'), '2');
     await press('Set limit', limit());
@@ -2390,7 +2485,7 @@ describe('SettingsPage, the slots of a worker', () => {
     [Dispatcher.answer({}, 500), 'The dispatcher failed'],
     [new TypeError('offline'), 'No answer came'],
   ])('says what became of a limit that was not taken (%#)', async (answer, said) => {
-    await render(mac);
+    await render(macSlots);
     dispatcher.slots.push(answer);
     await type(input('slots'), '1');
     await press('Set limit', limit());
@@ -2402,7 +2497,7 @@ describe('SettingsPage, the slots of a worker', () => {
 
   it('keeps what became of a limit for a page left before the answer', async () => {
     workers(worker('alice', 'mac'), worker('bob', 'server'));
-    await render(mac);
+    await render(macSlots);
     let answer!: (response: Response) => void;
     dispatcher.slots.push(new Promise<Response>((resolve) => (answer = resolve)));
     await type(input('slots'), '1');
@@ -2412,17 +2507,18 @@ describe('SettingsPage, the slots of a worker', () => {
     answer(Dispatcher.answer({ error: 'no_right' }, 403));
     await settle(1);
     expect(shown()).not.toContain('You may not limit');
-    await open(mac);
+    await open(macSlots);
 
     expect(shown()).toContain('You may not limit the slots');
   });
 
   it('says that a limit by hand holds beside the schedule, and which number applies', async () => {
     workers(byHand);
-    await render(mac);
+    await render(macSlots);
 
     expect(shown()).toContain('A limit set by hand holds beside the schedule.');
     expect(shown()).toContain('While both hold, the number set by hand applies');
+    await open(mac);
     expect(shown()).toContain('Now: the limit set by hand applies: 0 slots.');
     expect(shown()).toContain(
       `the limit ends on ${at('2026-12-22T12:00:00Z')}; then the schedule counts again.`,
@@ -2438,7 +2534,7 @@ describe('SettingsPage, the slots of a worker', () => {
     });
     await render(mac);
 
-    expect(shown()).toContain('tue 08:00–18:00: 1 slot');
+    expect(main().querySelectorAll('tr.entry')).toHaveLength(1);
     expect(shown()).toContain('Now: an entry of the schedule applies: 1 slot.');
     expect(shown()).toContain(
       `Next: on ${at('2026-12-22T17:00:00Z')} the maximum applies again: 2 slots.`,
@@ -2447,7 +2543,7 @@ describe('SettingsPage, the slots of a worker', () => {
 
   it('marks a silent worker with the time of its last heartbeat', async () => {
     workers({ ...worker('alice', 'mac'), last_seen: '2026-12-22T09:00:00Z' });
-    await render(mac);
+    await render(macSlots);
 
     const state = () => main().querySelector('.heartbeat hx-tag')!;
     expect(state().textContent!.trim()).toBe('Silent');
@@ -2476,7 +2572,7 @@ describe('SettingsPage, the slots of a worker', () => {
       dispatcher.me = { user: 'alice', roles };
       dispatcher.settings = [];
       workers(worker(user, 'mac'));
-      await render(`workers/${user}/mac/schedule`);
+      await render(`workers/${user}/mac/slots`);
 
       if (ofLimit === true) {
         expect(form(`Limit of ${user} / mac`)).not.toBeNull();
@@ -2484,6 +2580,7 @@ describe('SettingsPage, the slots of a worker', () => {
         expect(form(`Limit of ${user} / mac`)).toBeNull();
         expect(shown()).toContain(ofLimit);
       }
+      await open(`workers/${user}/mac/schedule`);
       if (ofSchedule === true) {
         expect(form(`Schedule of ${user} / mac`)).not.toBeNull();
       } else {
@@ -2635,8 +2732,8 @@ describe('SettingsPage, the labels', () => {
 
   it('sets and removes the accept label, from the defaults that were never set', async () => {
     await render('labels');
-    expect(text(main())).toContain('The default: ready');
-    expect(text(main())).toContain('Never changed.');
+    expect(text(main())).toContain('Never changed');
+    expect(text(main())).not.toContain('The default: ready');
     expect(described(input('accept_label'))).toContain('In force: ready (default)');
 
     await type(input('accept_label'), ' go ');
@@ -2659,10 +2756,35 @@ describe('SettingsPage, the labels', () => {
     });
   });
 
+  it('shows a value of its own in the field alone, with the default and who changed it', async () => {
+    dispatcher.settings = [accept('go'), skip(['later'])];
+    await render('labels');
+
+    expect(input('accept_label').value).toBe('go');
+    expect(described(input('accept_label'))).toContain('Overridden, instead of ready (default)');
+    expect(entries(input('skip_labels'))).toEqual(['later']);
+    expect(text(main())).not.toContain('In force');
+    expect(text(main())).toContain('Changed by bob, 1 h ago');
+  });
+
+  it('says which former name of a label still counts', async () => {
+    dispatcher.settings = [accept('agent:auto'), skip(['later', 'partition:plan'])];
+    await render('labels');
+
+    expect(text(acceptForm().parentElement!)).toContain(
+      'Both names count: partition:auto or agent:auto.',
+    );
+    expect(text(skipForm().parentElement!)).toContain(
+      'Both names count: partition:plan or agent:plan.',
+    );
+  });
+
   it('tells no skip label from the default', async () => {
     dispatcher.settings = [skip([])];
     await render('labels');
-    expect(text(main())).toContain('No skip label');
+    expect(text(main())).toContain(
+      'Overridden, instead of interactive, needs-decision, needs-refinement (default).',
+    );
     expect(none().checked).toBe(true);
 
     await toggleNone();
@@ -2687,6 +2809,21 @@ describe('SettingsPage, the labels', () => {
     await submitSkip();
     await press('Change', dialog()!);
     expect(posts().map((p) => p.value)).toEqual([null, [], ['a', 'b'], null]);
+  });
+
+  it('asks before a new version drops an entry that left its field', async () => {
+    dispatcher.settings = [skip(null)];
+    dispatcher.snapshot = { ...dispatcher.snapshot, dispatcher_version: '1.0.0' };
+    await render('labels');
+    const assign = vi.spyOn(TestBed.inject(BROWSER), 'assign');
+    await type(input('skip_labels'), 'later');
+    expect(input('skip_labels').value).toBe('');
+
+    dispatcher.snapshot = { ...dispatcher.snapshot, dispatcher_version: '1.1.0' };
+    await TestBed.inject(Follower).reread();
+    await settle();
+    expect(assign).not.toHaveBeenCalled();
+    expect(text(element.querySelector('app-new-version')!)).toContain('version 1.1.0 now');
   });
 
   it('asks nothing for what is already set, and takes a blank label as the default', async () => {
@@ -2746,11 +2883,14 @@ describe('SettingsPage, the labels', () => {
   it('lists the labels with a fixed name, and says the ready mark is needed', async () => {
     await render('labels');
 
-    expect([...main().querySelectorAll('dt')].map((e) => text(e))).toEqual(
+    const cells = (selector: string) =>
+      [...main().querySelectorAll(`app-fixed-labels ${selector}`)].map((e) => text(e));
+    expect(cells('thead th')).toEqual(['Label', 'What it does']);
+    expect(cells('tbody th')).toEqual(
       expect.arrayContaining(['agent:handover', 'partition:proposal', 'partition:plan']),
     );
-    expect([...main().querySelectorAll('dd')].every((e) => text(e).endsWith('.'))).toBe(true);
-    expect(main().querySelector('dl')!.querySelector('input, button')).toBeNull();
+    expect(cells('tbody td').every((use) => use.endsWith('.'))).toBe(true);
+    expect(main().querySelector('app-fixed-labels table')!.querySelector('input, button')).toBeNull();
     expect(text(main())).toContain(
       'Whatever the accept label is, an issue also needs the ready mark',
     );
@@ -2838,7 +2978,7 @@ describe('SettingsPage, adding and removing workers', () => {
       roles: role === 'operator' ? ['operator'] : [],
     };
 
-    await render(mac);
+    await render(macToken);
 
     expect(tree()).not.toContain('Add a worker');
     expect(text()).not.toContain('Remove worker');
@@ -2849,7 +2989,7 @@ describe('SettingsPage, adding and removing workers', () => {
     await render('workers');
 
     expect(text(main())).toContain('partition starts no process there');
-    await open(mac);
+    await open(macToken);
     expect(text(main())).toContain('partition starts and stops no process there');
   });
 
@@ -2919,7 +3059,7 @@ describe('SettingsPage, adding and removing workers', () => {
   });
 
   it('asks before a new token, and says that the running worker ends', async () => {
-    await render(mac);
+    await render(macToken);
 
     await press('New token', main());
     expect(dialogText()).toContain('The running worker ends at its next request');
@@ -2945,7 +3085,7 @@ describe('SettingsPage, adding and removing workers', () => {
         409,
       ),
     );
-    await render(mac);
+    await render(macToken);
 
     await press('Remove worker', main());
     await press('Remove worker', dialog()!);
@@ -2968,7 +3108,7 @@ describe('SettingsPage, adding and removing workers', () => {
         at: '2026-12-22T09:00:00Z',
       },
     ];
-    await render(mac);
+    await render(macToken);
 
     await press('Remove worker', main());
     expect(dialogText()).toContain('History and figures stay.');
@@ -3020,7 +3160,7 @@ describe('the settings of the workers', () => {
       `input[name="${name}"], textarea[name="${name}"], [name="${name}"] input`,
     )!;
   const notes = () => [...dialog()!.querySelectorAll('.follows')].map((e) => text(e));
-  const start = async (path = mac, more: Partial<ReadWorker> = {}) => {
+  const start = async (path = macSettings, more: Partial<ReadWorker> = {}) => {
     dispatcher.snapshot = state(10, {
       workers: [following(more), { ...worker('bob', 'server'), used: 1 }],
     });
@@ -3043,24 +3183,53 @@ describe('the settings of the workers', () => {
     await start('all-workers');
 
     expect(crumb()).toBe('Workers › All workers');
-    const cells = [...main().querySelectorAll('app-worker-table tbody tr')].map((tr) =>
-      [...tr.children].map((c) => text(c)),
+    const cells = [...main().querySelectorAll('app-worker-table .ag-row')].map((row) =>
+      ['name', 'order', 'slots', 'state', 'heartbeat'].map((field) =>
+        text(row.querySelector(`[col-id="${field}"]`)!),
+      ),
     );
     expect(cells.map((c) => c.slice(0, 4))).toEqual([
-      ['alice / mac', 'Version1.2.3', 'Slots2 slots', 'StateLive idle'],
-      ['bob / server', 'Versionunknown', 'Slots2 slots', 'StateSilent'],
+      ['alice / mac', '1.2.3', '2 slots', 'Live idle'],
+      ['bob / server', 'unknown', '2 slots', 'Silent'],
     ]);
-    const tags = [...main().querySelectorAll('app-worker-table tbody hx-tag')];
+    const tags = [...main().querySelectorAll('app-worker-table .ag-row hx-tag')];
     expect(tags.map((t) => t.querySelector('.hx-tag-icon')!.className)).toEqual([
       expect.stringContaining('pi-circle-fill'),
       expect.stringContaining('pi-exclamation-triangle'),
     ]);
     expect(cells[0][4]).toContain('30 s ago');
-    expect(cells[1][4]).toBe('Last heartbeat never');
+    expect(cells[1][4]).toBe('never');
     expect(input('time_limit', form(all)).value).toBe('1h');
-    expect(text(row('Time limit'))).toContain('Default for all workers: 1h');
+    expect(text(row('Time limit'))).toContain('Default for all workers.');
     expect(text(row('Grace time'))).toContain('In force: 10m, built in');
     expect(row('Shares')).toBeDefined();
+  });
+
+  it('sorts the workers by their numbers, with what is unknown last both ways', async () => {
+    dispatcher.snapshot = state(10, {
+      workers: [
+        { ...worker('alice', 'mac'), version: '1.10.0' },
+        { ...worker('bob', 'server'), version: '' },
+        { ...worker('carol', 'pi'), version: '1.9.0', last_seen: undefined },
+      ],
+    });
+    await render('all-workers');
+    const names = () =>
+      [...main().querySelectorAll('app-worker-table .ag-row [col-id="name"]')].map((e) => text(e));
+    const sort = async (field: string) => {
+      main().querySelector<HTMLButtonElement>(`app-worker-table [data-sort="${field}"]`)!.click();
+      await settle();
+    };
+
+    await sort('order');
+    expect(names()).toEqual(['carol / pi', 'alice / mac', 'bob / server']);
+    await sort('order');
+    expect(names()).toEqual(['alice / mac', 'carol / pi', 'bob / server']);
+    await sort('heartbeat');
+    expect(names().at(-1)).toBe('carol / pi');
+    await sort('heartbeat');
+    expect(names().at(-1)).toBe('carol / pi');
+    expect(main().querySelectorAll('app-worker-table [data-sort]')).toHaveLength(5);
   });
 
   it('shows each setting of a worker with where it comes from', async () => {
@@ -3085,7 +3254,7 @@ describe('the settings of the workers', () => {
   });
 
   it('does not call a refused value in force', async () => {
-    await start(mac, {
+    await start(macSettings, {
       slots: 2,
       refused_settings: [
         { key: 'slots', reason: 'above max_slots of worker.yaml' },
@@ -3094,18 +3263,18 @@ describe('the settings of the workers', () => {
     });
 
     expect(text(row('Maximum of the slots'))).toContain(
-      'Set, but not in force: 3, own value of the worker',
+      'Set, but not in force, own value of the worker',
     );
     expect(text(row('Shares'))).toContain(
-      'Set, but not in force: acme/shop 2, own value of the worker',
+      'Set, but not in force, own value of the worker',
     );
     expect(text(row('Time limit'))).toContain('In force: 1h, from the defaults for all workers');
   });
 
   it('calls nothing of the dispatcher in force for a worker that does not follow it', async () => {
-    await start(mac, { follows_settings: false });
+    await start(macSettings, { follows_settings: false });
 
-    expect(text(row('Maximum of the slots'))).toContain('Set, but not in force: 3');
+    expect(text(row('Maximum of the slots'))).toContain('Set, but not in force');
     expect(text(row('Maximum of the slots'))).toContain('In force: 2 slots, from worker.yaml');
     expect(text(row('Time limit'))).toContain(
       'Set, but not in force: 1h, from the defaults for all workers',
@@ -3146,7 +3315,7 @@ describe('the settings of the workers', () => {
       ...(roles.includes('admin') ? [setting('worker_defaults', { time_limit: '1h' })] : []),
       setting('worker', { grace: '5m' }),
     ];
-    await start(mac, { slots: 2, ...more });
+    await start(macSettings, { slots: 2, ...more });
 
     expect(input('slots').value).toBe('');
     expect(text(row('Maximum of the slots'))).toContain(hint);
@@ -3220,7 +3389,7 @@ describe('the settings of the workers', () => {
   });
 
   it('shows what the worker applies while it differs, and why it refused a setting', async () => {
-    await start(mac, {
+    await start(macSettings, {
       slots: 2,
       refused_settings: [{ key: 'shares', reason: 'their sum is above the slots' }],
     });
@@ -3234,7 +3403,7 @@ describe('the settings of the workers', () => {
   });
 
   it('shows the registered slots beside the reason it refused the number set', async () => {
-    await start(mac, {
+    await start(macSettings, {
       slots: 2,
       refused_settings: [{ key: 'slots', reason: 'above max_slots of worker.yaml' }],
     });
@@ -3245,7 +3414,7 @@ describe('the settings of the workers', () => {
   });
 
   it('says that a refusal is of earlier settings while the latest are not applied', async () => {
-    await start(mac, {
+    await start(macSettings, {
       slots: 2,
       settings_current: false,
       refused_settings: [
@@ -3269,7 +3438,7 @@ describe('the settings of the workers', () => {
   });
 
   it('shows nothing beside a setting the worker applies', async () => {
-    await start(mac, { slots: 3 });
+    await start(macSettings, { slots: 3 });
 
     expect(main().querySelector('app-worker-settings .applied')).toBeNull();
     expect(text(main())).not.toContain('not applied');
@@ -3302,7 +3471,7 @@ describe('the settings of the workers', () => {
   it('names the keys of worker.yaml with a link, on both pages', async () => {
     await start();
 
-    for (const path of [mac, 'all-workers']) {
+    for (const path of [macSettings, 'all-workers']) {
       await open(path);
       const keys = main().querySelector('app-worker-file-keys')!;
       for (const key of ['name', 'tags', 'repositories', 'worktree_dir', 'harnesses', 'inherit']) {
@@ -3407,193 +3576,10 @@ describe('the names of the labels in force', () => {
   });
 });
 
-describe('the page of the prompts', () => {
-  const stored = 'Stored {item}\nsecond';
-  const prompt = (): ReadPrompt => ({
-    role: 'implement',
-    placeholders: ['{item}'],
-    source: 'stored',
-    texts: [{ source: 'stored', text: stored }],
-    otherwise: [{ source: 'default', text: 'Default {item}' }],
-    revision: 7,
-    by: 'bob',
-    at: '2026-12-22T09:00:00Z',
-    versions: [
-      { version: 7, text: stored, by: 'bob', at: '2026-12-22T09:00:00Z' },
-      {
-        version: 3,
-        text: 'Former {item}',
-        by: 'alice',
-        at: '2026-12-21T09:00:00Z',
-      },
-    ],
-  });
-  const area = () => main().querySelector<HTMLTextAreaElement>('textarea[name="prompt"]')!;
-  const open_ = async (mayChange: boolean) => {
-    dispatcher.prompts = {
-      ...dispatcher.prompts,
-      may_change: mayChange,
-      prompts: [prompt()],
-    };
-    await render('prompts');
-    await press('implement', main());
-  };
-
-  beforeEach(() => {
-    fakeBrowser();
-    dispatcher = new Dispatcher();
-    dispatcher.me = { user: 'alice', roles: ['admin'] };
-    dispatcher.settings = [];
-  });
-
-  afterEach(tearDown);
-
-  it('is read-only without the role of its own and names it', async () => {
-    await open_(false);
-
-    expect(crumb()).toBe('General › Prompts');
-    expect(text(main())).toContain('lacks the role partition-prompt-editor');
-    expect(text(main())).toContain('Stored text');
-    expect(text(main())).toContain('Version 7 by bob');
-    const cells = [...main().querySelectorAll('app-prompt-table tbody td')].map(text);
-    expect(cells[0]).toBe('In force Stored text');
-    expect(cells[1]).toMatch(/^Last change bob, /);
-    expect(main().querySelector('textarea, form')).toBeNull();
-    expect(text(main())).not.toContain('Bring back');
-  });
-
-  it('saves a text after the person saw what changes', async () => {
-    await open_(true);
-    area().value = 'New {item}';
-    area().dispatchEvent(new Event('input'));
-    await settle();
-    await press('Save prompt', main());
-
-    expect(posts()).toEqual([]);
-    expect(text(dialog()!)).toContain('Added: New {item}');
-    expect(text(dialog()!)).toContain('Removed: second');
-    await press('Change', dialog()!);
-    expect(posts()).toEqual([{ role: 'implement', revision: 7, text: 'New {item}' }]);
-    expect(text(main())).toContain('Saved.');
-  });
-
-  it('keeps what was typed and says why a text is refused', async () => {
-    await open_(true);
-    dispatcher.promptChanges.push(
-      answered(
-        {
-          error: 'invalid_value',
-          message: 'the prompt of implement lacks {item}',
-        },
-        400,
-      ),
-    );
-    area().value = 'no placeholder';
-    area().dispatchEvent(new Event('input'));
-    await settle();
-    await press('Save prompt', main());
-    await press('Change', dialog()!);
-
-    expect(text(main())).toContain('lacks {item}');
-    expect(area().value).toBe('no placeholder');
-  });
-
-  it('shows a stored text against the built-in one and says that this changed since', async () => {
-    dispatcher.prompts = { ...dispatcher.prompts, prompts: [prompt()] };
-    await render('prompts');
-    const show = async (more: Partial<ReadPrompt>) => {
-      dispatcher.prompts = {
-        ...dispatcher.prompts,
-        prompts: [{ ...prompt(), default: 'Built in {item}\nsecond', ...more }],
-      };
-      await press('implement', main());
-      return text(main().querySelector('app-prompt-built-in')!);
-    };
-
-    const changed = await show({ default_changed: true });
-    expect(changed).toContain('The built-in text changed after this text was stored');
-    expect(changed).toContain('Removed: Built in {item}');
-    expect(changed).toContain('Added: Stored {item}');
-    expect(text(main().querySelector('table')!)).toContain('the built-in text changed since');
-    expect(await show({ default_changed: false })).not.toContain('changed');
-    expect(await show({})).toContain('not known whether that changed since');
-    expect(await show({ default_changed: false, default: stored })).toContain(
-      'The stored text is the built-in one.',
-    );
-    expect(await show({ source: 'default', texts: [], otherwise: undefined })).toBe('');
-  });
-
-  it('lists what the flow adds by its name and changes it like a role', async () => {
-    const plain = { source: 'default' as const, otherwise: undefined, versions: [], revision: 0 };
-    dispatcher.prompts = {
-      ...dispatcher.prompts,
-      may_change: true,
-      prompts: [
-        { ...prompt(), role: 'review' },
-        {
-          ...prompt(),
-          ...plain,
-          role: 'evidence',
-          part: { roles: ['review'], when: 'every session' },
-          placeholders: [],
-          fields: ['evidence', 'met'],
-        },
-        {
-          ...prompt(),
-          ...plain,
-          role: 'conflict',
-          part: { roles: ['fix'], when: 'only a conflict', replaces: 'fix', yields: true },
-        },
-      ],
-    };
-    await render('prompts');
-    const [roles, added] = [...main().querySelectorAll('table')].map(text);
-    expect(roles).not.toContain('evidence');
-    expect(added).toContain('review: every session');
-    expect(added).toContain('The text of fix');
-
-    await press('conflict', main());
-    expect(text(main())).toContain('Used in place of the prompt of fix: only a conflict.');
-    expect(text(main())).toContain('Not used now: fix has a text of its own');
-
-    await press('review', main());
-    const texts = main().querySelector('ul[aria-label="Texts the flow adds to this role"]')!;
-    expect(text(texts)).toContain('evidence');
-    expect(text(texts)).not.toContain('conflict');
-    await press('evidence', texts);
-    expect(text(main())).toContain('Added to the prompt of review: every session.');
-    expect(text(main())).toContain('name these fields of the result');
-    area().value = 'Give "evidence" with "met".';
-    area().dispatchEvent(new Event('input'));
-    await settle();
-    await press('Save prompt', main());
-    await press('Change', dialog()!);
-    expect(posts()).toEqual([
-      { role: 'evidence', revision: 0, text: 'Give "evidence" with "met".' },
-    ]);
-  });
-
-  it('removes the stored text and brings a former version back', async () => {
-    await open_(true);
-    expect(look('Remove stored prompt', main())).toEqual(['danger', 'outlined']);
-    await press('Remove stored prompt', main());
-    expect(text(dialog()!)).toContain('Added: Default {item}');
-    expect(look('Remove stored prompt', dialog()!)).toEqual(['danger']);
-    await press('Remove stored prompt', dialog()!);
-    await press('Bring back version 3', main());
-    await press('Change', dialog()!);
-
-    expect(posts()).toEqual([
-      { role: 'implement', revision: 7, text: null },
-      { role: 'implement', revision: 7, text: 'Former {item}' },
-    ]);
-  });
-});
-
 describe('the models of the workers', () => {
   const harnesses = [{ harness: 'claude', efforts: ['low', 'high'] }];
   const models = () => form('Models of alice / mac');
-  const start = async (more: Partial<ReadWorker> = {}, path = mac) => {
+  const start = async (more: Partial<ReadWorker> = {}, path = macModels) => {
     dispatcher.snapshot = state(10, {
       workers: [
         {
@@ -3738,6 +3724,6 @@ describe('the models of the workers', () => {
     await start({}, 'all-workers');
 
     expect(await options('effort-claude-standard')).toEqual(['low', 'high']);
-    expect(text(form('Models of all workers'))).toContain('Default for all workers: high');
+    expect(text(form('Models of all workers'))).toContain('Default for all workers');
   });
 });

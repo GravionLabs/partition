@@ -21,14 +21,15 @@ The two button rules do not read a bound `[variant]` or `[severity]`. An excepti
 
 | Use                      | Component                                                              | Rule of the app |
 | :----------------------- | :--------------------------------------------------------------------- | :-------------- |
-| A list of items          | `hx-list` with `hx-list-row` ([lists][lists])                          | A row that is an item opens its page. |
-| A table of figures       | `hx-data-table` or `table[hx-table]`, as [lists][lists] decides         | A figure that is not known says so in words, never `0` or an empty cell. |
-| A list a person works through: many rows, to be sorted, filtered and arranged | AG Grid (Community) with `helixGridTheme` of `@gravionlabs/helix-ag-grid` | [Below](#ag-grid-or-hx-data-table). Today the list of items. |
+| A list of items          | `hx-list` with `hx-list-row` ([lists][lists])                          | A row that is an item opens its page. In the control room [an entry is one line](#the-lists-of-the-control-room). |
+| A table of figures       | by default `app-grid` for a list of records; `table[hx-table]` for the values of a chart | A figure that is not known says so in words, never `0` or an empty cell. |
+| A list of records, whatever its length | by default `app-grid` (`web/src/app/grid/`): AG Grid (Community) with `helixGridTheme` of `@gravionlabs/helix-ag-grid` | [Below](#ag-grid-or-another-table). The list of items, the items of a period, the figures per repository, the repositories, the workers and all releases. |
+| A long text with a syntax, such as a prompt | `hx-code-editor` of `@gravionlabs/helix-code`, `hx-diff-view` for what changed | [Below](#an-editor-of-code). |
 | A card                   | `hx-stat-card` for one figure, `hx-card` for grouped content           | A card is not a link as a whole. |
 | A banner                 | `hx-message` ([status][status])                                        | What holds for the whole page stands below its header, across its width: a pause, a lost connection, "Needs you". |
 | A dialog of a write      | `hx-dialog`; without fields, see [confirmations][confirm]              | The header names what is written to. The answer is said on the page in a `role="status"` line ([deviation](#deviations)); an answer that did not come is called unknown, and the state is read anew. |
 | An empty state           | `hx-empty-state` ([empty and error states][states])                    | It stands where the list or table would. |
-| A loading state          | `hx-skeleton`, or `loading` of `hx-data-table` ([UX rules][loading])   | It is for the first read only; a later read keeps what is shown. |
+| A loading state          | `hx-skeleton`, or a line with `role="status"` ([UX rules][loading])    | It is for the first read only; a later read keeps what is shown. |
 | A tag of a state         | `hx-tag` with `severity`, `icon` and `value` ([status][status])        | The icon is not left out. The states are [below](#states). |
 
 [lists]: https://github.com/GravionLabs/helix/blob/main/docs/styleguide/components.md#lists
@@ -37,17 +38,50 @@ The two button rules do not read a bound `[variant]` or `[severity]`. An excepti
 [states]: https://github.com/GravionLabs/helix/blob/main/docs/styleguide/ux-rules.md#empty-and-error-states
 [loading]: https://github.com/GravionLabs/helix/blob/main/docs/styleguide/STYLEGUIDE.md#ux-rules
 
-## AG Grid or hx-data-table
+## The lists of the control room
 
-A table is an AG Grid when it has no bound, such as every item there is, and a person arranges it: rows scroll without pages, and columns are sorted, filtered, made wider and moved. Every other table is an `hx-data-table` or a `table[hx-table]`: a table of figures, a list of bounded length, the items of a period. The grid is loaded with its page alone, never with the frame of the app.
+**Running**, **Next** and **Blocked** stay `hx-list` and do not become an `app-grid`, although they are lists of records: they are short, their order has a meaning, and the page **Items** sorts and filters.
 
-An AG Grid of the app:
+- **Blocked** is one list, grouped by what holds issues up: a row below a blocker stands a step to the right with `└`, three steps at most, and has no line above it. The structure is not told by indentation alone: the row has `aria-level`, and a text for screen readers says what it waits for.
+- Where there is room, an entry is one line in columns that these lists share. A title, repository or reason that does not fit ends in an ellipsis; `title` gives it to the pointer, and the focused row shows it whole.
+- In a narrow window an entry is a block: the title wraps, and the rest follows below.
+- What is changed seldom, such as the priority, is behind a **⋯** button that opens an `hx-menu`. What it says stays visible as a mark.
+- A row under **Needs you** has title and reason below each other, then repository, kind, age and the button that solves it. Its heading says what it holds, also folded.
+
+## AG Grid or another table
+
+No table is forbidden an AG Grid. These are the defaults:
+
+| Table | By default |
+| :--- | :--- |
+| A list of records, whatever its length, also a table of figures with a row per record, such as the figures per repository | an AG Grid |
+| The entries of a form, a short table of fixed text, the values of a chart | a `table[hx-table]` |
+
+A page may choose an AG Grid for any table where a person sorts, filters or compares rows. The grid is loaded with its page alone, never with the frame of the app.
+
+An AG Grid of the app is an `app-grid`. A page gives it its columns and rows, a template for a cell and, where it filters, one for a filter; it holds the sorting and gets the picked row. A page sets no theme, nonce or focus rule itself. The component:
 
 - has `helixGridTheme`, with `browserColorScheme: 'inherit'` so that focus rings follow the dark theme, and the nonce of the response as `styleNonce`;
 - registers only the modules it uses;
-- leaves Tab to the page: `suppressCellFocus`, `suppressHeaderFocus`, `tabIndex` -1, and its own headings and cells keep Tab from the grid. A column is moved with Shift and an arrow and widened with Alt and an arrow on the button that sorts it;
+- leaves Tab to the page: `suppressCellFocus`, `suppressHeaderFocus`, `tabIndex` -1, and its headings and cells keep Tab from the grid. A column is moved with Shift and an arrow and widened with Alt and an arrow on the button that sorts it. Rows that a click alone would open are told to take the focus (`focusableRows`) and are picked by Enter or Space too;
 - has `getRowId` and columns that a new state does not replace, so that the place, the focus and the widths stay;
-- below 60rem of width has one column with the whole row as a block, each value with the name of its column, and its sorting and filters above the grid.
+- below 60rem of its own width has one column with the whole row as a block, each value with the name of its column, and its sorting and filters above the grid;
+- is as high as its rows, unless its page tells it to fill it (`fill`), as the list of items does.
+
+## An editor of code
+
+A text that a person reads or changes as Markdown is in `hx-code-editor`; today that is a prompt (`web/src/app/settings/prompt-editor.ts`). A short text without a syntax stays in a `textarea[hx-input]`.
+
+- The editor is loaded with its page alone (`@defer`), never with the frame of the app, and `HX_CODE_LANGUAGES` names only the languages the page needs.
+- It gets the nonce of the response by `EditorView.cspNonce` in its `extensions`. `hx-diff-view` takes none: it uses the styles of the editor that was there before it, so a page with a difference alone needs an editor first.
+- Its lines wrap, also those of a difference, and Tab leaves it: no key binding indents with Tab.
+- What is wrong with the text is said below the editor, in words. A mark in the text has a border or a weight, not a color alone.
+- A difference has `layout="auto"`: side by side, or one column where there is little room. The lines that did not change are folded, and a button below shows them.
+
+## Settings
+
+- A value in force stands once, in its field: no row beside the form repeats it. An empty field with a default says it as the inherited value, and only what a field cannot show, such as a former name of a label that still counts, stands as text.
+- The last change of a setting is one muted line, such as **Changed by owner, 12 h ago** or **Never changed** (`app-last-change`). The pages **Cost limit** and **Labels** and the page of a worker follow these two rules.
 
 ## Deviations
 
@@ -68,6 +102,8 @@ A state is an `hx-tag`. Its color is the `severity`, its icon a class of PrimeIc
 | Paused    | `warn`             | `pi pi-pause`       | Paused    |
 | Done      | `success`          | `pi pi-check`       | Done      |
 | Dropped   | `secondary`        | `pi pi-stop-circle` | Dropped   |
+
+The cards of the board use the states Running, Needs you, Paused and Waiting of this table, the first of these that applies ([web-app.md](web-app-control-room.md#the-board)).
 
 A task that failed has the tag "Failed" of the outcome of a session.
 
@@ -134,7 +170,7 @@ The line on what runs has no color: no value is judged without a target.
 
 ### Step of an item
 
-The rows under **Running** and **Waiting** of the control room have the tag of the step of their item. The text is the name of the step with a capital first letter. All are `secondary`: a step is neither good nor bad.
+The rows under **Running**, **Next** and **Blocked** of the control room have the tag of the step of their item. The text is the name of the step with a capital first letter. All are `secondary`: a step is neither good nor bad.
 
 | Step        | Color (`severity`) | Icon                | Text                 |
 | :---------- | :----------------- | :------------------ | :------------------- |
@@ -175,7 +211,7 @@ The color is that of the kind, so it means the same in every flow. Green, red an
 
 A figure has the same name on every page, the one of the [glossary](../GLOSSARY.md#lead-time): **Lead time**, **Wait time**, **Delivery time**, **First-pass rate**, **Review rounds**, **Escaped faults**, **Cost per item**.
 
-Figures first, explanations on demand: a card of the dashboard shows name, help button, value, change, small chart and the link to its items. What it counts and divides by, reasons, kinds and parts of a figure stand behind the one switch **Details** in the header of the page, off at first and kept in the browser; one switch for all cards, as who wants the reasons wants to compare them. What a reader must not miss stays on the card: a cost that is a lower bound says **Lower bound**.
+Figures first, explanations on demand: a card of the dashboard shows name, help button, value, change, small chart and the link to its items. A card of a time has two values: the large one, named **Today** under it, and below that the median of the period, named by its length (**7 days**); its change compares the two, and the change of the period against the days before is a detail. What it counts and divides by, reasons, kinds and parts of a figure stand behind the one switch **Details** in the header of the page, off at first and kept in the browser; one switch for all cards, as who wants the reasons wants to compare them. What a reader must not miss stays on the card: a cost that is a lower bound says **Lower bound**.
 
 A small chart of a card has the color of muted text (`--h-text-muted-color`); the accent color is left to links and controls.
 
@@ -183,9 +219,9 @@ Each figure of **Today** and of the cards of the dashboard has a help button bes
 
 Color judges a change or a target, never a value alone. A value keeps the color of the text.
 
-- **A change** against the period before: the arrow and the word are green for **Better** (`--h-tag-success-color`) and red for **Worse** (`--h-tag-danger-color`), the colors of the trend of `hx-stat-card`. That trend is not used: its color follows the direction, not whether it is good.
+- **A change** against the period before, or of today against the period: the arrow and the word are green for **Better** (`--h-tag-success-color`) and red for **Worse** (`--h-tag-danger-color`), the colors of the trend of `hx-stat-card`. That trend is not used: its color follows the direction, not whether it is good.
 - A change has **no color** when it is less than 10 % of the value before (**Little change**; never from 0), without a comparison, and for figures that depend on how much work there was: merged items, the number of releases and the known cost.
-- **Too few items:** when one of the two periods has fewer than 10 merged items (those merged by hand count), a change has no **Better**, **Worse** or **Changed**, no arrow and no color. It reads **Too few items to compare** with both values. Equal values, **Little change** and the sentences for a period without data come first.
+- **Too few items:** when one of the two periods (or today) has fewer than 10 merged items (those merged by hand count), a change has no **Better**, **Worse** or **Changed**, no arrow and no color. It reads **Too few items to compare** with both values (of today against the period without them, as the card shows both). Equal values, **Little change** and the sentences for a period without data come first.
 - **A target** has an `hx-tag` with icon and text: **Met** is `success`, **Missed** is `danger`, every other result is `secondary`.
 - Charts and the table per repository have no such color.
 
@@ -254,7 +290,7 @@ The frame is `hx-web-layout` of Helix, with its colors, spacing and headings; a 
 - A filter of the page is in `hxPageActions` of the header, in a `div` with the class `page-actions` together with the actions, or in the heading of the column it filters. Several are side by side, each an `app-filter-select`; on a narrow page each has a line, with labels and selects aligned.
 - A page is named once: its header is the one heading with its name, and the top bar has no title. The breadcrumb of the top bar says where the page stands, not what it is called: its last entry may be the word of the title.
 - A table with pages is at most as high as the window: its rows scroll within it, between its headings and its page buttons. On a narrow page, where a row is a block, the page scrolls.
-- An AG Grid takes the height the window leaves it, and at least 24rem: its rows scroll within it.
+- An AG Grid that is the content of its page (`fill`) takes the height the window leaves it, and at least 24rem: its rows scroll within it. Every other AG Grid is as high as its rows, and the page scrolls.
 
 ## A page with a panel
 
@@ -265,13 +301,23 @@ A drawing with properties, such as the page of a flow, has the drawing on the le
 - The panel shows lists (`hx-list`) or the properties of one row. What is open is in the address. The focus goes to the heading of the properties, and back to the row, which is marked.
 - Below 640 px the panel stands below the drawing, and the page scrolls.
 
+A panel can be resized when what it holds is read at length, such as prose, and not only picked from: the edge is then an `hx-splitter` with a name, with a least width for the panel and for the drawing. The tab **Flow** of the page of an item is such a page: its panel is the timeline. It is closed at first, the browser keeps whether it is open and its width, and below 1024 px there is none, as the tab **Timeline** has the same.
+
+## A list with its text beside it
+
+A page with a list of texts, such as **Prompts** of the settings, has the list on the left and the picked text on its right, with a border between them. It takes the height that is left of the window, and the list scrolls by itself.
+
+- An entry is an `hx-list-row` that links to the address of its text, with `aria-current="page"` for the picked one. The first is picked when the address names none.
+- The mark of an entry is a `secondary` tag with an icon.
+- Where the page has no room for both, the list comes first and the picked text takes its place, with a way back above its heading. The focus goes to that heading, and back to the entry.
+
 ## Several subjects on a page
 
-A page of the settings with one form per subject, such as per policy or kind of task, has a tab of `hx-tabs` for each, as the page of a repository has for its groups. The address names the tab, so that a link, the back button and a reload show it, and a name that is not there shows the first. The tabs wrap; scroll buttons would cover one. With one subject alone its title stands there without tabs. While something is typed, another tab asks first.
+A page of the settings with one form per subject, such as per policy or kind of task, has a tab of `hx-tabs` for each, as the page of a repository has for its groups and the page of a worker for its parts. The address names the tab, so that a link, the back button and a reload show it, and a name that is not there shows the first. The tabs wrap; scroll buttons would cover one. With one subject alone its title stands there without tabs. While something is typed, another tab asks first.
 
 ## Forms in two columns
 
-The fields of a group of a wide form stand in two columns, and in one below 640 px, by `columnStyles` of `web/src/app/settings/form-columns.ts`: `columns` on the container and one cell per field, with its label, hint, value in force, who set it and its error. Tab follows the order of reading. No page writes its own columns. The button that saves a form longer than the window stays at the lower edge (`position: sticky`), and a focused field scrolls clear of it.
+The fields of a group of a wide form stand in two columns, and in one below 640 px, by `columnStyles` of `web/src/app/settings/form-columns.ts`: `columns` on the container and one cell per field, with its label, hint, value in force, who set it and its error. Tab follows the order of reading. A table of entries, a field with a long text and what holds for the whole group take the whole width, with `wide` on their cell. No page writes its own columns. The button that saves a form longer than the window stays at the lower edge (`position: sticky`), and a focused field scrolls clear of it.
 
 ## A page at 400 px
 

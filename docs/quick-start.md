@@ -132,4 +132,4 @@ The first delivery needs none of this. The binary of a release holds the app.
   partition user link alice <id>
   ```
 
-  Expect `Linked account <id> to user alice.`, then the control room open in your browser. Details: [open the app](web-setup.md#open-the-app), [the control room](web-app.md#the-control-room).
+  Expect `Linked account <id> to user alice.`, then the control room open in your browser. Details: [open the app](web-setup.md#open-the-app), [the control room](web-app-control-room.md#the-control-room).

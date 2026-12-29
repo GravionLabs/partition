@@ -527,7 +527,7 @@ A result on a lease that no longer holds (an old fencing token, a released or ex
 
 | Shape | Fields |
 | :-- | :-- |
-| `pull_request` | `number`, `head_commit`, optional [`conflict_files`](#files-that-conflicted) |
+| `pull_request` | `number`, `head_commit`, optional [`conflict_files`](#files-that-conflicted); or [`blocked`](#a-session-that-cannot-deliver) without `number` and `head_commit` |
 | `verdict` | `verdict` (`approve` or `changes`), `commit` (the reviewed commit), `findings` (each `text`, optional `path`, `line` and [`kind`](#kind-of-a-finding)), optional [`evidence`](#evidence), [`notes`](#notes-of-a-review), [`items` and `main_path`](#what-an-acceptance-tried), [`faults`](#faults-of-a-repair-session), [`repair_issue` and `red_cause`](#the-repair-of-a-red-base) |
 | `commits` | `branch`, `head_commit`, optional [`conflict_files`](#files-that-conflicted) |
 | `report` | `entries`, at most 3 and possibly none; each `kind` (`fault` or `improvement`), `subject` (200 characters), `events` (1 to 50 positions of the log, each once), `figure` (100), `direction` (`up` or `down`), `size` (100), `text` (1000) |
@@ -566,6 +566,23 @@ A result on a lease that no longer holds (an old fencing token, a released or ex
 `text_sha256` is the SHA-256 of the title, a line feed and the body, with LF line endings. The protocol version stays 1: a worker of an earlier version ends such a session as `failed`.
 
 `refine_answers` is the result of the task that works [the answers](flow.md#answers-in-the-collecting-issue) of a person into the texts of a refine run. It refuses any field it does not name ([`result-refine_answers.schema.json`](../schema/protocol/result-refine_answers.schema.json)). Beyond the schema, the texts are held to the rules of a `refinement`, each time with the name of the field, and no question or issue is named twice. The dispatcher also holds it to what the task was given: an entry for every open question, the text of every issue with an answered one, and no other issue than those of the run that have an answered question or are named in an answer.
+
+### A session that cannot deliver
+
+`blocked`, in the shape `pull_request`, says why the session cannot deliver: a text of 1 to 2000 characters that is not only white space. It stands instead of `number` and `head_commit`; a result with both, or with neither, is refused. The `outcome` is `succeeded`, since a `failed` session is run again. An implement session of `default` is told [when to give it](flow.md#a-session-that-cannot-deliver); the other flows take it as a result without a pull request.
+
+The answer is additive, and the protocol version stays 1. A worker of an earlier version refuses it and reports the session as `failed`. A dispatcher of an earlier version refuses it with status 400, and the item goes on once the lease has run out, as after any lost lease; so the dispatcher is [updated first](updating.md#update).
+
+```json result.request pull_request
+{
+  "protocol_version": 1,
+  "lease_id": "lease-32",
+  "fencing_token": 32,
+  "outcome": "succeeded",
+  "result": { "blocked": "The issue needs version 2 of the package acme-flow, and npm has only version 1. Publish it, then give the item back." },
+  "summary": "Nothing was changed."
+}
+```
 
 ### Files that conflicted
 
@@ -639,7 +656,7 @@ What a display reads, decided in the amendment [Read side of ADR 0004](adr/0004-
 
 The [take-over](read.md#take-an-item-over) of a signed-in person, `POST /v1/take-over` on the web listener only, has [`take-over.schema.json`](../schema/protocol/take-over.schema.json) and [`take-over-response.schema.json`](../schema/protocol/take-over-response.schema.json).
 
-The writes of a signed-in person on [pauses, the slots of a worker and handed-over items](read.md#pause-slots-and-giving-back), `POST /v1/pause`, `/v1/unpause`, `/v1/slots` and `/v1/give-back`, are on the web listener only. The shapes are [`pause.schema.json`](../schema/protocol/pause.schema.json), [`unpause.schema.json`](../schema/protocol/unpause.schema.json), [`pause-response.schema.json`](../schema/protocol/pause-response.schema.json), [`slots.schema.json`](../schema/protocol/slots.schema.json), [`slots-response.schema.json`](../schema/protocol/slots-response.schema.json), [`give-back.schema.json`](../schema/protocol/give-back.schema.json) and [`give-back-response.schema.json`](../schema/protocol/give-back-response.schema.json). To [dismiss a failed task](read.md#dismiss-a-failed-task), `POST /v1/dismiss-task`, has [`dismiss-task.schema.json`](../schema/protocol/dismiss-task.schema.json) and [`dismiss-task-response.schema.json`](../schema/protocol/dismiss-task-response.schema.json). To [start the update of the workers](read.md#start-the-update-of-the-workers), `POST /v1/update-workers`, has [`update-workers.schema.json`](../schema/protocol/update-workers.schema.json) and [`update-workers-response.schema.json`](../schema/protocol/update-workers-response.schema.json). That of the [priority of an issue](read.md#priority-of-an-issue), `POST /v1/priority`, has [`priority.schema.json`](../schema/protocol/priority.schema.json) and [`priority-response.schema.json`](../schema/protocol/priority-response.schema.json).
+The writes of a signed-in person on [pauses, the slots of a worker and handed-over items](read.md#pause-slots-and-giving-back), `POST /v1/pause`, `/v1/unpause`, `/v1/slots` and `/v1/give-back`, are on the web listener only. The shapes are [`pause.schema.json`](../schema/protocol/pause.schema.json), [`unpause.schema.json`](../schema/protocol/unpause.schema.json), [`pause-response.schema.json`](../schema/protocol/pause-response.schema.json), [`slots.schema.json`](../schema/protocol/slots.schema.json), [`slots-response.schema.json`](../schema/protocol/slots-response.schema.json), [`give-back.schema.json`](../schema/protocol/give-back.schema.json) and [`give-back-response.schema.json`](../schema/protocol/give-back-response.schema.json). To [dismiss a failed task](read.md#dismiss-a-failed-task), `POST /v1/dismiss-task`, has [`dismiss-task.schema.json`](../schema/protocol/dismiss-task.schema.json) and [`dismiss-task-response.schema.json`](../schema/protocol/dismiss-task-response.schema.json). To [start the update of the workers](read.md#start-the-update-of-the-workers), `POST /v1/update-workers`, has [`update-workers.schema.json`](../schema/protocol/update-workers.schema.json) and [`update-workers-response.schema.json`](../schema/protocol/update-workers-response.schema.json). To [start the update of partition](read.md#start-the-update-of-partition), `POST /v1/update-partition`, has [`update-partition.schema.json`](../schema/protocol/update-partition.schema.json) and [`update-partition-response.schema.json`](../schema/protocol/update-partition-response.schema.json). That of the [priority of an issue](read.md#priority-of-an-issue), `POST /v1/priority`, has [`priority.schema.json`](../schema/protocol/priority.schema.json) and [`priority-response.schema.json`](../schema/protocol/priority-response.schema.json).
 
 The writes on an issue that is no item, to [hand it over](read.md#hand-an-issue-over), are on the web listener only: `POST /v1/ready` has [`ready.schema.json`](../schema/protocol/ready.schema.json) and [`ready-response.schema.json`](../schema/protocol/ready-response.schema.json), `POST /v1/refine` [`refine.schema.json`](../schema/protocol/refine.schema.json) and [`refine-response.schema.json`](../schema/protocol/refine-response.schema.json). A refusal is `{"error":"<code>"}` with the [code](read.md#hand-an-issue-over).
 

@@ -21,7 +21,8 @@
 #        verify.sh --changed --light [<base>]
 #                                       the light check of a pull request that goes by
 #                                       the merge train: what --pull selects, without a
-#                                       database, containers and the race detector; what it leaves
+#                                       database, containers, the race detector and the
+#                                       slow tests changed-paths.json names; what it leaves
 #                                       out is left to the train, and it says what. In
 #                                       doubt everything runs, as without --light
 #        verify.sh --part <part> [...]  one part of any of these: dispatcher
@@ -38,6 +39,8 @@
 #        verify.sh [--part <part>] --plan <file>
 #                                       what the selection in <file> names, so that the
 #                                       parts of one run in CI share one selection
+#        verify.sh --vulnerabilities    govulncheck alone: what CI runs for a release
+#                                       whose tree was tested before
 # One run at a time on a machine: after the selection, and before the first
 # install, lint, build or test, a run waits for the turn of the gate (scripts/turn),
 # says for whom and then goes on by itself. PARTITION_GATE_TURN_FILE names another
@@ -51,12 +54,17 @@ parts=(dispatcher flow cmd containers rest)
 usage() {
 	echo "usage: verify.sh [--part $(IFS='|' && echo "${parts[*]}")] [--changed [--local | --pull | --light] [<base>] | --plan <file>]" >&2
 	echo "       verify.sh --parts <file> --changed [--pull | --light] [<base>]" >&2
+	echo "       verify.sh --vulnerabilities" >&2
 	exit 2
 }
-changed=0 base='' narrower=() part='' parts_to='' plan_from=''
+changed=0 base='' narrower=() part='' parts_to='' plan_from='' vulnerabilities=0
 # For those who wait for the turn of this run.
 arguments=$*
-if [[ "${1:-}" == --part ]]; then
+if [[ "${1:-}" == --vulnerabilities ]]; then
+	[[ $# -eq 1 ]] || usage
+	vulnerabilities=1
+	shift
+elif [[ "${1:-}" == --part ]]; then
 	# A name that is not known would run nothing and pass.
 	for known in "${parts[@]}"; do
 		if [[ "${2:-}" == "$known" ]]; then part=$known; fi
@@ -87,7 +95,7 @@ fi
 cd "$(dirname "$0")/.."
 
 everything() {
-	all=1 light=0 web=all site=1 packages=(./...) only=()
+	all=1 light=0 web=all site=1 packages=(./...) only=() skip=()
 }
 everything
 if ((changed)); then
@@ -99,7 +107,7 @@ if ((changed)); then
 	fi
 	# Anything but a clear "all=0", and a line that is not known, mean everything.
 	if [[ $'\n'"$plan"$'\n' == *$'\nall=0\n'* ]]; then
-		all=0 web=none packages=() only=() unknown=''
+		all=0 web=none packages=() only=() skip=() unknown=''
 		while IFS= read -r line; do
 			value=${line#*=}
 			case $line in
@@ -109,9 +117,12 @@ if ((changed)); then
 			site=0 | site=1) site=$value ;;
 			package=?*) packages+=("$value") ;;
 			only=?*=?*) only+=("$value") ;;
+			skip=?*=?*) skip+=("$value") ;;
 			*) unknown=$line ;;
 			esac
 		done <<<"$plan"
+		# Only the light check leaves a test out.
+		if ((!light && ${#skip[@]})); then unknown="skip=${skip[0]}"; fi
 		if [[ -n "$unknown" ]]; then
 			echo "verify: the selection says \"$unknown\", which is not known" >&2
 			everything
@@ -201,80 +212,155 @@ turn=${PARTITION_GATE_TURN_FILE:-/tmp/partition-gate.lock}
 exec 8<"$turn"
 go run ./scripts/turn -gate "$turn" "verify.sh${arguments:+ $arguments}, process $$ in $PWD" <&8
 
-# The web app first: the Go tests then run with the app embedded.
-if [[ "$web" != none ]]; then
-	if command -v node >/dev/null 2>&1 && command -v npm >/dev/null 2>&1; then
-		if [[ "$web" == build ]]; then
-			(cd web && npm ci && npm run build)
-		else
-			(cd web && npm ci && npm run lint && npm test && npm run build)
-		fi
-	else
-		echo "verify: Node.js is not available; the web app in web/ is not built, linted or tested"
+has_node() {
+	command -v node >/dev/null 2>&1 && command -v npm >/dev/null 2>&1
+}
+# A known vulnerability the code reaches stops a release. -show verbose also prints
+# those the code does not reach; they do not fail it. It ends with 3 for a reached one.
+check_vulnerabilities() {
+	local status=0 report
+	report=$(go tool -modfile=tools/go.mod govulncheck -show verbose ./... 2>&1) || status=$?
+	printf '%s\n' "$report"
+	if ((status == 3)); then
+		echo "verify: govulncheck: the code reaches a known vulnerability (above)" >&2
+		exit 1
+	elif ((status != 0)); then
+		case $report in
+		*'fetching vulnerabilities'* | *'creating client'*)
+			echo "verify: govulncheck could not load its vulnerability database, so the module is not checked" >&2
+			;;
+		*) echo "verify: govulncheck failed with status $status, so the module is not checked" >&2 ;;
+		esac
+		exit 1
 	fi
+}
+if ((vulnerabilities)); then
+	check_vulnerabilities
+	exit 0
 fi
 
 # The public site: its tests, and the build, which fails on a dead link or a missing
-# picture. A plan without a word on the site leaves it in.
-if [[ "$site" != 0 ]]; then
-	if command -v node >/dev/null 2>&1 && command -v npm >/dev/null 2>&1; then
-		(cd site && npm ci && npm test && npm run build)
-	else
-		echo "verify: Node.js is not available; the site in site/ is not built or tested"
-	fi
-fi
-
-if [[ -z "$part" || "$part" == rest ]]; then
-	# The files of the repository only: npm packages may hold Go files.
-	unformatted=$(git ls-files -z --cached --others --exclude-standard '*.go' | xargs -0 gofmt -l)
+# picture.
+check_site() {
+	(cd site && npm ci && npm test && npm run build)
+}
+# The files of the repository only: npm packages may hold Go files.
+check_format() {
+	local unformatted
+	unformatted=$(git ls-files -z --cached --others --exclude-standard '*.go' | xargs -0 gofmt -l) || return 1
 	if [[ -n "$unformatted" ]]; then
 		echo "gofmt: these files are not formatted:" >&2
 		echo "$unformatted" >&2
-		exit 1
+		return 1
 	fi
-	go vet ./...
+}
+
+# The whole light check runs on one machine. What mostly waits runs beside the rest,
+# but nothing beside the tests of the web app: they have 5 seconds each, and four
+# processors that also compile Go make them fail.
+# beside_this starts a command under a name, and finish waits for all of them, prints
+# what each said and sets failed when one failed. A failure ends nothing early: one run
+# shows every finding.
+failed=0 logs='' started=() pids=()
+beside_this() {
+	local name=$1
+	shift
+	[[ -n "$logs" ]] || { logs=$(mktemp -d "${TMPDIR:-/tmp}/verify.XXXXXX") && trap 'rm -rf "$logs"' EXIT; }
+	(
+		begun=$SECONDS status=0
+		"$@" || status=$?
+		echo "verify: $name took $((SECONDS - begun)) s"
+		exit "$status"
+	) >"$logs/${#pids[@]}" 2>&1 &
+	pids+=("$!") started+=("$name")
+}
+# finish also runs the lint and tests of the web app in the end, once.
+finish() {
+	local i status
+	for i in ${pids[@]+"${!pids[@]}"}; do
+		status=0
+		wait "${pids[$i]}" || status=$?
+		echo "verify: ${started[$i]}, which ran beside the rest:"
+		cat "$logs/$i"
+		if ((status)); then
+			echo "verify: ${started[$i]} failed" >&2
+			failed=1
+		fi
+	done
+	pids=() started=()
+	if ((at_once)) && [[ "$web" == all ]]; then
+		(cd web && npm run lint && npm test) || failed=1
+	fi
+}
+at_once=0
+if ((light)) && [[ -z "$part" ]]; then at_once=1; fi
+
+if [[ "$web$site" != none0 ]] && ! has_node; then
+	[[ "$web" == none ]] || echo "verify: Node.js is not available; the web app in web/ is not built, linted or tested"
+	[[ "$site" == 0 ]] || echo "verify: Node.js is not available; the site in site/ is not built or tested"
+	web=none site=0
+fi
+if ((at_once)); then
+	[[ "$site" == 0 ]] || beside_this 'the site' check_site
+	if [[ "$web" != none ]]; then
+		# The app before all Go, which embeds it; its lint and tests come last.
+		(cd web && npm ci && npm run build) || failed=1
+	fi
+	check_format || failed=1
+	go vet ./... || failed=1
 	# Nothing else in the light check links the binaries.
+	go build ./... || failed=1
+	# Tests of docs/ read the folder the site is built in.
+	[[ "$site" == 0 ]] || wait "${pids[0]}" || failed=1
+	beside_this 'the linter' go run ./scripts/lint
+else
+	# The web app first: the Go tests then run with the app embedded.
+	case $web in
+	build) (cd web && npm ci && npm run build) ;;
+	all) (cd web && npm ci && npm run lint && npm test && npm run build) ;;
+	esac
+	# A plan without a word on the site leaves it in.
+	[[ "$site" == 0 ]] || check_site
+fi
+
+if ((!at_once)) && [[ -z "$part" || "$part" == rest ]]; then
+	check_format || exit 1
+	go vet ./...
 	((!light)) || go build ./...
 	# What vet does not report, with a baseline that only shrinks (docs/gate.md).
 	go run ./scripts/lint
-	# A known vulnerability the code reaches stops a release. Only with everything selected,
-	# as one can appear without any change. -show verbose also prints those the code does
-	# not reach; they do not fail it. It ends with 3 for a reached one.
-	if ((all)); then
-		status=0
-		report=$(go tool -modfile=tools/go.mod govulncheck -show verbose ./... 2>&1) || status=$?
-		printf '%s\n' "$report"
-		if ((status == 3)); then
-			echo "verify: govulncheck: the code reaches a known vulnerability (above)" >&2
-			exit 1
-		elif ((status != 0)); then
-			case $report in
-			*'fetching vulnerabilities'* | *'creating client'*)
-				echo "verify: govulncheck could not load its vulnerability database, so the module is not checked" >&2
-				;;
-			*) echo "verify: govulncheck failed with status $status, so the module is not checked" >&2 ;;
-			esac
-			exit 1
-		fi
-	fi
+	# Only with everything selected, as a vulnerability can appear without any change.
+	((!all)) || check_vulnerabilities
 fi
 
 listed=''
 if [[ ${#packages[@]} -gt 0 ]]; then
 	listed=$(go list "${packages[@]}")
 fi
-beside=() alone=()
+# The entry of a package of which the light check leaves some tests to the train.
+skip_of() {
+	local entry folder
+	for entry in ${skip[@]+"${skip[@]}"}; do
+		folder=${entry%%=*}
+		if [[ "$1" == */partition/"${folder#./}" ]]; then echo "${entry#*=}"; fi
+	done
+}
+# The tests of internal/worker mostly wait, for longer than all others take. The whole
+# light check starts them first and beside the rest.
+beside=() alone=() thinned=() waiting=()
 while IFS= read -r package; do
 	[[ -z "$package" ]] || in_part "$package" || continue
 	case $package in
 	'') ;;
 	*/partition/deploy | */partition/scripts) alone+=("$package") ;;
-	*) beside+=("$package") ;;
+	*/partition/internal/worker) if ((at_once)); then waiting+=("$package"); else beside+=("$package"); fi ;;
+	*) if [[ -n "$(skip_of "$package")" ]]; then thinned+=("$package"); else beside+=("$package"); fi ;;
 	esac
 done <<<"$listed"
-if [[ ${#beside[@]} -eq 0 && ${#alone[@]} -eq 0 && ${#only[@]} -eq 0 ]]; then
+if [[ ${#beside[@]} -eq 0 && ${#thinned[@]} -eq 0 && ${#waiting[@]} -eq 0 && ${#alone[@]} -eq 0 && ${#only[@]} -eq 0 ]]; then
 	echo "verify: no Go test runs for this change"
-	exit 0
+	finish
+	exit "$failed"
 fi
 
 unset PARTITION_TEST_DATABASE_URL
@@ -283,6 +369,9 @@ if ((light)); then
 	race=()
 	echo "verify: the light check starts no database and no containers: tests that need one are skipped and left to the merge train"
 	echo "verify: the light check runs the Go tests without the race detector, which the merge train uses"
+	for package in ${thinned[@]+"${thinned[@]}"}; do
+		echo "verify: the light check leaves these tests of $package to the merge train: $(skip_of "$package")"
+	done
 elif docker info >/dev/null 2>&1 && docker compose version >/dev/null 2>&1; then
 	# A run that was killed did not remove its containers (docs/gate.md).
 	go run ./scripts/leftovers || echo "verify: could not remove what stopped test runs left behind" >&2
@@ -307,9 +396,22 @@ fi
 #
 # The heavy tests of deploy take turns with those of other runs on the machine
 # (docs/gate.md), and the wait counts against its time limit.
-failed=0
+# go vet ran for every package before.
+vetted=()
+if ((at_once)); then vetted=(-vet=off); fi
+for package in ${waiting[@]+"${waiting[@]}"}; do
+	beside_this "the tests of $package" go test "${vetted[@]}" -timeout 30m "$package"
+done
+for package in ${thinned[@]+"${thinned[@]}"}; do
+	thin=(go test ${race[@]+"${race[@]}"} ${vetted[@]+"${vetted[@]}"} -timeout 30m -skip "$(skip_of "$package")" "$package")
+	if ((at_once)); then
+		beside_this "the tests of $package" "${thin[@]}"
+	else
+		"${thin[@]}" || failed=1
+	fi
+done
 if [[ ${#beside[@]} -gt 0 ]]; then
-	go test ${race[@]+"${race[@]}"} -timeout 30m "${beside[@]}" || failed=1
+	go test ${race[@]+"${race[@]}"} ${vetted[@]+"${vetted[@]}"} -timeout 30m "${beside[@]}" || failed=1
 fi
 # The packages of which only some tests run, one after the other, so that those
 # with containers are alone here too.
@@ -321,4 +423,5 @@ done
 if [[ ${#alone[@]} -gt 0 ]]; then
 	go test ${race[@]+"${race[@]}"} -timeout 60m -p 1 "${alone[@]}" || failed=1
 fi
+finish
 exit "$failed"

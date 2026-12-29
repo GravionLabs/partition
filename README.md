@@ -48,21 +48,18 @@ partition delivers its own repository, and the aim is a loop: what goes wrong or
 
 ```mermaid
 flowchart TD
-  O["Observe<br/>a session, started by a person with partition task start observe"]
-  I{{"Issue<br/>proposed by partition or written by a person, marked as ready by a person"}}
-  A["Ready mark within limits<br/>planned (#226, #297)"]
+  O["Observe<br/>a session, started by a person or on a rhythm"]
+  I{{"Issue<br/>proposed by partition or written by a person, marked as ready by a person;<br/>partition releases the repair of a red base, where switched on"}}
   D["Delivery<br/>implement, review, fix, merge"]
-  F["Learn from findings<br/>a session, started by a person with partition task start learn"]
+  F["Learn from findings<br/>a session, started by a person or on a rhythm"]
   L["Accepted lessons reach later sessions<br/>planned (#153)"]
   C["Candidate and test<br/>workflows build, a session tries"]
   R{{"Release<br/>a person approves, partition merges"}}
-  N{{"Installation<br/>a person, on each machine"}}
+  N{{"Installation<br/>a person starts the update"}}
   M["Compare the figures<br/>a person runs the report"]
 
   O -- "proposals" --> I
   I --> D
-  I -.-> A
-  A -.-> D
   D -- "review findings" --> F
   F -- "proposals" --> I
   F -.-> L
@@ -76,10 +73,10 @@ flowchart TD
   M --> O
 
   classDef planned stroke-dasharray: 5 5
-  class A,L planned
+  class L planned
 ```
 
-Today partition proposes, and a person marks every issue as ready. [The overview](https://gravionlabs.github.io/partition/overview#how-partition-develops-itself) says who does what, and [what partition has delivered so far](https://gravionlabs.github.io/partition/#partition-builds-itself) has the figures.
+Today partition proposes, and a person marks every issue as ready, but for the repair of a red base where a repository has partition release it. [The overview](https://gravionlabs.github.io/partition/overview#how-partition-develops-itself) says who does what, and [what partition has delivered so far](https://gravionlabs.github.io/partition/#partition-builds-itself) has the figures.
 
 ## License
 
@@ -97,9 +94,9 @@ partition is young: started by a person, by hand or as services of their account
 
 | | |
 | :-- | :-- |
-| Works | Dispatcher, event log and leases, headless worker for Claude Code, the default flow with review, fix, repair and merge, a second flow that only opens a pull request and the `report` flow, tasks, releases, the web app, sign-in, the MCP server, notifications, update and restart, services, the image of the dispatcher, pause, priority, slot limits, schedules, the cost limit, flows and policies from `partition.yaml`, `partition status`, `partition report`, `partition issue ready`, shares of the slots of a worker, new issues ordered by the files their `Touches:` line names, log lines to Seq, release binaries for Linux and macOS |
+| Works | Dispatcher, event log and leases, headless worker for Claude Code, the default flow with review, fix, repair and merge, the merge train, a second flow that only opens a pull request and the `report` flow, tasks, releases, the web app, sign-in, the MCP server, notifications, update and restart, services, the image of the dispatcher, pause, priority, slot limits, schedules, the cost limit, flows and policies from `partition.yaml`, `partition status`, `partition report`, `partition issue ready`, shares of the slots of a worker, new issues ordered by the files their `Touches:` line names, log lines to Seq, release binaries for Linux and macOS |
 | Shown so far | On 2026-12-22 two machines merged 79 items in one day without a double take ([research log](docs/research-log.md)) |
-| Still open | [What is not built yet](docs/running.md#not-built-yet), also the measurements and the use by a second person |
+| Still open | [What is not built yet](docs/running.md#not-built-yet) |
 | Delivered with it | [GravionLabs/cartouche](https://github.com/GravionLabs/cartouche), a new UML editor, [GravionLabs/delivery-sandbox](https://github.com/GravionLabs/delivery-sandbox) and this repository itself |
 
 The design is in [ADR 0004](docs/adr/0004-events-dispatcher-workers-and-jobs.md). An earlier study (delivery as a declared `WORKFLOW.md`) ended with [ADR 0002](docs/adr/0002-stop-the-research-the-schema-criterion-is-met.md); its documents and code are at the tag [`study-1`](https://github.com/GravionLabs/partition/tree/study-1).

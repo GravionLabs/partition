@@ -304,21 +304,21 @@ describe('ControlRoom', () => {
     }
   });
 
-  it('shows needs you, running, waiting and workers, in this order', async () => {
+  it('shows needs you, running, next, blocked and workers, in this order', async () => {
     await render(full());
 
     const headings = [...element.querySelectorAll('app-control-room h2')].map((h) =>
       h.textContent!.replace(/\s+/g, ' ').trim(),
     );
-    expect(headings).toEqual(['Needs you 1', 'Running 1', 'Waiting 2', 'Workers 2', 'Today']);
+    expect(headings).toEqual(['Needs you 1 1 handover', 'Running 1', 'Next 2', 'Blocked 0', 'Workers 2', 'Today']);
     expect(section('needs')).toContain('<b>Checks</b> red');
     expect(section('running')).toContain('Review');
     expect(section('running')).toContain('on mac');
     expect(section('running')).not.toContain('review on mac');
     expect(section('running')).toContain('4 min ago');
-    expect(section('waiting')).toContain('No suitable worker has a free slot.');
-    expect(section('waiting')).toContain('moon_phase');
-    expect(section('waiting')).not.toContain('implement:');
+    expect(section('next')).toContain('No suitable worker has a free slot.');
+    expect(section('next')).toContain('moon_phase');
+    expect(section('next')).not.toContain('implement:');
     expect(row(2).getAttribute('href')).toBe('/items/acme/shop/2');
   });
 
@@ -334,7 +334,7 @@ describe('ControlRoom', () => {
     expect(rule).toContain('--h-text-muted-color: var(--h-text-color)');
   });
 
-  it('tags every row under Running and Waiting with its step, before the priority', async () => {
+  it('tags every row under Running and Next with its step, before the priority', async () => {
     const s = full();
     s.items[2] = { ...s.items[2], priority: 'high' } as never;
     s.items.push({ ...item(5, 'merge'), title: 'Merges' });
@@ -342,7 +342,7 @@ describe('ControlRoom', () => {
 
     const rows = [
       ...element.querySelectorAll(
-        'section[aria-labelledby="running"] li, section[aria-labelledby="waiting"] li',
+        'section[aria-labelledby="running"] li, section[aria-labelledby="next"] li',
       ),
     ];
     expect(rows.map((li) => li.querySelectorAll('hx-tag.step').length)).toEqual([1, 1, 1, 1]);
@@ -351,15 +351,10 @@ describe('ControlRoom', () => {
     expect(tag(2).querySelector('.hx-tag-icon')!.className).toContain('pi-eye');
     expect(tag(2).className).toContain('secondary');
     expect(tag(5).textContent!.trim()).toBe('Merge');
-    // Alone below the muted line; with a mark of the priority in one line, before it.
-    const tags = row(3).querySelector('.tags')!;
-    expect(tags.previousElementSibling!.className).toBe('line');
-    expect([...tags.children].map((c) => c.localName)).toEqual(['hx-tag', 'app-priority-mark']);
-    expect([...row(2).querySelector('.tags')!.children].map((c) => c.localName)).toEqual([
-      'hx-tag',
-    ]);
-    expect(section('waiting')).toContain('Waits for the merge.');
-    expect(section('waiting')).toContain('Waiting 3');
+    // The mark of the priority stands beside the title.
+    expect(row(3).querySelector('.main app-priority-mark')).not.toBeNull();
+    expect(section('next')).toContain('Waits for the merge.');
+    expect(section('next')).toContain('Next 3');
     // What needs a person has no tag of the step.
     expect(element.querySelector('section[aria-labelledby="needs"] hx-tag.step')).toBeNull();
   });
@@ -369,8 +364,10 @@ describe('ControlRoom', () => {
     s.waiting_jobs[0].place = 2;
     await render(s);
 
-    expect(row(3).textContent!.replace(/\s+/g, ' ')).toContain('Place 2 · acme/shop · No suitable');
-    expect(section('waiting')).not.toContain('Place 1');
+    expect(row(3).querySelector('.line')!.textContent!.replace(/\s+/g, ' ').trim()).toMatch(
+      /^Place 2 · No suitable/,
+    );
+    expect(section('next')).not.toContain('Place 1');
   });
 
   it('closes and opens a list, and keeps that for the next visit', async () => {
@@ -379,16 +376,76 @@ describe('ControlRoom', () => {
     const button = (name: string) => element.querySelector<HTMLButtonElement>(`#${name} button`)!;
     const hidden = (name: string) => element.querySelector<HTMLElement>(`#${name}-list`)!.hidden;
 
-    expect(['needs', 'running', 'waiting'].map(hidden)).toEqual([false, true, false]);
+    expect(['needs', 'running', 'next'].map(hidden)).toEqual([false, true, false]);
     expect(button('running').getAttribute('aria-expanded')).toBe('false');
 
     button('needs').click();
     button('running').click();
     await settle();
-    expect(['needs', 'running', 'waiting'].map(hidden)).toEqual([true, false, false]);
+    expect(['needs', 'running', 'next'].map(hidden)).toEqual([true, false, false]);
     // The number stays in view.
     expect(button('needs').textContent).toContain('1');
     expect(stored.get(foldsKey)).toBe('["needs"]');
+  });
+
+  const blockedIssue = (number: number, blockers: number[], repo = 'acme/shop') => ({
+    repo,
+    number,
+    title: `Held ${number}`,
+    user: 'alice',
+    blockers: blockers.map((b) => `acme/shop#${b}`),
+    read_at: at(0),
+  });
+
+  it('lists the blocked issues below what holds them up, told also to a screen reader', async () => {
+    const s = full();
+    s.blocked_issues = [blockedIssue(5, [2]), blockedIssue(6, [5, 3])];
+    await render(s);
+
+    expect(section('blocked')).toContain('Blocked 2');
+    const list = element.querySelector('#blocked-list hx-list[aria-label="Blocked"]')!;
+    const rows = [...list.querySelectorAll('li')];
+    expect(rows.map((li) => li.getAttribute('aria-level'))).toEqual(['1', '2', '3', '1']);
+    expect(rows[0].textContent).toContain('Holds up 2 · running');
+    expect(rows[1].querySelector('.told')!.textContent).toBe('Waits for #2.');
+    expect(rows[2].querySelector('.told')!.textContent).toBe('Waits for #5.');
+    expect(rows[2].querySelector('app-waits-for')!.textContent!.replace(/\s+/g, ' ').trim()).toBe(
+      'also waits for #3.',
+    );
+    expect(rows[1].querySelector('app-priority')).not.toBeNull();
+    expect(rows[0].querySelector('app-priority')).toBeNull();
+    // One of them is reached with Tab.
+    const links = [...list.querySelectorAll<HTMLAnchorElement>('li > a.hx-list-row')];
+    expect(links.map((a) => a.tabIndex)).toEqual([0, -1, -1, -1]);
+  });
+
+  it('names the repository of a blocker outside the one of the filter', async () => {
+    const s = full();
+    s.blocked_issues = [blockedIssue(5, [3], 'acme/app')];
+    await render(s, '/?repo=acme%2Fapp');
+
+    expect(section('blocked')).toContain('Blocked 1');
+    expect(element.querySelector('#blocked-list app-rows')!.classList).toContain('repos');
+  });
+
+  it('names no repository under Blocked while there is one', async () => {
+    const s = state(10, { items: [item(1)], blocked_issues: [blockedIssue(5, [1])] });
+    await render(s);
+
+    expect(element.querySelector('#blocked-list app-rows')!.classList).not.toContain('repos');
+  });
+
+  it('folds Next and Blocked for who had Waiting folded, each on its own', async () => {
+    stored.set(foldsKey, '["waiting"]');
+    await render(full());
+    const hidden = (name: string) => element.querySelector<HTMLElement>(`#${name}-list`)!.hidden;
+
+    expect(['next', 'blocked'].map(hidden)).toEqual([true, true]);
+
+    element.querySelector<HTMLButtonElement>('#blocked button')!.click();
+    await settle();
+    expect(['next', 'blocked'].map(hidden)).toEqual([true, false]);
+    expect(stored.get(foldsKey)).toBe('["next"]');
   });
 
   it('does not ask for a person when the issue is closed', async () => {
@@ -416,14 +473,16 @@ describe('ControlRoom', () => {
       li.textContent!.replace(/\s+/g, ' '),
     );
     expect(mac).toContain('1 of 2 slots in use');
-    expect(mac).toContain('Tags: linux');
+    // Tags are left out, and a live worker says no heartbeat.
+    expect(mac).not.toContain('linux');
+    expect(mac).not.toContain('heartbeat');
     const tags = [...element.querySelectorAll('app-workers li hx-tag')];
     expect(tags.map((t) => t.textContent!.trim())).toEqual(['Live', 'Silent']);
     expect(tags.map((t) => t.querySelector('.hx-tag-icon')!.className)).toEqual([
       expect.stringContaining('pi-circle-fill'),
       expect.stringContaining('pi-exclamation-triangle'),
     ]);
-    expect(server).toContain('3 min ago');
+    expect(server).toContain('Last heartbeat 3 min ago');
     expect(server).toContain('claude account main , resets in 2 h');
   });
 
@@ -444,8 +503,8 @@ describe('ControlRoom', () => {
     await settle();
     const card = (number: number) =>
       element.querySelector(`app-board a[data-key="acme/shop#${number}"]`)!;
-    expect(card(3).querySelector('hx-tag.paused')!.textContent!.trim()).toBe('Paused');
-    expect(card(4).querySelector('hx-tag.paused')).toBeNull();
+    expect(card(3).querySelector('hx-tag.state')!.textContent!.trim()).toBe('Paused');
+    expect(card(4).querySelector('hx-tag.state')!.textContent!.trim()).toBe('Waiting');
   });
 
   it('gives the exact time on hover and to screen readers', async () => {
@@ -462,22 +521,117 @@ describe('ControlRoom', () => {
 
     expect(section('needs')).toContain('Nothing needs you.');
     expect(section('running')).toContain('Nothing is running.');
-    expect(section('waiting')).toContain('Nothing is waiting.');
+    expect(section('next')).toContain('Nothing is next.');
     expect(text()).toContain('No worker.');
     const empty = [...element.querySelectorAll('app-control-room hx-empty-state')];
     expect(empty.map((e) => e.textContent!.trim())).toEqual([
       'Nothing needs you.',
       'Nothing is running.',
-      'Nothing is waiting.',
+      'Nothing is next.',
+      'Nothing is blocked.',
       'No worker.',
     ]);
     expect(element.querySelector('app-rows ul')).toBeNull();
   });
 
+  it('says the heartbeat of a worker that is not live, and an account at its limit', async () => {
+    const limited = { harness: 'claude', account: 'main' } as never;
+    await render(
+      state(10, {
+        items: [item(1, 'merged')],
+        workers: [
+          { ...worker('full', 5), accounts_at_limit: [limited] },
+          { ...worker('twin', 5), user: 'alice' },
+          { ...worker('twin', 5), user: 'bob' },
+          { ...worker('new', 5), last_seen: undefined },
+        ],
+      }),
+    );
+
+    const of = [...element.querySelectorAll('app-workers li')].map((li) =>
+      li.textContent!.replace(/\s+/g, ' '),
+    );
+    expect(of[0]).toContain('Last heartbeat');
+    expect(of[0]).toContain('At its limit: claude account main');
+    // Only workers of one name say their user.
+    expect(of[0]).not.toContain('User');
+    expect(of[1]).toContain('User alice');
+    expect(of[2]).toContain('User bob');
+    expect(of[1]).not.toContain('heartbeat');
+    expect(of[3]).toContain('Never seen');
+  });
+
+  it('has a column for the repository only while more than one is shown', async () => {
+    await render(full());
+    const repos = () => [...element.querySelectorAll('app-rows .repo')].map((r) => r.textContent);
+    const host = () => element.querySelector('#next-list app-rows')!;
+
+    expect(repos().length).toBeGreaterThan(0);
+    expect(host().classList).toContain('repos');
+
+    await pick('repo', 'acme/shop', settle);
+    expect(repos()).toEqual([]);
+    expect(host().classList).not.toContain('repos');
+  });
+
+  it('has lines under Running, Next and Blocked, and the full title for the pointer', async () => {
+    await render(full());
+
+    const lines = [...element.querySelectorAll('app-rows.lines')].map((r) =>
+      r.closest('section')!.getAttribute('aria-labelledby'),
+    );
+    expect(lines).toEqual(['running', 'next', 'blocked']);
+    expect(row(2).querySelector('strong')!.title).toBe('Runs');
+    expect(row(2).querySelector('.line')!.getAttribute('title')).toBe('on mac');
+  });
+
+  const heading = () => element.querySelector('#needs')!.textContent!.replace(/\s+/g, ' ').trim();
+
+  it('names in the heading of "Needs you" the kinds and since when the oldest waits', async () => {
+    await render(
+      state(10, {
+        items: [
+          { ...item(1, 'handover'), handover_since: '2026-12-22T09:00:00Z' },
+          { ...item(2, 'handover'), handover_since: '2026-12-22T08:00:00Z' },
+        ],
+        red_bases: [{ repo: 'acme/shop', branch: 'main', commit: 'abcdef012', since: at(60) }],
+      }),
+    );
+    const words = 'Needs you 3 1 red base, for 1 minute · 2 handovers, the oldest for 2 hours';
+    expect(heading()).toBe(words);
+
+    element.querySelector<HTMLButtonElement>('#needs button')!.click();
+    await settle();
+    expect(element.querySelector<HTMLElement>('#needs-list')!.hidden).toBe(true);
+    expect(heading()).toBe(words);
+  });
+
+  it('opens a folded "Needs you" for a new row, not for those of the load', async () => {
+    stored.set(foldsKey, '["needs"]');
+    await render(state(10, { items: [item(1, 'handover'), item(2)] }));
+    const hidden = () => element.querySelector<HTMLElement>('#needs-list')!.hidden;
+    const next = async (items: ReadState['items']) => {
+      dispatcher.snapshot = state(10, { items });
+      await settle(pollEvery);
+    };
+    expect(hidden()).toBe(true);
+
+    await next([item(1, 'handover'), item(2)]);
+    expect(hidden()).toBe(true);
+
+    await next([item(1, 'handover'), item(2, 'handover')]);
+    expect(hidden()).toBe(false);
+    expect(stored.get(foldsKey)).toBe('[]');
+
+    element.querySelector<HTMLButtonElement>('#needs button')!.click();
+    await next([item(1, 'handover'), item(2, 'handover')]);
+    expect(hidden()).toBe(true);
+  });
+
   it('lists the rows in the list of the library, one of them reached with Tab', async () => {
     await render(full());
 
-    const list = element.querySelector('app-rows hx-list[aria-label="Waiting"]')!;
+    const list = element.querySelector('app-rows hx-list[aria-label="Next"]')!;
     const rows = [...list.querySelectorAll<HTMLAnchorElement>('li > a.hx-list-row')];
     expect(rows).toHaveLength(2);
     expect(rows.map((r) => r.tabIndex)).toEqual([0, -1]);
@@ -493,13 +647,13 @@ describe('ControlRoom', () => {
     await render(full(), '/?repo=acme%2Fapp');
 
     expect(chosen('repo')).toBe('acme/app');
-    expect(section('waiting')).toContain('Other');
-    expect(section('waiting')).not.toContain('Waits');
+    expect(section('next')).toContain('Other');
+    expect(section('next')).not.toContain('Waits');
     expect(section('needs')).toContain('Nothing needs you.');
 
     await pick('repo', 'acme/shop', settle);
     expect(TestBed.inject(Router).url).toBe('/?repo=acme%2Fshop');
-    expect(section('waiting')).toContain('Waits');
+    expect(section('next')).toContain('Waits');
 
     await pick('repo', 'All repositories', settle);
     expect(TestBed.inject(Router).url).toBe('/');
@@ -520,9 +674,9 @@ describe('ControlRoom', () => {
     next.workers = [worker('mac', 5), worker('server', 0)];
     next.waiting_jobs = [job(3, 'no_worker')];
     dispatcher.snapshot = next;
-    expect(section('waiting')).not.toContain('No worker may work');
+    expect(section('next')).not.toContain('No worker may work');
     await settle(pollEvery);
-    expect(section('waiting')).toContain('No worker may work in this repository.');
+    expect(section('next')).toContain('No worker may work in this repository.');
     expect(element.querySelector('app-workers')!.textContent).not.toContain('Silent');
   });
 
@@ -730,7 +884,7 @@ describe('ControlRoom', () => {
   it('says which repositories were not read yet', async () => {
     await render(state(1, { items: [item(1)], unread_repos: ['acme/app'] }));
 
-    expect(section('waiting')).toContain('unknown: acme/app.');
+    expect(section('next')).toContain('unknown: acme/app.');
   });
 
   const today = () => element.querySelector('app-today')!.textContent!.replace(/\s+/g, ' ').trim();
@@ -740,6 +894,16 @@ describe('ControlRoom', () => {
       (dt) => `${dt.textContent!.trim()}: ${dt.nextElementSibling!.textContent!.trim()}`,
     );
   const asked = () => dispatcher.requests.filter((r) => r.url.pathname === '/v1/totals');
+
+  it('says for how many sessions the cost is known only when it is not for all', async () => {
+    dispatcher.figures = totals({ cost: { usd: 9.1, sessions: 34, sessions_with_cost: 34 } });
+    await render(full());
+
+    const figures = element.querySelector('app-today dl')!.textContent!.replace(/\s+/g, ' ');
+    expect(figures).toContain('Cost $9.10');
+    expect(figures).not.toContain('known for');
+    expect(element.querySelector('app-today [aria-label="About known cost"]')).not.toBeNull();
+  });
 
   it('shows the figures of the day of the browser', async () => {
     dispatcher.figures = totals({

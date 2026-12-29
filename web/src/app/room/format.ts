@@ -38,12 +38,6 @@ const written = (locale: string, value: number, options?: Intl.NumberFormatOptio
 
 export const number = (value: number) => written(figureLocale(), value);
 
-/**
- * The rows of a page of a table: "1 - 50 of 1,234". Helix writes the figures of its own report
- * with String().
- */
-export const pageRange = (first: number, size: number, total: number) =>
-  `${number(total ? first + 1 : 0)} - ${number(Math.min(total, first + size))} of ${number(total)}`;
 
 const usDollars = { style: 'currency', currency: 'USD' } as const;
 

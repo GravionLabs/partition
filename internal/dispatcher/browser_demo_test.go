@@ -62,10 +62,22 @@ type demoPage struct {
 
 const itemReady = `document.querySelectorAll('app-item [data-entry]').length > 3`
 
+// demoWorker is the address of a worker of the demo, which its tab follows.
+const demoWorker = "/settings/workers/demo/atlas/"
+
 const repositoryReady = `document.querySelector('app-repository-settings [role="tabpanel"]') !== null`
 
 const dashboardReady = `document.querySelector('app-dashboard-page canvas') !== null && document.querySelector('app-dashboard-page table') !== null
 	&& document.querySelectorAll('app-dashboard-page app-figure-section hx-stat-card').length > 12`
+
+// demoPrompt is a prompt newDemoBrowser stores two versions of.
+const demoPrompt = flow.RoleImplement
+
+const promptReady = `document.querySelector('app-prompt-text .cm-content .prompt-placeholder') !== null`
+
+const promptVersionsReady = promptReady + ` && (document.querySelector('app-prompt-versions details[open] .cm-deletedChunk, app-prompt-versions details[open] .cm-mergeView') !== null ||
+	(document.querySelector('app-prompts [role="tab"][aria-selected="false"]:last-of-type')?.click(),
+	document.querySelector('app-prompt-versions details:not([open]) summary')?.click(), false))`
 
 // demoPages are every route of the app, and the views of one that a person
 // opens by its address.
@@ -83,9 +95,10 @@ var demoPages = []demoPage{
 	{"items", "/items", `document.querySelectorAll('app-items-page [data-item]').length > 3`, false},
 	{"items", demoPeriod(time.Now()), `document.querySelectorAll('app-period-items [data-item]').length > 3`, false},
 	{"releases", "/releases", `document.querySelector('app-releases-page .command') !== null`, false},
+	{"releases/all", "/releases/all", `document.querySelectorAll('app-all-releases-page [data-release]').length >= 4`, false},
 	{"flows", "/flows", `document.querySelector('app-flows-page a') !== null`, false},
 	{"flowPage", "/flows/default", `document.querySelector('app-flow-page hx-flow [data-node-id]') !== null`, false},
-	{"flowPage", "/flows/default/18", `document.querySelector('app-flow-page hx-flow [data-node-id]') !== null`, false},
+	{"flowPage", "/flows/default/19", `document.querySelector('app-flow-page hx-flow [data-node-id]') !== null`, false},
 	// The properties of a step and of a transition, in the panel.
 	{"flowPage", "/flows/default?step=review", `document.querySelector('app-flow-page [data-part="step"] [data-part="out"] a') !== null`, false},
 	{"flowPage", "/flows/default?from=*&to=handover", `document.querySelector('app-flow-page [data-part="transition"]') !== null`, false},
@@ -109,7 +122,16 @@ var demoPages = []demoPage{
 	{"settingsPages", "/settings/repositories/" + demo.Shop + "/remove", repositoryReady, false},
 	{"settingsPages", "/settings/labels", `document.querySelector('app-settings-page app-label-form, app-settings-page hx-settings-view') !== null`, false},
 	{"settingsPages", "/settings/workers", `document.querySelector('app-settings-page hx-settings-view') !== null`, false},
+	{"settingsPages", "/settings/all-workers", `document.querySelector('app-worker-defaults form') !== null`, false},
+	{"settingsPages", demoWorker + "slots", `document.querySelector('app-worker-slots') !== null`, false},
+	{"settingsPages", demoWorker + "settings", `document.querySelector('app-worker-settings form') !== null`, false},
+	{"settingsPages", demoWorker + "models", `document.querySelector('app-worker-tiers') !== null`, false},
+	{"settingsPages", demoWorker + "schedule", `document.querySelector('app-schedule-form') !== null`, false},
+	{"settingsPages", demoWorker + "token", `document.querySelector('app-worker-page .worker-actions') !== null`, false},
 	{"settingsPages", "/settings/cost-limit", `document.querySelector('app-settings-page app-cost-limit-form, app-settings-page hx-settings-view') !== null`, false},
+	{"settingsPages", "/settings/prompts/" + demoPrompt, promptReady, false},
+	// Its versions are behind a tab, and what one changed behind a line; both are opened as soon as they are there.
+	{"settingsPages", "/settings/prompts/" + demoPrompt, promptVersionsReady, false},
 	{"settingsPages", "/settings/flows", `document.querySelector('app-limits-page form hx-input-number') !== null`, false},
 	{"settingsPages", "/settings/tasks", `document.querySelector('app-limits-page form hx-input-number') !== null`, false},
 	{"items/:owner/:name/:number", "/items/acme/mobile/44", itemReady + ` && document.querySelector('app-item .needs') !== null`, false},
@@ -153,8 +175,8 @@ func TestEveryRouteOfTheAppIsChecked(t *testing.T) {
 	}
 }
 
-// demoBrowser is a browser signed in, as an operator and administrator, to a
-// dispatcher that holds the demo.
+// demoBrowser is a browser signed in, as an operator, administrator and editor
+// of the prompts, to a dispatcher that holds the demo.
 type demoBrowser struct {
 	*browsertest.Browser
 	t     *testing.T
@@ -162,7 +184,7 @@ type demoBrowser struct {
 	store *store.Store
 }
 
-func newDemoBrowser(t *testing.T) *demoBrowser {
+func newDemoBrowser(t *testing.T, change ...func(*dispatcher.Options)) *demoBrowser {
 	t.Helper()
 	if !web.Built() {
 		t.Skip("the binary holds no web app: npm run build in web/")
@@ -203,6 +225,16 @@ func newDemoBrowser(t *testing.T) *demoBrowser {
 		t.Fatal(err)
 	}
 
+	builtIn := flow.BuiltInPrompt(demoPrompt)
+	for _, text := range []string{
+		builtIn + "\nWrite the tests first.\n",
+		strings.Replace(builtIn, "\n\n", "\n\nKeep the change small, and leave {this} and `{repo}` as they are.\n\n", 1),
+	} {
+		if err := s.SetPrompt(ctx, demoPrompt, &text, "", demo.User, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+
 	// The policies of the pages of the limits come from the file.
 	repositories, err := dispatcher.NewStoredRepositories(ctx, s, settings, nil)
 	if err != nil {
@@ -210,15 +242,15 @@ func newDemoBrowser(t *testing.T) *demoBrowser {
 	}
 
 	signer := webauthtest.New(t)
-	idp := dispatcher.NewBrowserIssuer(t, signer, account, func() string { return "boss hand" }, time.Now)
+	idp := dispatcher.NewBrowserIssuer(t, signer, account, func() string { return "boss hand pen" }, time.Now)
 	verifier, err := webauth.New(webauth.Options{
 		Issuer: idp.URL, Audience: webauthtest.Audience, KeysURL: signer.KeysURL, Roots: signer.Roots(),
-		RolesClaim: "roles", AdminRole: "boss", OperatorRole: "hand",
+		RolesClaim: "roles", AdminRole: "boss", OperatorRole: "hand", PromptEditorRole: "pen",
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	server, err := dispatcher.New(dispatcher.Options{
+	options := dispatcher.Options{
 		Store:          s,
 		Version:        demo.Version,
 		Releases:       dispatcher.NewReleases(demo.FindRelease),
@@ -229,11 +261,20 @@ func newDemoBrowser(t *testing.T) *demoBrowser {
 		Blocked:        func() ([]store.BlockedIssue, []string) { return blocked, nil },
 		Web:            &dispatcher.WebOptions{Verifier: verifier, Issuer: idp.URL, IssuerOrigin: idp.URL, ClientID: "app"},
 		WorkerListener: dispatcher.WorkerListener{URL: "https://localhost:8443", Fingerprint: strings.Repeat("0", 64)},
-	})
+	}
+	for _, f := range change {
+		f(&options)
+	}
+	server, err := dispatcher.New(options)
 	if err != nil {
 		t.Fatal(err)
 	}
 	go server.RunStream(ctx)
+	if options.SelfUpdate != nil {
+		if err := server.ReadReleases(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
 	app := httptest.NewTLSServer(server.WebHandler())
 	t.Cleanup(app.Close)
 
@@ -388,7 +429,7 @@ func TestLinksInTheTablesOfTheDashboardAreUnderlined(t *testing.T) {
 			continue
 		}
 		path := b.open(p, "light")
-		for _, cells := range []string{"app-trend-chart th", "app-trend-chart td", "app-repo-table td"} {
+		for _, cells := range []string{"app-trend-chart th", "app-trend-chart td", "app-repo-table .ag-cell"} {
 			got, err := b.Evaluate(fmt.Sprintf(`(() => {
 				const links = [...document.querySelectorAll('%s a')];
 				const plain = links.filter((a) => getComputedStyle(a).textDecorationLine !== 'underline');
@@ -648,10 +689,15 @@ const keyboard = `(() => {
 	const still = new CSSStyleSheet();
 	still.replaceSync('*, *::before, *::after { transition: none !important; }');
 	document.adoptedStyleSheets = [...document.adoptedStyleSheets, still];
+	let last;
 	window.kb = {
 		// Takes the element that has the focus now and says whether it is new.
 		step() {
 			const n = document.activeElement;
+			// A field of date and time keeps the focus while Tab goes through its parts.
+			const within = n === last && n.type === 'datetime-local';
+			last = n;
+			if (within) return true;
 			if (!n || n === document.body) return reached.size === 0;
 			if (reached.has(n)) return false;
 			reached.add(n);

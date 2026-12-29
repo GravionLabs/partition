@@ -52,12 +52,12 @@ Exceptions:
 
 ### Items on a version that goes
 
-partition keeps at most two versions of a flow, so an update can drop the version an open item is on ([what happens to it](flow.md#registry-and-versions)). Of `default` only v18 and v19 are left. Before you update, list the open items on a version that goes:
+partition keeps at most two versions of a flow, so an update can drop the version an open item is on ([what happens to it](flow.md#registry-and-versions)). Of `default` only v19 and v20 are left. Before you update, list the open items on a version that goes:
 
 ```sh
 docker compose --file deploy/compose.yaml exec -T postgres psql -U partition partition -c "
   SELECT repo, number, flow_name, flow_version, step FROM items
-  WHERE kind = 'issue' AND flow_name = 'default' AND flow_version < 18
+  WHERE kind = 'issue' AND flow_name = 'default' AND flow_version < 19
     AND step NOT IN ('new', 'merged', 'closed')
   ORDER BY repo, number"
 ```
@@ -166,11 +166,46 @@ After a stop no further worker is asked, and those that have the version keep it
 
 ### Update the workers in the web app
 
-Once the dispatcher has the new version, by `partition update --restart dispatcher.pid` or by hand, `partition-admin` can start step 3 on the page **Workers** with [**Update the workers**](web-app.md#update-the-workers), without a shell on `server`. It asks for the version the dispatcher runs and for no other, and everything above holds for it: the order, the stop and which workers are passed over. The dispatcher itself is not updated there.
+Once the dispatcher has the new version, by `partition update --restart dispatcher.pid` or by hand, `partition-admin` can start step 3 on the page **Workers** with [**Update the workers**](web-app-control-room.md#update-the-workers), without a shell on `server`. It asks for the version the dispatcher runs and for no other, and everything above holds for it: the order, the stop and which workers are passed over. While an [update of partition](#update-partition-in-the-web-app) goes on it is refused, as that one asks the workers itself.
+
+### Update partition in the web app
+
+`partition-admin` can start the whole [update of every machine](#update-every-machine-with-one-command) on the page **Workers**, without a shell on `server`, once the owner of the instance allows it in `partition.yaml`, read at the start of the dispatcher:
+
+```yaml
+update:
+  web: true
+```
+
+It is off by default; the page then shows the command to run instead. What an admin account that was taken over can do with it is in [security](security.md#releases-and-updates).
+
+**What it does.** The dispatcher takes the newest release only, when that one is newer than itself, signed and not withdrawn. Then it starts `partition update --version <version> --workers --restart <pid file>` with the installed binary, as a process of its own that goes on while the dispatcher is exchanged. So the checks, the backup, the migration and the way back are those of the command, and a version that does not come up is taken back without the web app and without a person. The page then shows the version before and why. As with the command, nothing is put back after a migration that the version before [cannot run on](store.md#compatible-migrations): the web app then stays away, and the steps are in the log of the dispatcher and under [the way back](#the-way-back).
+
+**What it needs**, else the page names the reason and the command:
+
+| The dispatcher | What is needed |
+| :-- | :-- |
+| Started in a terminal | `--pid-file`. When a version is taken back, the dispatcher runs on in the background of that terminal, and the reason in the web app does not name its process: the pid file does |
+| A [user service](services.md) of systemd | `--pid-file`, `PARTITION_SERVICE` as in the units of `deploy/`, and `systemd-run`, with which the update runs outside of the unit: else systemd would end it with the dispatcher |
+| A service of launchd | `--pid-file` and `PARTITION_SERVICE` |
+| In a container | not possible: [update the image](container.md) |
+
+**When it is refused.** While an update, by hand or from the web app, a backup of the database or a restart of the dispatcher goes on. One installation has one update at a time, so `partition update` at a shell fails too while another one goes on.
+
+**What stays.** Start, person, versions and end are the events [`update.started` and `update.ended`](events.md). The output of the process is in the log of the dispatcher as `partition update`, one line each, without the secrets of the database address. An update whose process ended without a word, such as after a restart of the machine, is shown as failed.
+
+**The way back by hand.** Once the new version serves, the web app offers no way back. On `server`, in the directory of the dispatcher:
+
+```sh
+partition update --back
+partition restart --pid-file dispatcher.pid
+```
+
+Read [the way back](#the-way-back) first when the update had migrations. When the page does not come back at all, look at the log of the dispatcher and run the command from there again; `partition version` says which version is installed.
 
 ## The signature of a release
 
-From `v0.17.0` on, each release carries `partition-<version>.sigstore.jsonl`: a [GitHub artifact attestation](https://docs.github.com/actions/security-guides/using-artifact-attestations-to-establish-provenance-for-builds) of every archive and of the binary in it. `partition update` installs an archive only when the attestation is of that file and was signed for [`release.yml`](https://github.com/GravionLabs/partition/blob/main/.github/workflows/release.yml) of the repository of partition on `main`. It needs no login and no further server. When the signature is missing or wrong, or cannot be downloaded, nothing is changed and the message says why. It proves which workflow built the file, from which branch, not that the code is good: a change of `release.yml` on `main` is signed too ([security](security.md#releases-and-updates)).
+From `v0.17.0` on, each release carries `partition-<version>.sigstore.jsonl`: a [GitHub artifact attestation](https://docs.github.com/actions/security-guides/using-artifact-attestations-to-establish-provenance-for-builds) of the archive of every platform and of the binary in it. The archive of the [pictures of the web app](running.md#pictures-of-the-web-app) comes minutes after the release and has a `.sha256` only; nothing here needs it. `partition update` installs an archive only when the attestation is of that file and was signed for [`release.yml`](https://github.com/GravionLabs/partition/blob/main/.github/workflows/release.yml) of the repository of partition on `main`. It needs no login and no further server. When the signature is missing or wrong, or cannot be downloaded, nothing is changed and the message says why. It proves which workflow built the file, from which branch, not that the code is good: a change of `release.yml` on `main` is signed too ([security](security.md#releases-and-updates)).
 
 - **A release from before `v0.17.0`** has no signature. `partition update --version <v>` installs it only with `--allow-unsigned`. The flag changes nothing for a later release.
 - **The way back**, `partition update --back`, checks no signature and needs no network.
@@ -240,7 +275,7 @@ partition token revoke alice laptop
 
 Commits a session had not pushed stay on the old machine, on [kept branches](worker.md#kept-branches). Do not run two workers with one token: the dispatcher takes them for one.
 
-An admin does the same in the [web app](web-app.md#add-and-remove-workers).
+An admin does the same in the [web app](web-app-settings.md#add-and-remove-workers).
 
 `token create` with the name of an existing worker replaces its token. The running worker is refused at its next request: it drops its sessions without reporting them, and ends.
 

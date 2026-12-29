@@ -17,21 +17,17 @@ import { map } from "rxjs";
 import { Api } from "../data/api";
 import { injectPolled } from "../data/poll";
 import type { ReadReport, ReadTotals, ReadTrends } from "../data/read";
-import {
-  counted,
-  dayRange,
-  type Outcome,
-  periodParams,
-} from "../items/period";
+import { counted, dayRange, periodParams } from "../items/period";
 import { Ago } from "../room/ago";
 import { browserZone, dollars, number, shortDay } from "../room/format";
 import { injectNow, injectRepoFilter } from "../room/page";
 import { FilterSelect } from "../room/filter-select";
 import { RepoFilter } from "../room/repo-filter";
 import { readEvery } from "../room/today";
+import { costSeries, deliverySeries, timeSeries, useSeries } from "./chart-series";
 import { injectDetails } from "./details";
 import { FigureSection } from "./figure-section";
-import { type Days, periods, quiet, ranges, shares } from "./figures";
+import { type Days, localDay, periods, quiet, ranges } from "./figures";
 import { itemsLink } from "./items-link";
 import { type Figures, topCards, TopCards } from "./top-cards";
 import { disturbances, type Figure, quality, releaseCards } from "./quality";
@@ -44,12 +40,6 @@ import { type ItemsLink, TrendChart } from "./trend-chart";
 
 /** A period as a request names it. */
 type Range = ReturnType<typeof ranges>["current"];
-
-const hours = (seconds: number | null) =>
-  seconds === null ? null : Math.round(seconds / 360) / 10;
-
-const cents = (usd: number | null) =>
-  usd === null ? null : Math.round(usd * 100) / 100;
 
 /** The figures of the last 7, 30 or 90 days, for all repositories or one. */
 @Component({
@@ -201,6 +191,7 @@ const cents = (usd: number | null) =>
         @if (s.releases; as releases) {
           <app-release-section
             [releases]="releases"
+            [repo]="filter.repo()"
             [days]="days()"
             [now]="now()"
             [details]="details.on()"
@@ -421,6 +412,11 @@ export class DashboardPage {
       .map((answer) => answer.read_at)
       .reduce((a, b) => (Date.parse(b) < Date.parse(a) ? b : a));
   });
+  /** The current day of the browser, which moves with the clock. */
+  private readonly today = computed(() => {
+    this.now();
+    return localDay(Date.now());
+  });
   protected readonly cards = computed(() => {
     const figures = this.figures();
     return figures
@@ -429,6 +425,7 @@ export class DashboardPage {
           repo: this.filter.repo(),
           items: this.items(),
           report: this.report.value()?.now ?? null,
+          today: this.today(),
         })
       : [];
   });
@@ -447,60 +444,12 @@ export class DashboardPage {
       name: `Items of ${shortDay(d.day)}`,
     })),
   );
-  protected readonly deliveries = computed(() => {
-    const figures = this.figures();
-    const days = figures?.trends.days ?? [];
-    const items = this.items();
-    const repo = this.filter.repo();
-    // A count of a day is listed from the whole period, as it was counted there: a merge taken
-    // back later in the period counts on no day.
-    const links = (label: string, outcome: Outcome, values: number[]) =>
-      days.map((d, at) =>
-        values[at]
-          ? itemsLink(
-              periodParams(figures!.range, { repo, outcome, day: d.day }),
-              items && counted(items, outcome, d.day).length,
-              // The figure is all the cell shows, so the name has it too, as in the table per repository.
-              `${shortDay(d.day)}: ${number(values[at])} ${label.toLowerCase()},`,
-            )
-          : null,
-      );
-    const merged = days.map((d) => d.merged);
-    const handovers = days.map((d) => d.handovers);
-    return [
-      {
-        label: "Merged",
-        values: merged,
-        links: links("Merged", "merged", merged),
-      },
-      {
-        label: "Handed over",
-        values: handovers,
-        links: links("Handed over", "handed_over", handovers),
-      },
-    ];
-  });
-  protected readonly costs = computed(() => [
-    {
-      label: "Known cost",
-      // The dispatcher sums without rounding; a chart shows whole cents.
-      values: this.figures()?.trends.days.map((d) => cents(d.cost.usd)) ?? [],
-    },
-  ]);
-  protected readonly times = computed(() => {
-    const days = this.figures()?.trends.days ?? [];
-    return [
-      { label: "Working", values: days.map((d) => hours(d.working_seconds)) },
-      { label: "Waiting", values: days.map((d) => hours(d.waiting_seconds)) },
-    ];
-  });
-  protected readonly use = computed(() => {
-    const trends = this.figures()?.trends;
-    return (trends?.workers ?? []).map((worker) => ({
-      label: `${worker.user} / ${worker.name}`,
-      values: shares(worker, trends!.read_at),
-    }));
-  });
+  protected readonly deliveries = computed(() =>
+    deliverySeries(this.figures(), this.items(), this.filter.repo()),
+  );
+  protected readonly costs = computed(() => costSeries(this.figures()?.trends.days ?? []));
+  protected readonly times = computed(() => timeSeries(this.figures()?.trends.days ?? []));
+  protected readonly use = computed(() => useSeries(this.figures()?.trends));
   protected period(days: string): void {
     void this.router.navigate([], {
       queryParams: { days: days === String(periods[0]) ? null : Number(days) },

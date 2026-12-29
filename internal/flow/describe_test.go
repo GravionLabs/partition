@@ -15,7 +15,7 @@ import (
 // the fixtures shows. One that is added to a description, or that a new fixture
 // shows, changes this list.
 var unshown = map[string][]string{
-	"default-v18": {"closed>handover", "closed>implement", "closed>merged", "closed>review", "fix>merged", "handover>closed", "implement>merged", "merge>implement", "review>merged"},
+	"default-v20": {"closed>handover", "closed>implement", "closed>merged", "closed>review", "fix>merged", "handover>closed", "implement>merged", "merge>implement", "review>merged"},
 	"default-v19": {"closed>handover", "closed>implement", "closed>merged", "closed>review", "fix>merged", "handover>closed", "implement>merged", "merge>implement", "review>merged"},
 	"draft-v1":    {"handover>closed"},
 	"draft-v2":    {"handover>closed"},

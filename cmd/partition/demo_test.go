@@ -71,6 +71,7 @@ func runDemo(args ...string) (int, string) {
 	return code, out.String() + errOut.String()
 }
 
+// Not parallel: it sets environment variables.
 func TestDemoLoadBringsInOneMomentOfADelivery(t *testing.T) {
 	config := demoConfig(t)
 	pool, s := demoStore(t)
@@ -199,7 +200,7 @@ func TestDemoLoadBringsInOneMomentOfADelivery(t *testing.T) {
 		t.Errorf("events of %s: %v, want %v", person, trail, want)
 	}
 	blocked, err := demo.Blocked(ctx, s)
-	if err != nil || len(blocked) != 2 {
+	if err != nil || len(blocked) != 3 {
 		t.Errorf("blocked issues: %+v, %v", blocked, err)
 	}
 
@@ -243,7 +244,7 @@ func TestDemoLoadBringsInOneMomentOfADelivery(t *testing.T) {
 		}
 		entries = append(entries, fmt.Sprintf("%s#%d %s", i.Repo, i.Number, i.Code))
 	}
-	wantIntake := []string{"acme/mobile#47 blocked", "acme/shop#115 blocked", "acme/shop#116 proposal", "acme/shop#117 no_mark"}
+	wantIntake := []string{"acme/mobile#47 blocked", "acme/shop#115 blocked", "acme/shop#116 proposal", "acme/shop#117 no_mark", "acme/shop#120 blocked"}
 	if !slices.Equal(entries, wantIntake) || len(listed.UnreadRepos) != 0 {
 		t.Errorf("intake: %v, unread %v", entries, listed.UnreadRepos)
 	}
@@ -316,6 +317,7 @@ func TestDemoLoadBringsInOneMomentOfADelivery(t *testing.T) {
 }
 
 // With a fixed clock the demo is loaded relative to it, not to the machine.
+// Not parallel: it sets environment variables.
 func TestDemoLoadGoesByTheFixedClock(t *testing.T) {
 	config := demoConfig(t)
 	pool, _ := demoStore(t)
@@ -336,6 +338,7 @@ func TestDemoLoadGoesByTheFixedClock(t *testing.T) {
 	}
 }
 
+// Not parallel: it sets environment variables.
 func TestDemoLoadRefusesADatabaseThatHoldsAnything(t *testing.T) {
 	config := demoConfig(t)
 	ref := store.ItemRef{Repo: "owner/name", Number: 1}
@@ -370,6 +373,7 @@ func TestDemoLoadRefusesADatabaseThatHoldsAnything(t *testing.T) {
 	}
 }
 
+// Not parallel: it sets environment variables.
 func TestDemoLoadNeedsItsConfiguration(t *testing.T) {
 	for _, args := range [][]string{nil, {"load"}, {"drop"}} {
 		if code, out := runDemo(args...); code != 2 || !strings.Contains(out, "usage") {
@@ -392,6 +396,7 @@ func TestDemoLoadNeedsItsConfiguration(t *testing.T) {
 }
 
 func TestCertInitKeepLeavesAPairThatIsThere(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	args := []string{"cert", "init", "--keep", "--host", "localhost",
 		"--cert", filepath.Join(dir, "a.crt"), "--key", filepath.Join(dir, "a.key")}

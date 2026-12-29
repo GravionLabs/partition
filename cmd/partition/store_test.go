@@ -14,6 +14,7 @@ import (
 	"github.com/GravionLabs/partition/internal/store/storetest"
 )
 
+// Not parallel: it sets environment variables.
 func TestStoreCommandsCheckTheirArguments(t *testing.T) {
 	t.Setenv(envDatabaseURL, "")
 	tests := []struct {
@@ -62,6 +63,7 @@ func TestStoreCommandsCheckTheirArguments(t *testing.T) {
 	}
 }
 
+// Not parallel: it sets environment variables.
 func TestStoreCommands(t *testing.T) {
 	url := storetest.NewDatabase(t)
 	t.Setenv(envDatabaseURL, url)
@@ -74,7 +76,7 @@ func TestStoreCommands(t *testing.T) {
 		return stdout.String(), stderr.String()
 	}
 
-	if out, _ := cmd(0, "db", "migrate"); out != "Applied migration 1.\nApplied migration 2.\nApplied migration 3.\nApplied migration 4.\nApplied migration 5.\nApplied migration 6.\nApplied migration 7.\nApplied migration 8.\nApplied migration 9.\nApplied migration 10.\nApplied migration 11.\nApplied migration 12.\nApplied migration 13.\nApplied migration 14.\nApplied migration 15.\nApplied migration 16.\nApplied migration 17.\nApplied migration 18.\nApplied migration 19.\nApplied migration 20.\nApplied migration 21.\nApplied migration 22.\nApplied migration 23.\nApplied migration 24.\nApplied migration 25.\nApplied migration 26.\nApplied migration 27.\nApplied migration 28.\n" {
+	if out, _ := cmd(0, "db", "migrate"); out != "Applied migration 1.\nApplied migration 2.\nApplied migration 3.\nApplied migration 4.\nApplied migration 5.\nApplied migration 6.\nApplied migration 7.\nApplied migration 8.\nApplied migration 9.\nApplied migration 10.\nApplied migration 11.\nApplied migration 12.\nApplied migration 13.\nApplied migration 14.\nApplied migration 15.\nApplied migration 16.\nApplied migration 17.\nApplied migration 18.\nApplied migration 19.\nApplied migration 20.\nApplied migration 21.\nApplied migration 22.\nApplied migration 23.\nApplied migration 24.\nApplied migration 25.\nApplied migration 26.\nApplied migration 27.\nApplied migration 28.\nApplied migration 29.\n" {
 		t.Errorf("first migrate printed %q", out)
 	}
 	if out, _ := cmd(0, "db", "migrate"); out != "The database is up to date.\n" {
@@ -129,7 +131,7 @@ func TestStoreCommands(t *testing.T) {
 	}
 	defer pool2.Close()
 	if _, err := pool2.Exec(context.Background(), `INSERT INTO items (repo, number, flow_name, flow_version, step)
-		VALUES ('GravionLabs/partition', 8, 'default', 18, 'implement')`); err != nil {
+		VALUES ('GravionLabs/partition', 8, 'default', 19, 'implement')`); err != nil {
 		t.Fatal(err)
 	}
 	if out, _ := cmd(0, "item", "take", "owner", "GravionLabs/partition#8"); !strings.Contains(out, "Took GravionLabs/partition#8 over for user owner") ||
@@ -137,7 +139,7 @@ func TestStoreCommands(t *testing.T) {
 		t.Errorf("item take printed %q", out)
 	}
 
-	if out, _ := cmd(0, "item", "show", "GravionLabs/partition#8"); !strings.Contains(out, "of kind default v18:") ||
+	if out, _ := cmd(0, "item", "show", "GravionLabs/partition#8"); !strings.Contains(out, "of kind default v19:") ||
 		!strings.Contains(out, "The item has no review.") {
 		t.Errorf("item show printed %q", out)
 	}
@@ -285,6 +287,7 @@ func TestStoreCommands(t *testing.T) {
 	cmd(1, "token", "revoke", "owner", "server")
 }
 
+// Not parallel: it sets environment variables.
 func TestTheCommandsOfTheRightsSayWhatTheyChanged(t *testing.T) {
 	url := storetest.NewDatabase(t)
 	t.Setenv(envDatabaseURL, url)
@@ -311,6 +314,7 @@ func TestTheCommandsOfTheRightsSayWhatTheyChanged(t *testing.T) {
 	cmd(0, "switched on already; nothing changed", "user", "enable", "alice", "--by", "alice")
 }
 
+// Not parallel: it sets environment variables.
 func TestTheCommandsOfTheGitHubLoginsSayWhatTheyChanged(t *testing.T) {
 	url := storetest.NewDatabase(t)
 	t.Setenv(envDatabaseURL, url)

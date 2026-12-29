@@ -34,6 +34,13 @@ type trains struct {
 	extra       bool
 	runs        map[string]events.TrainChecks
 	buildFails  error
+	// failedJobs and jobsErr answer FailedJobs.
+	failedJobs []string
+	jobsErr    error
+	// cancelAsked are the branches whose runs were to be canceled, canceled
+	// those of which a run was; cancelFails lets each cancel fail.
+	cancelAsked, canceled []string
+	cancelFails           error
 	// gates are the two steps of CI, one of which the train runs.
 	gates gates
 }
@@ -80,6 +87,9 @@ func (h *CodeHost) TrainConflict(head string) {
 
 // FailBuilds lets every build fail with err, or none with nil.
 func (h *CodeHost) FailBuilds(err error) { h.set(func(t *trains) { t.buildFails = err }) }
+
+// FailCancels lets every cancel of runs fail with err, or none with nil.
+func (h *CodeHost) FailCancels(err error) { h.set(func(t *trains) { t.cancelFails = err }) }
 
 // MoveBaseAsChecksPass moves the base once, right when checks pass.
 func (h *CodeHost) MoveBaseAsChecksPass(repo string) {
@@ -203,6 +213,10 @@ func (h *CodeHost) TrainChecks(_ context.Context, repo, branch, commit string, a
 	url := TrainRunURL(repo, commit)
 	h.set(func(t *trains) {
 		t.checked = appendNew(t.checked, branch)
+		if slices.Contains(t.canceled, branch) {
+			out = events.TrainChecks{Done: true, Failed: []string{"verify"}, URL: url}
+			return
+		}
 		if t.running {
 			out.URL = url
 			return
@@ -245,6 +259,37 @@ func (h *CodeHost) CommitTree(_ context.Context, _, commit string) (string, erro
 		return "", fmt.Errorf("fake: no commit %s", commit)
 	}
 	return treeOf(tree), nil
+}
+
+// CancelTrainRuns cancels the runs of the branch while they run. Their checks
+// have failed from then on, as a canceled run of GitHub.
+func (h *CodeHost) CancelTrainRuns(_ context.Context, _, branch string) error {
+	var failed error
+	h.set(func(t *trains) {
+		t.cancelAsked = append(t.cancelAsked, branch)
+		if failed = t.cancelFails; failed != nil {
+			return
+		}
+		if _, there := t.branches[branch]; there && t.running {
+			t.canceled = append(t.canceled, branch)
+		}
+	})
+	return failed
+}
+
+// CancelsAsked names the branches of trains whose runs were to be canceled, in
+// order and with repeats.
+func (h *CodeHost) CancelsAsked() []string {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return slices.Clone(h.train.cancelAsked)
+}
+
+// TrainsCanceled names the branches of trains of which a run was canceled.
+func (h *CodeHost) TrainsCanceled() []string {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return slices.Clone(h.train.canceled)
 }
 
 // DeleteTrainBranch deletes the branch of a train.

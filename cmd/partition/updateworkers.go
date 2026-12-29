@@ -52,8 +52,16 @@ func openWorkersUpdate(ctx context.Context, wanted string) (*workersUpdate, erro
 	return &workersUpdate{pool: pool, store: s}, nil
 }
 
-func (u *workersUpdate) request(ctx context.Context, wanted string, stdout io.Writer) error {
-	changed, err := u.store.RequestUpdate(ctx, wanted, whoAsks())
+// request stores the version for whoever asks at the shell, or for the person
+// who started web in the web app.
+func (u *workersUpdate) request(ctx context.Context, wanted string, web *webUpdate, stdout io.Writer) error {
+	var changed bool
+	var err error
+	if web != nil {
+		changed, err = u.store.RequestUpdate(ctx, wanted, web.by, store.ViaWeb)
+	} else {
+		changed, err = u.store.RequestUpdate(ctx, wanted, whoAsks())
+	}
 	if err != nil {
 		return fmt.Errorf("the dispatcher has partition %s, but the workers are not asked for it: %w; run the same command again", wanted, err)
 	}

@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
 import { HxEmptyState, HxTag } from '@gravionlabs/helix-ui';
 import type { ReadWorker } from '../data/read';
 import { number } from './format';
@@ -6,8 +6,9 @@ import { Ago } from './ago';
 import { health } from './view';
 
 /**
- * The workers with their state, slots, tags, last heartbeat and accounts at a limit: the short list beside
- * the control room. The page of the workers is WorkerCards.
+ * The workers with their state and slots: the short list beside the control room. A worker that
+ * is not live also says its last heartbeat, and one at a limit the account. The page of the workers
+ * (WorkerCards) has the rest.
  */
 @Component({
   selector: 'app-workers',
@@ -43,8 +44,16 @@ import { health } from './view';
     .slots .on {
       background: var(--h-primary-color);
     }
-    hx-tag {
-      margin-left: var(--h-space-2);
+    .head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: var(--h-space-1) var(--h-space-2);
+    }
+    .used {
+      margin-left: auto;
+      font-size: 0.875rem;
+      color: var(--h-text-muted-color);
     }
   `,
   template: `
@@ -52,26 +61,29 @@ import { health } from './view';
       <ul>
         @for (w of workers(); track w.user + '/' + w.name) {
           <li>
-            <strong>{{ w.name }}</strong>
-            @let state = healthOf(w);
-            <hx-tag [severity]="state.severity" [icon]="state.icon" [value]="state.value" />
+            <div class="head">
+              <strong>{{ w.name }}</strong>
+              @let state = healthOf(w);
+              <hx-tag [severity]="state.severity" [icon]="state.icon" [value]="state.value" />
+              <span class="used">{{ number(w.used) }} of {{ number(w.slots) }} slots in use</span>
+            </div>
+            @if (shared().has(w.name)) {
+              <p>User {{ w.user }}</p>
+            }
             <div class="slots" aria-hidden="true">
               @for (slot of slots(w); track $index) {
                 <i [class.on]="slot"></i>
               }
             </div>
-            <p>
-              {{ number(w.used) }} of {{ number(w.slots) }} slots in use · user
-              {{ w.user }}
-            </p>
-            <p>Tags: {{ w.tags.join(', ') || 'none' }}</p>
-            <p>
-              @if (w.last_seen) {
-                Last heartbeat <app-ago [at]="w.last_seen" [now]="now()" />
-              } @else {
-                Never seen
-              }
-            </p>
+            @if (state.value !== 'Live') {
+              <p>
+                @if (w.last_seen) {
+                  Last heartbeat <app-ago [at]="w.last_seen" [now]="now()" />
+                } @else {
+                  Never seen
+                }
+              </p>
+            }
             @for (limit of w.accounts_at_limit; track limit.harness + '/' + limit.account) {
               <p>
                 At its limit: {{ limit.harness }} account {{ limit.account }}
@@ -92,6 +104,11 @@ export class Workers {
   protected readonly number = number;
   readonly workers = input.required<ReadWorker[]>();
   readonly now = input.required<number>();
+  /** The names two workers have: only their user tells them apart. */
+  protected readonly shared = computed(() => {
+    const names = this.workers().map((w) => w.name);
+    return new Set(names.filter((name, at) => names.indexOf(name) !== at));
+  });
   protected healthOf(worker: ReadWorker) {
     return health(worker, this.now());
   }

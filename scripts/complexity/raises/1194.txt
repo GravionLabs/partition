@@ -1,0 +1,1 @@
+prompt-words/implement +90 an implement session is told when it may answer that it cannot deliver, and when not

@@ -1,8 +1,8 @@
 # The figures
 
-What the figures of the web app say: those under **Today** of the [control room](web-app.md#the-control-room) and on the cards of the [dashboard](web-app.md#the-dashboard), one section each, by the name the app shows. The help button beside a figure leads here. The [glossary](../GLOSSARY.md) has the one-sentence definition of each, and [report.md](report.md#report) has the same figures as `partition report` and its JSON name them.
+What the figures of the web app say: those under **Today** of the [control room](web-app-control-room.md#the-control-room) and on the cards of the [dashboard](web-app-dashboard.md#the-dashboard), one section each, by the name the app shows. The help button beside a figure leads here. The [glossary](../GLOSSARY.md) has the one-sentence definition of each, and [report.md](report.md#report) has the same figures as `partition report` and its JSON name them.
 
-**Today** is the current day of your browser. The dashboard shows the last 7, 30 or 90 days up to when the figures were read, and compares them with as many days before. Both count the repository of the filter, or all. A figure without data says `No data` (**Today**: `missing`), never 0.
+**Today** is the current day of your browser. The dashboard shows the last 7, 30 or 90 days up to when the figures were read, and compares them with as many days before; for the three [times](#median-and-85th-percentile) it shows today beside the period. Both count the repository of the filter, or all. A figure without data says `No data` (**Today**: `missing`), never 0.
 
 ## Median and 85th percentile
 
@@ -10,9 +10,11 @@ The **median** is the middle value: half of the items took at most that long, ha
 
 The medians of [Wait time](#wait-time) and [Delivery time](#delivery-time) do not add up to that of the [Lead time](#lead-time). For one item the two parts add up to its lead time, but each median is taken on its own, often from another item. An item merged without a session of partition counts in the lead time only.
 
+On the dashboard, the card of [Lead time](#lead-time), [Wait time](#wait-time) and [Delivery time](#delivery-time) shows two medians: the large one of **Today**, the current day of your browser, and below it that of the chosen period, today included, such as **7 days**. The card says [which way today goes](#better-worse-and-little-change) against the period. **Details** adds the change of the period against as many days before and the 85th percentile of the period.
+
 ## Better, Worse and Little change
 
-**Details** in the header of the [dashboard](web-app.md#the-dashboard) shows on each card what its figure counts; without it the card has the value and the change. The cards of the dashboard compare the value of the period with that of the period before, of the same length. **Better** and **Worse** say which way the value moved, judged by what is better for that figure; an arrow says whether it went up or down. A change of less than 10 % of the value before says **Little change** with both values; a change from 0 is never little. Where one of the two periods has fewer than 10 merged items (those merged by hand count), a change is not judged: the card has no **Better** or **Worse** and no arrow, and says **Too few items to compare** with both values. The words have [no color](STYLEGUIDE.md#figures) for figures that depend on how much work there was. A value that reads the same is neither better nor worse, a change of less than 10 % stays **Little change**, and without data in one period there is no comparison: these sentences come before **Too few items to compare**. None of this judges whether a change is chance.
+**Details** in the header of the [dashboard](web-app-dashboard.md#the-dashboard) shows on each card what its figure counts; without it the card has the value and the change. The cards of the dashboard compare the value of the period with that of the period before, of the same length; the three times compare **Today** with the median of the period on the same card, and the change of the period stands under **Details**. Such a change of today reads as the difference in percent, such as "Better: down 70% against 7 days", with no percentage against a median of 0. The rules below hold for both, with today and the period as the two periods; a sentence of today does not repeat the two values, which stand on the card. **Better** and **Worse** say which way the value moved, judged by what is better for that figure; an arrow says whether it went up or down. A change of less than 10 % of the value before says **Little change** with both values; a change from 0 is never little. Where one of the two periods has fewer than 10 merged items (those merged by hand count), a change is not judged: the card has no **Better** or **Worse** and no arrow, and says **Too few items to compare** with both values. The words have [no color](STYLEGUIDE.md#figures) for figures that depend on how much work there was. A value that reads the same is neither better nor worse, a change of less than 10 % stays **Little change**, and without data in one period there is no comparison: these sentences come before **Too few items to compare**. None of this judges whether a change is chance.
 
 ## Figures that are easily confused
 
@@ -77,7 +79,7 @@ The figures that show whether partition gets more complicated are no cards of th
 
 ## Known cost
 
-- **Counted:** The sum of the cost that the sessions started in the period reported. **Today** shows it with the number of sessions it is known for.
+- **Counted:** The sum of the cost that the sessions started in the period reported. **Today** shows it as **Cost**, with the number of sessions it is known for when it is not known for all.
 - **Better:** Less is better. The change has no color, as it depends on how much work there was.
 - **How to read it:** It is a lower bound: a session that was stopped or lost, or reported no cost, is unknown and adds nothing. It is of all items, merged or not; for merged items see [Cost per item](#cost-per-item).
 - **In `partition report`:** **Cost** (`cost`), see [report.md](report.md#report).

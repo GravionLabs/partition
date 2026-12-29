@@ -1,8 +1,11 @@
 # Release on main (model: GravionLabs/pinax). A push to main: the gate and the archives, then the tag
 # v<version> on the pushed commit, a draft release with notes, the archives, and only then is it published.
-# The pictures of the web app, taken from that commit, are attached as one more archive, and the website is
-# deployed with them; without them the release is published all the same, with a warning.
-# Each archive and the binary in it get a GitHub artifact attestation, attached to the draft as
+# The gate starts no part when the release pull request tested the same tree as a whole: ci.yml asks
+# scripts/release-tested.sh, runs govulncheck alone and is green. In doubt it runs whole (docs/gate.md).
+# The release does not wait for the pictures of the web app, taken from that commit: a job after it attaches
+# them to the published release as one more archive, and the website is deployed with them. Without them the
+# release stays as it is, with a warning.
+# Each archive of the binary and the binary in it get a GitHub artifact attestation, attached to the draft as
 # partition-<version>.sigstore.jsonl; partition update installs nothing without it. A failure there
 # leaves the release a draft.
 # The image of the dispatcher (ghcr.io/gravionlabs/partition) is pushed before the draft is published: a
@@ -10,6 +13,7 @@
 # A pull request that changes the release files, and a run started by hand, build the archives and the
 # image only and push nothing.
 # No version is committed and no token besides that of the run is used.
+# A job beside the release warns of a closed issue in the lists of what is planned.
 # A failed run is run again as it is: an existing tag or release is completed, not repeated.
 name: Release
 
@@ -47,6 +51,32 @@ jobs:
     uses: ./.github/workflows/ci.yml
     with:
       full: true
+
+  # Warns of an issue that a list of planned things names although it is not open. It only reads
+  # issues, and no job waits for it: it stops no release.
+  planned:
+    name: Planned issues
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    continue-on-error: true
+    permissions:
+      contents: read
+      issues: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Check that the planned issues are open
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PARTITION_LIVE: "1"
+        run: |
+          go test -v -count=1 -run '^TestLivePlannedIssuesAreOpen$' ./docs ||
+            echo "::warning title=The planned issues were not checked::See the step before this line in the job Planned issues."
 
   build:
     name: Build
@@ -140,6 +170,8 @@ jobs:
     timeout-minutes: 30
     permissions:
       contents: read
+    outputs:
+      uploaded: ${{ steps.upload.outcome }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -177,6 +209,7 @@ jobs:
           exit 1
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        id: upload
         if: steps.take.outcome == 'success'
         with:
           name: pictures
@@ -185,11 +218,10 @@ jobs:
 
   release:
     name: Release
-    # Also when the job pictures failed: a release does not wait for its pictures.
     if: >-
       !cancelled() && github.event_name == 'push' &&
       needs.gate.result == 'success' && needs.build.result == 'success' && needs.image.result == 'success'
-    needs: [gate, build, image, pictures]
+    needs: [gate, build, image] # not the pictures: they follow
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -197,8 +229,6 @@ jobs:
       packages: write # the image; no other job may
       id-token: write # the identity the attestation is signed with
       attestations: write # the attestation
-    outputs:
-      pictures: ${{ steps.publish.outputs.pictures }}
     env:
       VERSION: ${{ needs.build.outputs.version }}
       TAG: v${{ needs.build.outputs.version }}
@@ -246,13 +276,6 @@ jobs:
           name: archives
           path: ${{ runner.temp }}/dist
 
-      # Missing when they could not be taken.
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        continue-on-error: true
-        with:
-          name: pictures
-          path: ${{ runner.temp }}/dist
-
       # The action of the draft may have checked out a newer head of main; the image is that of this commit.
       - name: Check out the released commit
         run: git checkout --detach "$GITHUB_SHA"
@@ -285,10 +308,9 @@ jobs:
           BUNDLE: ${{ steps.attest.outputs.bundle-path }}
         run: jq -c . "$BUNDLE" >"$RUNNER_TEMP/dist/partition-$VERSION.sigstore.jsonl"
 
-      # A published release has all its assets and its image already and is left as it is: a later run
-      # would move latest back.
+      # A published release has its archives, their attestation and its image already and is left as it is: a
+      # later run would move latest back.
       - name: Attach the archives and publish
-        id: publish
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -306,15 +328,6 @@ jobs:
             scripts/publish-image.sh push "$VERSION" "$RUNNER_TEMP/dist" ghcr.io/gravionlabs/partition ${latest[@]+"${latest[@]}"}
             gh release edit "$TAG" --draft=false
           fi
-          # What the release holds, also from an earlier attempt of this run.
-          assets=$(gh release view "$TAG" --json assets --jq '.assets[].name')
-          if grep -qxF "partition-pictures-$VERSION.tar.gz" <<<"$assets" &&
-            grep -qxF "partition-pictures-$VERSION.tar.gz.sha256" <<<"$assets"; then
-            echo "pictures=true" >>"$GITHUB_OUTPUT"
-          else
-            echo "pictures=false" >>"$GITHUB_OUTPUT"
-            echo "::warning title=Release without pictures::$TAG has no archive of the pictures of the web app; see the job Pictures."
-          fi
 
       # A new package may be private; only a person can make it public, once, in its settings.
       - name: Check that the image is public
@@ -325,13 +338,58 @@ jobs:
             echo "::warning title=The image is not public::ghcr.io/gravionlabs/partition:$VERSION cannot be read without a login; set the visibility of the package to public."
           fi
 
-  # A release published with the token of the run starts no workflow, so the website is deployed from here.
+  # Adds the pictures to the published release. It runs no code of the repository, as it may write to the release.
+  attach:
+    name: Attach the pictures
+    # Also when the job pictures failed: it then says so.
+    if: ${{ !cancelled() && github.event_name == 'push' && needs.release.result == 'success' }}
+    needs: [build, release, pictures]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write # the assets of the release; it may write nothing else
+    outputs:
+      pictures: ${{ steps.attach.outputs.pictures }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: needs.pictures.outputs.uploaded == 'success'
+        with:
+          name: pictures
+          path: ${{ runner.temp }}/pictures
+
+      # A release that has both files keeps them. With one of them both are replaced, as the pictures of another
+      # attempt have another sum. The sum comes last: the website takes no archive without it.
+      - name: Attach the pictures
+        id: attach
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.build.outputs.version }}
+          TAG: v${{ needs.build.outputs.version }}
+        run: |
+          name="partition-pictures-$VERSION.tar.gz"
+          assets=$(gh release view "$TAG" --json assets --jq '.assets[].name')
+          if grep -qxF "$name" <<<"$assets" && grep -qxF "$name.sha256" <<<"$assets"; then
+            echo "Release $TAG has its pictures already."
+          elif [[ -f "$RUNNER_TEMP/pictures/$name" && -f "$RUNNER_TEMP/pictures/$name.sha256" ]]; then
+            (cd "$RUNNER_TEMP/pictures" && sha256sum -c "$name.sha256")
+            gh release upload "$TAG" "$RUNNER_TEMP/pictures/$name" --clobber
+            gh release upload "$TAG" "$RUNNER_TEMP/pictures/$name.sha256" --clobber
+          else
+            echo "pictures=false" >>"$GITHUB_OUTPUT"
+            echo "::warning title=Release without pictures::$TAG has no archive of the pictures of the web app; see the job Pictures."
+            exit 0
+          fi
+          echo "pictures=true" >>"$GITHUB_OUTPUT"
+
+  # A release published with the token of the run starts no workflow, so the website is deployed from here. Without
+  # pictures the run of pages.yml for the push has deployed it, with those of the release before.
   website:
     name: Website
     if: >-
       !cancelled() && github.event_name == 'push' &&
-      needs.release.result == 'success' && needs.release.outputs.pictures == 'true'
-    needs: [release]
+      needs.attach.result == 'success' && needs.attach.outputs.pictures == 'true'
+    needs: [attach]
     permissions:
       contents: read
       pages: write

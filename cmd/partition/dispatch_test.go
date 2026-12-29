@@ -23,6 +23,7 @@ import (
 	"github.com/GravionLabs/partition/internal/store/storetest"
 )
 
+// Not parallel: it sets environment variables.
 func TestDispatchChecksItsArguments(t *testing.T) {
 	t.Setenv(envDatabaseURL, "")
 	dir := t.TempDir()
@@ -109,6 +110,7 @@ routes: [{policy: standard}]
 	}
 }
 
+// Not parallel: it sets environment variables.
 func TestLoadGitHub(t *testing.T) {
 	dir := t.TempDir()
 	key, err := rsa.GenerateKey(rand.Reader, 2048)
@@ -168,6 +170,7 @@ func TestLoadGitHub(t *testing.T) {
 	}
 }
 
+// Not parallel: it sets environment variables.
 func TestGitHubWithoutAnApp(t *testing.T) {
 	t.Setenv(envDatabaseURL, "")
 	t.Setenv(config.EnvAppID, "")
@@ -224,6 +227,7 @@ func TestGitHubWithoutAnApp(t *testing.T) {
 }
 
 func TestCertInit(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	crt, key := filepath.Join(dir, "d.crt"), filepath.Join(dir, "d.key")
 	var stdout, stderr bytes.Buffer
@@ -248,6 +252,7 @@ func TestCertInit(t *testing.T) {
 	}
 }
 
+// Not parallel: it sets environment variables.
 func TestDispatchRefusesAnUnknownFlowAndUser(t *testing.T) {
 	url := storetest.NewMigratedDatabase(t, store.Migrate)
 	t.Setenv(envDatabaseURL, url)
@@ -280,12 +285,17 @@ func TestDispatchRefusesAnUnknownFlowAndUser(t *testing.T) {
 
 // `partition settings backup` says from the log whether a backup runs.
 func TestDispatchRecordsWhetherThereIsABackupCommand(t *testing.T) {
+	t.Parallel()
 	d := startDispatcher(t, "")
 	d.serves(1)
-	ran(t, 0, []string{"settings", "backup"}, "No backup runs: the partition.yaml of the dispatcher has no backup.command")
+	const want = "No backup runs: the partition.yaml of the dispatcher has no backup.command"
+	if code, out, errOut := d.run("settings", "backup"); code != 0 || !strings.Contains(out, want) {
+		t.Errorf("settings backup: %d %q %q, want %q", code, out, errOut, want)
+	}
 	d.stop()
 }
 
+// Not parallel: it sets environment variables.
 func TestConfigCheck(t *testing.T) {
 	t.Setenv(envDatabaseURL, "")
 	dir := t.TempDir()
@@ -338,25 +348,25 @@ func TestConfigCheck(t *testing.T) {
 	var stdout, stderr string
 	latest, _ := flow.Builtin().Latest("default")
 	pinned := filepath.Join(dir, "pinned.yaml")
-	two := "flows: {standard: {flow: default}, trial: {flow: default, version: 18}}\n" +
+	two := "flows: {standard: {flow: default}, trial: {flow: default, version: 19}}\n" +
 		"routes: [{repo: a/c, policy: trial}, {label: bug, policy: trial}, {policy: standard}]\n"
 	if err := os.WriteFile(pinned, []byte(two), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	_, stdout, stderr = check("check", pinned)
 	for _, want := range []string{
-		fmt.Sprintf("New items of a/b, label bug: flow default v18 (flows.trial, version set there; the latest is v%d).", latest.Version()),
+		fmt.Sprintf("New items of a/b, label bug: flow default v19 (flows.trial, version set there; the latest is v%d).", latest.Version()),
 		fmt.Sprintf("New items of a/b: flow default v%d (flows.standard).", latest.Version()),
-		fmt.Sprintf("New items of a/c: flow default v18 (flows.trial, version set there; the latest is v%d).", latest.Version()),
+		fmt.Sprintf("New items of a/c: flow default v19 (flows.trial, version set there; the latest is v%d).", latest.Version()),
 	} {
 		if !strings.Contains(stdout, want) {
 			t.Errorf("stdout %q %q, want %q", stdout, stderr, want)
 		}
 	}
-	if err := os.WriteFile(pinned, []byte(strings.Replace(two, "version: 18", "version: 99", 1)), 0o600); err != nil {
+	if err := os.WriteFile(pinned, []byte(strings.Replace(two, "version: 19", "version: 99", 1)), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if code, _, stderr := check("check", pinned); code != 1 || !strings.Contains(stderr, "has no version 99; its versions are [18 19]") {
+	if code, _, stderr := check("check", pinned); code != 1 || !strings.Contains(stderr, "has no version 99; its versions are [19 20]") {
 		t.Errorf("an unknown version: %d %q", code, stderr)
 	}
 }

@@ -16,7 +16,7 @@ func init() {
 		},
 		check: func(d demoBrowser) {
 			d.open("/intake", "the intake", `document.querySelectorAll('app-intake-page [data-repo]').length === 2
-				&& document.querySelectorAll('app-intake-page [data-issue]').length === 4
+				&& document.querySelectorAll('app-intake-page [data-issue]').length === 5
 				&& document.querySelectorAll('app-intake-page .command').length === 2`)
 		},
 	})

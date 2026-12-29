@@ -152,6 +152,15 @@ func TestPlannedIsInTheTable(t *testing.T) {
 	}
 }
 
+// What is still open is what the table lists: the README adds nothing to it.
+func TestTheReadmeLeavesWhatIsOpenToTheTable(t *testing.T) {
+	t.Parallel()
+	const want = "\n| Still open | [What is not built yet](docs/running.md#not-built-yet) |\n"
+	if !strings.Contains(read(t, "../README.md"), want) {
+		t.Errorf("README.md: the row is not %q", strings.TrimSpace(want))
+	}
+}
+
 func TestUnlisted(t *testing.T) {
 	t.Parallel()
 	listed := map[string]bool{"2": true}

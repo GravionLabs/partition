@@ -143,7 +143,7 @@ kc set-password -r partition --username alice --temporary
 kc add-roles -r partition --uusername alice --rolename partition-operator
 ```
 
-`partition-operator` may [take an item over](read.md#take-an-item-over); `partition-admin` sees the items of all users; `partition-prompt-editor` [changes prompts](web-app.md#prompts), give it with `--rolename partition-prompt-editor` to who should. An account without a role sees its own items and workers. Five wrong passwords or one-time passwords lock an account for a while, longer each time.
+`partition-operator` may [take an item over](read.md#take-an-item-over); `partition-admin` sees the items of all users; `partition-prompt-editor` [changes prompts](web-app-settings.md#prompts), give it with `--rolename partition-prompt-editor` to who should. An account without a role sees its own items and workers. Five wrong passwords or one-time passwords lock an account for a while, longer each time.
 
 The account page is `https://<server name>:8445/realms/partition/account/`; a person on a device with the [CA](#install-the-ca-on-a-device) signs in there.
 

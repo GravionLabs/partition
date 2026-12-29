@@ -64,6 +64,21 @@ import type { Entry, Session } from "./timeline";
         font-size: 0.875rem;
         color: var(--h-text-muted-color);
       }
+      /* An event is one line, and wraps where the place is narrow. */
+      .event {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: baseline;
+        column-gap: var(--h-space-3);
+      }
+      .event > .text {
+        flex: 1 1 14rem;
+        min-width: 0;
+      }
+      .event > app-more,
+      .event > details {
+        flex: 0 0 100%;
+      }
       .details {
         padding-left: var(--h-space-4);
       }
@@ -101,6 +116,7 @@ import type { Entry, Session } from "./timeline";
           <li
             [attr.data-entry]="entry.id"
             [attr.data-step]="entry.step || null"
+            [class.event]="entry.kind === 'note'"
             [class.target]="
               entry.id === fragment() ||
               (entry.kind === 'session' && entry.step === marked())
@@ -135,7 +151,7 @@ import type { Entry, Session } from "./timeline";
               }
             </p>
             @if (entry.kind === "note") {
-              <p><app-prose [text]="entry.text" /></p>
+              <p class="text"><app-prose [text]="entry.text" /></p>
               @if (entry.reason) {
                 <app-more [text]="entry.reason" />
               }

@@ -260,7 +260,7 @@ _Avoid_: leftover, orphaned worktree
 
 A kind of work is what an issue asks for, such as a delivery or a report, and decides which flow and policy it takes.
 
-Names: command line none; protocol none; labels `flow:research` and `flow:review` where a route names them, and `flow:bug` (named kinds with labels of their own are planned, [#380](https://github.com/GravionLabs/partition/issues/380)); web app none.
+Names: command line none; protocol none; labels `flow:research` and `flow:review` where a route names them, and `flow:bug`; web app none.
 
 _Avoid_: issue type, category
 
@@ -282,7 +282,7 @@ _Avoid_: merge queue, batch, stack
 
 ### Light check
 
-The light check is what CI runs on a pull request of partition's own repository that goes by a [merge train](#merge-train), without a database, containers and the race detector, while the whole gate runs in the train.
+The light check is what CI runs on a pull request of partition's own repository that goes by a [merge train](#merge-train), without a database, containers, the race detector and tests that are named as too slow, while the whole gate runs in the train.
 
 Names: command line `scripts/verify.sh --changed --light`; protocol none; labels `partition:full-gate` asks for the whole gate instead; web app none. On GitHub it is the check `light`, the whole gate the check `verify` ([the two steps](docs/gate.md#the-two-steps)).
 
@@ -380,7 +380,7 @@ _Avoid_: remark, minor finding
 
 A place is the turn of a waiting job among the jobs of its user that a free slot is all they wait for, in the order the claim would take them.
 
-Names: command line none; protocol `place`; labels none; web app "Place" in **Waiting** of the control room.
+Names: command line none; protocol `place`; labels none; web app "Place" in **Next** of the control room.
 
 _Avoid_: position (that of an event in the stream), rank, queue number
 
@@ -476,7 +476,7 @@ _Avoid_: release for the ready mark or for a version of partition, deployment (w
 
 A deployment is the bringing of a published [release](#release) into an [environment](#environment).
 
-Names: command line none; protocol none; labels none; web app none; not built yet ([#541](https://github.com/GravionLabs/partition/issues/541)), and the folder `deploy/` of partition and the flow timer `deploy` are other things.
+Names: command line none; protocol none; labels none; web app none; partition does not deploy, and the folder `deploy/` of partition and the flow timer `deploy` are other things.
 
 _Avoid_: release, installation, rollout
 
@@ -484,7 +484,7 @@ _Avoid_: release, installation, rollout
 
 An environment is a named place where a release of a repository runs.
 
-Names: command line none; protocol none; labels none; web app none; not built yet ([#541](https://github.com/GravionLabs/partition/issues/541)), and its name is to be that of the GitHub environment a workflow names.
+Names: command line none; protocol none; labels none; web app none; partition knows no environment.
 
 _Avoid_: stage, [target](#target) (a term of the report), server (a role of a machine), environment alone for [environment variables](docs/environment.md) or the [environment of a session](docs/worker.md#environment-of-a-session)
 
@@ -554,7 +554,7 @@ _Avoid_: stage, step (of a flow)
 
 ### Details
 
-The details are what the cards of the dashboard say beyond name, value, change, small chart and link: what a figure counts, its reasons, kinds and parts; one switch shows them on all cards ([how](docs/web-app.md#the-dashboard)).
+The details are what the cards of the dashboard say beyond name, value, change, small chart and link: what a figure counts, its reasons, kinds and parts, and for a time the change of the period against the days before; one switch shows them on all cards ([how](docs/web-app-dashboard.md#the-dashboard)).
 
 Names: command line none; protocol none; labels none; web app "Details", the switch in the header of the dashboard.
 
@@ -562,7 +562,7 @@ _Avoid_: explanations, expert view
 
 ### Status
 
-The status is the judgment of the dashboard on the instance now: disturbed, needs attention, runs well or unknown ([how it is judged](docs/web-app.md#the-dashboard)).
+The status is the judgment of the dashboard on the instance now: disturbed, needs attention, runs well or unknown ([how it is judged](docs/web-app-dashboard.md#the-dashboard)).
 
 Names: command line none; protocol none, the web app works it out; labels none; web app "Status".
 

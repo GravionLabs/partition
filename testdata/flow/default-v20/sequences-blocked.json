@@ -1,0 +1,526 @@
+[
+  {
+    "item": {
+      "repo": "GravionLabs/sandbox",
+      "number": 7,
+      "step": "new",
+      "sessions_used": 0
+    },
+    "name": "an implement session that cannot deliver hands the item over with its reason; given back, it is implemented anew",
+    "steps": [
+      {
+        "event": {
+          "position": 301,
+          "source": "github",
+          "key": "blocked/1",
+          "type": "item.accepted",
+          "time": "2030-01-02T10:00:00Z",
+          "payload": {
+            "number": 7,
+            "body_sha256": "h1",
+            "required_tags": []
+          }
+        },
+        "decision": {
+          "step": "implement",
+          "state": {
+            "branch": "agent/7-delivery",
+            "job": {
+              "role": "implement",
+              "prompt": "Implement GravionLabs/sandbox#7 on agent/7-delivery.\n## Before you push\n\nDo this after your last change and before you push and open the pull request.\n\nGo through the acceptance criteria of the issue one by one; when it has none, take each thing it asks for as one. Name in the pull request, for each criterion, the test or the place in the code that meets it: in the description you open it with, or by an edit when it is open already.\n\nCheck the tests and the design of the change by the skill `implementation`. Then look for what else reviews find:\n\n- `criterion-missed`: every criterion is met, also each part of one that asks for more than one thing.\n- `wrong-behavior`: the code also does right with what is empty, repeated, failed, interrupted or concurrent.\n- `docs-outdated`: every document and comment about what you changed says what the code does now.\n- `rule-broken`: the rules the repository states, in its AGENTS.md and what that names, are followed.\n- `security`: no secret is logged or stored, and no data or access that was protected is opened.\n",
+              "ref": "agent/7-delivery",
+              "base": "main",
+              "tier": "standard",
+              "harness": "claude",
+              "result_schema": "pull_request",
+              "user": "owner",
+              "counted": true,
+              "priority": 3
+            }
+          },
+          "jobs": [
+            {
+              "role": "implement",
+              "prompt": "Implement GravionLabs/sandbox#7 on agent/7-delivery.\n## Before you push\n\nDo this after your last change and before you push and open the pull request.\n\nGo through the acceptance criteria of the issue one by one; when it has none, take each thing it asks for as one. Name in the pull request, for each criterion, the test or the place in the code that meets it: in the description you open it with, or by an edit when it is open already.\n\nCheck the tests and the design of the change by the skill `implementation`. Then look for what else reviews find:\n\n- `criterion-missed`: every criterion is met, also each part of one that asks for more than one thing.\n- `wrong-behavior`: the code also does right with what is empty, repeated, failed, interrupted or concurrent.\n- `docs-outdated`: every document and comment about what you changed says what the code does now.\n- `rule-broken`: the rules the repository states, in its AGENTS.md and what that names, are followed.\n- `security`: no secret is logged or stored, and no data or access that was protected is opened.\n",
+              "ref": "agent/7-delivery",
+              "base": "main",
+              "tier": "standard",
+              "harness": "claude",
+              "result_schema": "pull_request",
+              "user": "owner",
+              "counted": true,
+              "priority": 3
+            }
+          ],
+          "events": [
+            {
+              "type": "item.step_changed",
+              "key": "step_changed",
+              "payload": {
+                "at": "2030-01-02T10:00:00Z",
+                "from": "new",
+                "to": "implement"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "event": {
+          "position": 302,
+          "source": "dispatcher",
+          "key": "blocked/2",
+          "type": "job.result",
+          "time": "2030-01-02T10:01:00Z",
+          "payload": {
+            "job": 1,
+            "lease": 1,
+            "outcome": "succeeded",
+            "result": {
+              "blocked": "acme-flow 2 is not on npm"
+            },
+            "summary": "Nothing was changed."
+          }
+        },
+        "decision": {
+          "step": "handover",
+          "state": {
+            "branch": "agent/7-delivery"
+          },
+          "actions": [
+            {
+              "kind": "handover",
+              "reason": "the implement session cannot deliver: `acme-flow 2 is not on npm`",
+              "code": "blocked"
+            }
+          ],
+          "events": [
+            {
+              "type": "item.step_changed",
+              "key": "step_changed",
+              "payload": {
+                "at": "2030-01-02T10:01:00Z",
+                "from": "implement",
+                "to": "handover"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "event": {
+          "position": 303,
+          "source": "dispatcher",
+          "key": "blocked/3",
+          "type": "item.resumed",
+          "time": "2030-01-02T10:02:00Z",
+          "payload": {
+            "by": "owner"
+          }
+        },
+        "decision": {
+          "step": "implement",
+          "state": {
+            "branch": "agent/7-delivery",
+            "job": {
+              "role": "implement",
+              "prompt": "Implement GravionLabs/sandbox#7 on agent/7-delivery.\n## Before you push\n\nDo this after your last change and before you push and open the pull request.\n\nGo through the acceptance criteria of the issue one by one; when it has none, take each thing it asks for as one. Name in the pull request, for each criterion, the test or the place in the code that meets it: in the description you open it with, or by an edit when it is open already.\n\nCheck the tests and the design of the change by the skill `implementation`. Then look for what else reviews find:\n\n- `criterion-missed`: every criterion is met, also each part of one that asks for more than one thing.\n- `wrong-behavior`: the code also does right with what is empty, repeated, failed, interrupted or concurrent.\n- `docs-outdated`: every document and comment about what you changed says what the code does now.\n- `rule-broken`: the rules the repository states, in its AGENTS.md and what that names, are followed.\n- `security`: no secret is logged or stored, and no data or access that was protected is opened.\n",
+              "ref": "agent/7-delivery",
+              "base": "main",
+              "tier": "standard",
+              "harness": "claude",
+              "result_schema": "pull_request",
+              "user": "owner",
+              "counted": true,
+              "priority": 3
+            }
+          },
+          "jobs": [
+            {
+              "role": "implement",
+              "prompt": "Implement GravionLabs/sandbox#7 on agent/7-delivery.\n## Before you push\n\nDo this after your last change and before you push and open the pull request.\n\nGo through the acceptance criteria of the issue one by one; when it has none, take each thing it asks for as one. Name in the pull request, for each criterion, the test or the place in the code that meets it: in the description you open it with, or by an edit when it is open already.\n\nCheck the tests and the design of the change by the skill `implementation`. Then look for what else reviews find:\n\n- `criterion-missed`: every criterion is met, also each part of one that asks for more than one thing.\n- `wrong-behavior`: the code also does right with what is empty, repeated, failed, interrupted or concurrent.\n- `docs-outdated`: every document and comment about what you changed says what the code does now.\n- `rule-broken`: the rules the repository states, in its AGENTS.md and what that names, are followed.\n- `security`: no secret is logged or stored, and no data or access that was protected is opened.\n",
+              "ref": "agent/7-delivery",
+              "base": "main",
+              "tier": "standard",
+              "harness": "claude",
+              "result_schema": "pull_request",
+              "user": "owner",
+              "counted": true,
+              "priority": 3
+            }
+          ],
+          "actions": [
+            {
+              "kind": "resume"
+            }
+          ],
+          "events": [
+            {
+              "type": "item.step_changed",
+              "key": "step_changed",
+              "payload": {
+                "at": "2030-01-02T10:02:00Z",
+                "from": "handover",
+                "to": "implement"
+              }
+            }
+          ],
+          "reset_sessions": true
+        }
+      }
+    ]
+  },
+  {
+    "item": {
+      "repo": "GravionLabs/sandbox",
+      "number": 7,
+      "step": "new",
+      "sessions_used": 0
+    },
+    "name": "a session that cannot deliver after a failed one hands over without a repair",
+    "steps": [
+      {
+        "event": {
+          "position": 301,
+          "source": "github",
+          "key": "blocked/1",
+          "type": "item.accepted",
+          "time": "2030-01-02T10:00:00Z",
+          "payload": {
+            "number": 7,
+            "body_sha256": "h1",
+            "required_tags": []
+          }
+        },
+        "decision": {
+          "step": "implement",
+          "state": {
+            "branch": "agent/7-delivery",
+            "job": {
+              "role": "implement",
+              "prompt": "Implement GravionLabs/sandbox#7 on agent/7-delivery.\n## Before you push\n\nDo this after your last change and before you push and open the pull request.\n\nGo through the acceptance criteria of the issue one by one; when it has none, take each thing it asks for as one. Name in the pull request, for each criterion, the test or the place in the code that meets it: in the description you open it with, or by an edit when it is open already.\n\nCheck the tests and the design of the change by the skill `implementation`. Then look for what else reviews find:\n\n- `criterion-missed`: every criterion is met, also each part of one that asks for more than one thing.\n- `wrong-behavior`: the code also does right with what is empty, repeated, failed, interrupted or concurrent.\n- `docs-outdated`: every document and comment about what you changed says what the code does now.\n- `rule-broken`: the rules the repository states, in its AGENTS.md and what that names, are followed.\n- `security`: no secret is logged or stored, and no data or access that was protected is opened.\n",
+              "ref": "agent/7-delivery",
+              "base": "main",
+              "tier": "standard",
+              "harness": "claude",
+              "result_schema": "pull_request",
+              "user": "owner",
+              "counted": true,
+              "priority": 3
+            }
+          },
+          "jobs": [
+            {
+              "role": "implement",
+              "prompt": "Implement GravionLabs/sandbox#7 on agent/7-delivery.\n## Before you push\n\nDo this after your last change and before you push and open the pull request.\n\nGo through the acceptance criteria of the issue one by one; when it has none, take each thing it asks for as one. Name in the pull request, for each criterion, the test or the place in the code that meets it: in the description you open it with, or by an edit when it is open already.\n\nCheck the tests and the design of the change by the skill `implementation`. Then look for what else reviews find:\n\n- `criterion-missed`: every criterion is met, also each part of one that asks for more than one thing.\n- `wrong-behavior`: the code also does right with what is empty, repeated, failed, interrupted or concurrent.\n- `docs-outdated`: every document and comment about what you changed says what the code does now.\n- `rule-broken`: the rules the repository states, in its AGENTS.md and what that names, are followed.\n- `security`: no secret is logged or stored, and no data or access that was protected is opened.\n",
+              "ref": "agent/7-delivery",
+              "base": "main",
+              "tier": "standard",
+              "harness": "claude",
+              "result_schema": "pull_request",
+              "user": "owner",
+              "counted": true,
+              "priority": 3
+            }
+          ],
+          "events": [
+            {
+              "type": "item.step_changed",
+              "key": "step_changed",
+              "payload": {
+                "at": "2030-01-02T10:00:00Z",
+                "from": "new",
+                "to": "implement"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "event": {
+          "position": 302,
+          "source": "dispatcher",
+          "key": "blocked/2",
+          "type": "job.result",
+          "time": "2030-01-02T10:01:00Z",
+          "payload": {
+            "job": 1,
+            "lease": 1,
+            "outcome": "failed",
+            "summary": "The session wrote no valid result file."
+          }
+        },
+        "decision": {
+          "step": "implement",
+          "state": {
+            "branch": "agent/7-delivery",
+            "job": {
+              "role": "implement",
+              "prompt": "Implement GravionLabs/sandbox#7 on agent/7-delivery.\n## Before you push\n\nDo this after your last change and before you push and open the pull request.\n\nGo through the acceptance criteria of the issue one by one; when it has none, take each thing it asks for as one. Name in the pull request, for each criterion, the test or the place in the code that meets it: in the description you open it with, or by an edit when it is open already.\n\nCheck the tests and the design of the change by the skill `implementation`. Then look for what else reviews find:\n\n- `criterion-missed`: every criterion is met, also each part of one that asks for more than one thing.\n- `wrong-behavior`: the code also does right with what is empty, repeated, failed, interrupted or concurrent.\n- `docs-outdated`: every document and comment about what you changed says what the code does now.\n- `rule-broken`: the rules the repository states, in its AGENTS.md and what that names, are followed.\n- `security`: no secret is logged or stored, and no data or access that was protected is opened.\n",
+              "ref": "agent/7-delivery",
+              "base": "main",
+              "tier": "standard",
+              "harness": "claude",
+              "result_schema": "pull_request",
+              "user": "owner",
+              "counted": true,
+              "priority": 3
+            },
+            "failure": "the implement session ended failed: The session wrote no valid result file."
+          },
+          "jobs": [
+            {
+              "role": "implement",
+              "prompt": "Implement GravionLabs/sandbox#7 on agent/7-delivery.\n## Before you push\n\nDo this after your last change and before you push and open the pull request.\n\nGo through the acceptance criteria of the issue one by one; when it has none, take each thing it asks for as one. Name in the pull request, for each criterion, the test or the place in the code that meets it: in the description you open it with, or by an edit when it is open already.\n\nCheck the tests and the design of the change by the skill `implementation`. Then look for what else reviews find:\n\n- `criterion-missed`: every criterion is met, also each part of one that asks for more than one thing.\n- `wrong-behavior`: the code also does right with what is empty, repeated, failed, interrupted or concurrent.\n- `docs-outdated`: every document and comment about what you changed says what the code does now.\n- `rule-broken`: the rules the repository states, in its AGENTS.md and what that names, are followed.\n- `security`: no secret is logged or stored, and no data or access that was protected is opened.\n",
+              "ref": "agent/7-delivery",
+              "base": "main",
+              "tier": "standard",
+              "harness": "claude",
+              "result_schema": "pull_request",
+              "user": "owner",
+              "counted": true,
+              "priority": 3
+            }
+          ]
+        }
+      },
+      {
+        "event": {
+          "position": 303,
+          "source": "dispatcher",
+          "key": "blocked/3",
+          "type": "job.result",
+          "time": "2030-01-02T10:02:00Z",
+          "payload": {
+            "job": 1,
+            "lease": 1,
+            "outcome": "succeeded",
+            "result": {
+              "blocked": "acme-flow 2 is not on npm"
+            },
+            "summary": "Nothing was changed."
+          }
+        },
+        "decision": {
+          "step": "handover",
+          "state": {
+            "branch": "agent/7-delivery"
+          },
+          "actions": [
+            {
+              "kind": "handover",
+              "reason": "the implement session cannot deliver: `acme-flow 2 is not on npm`",
+              "code": "blocked"
+            }
+          ],
+          "events": [
+            {
+              "type": "item.step_changed",
+              "key": "step_changed",
+              "payload": {
+                "at": "2030-01-02T10:02:00Z",
+                "from": "implement",
+                "to": "handover"
+              }
+            }
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "item": {
+      "repo": "GravionLabs/sandbox",
+      "number": 7,
+      "step": "new",
+      "sessions_used": 0
+    },
+    "name": "a session that cannot deliver leaves the open pull request, which is reviewed when the item is given back",
+    "steps": [
+      {
+        "event": {
+          "position": 301,
+          "source": "github",
+          "key": "blocked/1",
+          "type": "item.accepted",
+          "time": "2030-01-02T10:00:00Z",
+          "payload": {
+            "number": 7,
+            "body_sha256": "h1",
+            "required_tags": []
+          }
+        },
+        "decision": {
+          "step": "implement",
+          "state": {
+            "branch": "agent/7-delivery",
+            "job": {
+              "role": "implement",
+              "prompt": "Implement GravionLabs/sandbox#7 on agent/7-delivery.\n## Before you push\n\nDo this after your last change and before you push and open the pull request.\n\nGo through the acceptance criteria of the issue one by one; when it has none, take each thing it asks for as one. Name in the pull request, for each criterion, the test or the place in the code that meets it: in the description you open it with, or by an edit when it is open already.\n\nCheck the tests and the design of the change by the skill `implementation`. Then look for what else reviews find:\n\n- `criterion-missed`: every criterion is met, also each part of one that asks for more than one thing.\n- `wrong-behavior`: the code also does right with what is empty, repeated, failed, interrupted or concurrent.\n- `docs-outdated`: every document and comment about what you changed says what the code does now.\n- `rule-broken`: the rules the repository states, in its AGENTS.md and what that names, are followed.\n- `security`: no secret is logged or stored, and no data or access that was protected is opened.\n",
+              "ref": "agent/7-delivery",
+              "base": "main",
+              "tier": "standard",
+              "harness": "claude",
+              "result_schema": "pull_request",
+              "user": "owner",
+              "counted": true,
+              "priority": 3
+            }
+          },
+          "jobs": [
+            {
+              "role": "implement",
+              "prompt": "Implement GravionLabs/sandbox#7 on agent/7-delivery.\n## Before you push\n\nDo this after your last change and before you push and open the pull request.\n\nGo through the acceptance criteria of the issue one by one; when it has none, take each thing it asks for as one. Name in the pull request, for each criterion, the test or the place in the code that meets it: in the description you open it with, or by an edit when it is open already.\n\nCheck the tests and the design of the change by the skill `implementation`. Then look for what else reviews find:\n\n- `criterion-missed`: every criterion is met, also each part of one that asks for more than one thing.\n- `wrong-behavior`: the code also does right with what is empty, repeated, failed, interrupted or concurrent.\n- `docs-outdated`: every document and comment about what you changed says what the code does now.\n- `rule-broken`: the rules the repository states, in its AGENTS.md and what that names, are followed.\n- `security`: no secret is logged or stored, and no data or access that was protected is opened.\n",
+              "ref": "agent/7-delivery",
+              "base": "main",
+              "tier": "standard",
+              "harness": "claude",
+              "result_schema": "pull_request",
+              "user": "owner",
+              "counted": true,
+              "priority": 3
+            }
+          ],
+          "events": [
+            {
+              "type": "item.step_changed",
+              "key": "step_changed",
+              "payload": {
+                "at": "2030-01-02T10:00:00Z",
+                "from": "new",
+                "to": "implement"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "event": {
+          "position": 302,
+          "source": "github",
+          "key": "blocked/2",
+          "type": "pull_request.opened",
+          "time": "2030-01-02T10:01:00Z",
+          "payload": {
+            "pull": 12,
+            "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "head_ref": "agent/7-delivery"
+          }
+        },
+        "decision": {
+          "step": "implement",
+          "state": {
+            "branch": "agent/7-delivery",
+            "job": {
+              "role": "implement",
+              "prompt": "Implement GravionLabs/sandbox#7 on agent/7-delivery.\n## Before you push\n\nDo this after your last change and before you push and open the pull request.\n\nGo through the acceptance criteria of the issue one by one; when it has none, take each thing it asks for as one. Name in the pull request, for each criterion, the test or the place in the code that meets it: in the description you open it with, or by an edit when it is open already.\n\nCheck the tests and the design of the change by the skill `implementation`. Then look for what else reviews find:\n\n- `criterion-missed`: every criterion is met, also each part of one that asks for more than one thing.\n- `wrong-behavior`: the code also does right with what is empty, repeated, failed, interrupted or concurrent.\n- `docs-outdated`: every document and comment about what you changed says what the code does now.\n- `rule-broken`: the rules the repository states, in its AGENTS.md and what that names, are followed.\n- `security`: no secret is logged or stored, and no data or access that was protected is opened.\n",
+              "ref": "agent/7-delivery",
+              "base": "main",
+              "tier": "standard",
+              "harness": "claude",
+              "result_schema": "pull_request",
+              "user": "owner",
+              "counted": true,
+              "priority": 3
+            },
+            "opened": {
+              "pull": 12,
+              "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "branch": "agent/7-delivery"
+            }
+          }
+        }
+      },
+      {
+        "event": {
+          "position": 303,
+          "source": "dispatcher",
+          "key": "blocked/3",
+          "type": "job.result",
+          "time": "2030-01-02T10:02:00Z",
+          "payload": {
+            "job": 1,
+            "lease": 1,
+            "outcome": "succeeded",
+            "result": {
+              "blocked": "acme-flow 2 is not on npm"
+            },
+            "summary": "Nothing was changed."
+          }
+        },
+        "decision": {
+          "step": "handover",
+          "state": {
+            "branch": "agent/7-delivery",
+            "opened": {
+              "pull": 12,
+              "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "branch": "agent/7-delivery"
+            }
+          },
+          "actions": [
+            {
+              "kind": "handover",
+              "reason": "the implement session cannot deliver: `acme-flow 2 is not on npm`",
+              "code": "blocked"
+            }
+          ],
+          "events": [
+            {
+              "type": "item.step_changed",
+              "key": "step_changed",
+              "payload": {
+                "at": "2030-01-02T10:02:00Z",
+                "from": "implement",
+                "to": "handover"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "event": {
+          "position": 304,
+          "source": "dispatcher",
+          "key": "blocked/4",
+          "type": "item.resumed",
+          "time": "2030-01-02T10:03:00Z",
+          "payload": {
+            "by": "owner"
+          }
+        },
+        "decision": {
+          "step": "review",
+          "state": {
+            "branch": "agent/7-delivery",
+            "pull": 12,
+            "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "read": 304
+          },
+          "actions": [
+            {
+              "kind": "read_pull",
+              "pull": 12,
+              "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            },
+            {
+              "kind": "resume"
+            }
+          ],
+          "events": [
+            {
+              "type": "item.step_changed",
+              "key": "step_changed",
+              "payload": {
+                "at": "2030-01-02T10:03:00Z",
+                "from": "handover",
+                "to": "review"
+              }
+            }
+          ],
+          "reset_sessions": true
+        }
+      }
+    ]
+  }
+]

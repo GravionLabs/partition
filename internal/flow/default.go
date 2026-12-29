@@ -251,7 +251,7 @@ type Default struct{}
 func (Default) Name() string { return "default" }
 
 // Version implements Flow.
-func (Default) Version() int { return 19 }
+func (Default) Version() int { return 20 }
 
 // Roles implements Flow.
 func (Default) Roles() []string {
@@ -429,6 +429,7 @@ type (
 		// These are raw, so no shape of them makes the result unreadable.
 		Evidence json.RawMessage `json:"evidence"`
 		Faults   json.RawMessage `json:"faults"`
+		Blocked  json.RawMessage `json:"blocked"`
 	}
 )
 
@@ -437,8 +438,8 @@ type decider struct {
 	// delivers says that the flow is Default. The others that start sessions with
 	// a decider share its rules for a session, not what it asks of one.
 	delivers bool
-	// reviewsLeftRed says that a head left red is reviewed again, as before v19.
-	reviewsLeftRed bool
+	// ignoresBlocked says that the answer blocked is not known, as before v20.
+	ignoresBlocked bool
 
 	item   Item
 	ev     Event
@@ -838,13 +839,7 @@ func (d *decider) result() Decision {
 	d.st.Job, d.st.Cancelled, d.st.Solving, d.st.Failure = nil, 0, false, ""
 	switch role {
 	case RoleImplement:
-		if r.Number <= 0 || r.HeadCommit == "" {
-			return d.handover(CodeResultUnusable, "the implement session named no pull request")
-		}
-		d.st.Pull, d.st.Opened = r.Number, nil
-		d.moveHead(r.HeadCommit)
-		d.takeEarlyChecks()
-		return d.review()
+		return d.implemented(r)
 	case RoleFix:
 		return d.fixed(r, p.Summary, solving)
 	case RoleReview:

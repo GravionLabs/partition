@@ -34,7 +34,7 @@ describe('the loop of self-development', () => {
   it('draws as planned only what "Not built yet" names with its issue', () => {
     const notBuilt = running.split('## Not built yet')[1]?.split('\n## ')[0] ?? '';
     const boxes = [...component.matchAll(/by: 'planned: ([^']+)'/g)];
-    expect(boxes).toHaveLength(2);
+    expect(boxes).toHaveLength(1);
     for (const [, issues = ''] of boxes) {
       for (const issue of issues.split(', ')) expect(notBuilt).toContain(`/issues/${issue.slice(1)})`);
     }
@@ -54,6 +54,11 @@ describe('the loop of self-development', () => {
   it('has learning built and only the way of the lessons planned', () => {
     expect(component).toContain("title: 'Learn from findings', by: 'by hand or on a rhythm'");
     for (const text of [component, overview, running, readme]) expect(text).not.toMatch(/issues\/(104|152)\b|#(104|152)\b/);
+  });
+
+  it('shows the merge train in the way of an issue', () => {
+    expect(workflow).toContain("title: 'Merge', by: 'alone or on a train'");
+    expect(workflow.split('<desc id="workflow-text">')[1]?.split('</desc>')[0]).toContain('merge train');
   });
 
   it('gives a handed-over issue back to implement too, in the way of an issue', () => {

@@ -22,7 +22,7 @@ func (d *decider) fixed(r sessionResult, summary string, solving bool) Decision 
 	if d.changedNothing(r.HeadCommit) {
 		return d.nothingFixed(summary)
 	}
-	if d.reviewsLeftRed || solving || d.st.Approved != r.HeadCommit {
+	if solving || d.st.Approved != r.HeadCommit {
 		return d.review()
 	}
 	d.st.LeftRed = &leftRed{Commit: r.HeadCommit, Said: dataLine(summary, maxFixSummary)}
@@ -52,5 +52,5 @@ func (d *decider) stillRed(o MergeOutcome) Decision {
 	return d.handover(CodeMergeRefused, fmt.Sprintf(
 		"the merge was refused: %s: the checks of %s are still red after a fix session without a new commit: %s; "+
 			"repair the branch or what the checks need before you give the item back; of that session %s",
-		o.Reason, d.st.Head, red, said))
+		o.Reason, d.st.Head, red+o.inTrainRun(), said))
 }

@@ -19,8 +19,10 @@ import { DismissTask } from "../tasks/dismiss";
 import { DayCost } from "./day-cost";
 import { number } from "./format";
 import { Ago } from "./ago";
+import { blockedList } from "./blocked";
 import { injectFolds } from "./folds";
 import { KeepFocus } from "./keep-focus";
+import { kindReasons } from "./kind-words";
 import { needsYou } from "./needs";
 import { injectNow, injectRepoFilter } from "./page";
 import { RepoFilter } from "./repo-filter";
@@ -30,7 +32,7 @@ import { idleRows, room } from "./view";
 import { Workers } from "./workers";
 
 /**
- * The start page: what needs a person (needs.ts), what runs, what waits, the workers, the cost and
+ * The start page: what needs a person (needs.ts), what runs, what is next, what is blocked, the workers, the cost and
  * today. Without an item it is the checklist of the first steps below what needs a person.
  */
 @Component({
@@ -60,11 +62,11 @@ import { Workers } from "./workers";
     .columns {
       display: grid;
       grid-template-columns: minmax(0, 1fr);
-      gap: 2rem;
+      gap: 1.5rem;
     }
     @container (width >= 56rem) {
       .columns {
-        grid-template-columns: minmax(0, 1fr) 18rem;
+        grid-template-columns: minmax(0, 1fr) 16rem;
       }
       /* The workers stay in view while the lists scroll; more than fit scroll by themselves. */
       aside {
@@ -96,6 +98,7 @@ import { Workers } from "./workers";
     }
     h2 button {
       display: flex;
+      flex-wrap: wrap;
       align-items: baseline;
       /* The padding of the hover background takes no place from the words. */
       width: calc(100% + 2 * var(--h-space-1));
@@ -122,6 +125,10 @@ import { Workers } from "./workers";
     }
     h2 i {
       margin-right: 0.5rem;
+    }
+    h2 .what {
+      margin-left: var(--h-space-4);
+      font-size: 0.875rem;
     }
     [aria-expanded="false"] i {
       transform: rotate(-90deg);
@@ -186,6 +193,9 @@ import { Workers } from "./workers";
         >
           <i class="pi pi-chevron-down" aria-hidden="true"></i>
           Needs you <span>{{ number(needs().length) }}</span>
+          @if (needsWords(); as words) {
+            &ngsp;<span class="what">{{ words }}</span>
+          }
         </button>
       </h2>
       <div id="needs-list" [hidden]="folds.closed('needs')">
@@ -199,6 +209,7 @@ import { Workers } from "./workers";
           (giveBack)="giving.ask($event)"
           [dismissing]="dismissing.sending('row')"
           (dismiss)="dismissing.ask($event)"
+          solving
         />
       </div>
       <app-give-back #giving />
@@ -233,6 +244,7 @@ import { Workers } from "./workers";
               </h2>
               <div id="running-list" [hidden]="folds.closed('running')">
                 <app-rows
+                  lines
                   [rows]="lists.running"
                   label="Running"
                   empty="Nothing is running."
@@ -241,23 +253,24 @@ import { Workers } from "./workers";
                 />
               </div>
             </section>
-            <section aria-labelledby="waiting">
-              <h2 id="waiting">
+            <section aria-labelledby="next">
+              <h2 id="next">
                 <button
                   type="button"
-                  aria-controls="waiting-list"
-                  [attr.aria-expanded]="!folds.closed('waiting')"
-                  (click)="folds.toggle('waiting')"
+                  aria-controls="next-list"
+                  [attr.aria-expanded]="!folds.closed('next')"
+                  (click)="folds.toggle('next')"
                 >
                   <i class="pi pi-chevron-down" aria-hidden="true"></i>
-                  Waiting <span>{{ number(lists.waiting.length) }}</span>
+                  Next <span>{{ number(lists.next.length) }}</span>
                 </button>
               </h2>
-              <div id="waiting-list" [hidden]="folds.closed('waiting')">
+              <div id="next-list" [hidden]="folds.closed('next')">
                 <app-rows
-                  [rows]="lists.waiting"
-                  label="Waiting"
-                  empty="Nothing is waiting."
+                  lines
+                  [rows]="lists.next"
+                  label="Next"
+                  empty="Nothing is next."
                   [now]="now()"
                   [repos]="filter.named()"
                 />
@@ -267,6 +280,29 @@ import { Workers } from "./workers";
                     {{ unread().join(", ") }}.
                   </p>
                 }
+              </div>
+            </section>
+            <section aria-labelledby="blocked">
+              <h2 id="blocked">
+                <button
+                  type="button"
+                  aria-controls="blocked-list"
+                  [attr.aria-expanded]="!folds.closed('blocked')"
+                  (click)="folds.toggle('blocked')"
+                >
+                  <i class="pi pi-chevron-down" aria-hidden="true"></i>
+                  Blocked <span>{{ number(blocked().count) }}</span>
+                </button>
+              </h2>
+              <div id="blocked-list" [hidden]="folds.closed('blocked')">
+                <app-rows
+                  lines
+                  [rows]="blocked().rows"
+                  label="Blocked"
+                  empty="Nothing is blocked."
+                  [now]="now()"
+                  [repos]="blockedRepos()"
+                />
               </div>
             </section>
           </div>
@@ -306,6 +342,12 @@ export class ControlRoom {
     const repo = this.checklist() ? "" : this.filter.repo();
     return state ? needsYou(state, repo, this.now()) : [];
   });
+  /** What the heading of "Needs you" says, folded or open. */
+  protected readonly needsWords = computed(() =>
+    kindReasons(this.needs(), this.now())
+      .map((r) => r.text)
+      .join(" · "),
+  );
   protected readonly holders = computed(() => {
     const state = this.store.state();
     return state ? idleRows(state, this.filter.repo()) : [];
@@ -313,6 +355,15 @@ export class ControlRoom {
   protected readonly lists = computed(() => {
     const state = this.store.state();
     return state && room(state, this.filter.repo());
+  });
+  protected readonly blocked = computed(() => {
+    const state = this.store.state();
+    return state ? blockedList(state, this.filter.repo()) : { rows: [], count: 0 };
+  });
+  /** A blocker may be in a repository the page shows nothing else of; its row names it. */
+  protected readonly blockedRepos = computed(() => {
+    const shown = [this.filter.repo(), ...this.blocked().rows.map((r) => r.repo)].filter(Boolean);
+    return this.filter.named() || new Set(shown).size > 1;
   });
   protected readonly unread = computed(() =>
     (this.store.state()?.unread_repos ?? []).filter(

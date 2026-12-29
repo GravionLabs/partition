@@ -20,6 +20,7 @@ import (
 )
 
 // The endpoint gives what the command prints for the same repository.
+// Not parallel: it sets environment variables and the address of GitHub.
 func TestTheWebListenerGivesTheLinesOfRepoCheck(t *testing.T) {
 	s := database(t)
 	h := newCheckHub(t)

@@ -18,6 +18,12 @@ request_timeout: 30s
 # backup:
 #   command: umask 077 && docker compose --file deploy/compose.yaml exec -T postgres pg_dump -U partition --format=custom partition > partition.dump
 
+# With this an admin may update partition itself in the web app, to the newest
+# signed release; without it the web app shows the command to run. The dispatcher
+# needs --pid-file. See docs/updating.md#update-partition-in-the-web-app.
+# update:
+#   web: true
+
 # The limit for the cost of a day is not in this file but in the store, changed
 # without a restart:
 #   partition settings cost-limit 40 --time-zone Europe/Berlin --by alice

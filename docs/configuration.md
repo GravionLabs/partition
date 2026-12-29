@@ -80,7 +80,7 @@ Without `version`, new items start on the latest version of their flow, so an up
 flows:
   standard:
     flow: default
-    version: 18       # what everything else stays on
+    version: 19       # what everything else stays on
   trial:
     flow: default     # the latest version
 
@@ -92,8 +92,8 @@ routes:
 Check the file and restart the dispatcher. `config check` and the start of the dispatcher name the flow and version per repository and route:
 
 ```text
-New items of acme/shop: flow default v19 (flows.trial).
-New items of acme/api: flow default v18 (flows.standard, version set there; the latest is v19).
+New items of acme/shop: flow default v20 (flows.trial).
+New items of acme/api: flow default v19 (flows.standard, version set there; the latest is v20).
 ```
 
 To go back, remove the route of the trial, or give `trial` the older `version`, and restart. Only new items change: an item keeps the version it started on, so those of the trial finish on the newer one. A version that is [gone](flow.md#registry-and-versions) is refused at the start. An older version lacks the fixes of the newer ones: remove `version` once the trial is over. A step or role the named version does not know is refused. A binary from before `version` refuses the key.
@@ -265,6 +265,8 @@ Every key of `partition.yaml`. A section, map or list has a row of its own. "req
 | `github.reader` | string | `rest` | where the reader takes its candidate issues from: `rest` or `pinax`, which needs [pinax](https://github.com/GravionLabs/pinax), a local read copy of GitHub issues, 0.13.0 or newer on the `PATH` of the dispatcher on `server` ([github-app.md](github-app.md)); another value is refused |
 | `notify` | section | none | where the dispatcher sends its [messages](#notifications) |
 | `notify.url_file` | string | required | a file, mode 0600, with the https address that gets the [messages](#notifications); without it nothing is sent |
+| `update` | section | none | the update of partition itself |
+| `update.web` | boolean | none | off without it; whether an admin may [update partition in the web app](updating.md#update-partition-in-the-web-app); without it the web app shows the command |
 | `web` | section | none | who signs in to the [web app](#web-app); `partition dispatch --web-listen` is refused without it |
 | `web.issuer` | string | required | the `iss` of the access tokens, an `https` address; the app signs in there, and its content security policy lets it connect to that origin |
 | `web.audience` | string | required | the `aud` an access token must contain |
@@ -311,7 +313,7 @@ The order of the steps belongs to the flow. An item accepted before its `item.ac
 
 ### Prompts in the web app
 
-A prompt is changed on the page [**Prompts**](web-app.md#prompts) of the web app, without a restart and for the whole instance; a stored one takes precedence over `prompt` of `flows` and `tasks` and over the default. The two keys still work in this release, and a later one no longer reads them. While the file has one, the dispatcher warns at its start, as `partition config check` does, with the key and the name of the prompt. To move a text, store it under that name and take the key out. The keys of two policies with different texts for one role have no such place: a stored prompt holds for both.
+A prompt is changed on the page [**Prompts**](web-app-settings.md#prompts) of the web app, without a restart and for the whole instance; a stored one takes precedence over `prompt` of `flows` and `tasks` and over the default. The two keys still work in this release, and a later one no longer reads them. While the file has one, the dispatcher warns at its start, as `partition config check` does, with the key and the name of the prompt. To move a text, store it under that name and take the key out. The keys of two policies with different texts for one role have no such place: a stored prompt holds for both.
 
 ## Backup
 
@@ -341,7 +343,7 @@ partition settings backup --default at,time_zone --by alice
 | `time_zone` | `--time-zone` | none | the IANA name of the zone of `at`, such as `Europe/Berlin`, required with it; `Local` is refused |
 | `warn_after` | `--warn-after` | none | a duration such as `26h`: the age of the last good backup above which the [state](read.md#backups) and `partition status` warn |
 
-A change holds for the next backup. Without `backup.command` in the file of the dispatcher no backup runs, and `partition settings backup` says so. An admin changes them in the [web app](web-app.md#flows-tasks-and-backup) too. A file that still has one of these three keys below `backup` is refused; [take them over](updating.md#take-the-settings-over-into-the-store).
+A change holds for the next backup. Without `backup.command` in the file of the dispatcher no backup runs, and `partition settings backup` says so. An admin changes them in the [web app](web-app-settings.md#flows-tasks-and-backup) too. A file that still has one of these three keys below `backup` is refused; [take them over](updating.md#take-the-settings-over-into-the-store).
 
 **Keeping and removing old dumps is the business of the command;** partition removes none. The command above writes a dated file with mode 0600, gives it its name only when the dump is whole, and keeps the newest 7.
 
@@ -382,7 +384,7 @@ partition settings flow standard --budget 8 --tier review=strong --by alice
 partition settings flow standard --default budget,roles.review.tier --by alice
 ```
 
-Without a flag the command prints every key with its value and `default` or who set it; `partition settings show` does that for every policy the store holds a limit of. An admin changes them in the [web app](web-app.md#flows-tasks-and-backup) too.
+Without a flag the command prints every key with its value and `default` or who set it; `partition settings show` does that for every policy the store holds a limit of. An admin changes them in the [web app](web-app-settings.md#flows-tasks-and-backup) too.
 
 | Key of the setting | Flag | Default | What it does |
 | :-- | :-- | :-- | :-- |
@@ -474,7 +476,7 @@ partition settings worker alice laptop --from worker.yaml --by alice  # take the
 
 `--from` reads a whole `worker.yaml` and adds the [keys that moved](worker.md#keys-that-moved) for which the store has neither a value of the worker nor a default ([take the settings of a worker over](updating.md#take-the-settings-of-a-worker-over)).
 
-The [web app](web-app.md#all-workers-and-the-settings-of-a-worker) shows and changes them too.
+The [web app](web-app-settings.md#all-workers-and-the-settings-of-a-worker) shows and changes them too.
 
 The file has any of these keys, and setting it replaces what was set before:
 
@@ -519,7 +521,7 @@ partition settings task observe --default run_cost_usd --by alice
 | `run_cost_usd` | `--run-cost-usd` | `5`; `25` for `project-review` and `breakdown` | the known cost of one run in a repository past which a start needs `--allow-cost` |
 | `week_cost_usd` | `--week-cost-usd` | `20`; `100` for `project-review` and `breakdown` | the same for the runs of 7 days |
 
-An admin changes them in the [web app](web-app.md#flows-tasks-and-backup) too. A change of `tier` and `budget` holds for the tasks started after it, a change of a cost limit for the next start. A file that still has one of these keys is refused; [take them over](updating.md#take-the-settings-over-into-the-store).
+An admin changes them in the [web app](web-app-settings.md#flows-tasks-and-backup) too. A change of `tier` and `budget` holds for the tasks started after it, a change of a cost limit for the next start. A file that still has one of these keys is refused; [take them over](updating.md#take-the-settings-over-into-the-store).
 
 The kinds `red-base`, `plan`, `breakdown`, `observe`, `learn`, `onboard`, `project-review`, `refine`, `refine-answers` and `sync` have the strong tier by default. The kinds [`project-review`](flow.md#reviewing-a-project) and [`breakdown`](flow.md#breaking-a-feature-down) have a budget of 5, as their result may go back once.
 

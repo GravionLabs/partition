@@ -58,7 +58,7 @@ import { type Refusal, SettingSave } from './setting-save';
     `
       :host {
         overflow-wrap: anywhere;
-        max-width: 40rem;
+        max-width: 60rem;
       }
       h3 {
         margin: var(--h-space-3) 0;
@@ -76,6 +76,9 @@ import { type Refusal, SettingSave } from './setting-save';
       /* The danger red of the theme has too little contrast as text on a light page. */
       button[name='remove'] {
         --h-button-outlined-danger-color: var(--h-tag-danger-color);
+      }
+      form > :is(app-repository-basics, app-repository-delivery, app-repository-automation) {
+        align-self: stretch;
       }
       .changed,
       .why {

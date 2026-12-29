@@ -49,6 +49,7 @@ func dailyService(t *testing.T, path string, stdout *lines) *dispatchService {
 }
 
 func TestNoBackupOfTheDayWithoutACommand(t *testing.T) {
+	t.Parallel()
 	var stdout bytes.Buffer
 	// Without a store: it touches none.
 	d := &dispatchService{files: &dispatchFiles{settings: &config.File{}}, stdout: &stdout}
@@ -59,6 +60,7 @@ func TestNoBackupOfTheDayWithoutACommand(t *testing.T) {
 }
 
 // A time set while the dispatcher runs holds for the next backup.
+// Not parallel: it sets environment variables.
 func TestABackupTimeSetWhileItRuns(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "partition.yaml")
 	if err := os.WriteFile(path, []byte(exchangeConfig+dailySection("echo ran >> ran")), 0o600); err != nil {
@@ -87,6 +89,7 @@ func TestABackupTimeSetWhileItRuns(t *testing.T) {
 }
 
 // The backup of the day has the limit of db backup.
+// Not parallel: it sets environment variables and the limit of a backup.
 func TestTheBackupOfTheDayIsBounded(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "partition.yaml")
 	if err := os.WriteFile(path, []byte(exchangeConfig+dailySection("sleep 30")), 0o600); err != nil {
@@ -113,6 +116,7 @@ func TestTheBackupOfTheDayIsBounded(t *testing.T) {
 // A built dispatcher backs up while it serves, and ends the run for an
 // exchange before it migrates.
 func TestAnExchangeEndsTheBackupOfTheDay(t *testing.T) {
+	t.Parallel()
 	// It runs until the file "quick" is there.
 	d := startDispatcher(t, dailySection("test -e quick && exit 0; echo $$ > pid; sleep 60"), dueSetting())
 	d.serves(1)
@@ -120,7 +124,7 @@ func TestAnExchangeEndsTheBackupOfTheDay(t *testing.T) {
 	d.waitFor("the backup of the day", func() bool { data, err := os.ReadFile(pid); return err == nil && len(data) > 0 })
 	d.serves(1)
 
-	if code, _, stderr := runDBBackup(d.config); code != 1 || !strings.Contains(stderr, "another backup of this database runs") {
+	if code, _, stderr := d.run("db", "backup", "--config", d.config); code != 1 || !strings.Contains(stderr, "another backup of this database runs") {
 		t.Errorf("db backup beside it: %d %q", code, stderr)
 	}
 
@@ -144,6 +148,7 @@ func TestAnExchangeEndsTheBackupOfTheDay(t *testing.T) {
 }
 
 func TestAClosedTerminalEndsTheBackupOfTheDay(t *testing.T) {
+	t.Parallel()
 	if signal.Ignored(syscall.SIGHUP) {
 		t.Skip("SIGHUP is ignored here")
 	}
@@ -169,6 +174,7 @@ func TestAClosedTerminalEndsTheBackupOfTheDay(t *testing.T) {
 }
 
 // An exchange with missing migrations waits for a backup by hand that runs.
+// Not parallel: it sets environment variables.
 func TestTheMigrationWaitsForABackupByHand(t *testing.T) {
 	pool := backupDatabase(t)
 	s, err := store.New(pool, store.Options{})

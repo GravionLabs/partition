@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"log/slog"
@@ -10,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -23,51 +25,94 @@ import (
 	"github.com/GravionLabs/partition/internal/store/storetest"
 )
 
-// buildMigrating builds version v with one migration more than this source
-// has.
+// buildMigrating builds version v with one migration more than this source has
+// and further flags of the linker.
 func buildMigrating(t *testing.T, path, v, sql string, ldflags ...string) {
 	t.Helper()
-	migrations, err := filepath.Abs("../../internal/store/migrations")
-	if err != nil {
-		t.Fatal(err)
-	}
-	entries, err := os.ReadDir(migrations)
-	if err != nil {
-		t.Fatal(err)
-	}
-	key := strings.Join(append([]string{"migrating", v, sql}, ldflags...), "\x00")
-	cached(t, path, key, func(out string) {
-		buildWithMigration(t, out, v, filepath.Join(migrations, fmt.Sprintf("%04d_test.sql", len(entries)+1)), sql, ldflags...)
-	})
+	overlay := filepath.Join(once(t, "overlay of a migration", func(dir string) { overlayMigration(t, dir) }), "overlay.json")
+	goBuild(t, path, "-overlay", overlay, "-ldflags", "-X main.version="+v+" -X main.releasesURL="+releasesOfTests+
+		" -X github.com/GravionLabs/partition/internal/store.testMigration="+hex.EncodeToString([]byte(sql))+" "+strings.Join(ldflags, " "), ".")
 }
 
-// buildWithMigration builds version v with the content sql as the file
-// migration.
-func buildWithMigration(t *testing.T, path, v, migration, sql string, ldflags ...string) {
+// overlayMigration writes to dir the overlay of a build whose store has one
+// migration more, the one the linker gives it. So the packages are compiled once
+// for all of these builds, and not for each migration.
+func overlayMigration(t *testing.T, dir string) {
 	t.Helper()
-	dir := t.TempDir()
-	file := filepath.Join(dir, "next.sql")
+	source, err := filepath.Abs("../../internal/store/migrate.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	content, err := os.ReadFile(source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const embedded = "var migrations embed.FS\n"
+	if strings.Count(string(content), embedded) != 1 {
+		t.Fatalf("%s does not hold %q once", source, embedded)
+	}
+	entries, err := os.ReadDir("../../internal/store/migrations")
+	if err != nil {
+		t.Fatal(err)
+	}
+	more := fmt.Sprintf(`package store
+
+import (
+	"encoding/hex"
+	"io/fs"
+	"testing/fstest"
+)
+
+var testMigration string
+
+var migrations = func() fs.FS {
+	files := fstest.MapFS{}
+	entries, err := embedded.ReadDir("migrations")
+	if err != nil {
+		panic(err)
+	}
+	for _, e := range entries {
+		data, err := embedded.ReadFile("migrations/" + e.Name())
+		if err != nil {
+			panic(err)
+		}
+		files["migrations/"+e.Name()] = &fstest.MapFile{Data: data}
+	}
+	sql, err := hex.DecodeString(testMigration)
+	if err != nil {
+		panic(err)
+	}
+	files["migrations/%04d_test.sql"] = &fstest.MapFile{Data: sql}
+	return files
+}()
+`, len(entries)+1)
+	migrate, added := filepath.Join(dir, "migrate.go"), filepath.Join(dir, "added.go")
 	overlay, err := json.Marshal(map[string]map[string]string{"Replace": {
-		migration: file,
+		source: migrate, filepath.Join(filepath.Dir(source), "migrationoftest.go"): added,
 	}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	for name, content := range map[string][]byte{file: []byte(sql), filepath.Join(dir, "overlay.json"): overlay} {
-		if err := os.WriteFile(name, content, 0o600); err != nil {
+	if err := os.Mkdir(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for name, content := range map[string]string{
+		migrate: strings.Replace(string(content), embedded, "var embedded embed.FS\n", 1),
+		added:   more, filepath.Join(dir, "overlay.json"): string(overlay),
+	} {
+		if err := os.WriteFile(name, []byte(content), 0o600); err != nil {
 			t.Fatal(err)
 		}
-	}
-	cmd := exec.Command("go", "build", "-overlay", filepath.Join(dir, "overlay.json"), "-ldflags", strings.Join(append([]string{"-X main.version=" + v}, ldflags...), " "), "-o", path, ".")
-	if out, err := cmd.CombinedOutput(); err != nil {
-		t.Fatalf("go build: %v\n%s", err, out)
 	}
 }
 
 // startedDispatcher is a built partition dispatch against a database of the
 // test.
 type startedDispatcher struct {
-	t                                         *testing.T
+	t *testing.T
+	// env are the further entries of the environment of its processes, among
+	// them the database; a test may add some for those it starts later.
+	env                                       []string
 	dir, binary, pidFile, config, addr, print string
 	cmd                                       *exec.Cmd
 	out                                       *lines
@@ -84,21 +129,29 @@ routes: [{policy: standard}]
 // before are commands that run on the database before the dispatcher starts.
 func startDispatcher(t *testing.T, sections string, before ...[]string) *startedDispatcher {
 	t.Helper()
+	d := prepareDispatcher(t, sections, func(path string) { build(t, path, "1.0.0") }, before...)
+	d.launch()
+	return d
+}
+
+// prepareDispatcher does all of startDispatcher but the start, with the binary
+// put makes at a path.
+func prepareDispatcher(t *testing.T, sections string, put func(path string), before ...[]string) *startedDispatcher {
+	t.Helper()
 	url := storetest.NewMigratedDatabase(t, store.Migrate)
-	t.Setenv(envDatabaseURL, url)
 	dir, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
-	d := &startedDispatcher{t: t, dir: dir, binary: filepath.Join(dir, "partition"), pidFile: filepath.Join(dir, "dispatcher.pid"),
+	d := &startedDispatcher{t: t, env: []string{envDatabaseURL + "=" + url}, dir: dir, binary: filepath.Join(dir, "partition"), pidFile: filepath.Join(dir, "dispatcher.pid"),
 		config: filepath.Join(dir, "partition.yaml"), out: &lines{}, ended: make(chan error, 1)}
-	build(t, d.binary, "1.0.0")
-	command(t, dir, d.binary, "user", "create", "owner")
-	command(t, dir, d.binary, "user", "grant", "owner", "owner/repo")
-	command(t, dir, d.binary, "settings", "repo", "add", "owner/repo", "--base", "main", "--user", "owner", "--by", "owner")
-	command(t, dir, d.binary, "settings", "repo", "on", "owner/repo", "--by", "owner")
+	put(d.binary)
+	commandWith(t, dir, d.env, d.binary, "user", "create", "owner")
+	commandWith(t, dir, d.env, d.binary, "user", "grant", "owner", "owner/repo")
+	commandWith(t, dir, d.env, d.binary, "settings", "repo", "add", "owner/repo", "--base", "main", "--user", "owner", "--by", "owner")
+	commandWith(t, dir, d.env, d.binary, "settings", "repo", "on", "owner/repo", "--by", "owner")
 	for _, args := range before {
-		command(t, dir, d.binary, args...)
+		commandWith(t, dir, d.env, d.binary, args...)
 	}
 	var out, errOut bytes.Buffer
 	crt, key := filepath.Join(dir, "d.crt"), filepath.Join(dir, "d.key")
@@ -119,8 +172,16 @@ func startDispatcher(t *testing.T, sections string, before ...[]string) *started
 		t.Fatal(err)
 	}
 	t.Cleanup(d.pool.Close)
+	return d
+}
 
-	d.cmd = exec.Command(d.binary, "dispatch", "--listen", d.addr, "--config", d.config, "--cert", crt, "--key", key, "--pid-file", d.pidFile)
+// launch starts the dispatcher with more flags.
+func (d *startedDispatcher) launch(flags ...string) {
+	t := d.t
+	t.Helper()
+	d.cmd = exec.Command(d.binary, append([]string{"dispatch", "--listen", d.addr, "--config", d.config,
+		"--cert", filepath.Join(d.dir, "d.crt"), "--key", filepath.Join(d.dir, "d.key"), "--pid-file", d.pidFile}, flags...)...)
+	d.cmd.Env = append(os.Environ(), d.env...)
 	d.cmd.Stdout, d.cmd.Stderr = d.out, d.out
 	if err := d.cmd.Start(); err != nil {
 		t.Fatal(err)
@@ -128,7 +189,19 @@ func startDispatcher(t *testing.T, sections string, before ...[]string) *started
 	go func() { d.ended <- d.cmd.Wait() }()
 	t.Cleanup(func() { _ = d.cmd.Process.Kill() })
 	d.wantPIDFile("1.0.0")
-	return d
+}
+
+// run runs a command of its binary on its database.
+func (d *startedDispatcher) run(args ...string) (code int, stdout, stderr string) {
+	d.t.Helper()
+	var out, errOut bytes.Buffer
+	cmd := exec.Command(d.binary, args...)
+	cmd.Env = append(os.Environ(), d.env...)
+	cmd.Stdout, cmd.Stderr = &out, &errOut
+	if err := cmd.Run(); err != nil && cmd.ProcessState == nil {
+		d.t.Fatal(err)
+	}
+	return cmd.ProcessState.ExitCode(), out.String(), errOut.String()
 }
 
 func (d *startedDispatcher) waitFor(what string, done func() bool) {
@@ -149,16 +222,7 @@ func (d *startedDispatcher) wantPIDFile(v string) {
 // ask installs next in the place of the binary and asks for the exchange.
 func (d *startedDispatcher) ask(next string) {
 	d.t.Helper()
-	data, err := os.ReadFile(next)
-	if err != nil {
-		d.t.Fatal(err)
-	}
-	if err := os.WriteFile(d.binary+".new", data, 0o755); err != nil {
-		d.t.Fatal(err)
-	}
-	if err := os.Rename(d.binary+".new", d.binary); err != nil {
-		d.t.Fatal(err)
-	}
+	replaceProgram(d.t, d.binary, next)
 	var stdout, stderr bytes.Buffer
 	if code := run([]string{"restart", "--pid-file", d.pidFile}, &stdout, &stderr); code != 0 {
 		d.t.Fatalf("restart: %d %s", code, stderr.String())
@@ -219,32 +283,30 @@ func (d *startedDispatcher) startSession() *lines {
 	// A binary of its own: the one of the dispatcher is exchanged.
 	binary := filepath.Join(d.dir, "partition-worker")
 	build(d.t, binary, "1.0.0")
-	_, out := d.startSessionOf(binary)
+	_, out := d.startSessionOf(binary, "")
 	return out
 }
 
-// startSessionOf is startSession with the worker of binary and more flags.
-func (d *startedDispatcher) startSessionOf(binary string, flags ...string) (*exec.Cmd, *lines) {
+// startSessionOf is startSession with the worker of binary, further lines of
+// its worker.yaml and more flags.
+func (d *startedDispatcher) startSessionOf(binary, settings string, flags ...string) (*exec.Cmd, *lines) {
 	t := d.t
 	t.Helper()
-	var token bytes.Buffer
-	cmd := exec.Command(d.binary, "token", "create", "owner", "w")
-	cmd.Stdout = &token
-	if err := cmd.Run(); err != nil {
-		t.Fatal(err)
+	code, token, errOut := d.run("token", "create", "owner", "w")
+	if code != 0 {
+		t.Fatal(errOut)
 	}
 	harness := filepath.Join(d.dir, "claude")
 	script := "#!/bin/sh\necho > '" + d.dir + "/started'\nwhile [ ! -e '" + d.dir + "/go' ]; do sleep 0.05; done\n" +
 		`echo '{"branch":"b","head_commit":"0123456789012345678901234567890123456789"}' > "$PARTITION_RESULT"` + "\n"
 	config := fmt.Sprintf("slots: 1\ngrace: 200ms\nrepositories: %s/Source/{owner}/{repo}\ndispatcher_fingerprint: %s\nharnesses:\n  - {harness: claude, accounts: [a], command: %s}\n",
-		d.dir, d.print, harness) + os.Getenv("WORKER_TEST_CONFIG")
+		d.dir, d.print, harness) + settings
 	workerConfig, tokenFile := filepath.Join(d.dir, "worker.yaml"), filepath.Join(d.dir, "token")
-	for path, content := range map[string]string{harness: script, workerConfig: config, tokenFile: token.String()} {
-		mode := os.FileMode(0o600)
-		if path == harness {
-			mode = 0o700
-		}
-		if err := os.WriteFile(path, []byte(content), mode); err != nil {
+	if err := writeProgram(harness, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for path, content := range map[string]string{workerConfig: config, tokenFile: token} {
+		if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -277,7 +339,7 @@ func (d *startedDispatcher) startSessionOf(binary string, flags ...string) (*exe
 	w := exec.Command(binary, append([]string{"worker", "--dispatcher", "https://" + d.addr, "--token-file", tokenFile, "--config", workerConfig}, flags...)...)
 	// Before the cleanup that stops the worker, so that it checks after it.
 	gh := newGhFake(t)
-	w.Env = append(os.Environ(), gh.path(), "TMPDIR="+temp, "GIT_CONFIG_GLOBAL="+os.DevNull, "GIT_CONFIG_SYSTEM="+os.DevNull)
+	w.Env = slices.Concat(os.Environ(), d.env, []string{gh.path(), "TMPDIR=" + temp, "GIT_CONFIG_GLOBAL=" + os.DevNull, "GIT_CONFIG_SYSTEM=" + os.DevNull})
 	w.Stdout, w.Stderr = out, out
 	// A worker that went back is another process, which holds the output.
 	w.WaitDelay = 10 * time.Second
@@ -294,6 +356,7 @@ func (d *startedDispatcher) startSessionOf(binary string, flags ...string) (*exe
 }
 
 func TestExchangeOfABuiltDispatcher(t *testing.T) {
+	t.Parallel()
 	d := startDispatcher(t, "backup: {command: 'test -e allow && echo dumped >> backups'}\n")
 	d.serves(1)
 	worker := d.startSession()
@@ -385,6 +448,7 @@ func TestExchangeOfABuiltDispatcher(t *testing.T) {
 }
 
 func TestNoMigrationWithoutABackupCommand(t *testing.T) {
+	t.Parallel()
 	d := startDispatcher(t, "")
 	d.serves(1)
 	good := filepath.Join(t.TempDir(), "good")
@@ -398,6 +462,7 @@ func TestNoMigrationWithoutABackupCommand(t *testing.T) {
 	d.stop()
 }
 
+// Not parallel: it sets environment variables.
 func TestDispatcherRefusesAnotherSchema(t *testing.T) {
 	url := storetest.NewDatabase(t)
 	t.Setenv(envDatabaseURL, url)
@@ -449,6 +514,7 @@ func TestDispatcherRefusesAnotherSchema(t *testing.T) {
 }
 
 func TestBackupIsBounded(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	begin := time.Now()
 	// The child holds stderr open: its group is killed with it.
@@ -467,6 +533,7 @@ func TestBackupIsBounded(t *testing.T) {
 	}
 }
 
+// Not parallel: it sets the version.
 func TestStartOnMigrationsOfANewerVersion(t *testing.T) {
 	old := version
 	t.Cleanup(func() { version = old })
@@ -499,6 +566,7 @@ func TestStartOnMigrationsOfANewerVersion(t *testing.T) {
 }
 
 func TestNoExchangeWithAFileThatWasNotImported(t *testing.T) {
+	t.Parallel()
 	d := startDispatcher(t, "")
 	if err := os.WriteFile(d.config, []byte(exchangeConfig+"repos: [{repo: owner/repo, base: main, user: owner}]\n"), 0o600); err != nil {
 		t.Fatal(err)

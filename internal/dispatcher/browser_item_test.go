@@ -1,10 +1,13 @@
 package dispatcher_test
 
 import (
+	"encoding/json"
 	"fmt"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/GravionLabs/partition/internal/browsertest"
 )
 
 // With the tab Flow open, the diagram takes what the window leaves of the
@@ -126,6 +129,183 @@ func TestAStepOfTheDiagramHasATooltip(t *testing.T) {
 	b.Call("Input.dispatchMouseEvent", map[string]any{"type": "mouseMoved", "x": 1, "y": 1})
 	b.Until("closed when the pointer leaves", tooltip+` === null`, 10*time.Second)
 }
+
+// On a wide page the timeline is a panel beside the diagram: it scrolls by
+// itself, leaves the diagram its height and at least 400 px, and passes the
+// accessibility check. It needs what browser_demo_test.go needs.
+func TestTheTimelineStandsBesideTheDiagram(t *testing.T) {
+	t.Parallel()
+	axe := browsertest.Axe(t, "../../web")
+	b := newDemoBrowser(t)
+	b.media("light", "reduce")
+	window := func(width, height int) {
+		b.Call("Emulation.setDeviceMetricsOverride", map[string]any{
+			"width": width, "height": height, "deviceScaleFactor": 1, "mobile": false,
+		})
+	}
+	until := func(what, script string) {
+		t.Helper()
+		b.Until(what, script, 10*time.Second)
+	}
+	const (
+		press = `[...document.querySelectorAll('app-item button')].find((n) => /timeline$/.test(n.textContent.trim()))?.click()`
+		flow  = `document.querySelectorAll('app-item [role="tab"]')[1].click()`
+		page  = `app-item [role="tab"]`
+	)
+	ready := itemReady + ` && document.querySelectorAll('` + page + `').length === 2`
+	for _, theme := range []string{"light", "dark"} {
+		b.media(theme, "reduce")
+		window(1440, 900)
+		b.open(demoPage{path: "/items/acme/mobile/44", ready: ready}, theme)
+		b.Eval(`localStorage.removeItem('partition.item.timeline-panel')`)
+		b.open(demoPage{path: "/items/acme/mobile/44", ready: ready}, theme)
+		b.Eval(diagramChecks)
+		b.Eval(panelChecks)
+		b.Eval(flow)
+		until("the diagram alone", `fillsPanel() && fitted() && !panel()`)
+		b.Eval(`window.alone = frame().height`)
+		b.Eval(press)
+		until("the panel", `panel() && panelWidth() === 400`)
+		until("the diagram keeps its height and is fitted to its new width",
+			`fillsPanel() && Math.abs(frame().height - window.alone) <= 1 && fitted()`)
+		b.Expect("the panel scrolls by itself", `panel().scrollHeight > panel().clientHeight && !scrollsPage()`)
+		b.Expect("the panel is right of the edge, the edge right of the diagram", `inOrder()`)
+		if got, _ := b.Evaluate(`twice()`); got != "" {
+			t.Errorf("twice in the page: %v", got)
+		}
+		b.Screenshot(fmt.Sprintf("item-panel-%s.png", theme))
+		for _, f := range b.Accessibility(axe, axeOff) {
+			text, _ := json.MarshalIndent(f, "", "  ")
+			t.Errorf("with the panel, %s: %s", theme, text)
+		}
+
+		// What a person reads at stays where it is when an entry arrives above.
+		b.Eval(`panel().scrollTop = 200`)
+		if _, err := b.Await(`new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))`); err != nil {
+			t.Fatal(err)
+		}
+		b.Eval(`window.read = [...panel().querySelectorAll('[data-entry]')].find((e) => e.getBoundingClientRect().top > panel().getBoundingClientRect().top);
+			window.at = window.read.getBoundingClientRect().top;
+			window.diagramAt = frame().top;
+			const added = document.createElement('li'); added.style.height = '120px';
+			panel().querySelector('[data-entry]').before(added)`)
+		until("the place a person reads at stays", `Math.abs(window.read.getBoundingClientRect().top - window.at) <= 1 && frame().top === window.diagramAt`)
+
+		// Choosing a step brings its newest session into view.
+		b.Eval(`panel().scrollTop = panel().scrollHeight; document.querySelector('app-item [data-node-id="implement"]').click()`)
+		until("the marked session is in sight", `(() => {
+			const marked = panel().querySelector('[data-entry].target');
+			if (!marked) return false;
+			const at = marked.getBoundingClientRect(), around = panel().getBoundingClientRect();
+			return at.top < around.bottom && at.bottom > around.top;
+		})()`)
+
+		// The widest panel leaves the diagram 400 px, also in a narrower window.
+		b.Eval(`document.querySelector('app-item hx-splitter').focus()`)
+		b.Press("End", 35)
+		until("the widest panel", `panelWidth() > 400 && Math.abs(diagramWidth() - 400) <= 1`)
+		for _, width := range []int{1200, 1024} {
+			window(width, 900)
+			until(fmt.Sprintf("the room of %d px is shared", width),
+				`panelWidth() >= 320 && diagramWidth() >= 399 && !sideways()`)
+		}
+		b.Screenshot(fmt.Sprintf("item-panel-1024-%s.png", theme))
+		window(1023, 900)
+		until("no panel in a narrower window", `!panel() && !document.querySelector('app-item hx-splitter') && !document.querySelector('app-item [aria-expanded]')?.textContent.includes('timeline')`)
+		window(400, 2400)
+		b.open(demoPage{path: "/items/acme/mobile/44", ready: itemReady}, theme)
+		b.Screenshot(fmt.Sprintf("item-panel-400-%s.png", theme))
+	}
+}
+
+// A session of the timeline is closed at first and opens by keyboard, an event
+// is one line, and closed and open the page passes the accessibility check and
+// nothing scrolls sideways, at 400 px and in the narrowest panel. It needs what
+// browser_demo_test.go needs.
+func TestASessionOfTheTimelineOpensItsDetails(t *testing.T) {
+	t.Parallel()
+	axe := browsertest.Axe(t, "../../web")
+	b := newDemoBrowser(t)
+	item := demoPage{path: "/items/acme/mobile/44", ready: itemReady}
+	const (
+		review  = `[...document.querySelectorAll('app-item details.session')].find((d) => d.closest('li').textContent.includes('Review on'))`
+		openAll = `document.querySelectorAll('app-item [data-entry] details').forEach((d) => d.open = true)`
+		fits    = `[document.documentElement, document.querySelector('.layout-main')].every((n) => n.scrollWidth <= n.clientWidth)`
+	)
+	check := func(at string) {
+		t.Helper()
+		b.Expect("nothing sideways, "+at, fits)
+		// The review is in the picture.
+		b.Eval(review + `.closest('li').scrollIntoView({ block: 'start' })`)
+		b.Screenshot("item-timeline-" + strings.ReplaceAll(at, " ", "-") + ".png")
+		for _, f := range b.Accessibility(axe, axeOff) {
+			text, _ := json.MarshalIndent(f, "", "  ")
+			t.Errorf("%s: %s", at, text)
+		}
+	}
+	for _, theme := range []string{"light", "dark"} {
+		b.media(theme, "reduce")
+		for _, width := range []int{1440, 400} {
+			b.Call("Emulation.setDeviceMetricsOverride", map[string]any{
+				"width": width, "height": 1600, "deviceScaleFactor": 1, "mobile": false,
+			})
+			b.open(item, theme)
+			b.Expect("every session is closed", `!document.querySelector('app-item [data-entry] details[open]')`)
+			if width == 1440 {
+				b.Expect("an event is one line", `[...document.querySelectorAll('app-item li.event')].some((li) =>
+					li.querySelector('.text').getBoundingClientRect().top < li.querySelector('.when').getBoundingClientRect().bottom)`)
+			}
+			check(fmt.Sprintf("closed %d %s", width, theme))
+			b.Eval(review + `.querySelector('summary').focus()`)
+			key(b, "Enter", "Enter", "\r", 13)
+			b.Until("opened by Enter", review+`.open`, 10*time.Second)
+			key(b, " ", "Space", " ", 32)
+			b.Until("closed by Space", `!`+review+`.open`, 10*time.Second)
+			b.Eval(openAll)
+			check(fmt.Sprintf("open %d %s", width, theme))
+		}
+	}
+	// The panel at its least width, with everything open.
+	b.viewport(1440)
+	b.Eval(`localStorage.setItem('partition.item.timeline-panel', JSON.stringify({open: true, width: 1}))`)
+	b.open(demoPage{path: item.path, ready: itemReady + ` && document.querySelectorAll('app-item [role="tab"]').length === 2`}, "dark")
+	b.Eval(`document.querySelectorAll('app-item [role="tab"]')[1].click()`)
+	b.Until("the panel", `document.querySelector('app-item section.panel') !== null`, 10*time.Second)
+	b.Eval(openAll)
+	b.Expect("nothing sideways in the narrowest panel", `(() => {
+		const panel = document.querySelector('app-item section.panel');
+		return panel.getBoundingClientRect().width <= 330 && panel.scrollWidth <= panel.clientWidth;
+	})()`)
+	b.Screenshot("item-timeline-panel.png")
+}
+
+// key presses a key with its character, which makes a control act on it.
+func key(b *demoBrowser, name, code, text string, number int) {
+	for _, kind := range []string{"keyDown", "keyUp"} {
+		b.Call("Input.dispatchKeyEvent", map[string]any{"type": kind, "key": name, "code": code, "windowsVirtualKeyCode": number, "text": text})
+	}
+}
+
+// panelChecks are what the test above asks of the panel.
+const panelChecks = `(() => {
+	window.panel = () => document.querySelector('app-item section.panel');
+	window.panelWidth = () => Math.round(panel().getBoundingClientRect().width);
+	window.diagramWidth = () => document.querySelector('app-item app-flow-diagram').getBoundingClientRect().width;
+	window.sideways = () => {
+		const main = document.querySelector('.layout-main');
+		return main.scrollWidth > main.clientWidth;
+	};
+	window.inOrder = () => {
+		const edge = document.querySelector('app-item hx-splitter').getBoundingClientRect();
+		return frame().right <= edge.left + 1 && edge.right <= panel().getBoundingClientRect().left + 1;
+	};
+	// The first event of a transition shares the address of its entry, so ids,
+	// entries and folded events are counted apart.
+	window.twice = () => ['id', 'data-entry', 'data-detail'].flatMap((name) => {
+		const all = [...document.querySelectorAll('[' + name + ']')].map((n) => n.getAttribute(name));
+		return all.filter((v, i) => all.indexOf(v) !== i);
+	}).join(', ');
+})()`
 
 // diagramChecks are what the test above asks of the page, as functions in it.
 const diagramChecks = `(() => {

@@ -1,19 +1,14 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, type Params, Router, RouterLink } from '@angular/router';
-import {
-  HxCell,
-  type HxColumn,
-  HxDataTable,
-  HxEmptyState,
-  HxPageHeader,
-  type HxSortFunction,
-} from '@gravionlabs/helix-ui';
+import { HxEmptyState, HxPageHeader } from '@gravionlabs/helix-ui';
 import { Api } from '../data/api';
 import { injectPolled } from '../data/poll';
 import type { ReadReport, ReadReportItem } from '../data/read';
 import { StateStore } from '../data/state.store';
-import { dollars, number, pageRange } from '../room/format';
+import { Grid } from '../grid/grid';
+import { type GridColumn, type GridSort, nextSort } from '../grid/grid-model';
+import { dollars, number } from '../room/format';
 import { injectRepoFilter } from '../room/page';
 import { RepoFilter } from '../room/repo-filter';
 import { date, span } from '../room/time';
@@ -22,14 +17,15 @@ import { readEvery } from '../room/today';
 import { itemPage } from '../room/view';
 import { counted, dayRange, type Outcome, type Period } from './period';
 
-/** The rows of one page of the table. */
-const size = 50;
+/** The rows one page had before the rows scrolled; an address may still name such a page. */
+const pageSize = 50;
 
 interface Row {
   key: string;
   repo: string;
   number: number;
-  title: string;
+  /** Null without one: it sorts last. */
+  title: string | null;
   outcome: string;
   /** What else happened to the item in the period. */
   marks: string[];
@@ -50,6 +46,17 @@ const titles: Record<Outcome, string> = {
   lease_losses: 'With a lost lease',
 };
 
+const columns: GridColumn<Row>[] = [
+  { field: 'number', header: 'Number', flex: 1, minWidth: 96, bare: true },
+  { field: 'title', header: 'Title', flex: 3, minWidth: 144, bare: true },
+  { field: 'repo', header: 'Repository', flex: 2, minWidth: 120 },
+  { field: 'outcome', header: 'Outcome', flex: 2, minWidth: 128 },
+  { field: 'lead', header: timeNames.lead, flex: 1, minWidth: 96 },
+  { field: 'sessions', header: 'Sessions', flex: 1, minWidth: 96 },
+  { field: 'cost', header: 'Known cost', flex: 1, minWidth: 112 },
+  { field: 'rounds', header: 'Review rounds', flex: 1, minWidth: 104 },
+];
+
 const times = (n: number, one: string, many: string) => `${number(n)} ${n === 1 ? one : many}`;
 
 function row(item: ReadReportItem, title: string): Row {
@@ -63,7 +70,7 @@ function row(item: ReadReportItem, title: string): Row {
     key: `${item.repo}#${item.number}`,
     repo: item.repo,
     number: item.number,
-    title,
+    title: title || null,
     outcome: item.outcome,
     marks,
     lead: item.lead_seconds,
@@ -74,15 +81,19 @@ function row(item: ReadReportItem, title: string): Row {
   };
 }
 
+const startRow = (page: number) =>
+  Number.isInteger(page) && page > 0 ? (page - 1) * pageSize : 0;
+
 /**
  * The items of a period, those a count of the dashboard counted: the report of the period, so the
- * list shows what was counted. A row opens the page of its item.
+ * list shows what was counted. A row opens the page of its item. The rows scroll within the grid
+ * (grid/grid.ts), and the sorting is that of the address.
  */
 @Component({
   selector: 'app-period-items',
-  imports: [HxCell, HxDataTable, HxEmptyState, HxPageHeader, RepoFilter, RouterLink],
+  imports: [Grid, HxEmptyState, HxPageHeader, RepoFilter, RouterLink],
   changeDetection: ChangeDetectionStrategy.OnPush,
-  styleUrl: './items-table.css',
+  styleUrl: './period-items.css',
   template: `
     <hx-page-header title="Items of the period" [subtitle]="subtitle()">
       <div hxPageActions class="page-actions">
@@ -102,60 +113,55 @@ function row(item: ReadReportItem, title: string): Row {
       @if (!rows.length) {
         <hx-empty-state icon="pi pi-list" title="No item of the period fits." />
       } @else {
-        <hx-data-table
-          ariaLabel="Items of the period"
-          size="small"
-          dataKey="key"
-          scrollHeight="100%"
+        <app-grid
+          label="Items of the period"
+          [fill]="true"
           [columns]="columns"
-          [value]="rows"
-          [sortFunction]="sorting"
-          [sortField]="sort()"
-          [sortOrder]="order()"
-          (sortFieldChange)="change({ sort: $event, page: null })"
-          (sortOrderChange)="change({ dir: $event === -1 ? 'desc' : null, page: null })"
-          paginator
-          [showCurrentPageReport]="false"
-          [rows]="size"
-          [first]="first()"
-          (firstChange)="change({ page: $event ? $event / size + 1 : null })"
-          selectionMode="single"
-          (selectionChange)="open($event)"
+          [rows]="rows"
+          [rowKey]="rowKey"
+          [sort]="sort()"
+          [choice]="choice()"
+          [start]="start"
+          (sortChange)="toggleSort($event)"
+          (picked)="open($event)"
         >
-          <ng-template hxCell="number" let-row>
-            <span class="number" [attr.data-item]="row.key">#{{ row.number }}</span>
-          </ng-template>
-          <ng-template hxCell="title" let-row>
-            <a class="title" [routerLink]="page(row)" queryParamsHandling="preserve">{{
-              row.title || 'No title'
-            }}</a>
-          </ng-template>
-          <ng-template hxCell="repo" let-row>
-            <span class="label">Repository</span>{{ row.repo }}
-          </ng-template>
-          <ng-template hxCell="outcome" let-row>
-            <span class="label">Outcome</span>{{ row.outcome }}
-            @if (row.marks.length) {
-              <span class="note">{{ row.marks.join(', ') }}</span>
+          <ng-template #cell let-row let-field="field">
+            @switch (field) {
+              @case ('number') {
+                <span class="number" [attr.data-item]="row.key">#{{ row.number }}</span>
+              }
+              @case ('title') {
+                <a class="title" [routerLink]="page(row)" queryParamsHandling="preserve">{{
+                  row.title ?? 'No title'
+                }}</a>
+              }
+              @case ('repo') {
+                {{ row.repo }}
+              }
+              @case ('outcome') {
+                {{ row.outcome }}
+                @if (row.marks.length) {
+                  <span class="note">{{ row.marks.join(', ') }}</span>
+                }
+              }
+              @case ('lead') {
+                {{ row.lead === null ? 'None' : lead(row.lead) }}
+              }
+              @case ('sessions') {
+                {{ number(row.sessions) }}
+              }
+              @case ('cost') {
+                {{ row.cost === null ? 'missing' : dollars(row.cost) }}
+                @if (row.unpriced) {
+                  <span class="note">{{ number(row.unpriced) }} without a cost</span>
+                }
+              }
+              @case ('rounds') {
+                {{ number(row.rounds) }}
+              }
             }
           </ng-template>
-          <ng-template hxCell="lead" let-row>
-            <span class="label">{{ leadName }}</span>{{ row.lead === null ? 'None' : lead(row.lead) }}
-          </ng-template>
-          <ng-template hxCell="sessions" let-row>
-            <span class="label">Sessions</span>{{ number(row.sessions) }}
-          </ng-template>
-          <ng-template hxCell="cost" let-row>
-            <span class="label">Known cost</span>{{ row.cost === null ? 'missing' : dollars(row.cost) }}
-            @if (row.unpriced) {
-              <span class="note">{{ number(row.unpriced) }} without a cost</span>
-            }
-          </ng-template>
-          <ng-template hxCell="rounds" let-row>
-            <span class="label">Review rounds</span>{{ number(row.rounds) }}
-          </ng-template>
-        </hx-data-table>
-        <p class="range" aria-live="polite">{{ pageRange(first(), size, rows.length) }}</p>
+        </app-grid>
       }
     } @else if (!failed()) {
       <p role="status">Reading the items…</p>
@@ -174,10 +180,7 @@ export class PeriodItems {
   });
   protected readonly filter = injectRepoFilter();
   protected readonly number = number;
-  protected readonly pageRange = pageRange;
   protected readonly dollars = dollars;
-  protected readonly size = size;
-  protected readonly leadName = timeNames.lead;
 
   private readonly report = injectPolled<ReadReport>(readEvery, () => {
     const { since, until } = this.period();
@@ -220,44 +223,20 @@ export class PeriodItems {
     this.filter.repo() ? { repo: this.filter.repo() } : {},
   );
 
-  protected readonly columns: HxColumn[] = [
-    { field: 'number', header: 'Number', sortable: true },
-    { field: 'title', header: 'Title', sortable: true },
-    { field: 'repo', header: 'Repository', sortable: true },
-    { field: 'outcome', header: 'Outcome', sortable: true },
-    { field: 'lead', header: timeNames.lead, sortable: true },
-    { field: 'sessions', header: 'Sessions', sortable: true },
-    { field: 'cost', header: 'Known cost', sortable: true },
-    { field: 'rounds', header: 'Review rounds', sortable: true },
-  ];
-
-  protected readonly sort = computed(() => {
-    const sort = this.query().get('sort');
-    return this.columns.some((c) => c.field === sort) ? sort : null;
+  protected readonly columns = columns;
+  protected readonly rowKey = (row: Row) => row.key;
+  protected readonly sort = computed<GridSort | null>(() => {
+    const field = this.query().get('sort');
+    return columns.some((c) => c.field === field)
+      ? { field: field!, dir: this.query().get('dir') === 'desc' ? 'desc' : 'asc' }
+      : null;
   });
-  protected readonly order = computed(() => (this.query().get('dir') === 'desc' ? -1 : 1));
-  protected readonly first = computed(() => {
-    const pages = Math.max(1, Math.ceil((this.rows()?.length ?? 0) / size));
-    const page = Number(this.query().get('page'));
-    return (Math.min(Number.isInteger(page) && page > 0 ? page : 1, pages) - 1) * size;
-  });
-
-  /** A figure without data comes last, whichever way. */
-  protected readonly sorting: HxSortFunction = (rows, meta) =>
-    [...(rows as Row[])].sort((a, b) => {
-      for (const { field, order } of meta) {
-        const x = a[field as keyof Row] as number | string | null;
-        const y = b[field as keyof Row] as number | string | null;
-        const by =
-          x === null || y === null
-            ? Number(x === null) - Number(y === null)
-            : order * (typeof x === 'string' ? x.localeCompare(y as string) : x - (y as number));
-        if (by) {
-          return by;
-        }
-      }
-      return 0;
-    });
+  /** With another sorting or repository the rows are read from the first one on. */
+  protected readonly choice = computed(
+    () => `${this.filter.repo()} ${this.sort()?.field} ${this.sort()?.dir}`,
+  );
+  /** The first row of the page an old address names, to be scrolled to once. */
+  protected readonly start = startRow(Number(this.route.snapshot.queryParamMap.get('page')));
 
   protected lead(seconds: number): string {
     return span(0, seconds * 1000);
@@ -267,29 +246,21 @@ export class PeriodItems {
     return itemPage(row.repo, row.number);
   }
 
-  protected open(row: unknown): void {
-    if (row) {
-      void this.router.navigate(this.page(row as Row));
-    }
+  protected open(row: Row): void {
+    void this.router.navigate(this.page(row));
   }
 
-  private pending: Params | null = null;
-
-  /** The table changes several things at once: one navigation takes them all. */
-  protected change(params: Params): void {
-    if (!this.pending) {
-      this.pending = {};
-      queueMicrotask(() => {
-        const queryParams = this.pending!;
-        this.pending = null;
-        void this.router.navigate([], {
-          relativeTo: this.route,
-          queryParams,
-          queryParamsHandling: 'merge',
-          replaceUrl: true,
-        });
-      });
-    }
-    Object.assign(this.pending, params);
+  protected toggleSort(field: string): void {
+    const next = nextSort(this.sort(), field);
+    void this.router.navigate([], {
+      relativeTo: this.route,
+      queryParams: {
+        sort: next?.field ?? null,
+        dir: next?.dir === 'desc' ? 'desc' : null,
+        page: null,
+      },
+      queryParamsHandling: 'merge',
+      replaceUrl: true,
+    });
   }
 }

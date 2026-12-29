@@ -7,14 +7,10 @@ import {
   signal,
 } from "@angular/core";
 import { Router, RouterLink } from "@angular/router";
-import {
-  HxButton,
-  type HxColumn,
-  HxDataTable,
-  type HxSortFunction,
-  HxTableBody,
-} from "@gravionlabs/helix-ui";
+import { HxButton } from "@gravionlabs/helix-ui";
 import type { ReadReportItem, ReadTrends } from "../data/read";
+import { Grid } from "../grid/grid";
+import type { GridColumn, GridSort } from "../grid/grid-model";
 import {
   counted,
   type Outcome,
@@ -96,24 +92,42 @@ const columns: Column[] = [
   duration("Waiting", (r) => r.waiting_seconds),
 ];
 
-/** The figures of the period per repository; a row sets the filter, a count lists its items. */
+/** Without the two parts of the lead time, for a dispatcher that sends none. */
+const unsplit = columns.filter(
+  (c) => c.title !== timeNames.wait && c.title !== timeNames.delivery,
+);
+
+/** The columns of the grid: each sorts by the value of its title. */
+const gridColumns = (shown: Column[]) =>
+  shown.map(({ title }, i): GridColumn<Values> => ({
+    field: title,
+    header: title,
+    flex: i ? 1 : 2,
+    // Ten of them fit in the 60rem below which a row is a block.
+    minWidth: 96,
+    bare: !i,
+  }));
+const allColumns = gridColumns(columns);
+const unsplitColumns = gridColumns(unsplit);
+
+/** A row of the grid: the value of each column by its title, and the figures. */
+type Values = Record<string, unknown> & { row: Row };
+
+/**
+ * The figures of the period per repository, in a grid (grid/grid.ts); a row sets the filter, a
+ * count lists its items.
+ */
 @Component({
   selector: "app-repo-table",
-  imports: [HxButton, HxDataTable, HxTableBody, RouterLink],
+  imports: [Grid, HxButton, RouterLink],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: `
     :host {
       display: block;
       min-width: 0;
     }
-    th[scope="row"] {
-      text-align: left;
-    }
-    td {
-      text-align: right;
-    }
     /* On the row, not on each cell: a cell of its own with a pointer would be a control. */
-    :host ::ng-deep tbody tr {
+    :host ::ng-deep .ag-row {
       cursor: pointer;
     }
     a {
@@ -121,89 +135,56 @@ const columns: Column[] = [
       text-decoration: underline;
     }
     /* The name lines up with its heading and is told from the figures without its color. */
-    th button.hx-button {
-      padding-inline: 0;
+    button.hx-button {
+      padding: 0;
+      font-weight: 600;
       text-align: left;
       text-decoration: underline;
       white-space: normal;
       overflow-wrap: anywhere;
     }
-    /* Narrow, every row is a block and names its figures itself. */
-    @media (max-width: 48rem) {
-      :host ::ng-deep :is(table, thead, tbody, tr, td, th) {
-        display: block;
-        box-sizing: border-box;
-        width: auto !important;
-      }
-      :host ::ng-deep thead tr {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 0 var(--h-space-4);
-      }
-      :host ::ng-deep thead th {
-        border: 0;
-        padding-inline: 0;
-      }
-      td {
-        display: flex !important;
-        justify-content: space-between;
-        gap: var(--h-space-4);
-        border: 0 !important;
-      }
-      td::before {
-        content: attr(data-title);
-        text-align: left;
-      }
-      :host ::ng-deep tbody th {
-        border: 0;
-      }
-      :host ::ng-deep tbody tr {
-        border-bottom: 1px solid var(--h-content-border-color);
-        padding-block: var(--h-space-2);
-      }
-    }
   `,
   template: `
-    <hx-data-table
-      ariaLabel="Figures per repository"
-      size="small"
-      dataKey="repo"
-      [columns]="headers()"
-      [value]="rows()"
-      [sortFunction]="sorting"
-      [(sortField)]="sortField"
-      [(sortOrder)]="sortOrder"
-    >
-      <ng-template hxTableBody let-row>
-        <th scope="row" (click)="filter(row.repo)">
-          <button
-            hx-button
-            type="button"
-            variant="link"
-            title="Show this repository only"
-          >
-            {{ row.repo }}
-          </button>
-        </th>
-        @for (column of columns().slice(1); track column.title) {
-          <td [attr.data-title]="column.title" (click)="filter(row.repo)">
-            @if (column.outcome && column.value(row)) {
-              <a
-                routerLink="/items"
-                [queryParams]="params(row, column.outcome)"
-                queryParamsHandling="replace"
-                [attr.aria-label]="name(row, column)"
-                [attr.title]="name(row, column)"
-                (click)="$event.stopPropagation()"
-                >{{ column.text(row) }}</a
-              >
-            } @else {
-              {{ column.text(row) }}
-            }
-          </td>
-        }
-      </ng-template>
-    </hx-data-table>
+    <!-- The columns of a grid do not change: with others it is another grid. -->
+    @for (grid of [gridded()]; track grid) {
+      <app-grid
+        label="Figures per repository"
+        [columns]="grid"
+        [rows]="values()"
+        [rowKey]="rowKey"
+        [sort]="sort()"
+        (sortChange)="toggleSort($event)"
+        (picked)="filter($event.row.repo)"
+      >
+        <ng-template #cell let-values let-field="field">
+          @let row = values.row;
+          @let column = columnOf(field);
+          @if (field === "Repository") {
+            <!-- Its click is one of the row, which sets the filter. -->
+            <button
+              hx-button
+              type="button"
+              variant="link"
+              title="Show this repository only"
+              [attr.data-repo]="row.repo"
+            >
+              {{ row.repo }}
+            </button>
+          } @else if (column.outcome && column.value(row)) {
+            <a
+              routerLink="/items"
+              [queryParams]="params(row, column.outcome)"
+              queryParamsHandling="replace"
+              [attr.aria-label]="name(row, column)"
+              [attr.title]="name(row, column)"
+              >{{ column.text(row) }}</a
+            >
+          } @else {
+            {{ column.text(row) }}
+          }
+        </ng-template>
+      </app-grid>
+    }
   `,
 })
 export class RepoTable {
@@ -212,56 +193,39 @@ export class RepoTable {
   readonly range = input.required<Range>();
   /** The items of the report of the period; null while it is not read. */
   readonly items = input<ReadReportItem[] | null>(null);
-  /** Without the two parts of the lead time where the dispatcher sends none. */
-  protected readonly columns = computed(() =>
-    this.rows().every(splits)
-      ? columns
-      : columns.filter(
-          (c) => c.title !== timeNames.wait && c.title !== timeNames.delivery,
-        ),
+  private readonly shown = computed(() =>
+    this.rows().every(splits) ? columns : unsplit,
   );
-  protected readonly sortField = signal<string | null>(columns[0].title);
-  protected readonly sortOrder = signal<1 | -1>(1);
-  /**
-   * Names start from A, figures from the largest; the same column again turns around. The table
-   * drops the sort after the second direction, so the sorted column starts with the one it has.
-   */
-  protected readonly headers = computed<HxColumn[]>(() =>
-    this.columns().map(({ title }, i) => {
-      const name = i === 0;
-      const sorted = this.sortField() === title;
-      const ascending = sorted ? this.sortOrder() === 1 : name;
-      return {
-        field: title,
-        header: title,
-        sortable: true,
-        align: name ? "left" : "right",
-        sortFirstOrder: ascending ? "asc" : "desc",
-      };
-    }),
+  protected readonly gridded = computed(() =>
+    this.shown() === columns ? allColumns : unsplitColumns,
   );
+  /** By repository, so that equal values of a sorted column keep this order. */
+  protected readonly values = computed<Values[]>(() =>
+    [...this.rows()]
+      .sort((a, b) => a.repo.localeCompare(b.repo))
+      .map((row) => ({
+        ...Object.fromEntries(this.shown().map((c) => [c.title, c.value(row)])),
+        row,
+      })),
+  );
+  protected readonly rowKey = (values: Values) => values.row.repo;
+  protected readonly sort = signal<GridSort>({
+    field: columns[0].title,
+    dir: "asc",
+  });
   private readonly router = inject(Router);
 
-  protected readonly sorting: HxSortFunction = (rows, [meta]) => {
-    const { value } =
-      this.columns().find((c) => c.title === meta.field) ?? columns[0];
-    return [...(rows as Row[])].sort((a, b) => {
-      const x = value(a);
-      const y = value(b);
-      // A figure without data comes last, whichever way.
-      if (x === null || y === null) {
-        return (
-          Number(x === null) - Number(y === null) ||
-          a.repo.localeCompare(b.repo)
-        );
-      }
-      const by =
-        typeof x === "string"
-          ? x.localeCompare(y as string)
-          : x - (y as number);
-      return by * meta.order || a.repo.localeCompare(b.repo);
-    });
-  };
+  /** Names start from A, figures from the largest; the same column again turns around. */
+  protected toggleSort(field: string): void {
+    const { field: sorted, dir } = this.sort();
+    const first = field === columns[0].title ? "asc" : "desc";
+    const turned = dir === "asc" ? "desc" : "asc";
+    this.sort.set({ field, dir: sorted === field ? turned : first });
+  }
+
+  protected columnOf(title: string): Column {
+    return columns.find((c) => c.title === title)!;
+  }
 
   protected params(row: Row, outcome: Outcome) {
     return periodParams(this.range(), { repo: row.repo, outcome });
