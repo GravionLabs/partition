@@ -21,6 +21,7 @@ import { runningTag } from './board-view';
 import { handoverAction } from './handover-action';
 import { PriorityMark } from './priority-mark';
 import { More, Prose } from './reason';
+import { columnStyles } from './rows-columns';
 import { treeStyles } from './rows-tree';
 import { WaitsFor } from './waits-for';
 import type { Row } from './view';
@@ -160,118 +161,7 @@ import type { Row } from './view';
       color: var(--h-primary-color);
       text-decoration: underline;
     }
-    @container (width >= 40rem) {
-      /* One line each: fixed or shared widths, so the columns of both lists are aligned. The
-         repository column holds the name of a repository whole; its owner is cut off first. */
-      :host(.lines) li {
-        grid-template-columns:
-          [c-number] 3rem [c-title] minmax(0, 3fr)
-          [c-tag] 7.5rem [c-line] minmax(0, 2fr) [c-age] 4.75rem [c-end] 2rem;
-        column-gap: var(--h-space-2);
-        align-items: center;
-      }
-      :host(.lines.repos) li {
-        grid-template-columns:
-          [c-number] 3rem [c-title] minmax(0, 3fr) [c-repo] minmax(13rem, 16rem)
-          [c-tag] 7.5rem [c-line] minmax(0, 2fr) [c-age] 4.75rem [c-end] 2rem;
-      }
-      :host(.lines) a.hx-list-row {
-        align-items: center;
-      }
-      :host(.lines) .facts {
-        display: contents;
-      }
-      :host(.lines) .main {
-        display: flex;
-        align-items: center;
-      }
-      :host(.lines) .main > * {
-        flex: none;
-      }
-      :host(.lines) .main strong {
-        flex: 0 1 auto;
-        min-width: 0;
-      }
-      :host(.lines) :is(strong, .repo, .line, .waits) {
-        min-width: 0;
-        overflow: hidden;
-        white-space: nowrap;
-        text-overflow: ellipsis;
-      }
-      /* The keyboard reads what is cut off in the row it is on; the pointer by its title. */
-      :host(.lines) a:focus-visible :is(strong, .repo, .line) {
-        white-space: normal;
-      }
-      /* The owner and the name of the focused row wrap as one text, not beside each other. */
-      :host(.lines) a:focus-visible .repo {
-        display: block;
-      }
-      /* Its links are reached one by one, and their outline is not to be cut off. */
-      :host(.lines) li:has(a:focus-visible) .waits {
-        overflow: visible;
-        white-space: normal;
-      }
-      :host(.lines) .repo {
-        grid-column: c-repo;
-        grid-row: 1;
-      }
-      :host(.lines) .step {
-        grid-column: c-tag;
-        grid-row: 1;
-        justify-self: start;
-      }
-      :host(.lines) .line {
-        grid-column: c-line;
-        grid-row: 1;
-      }
-      :host(.lines) .waits {
-        grid-column: c-line;
-        grid-row: 1;
-        align-self: center;
-        padding-bottom: 0;
-      }
-      /* The list is the grid, so that its rows share the width of the buttons. */
-      :host(.solving) ul {
-        display: grid;
-        grid-template-columns:
-          [c-number] 3rem [c-title] minmax(0, 1fr)
-          [c-kind] 7.5rem [c-age] 4.75rem [c-end] auto;
-        column-gap: var(--h-space-2);
-      }
-      :host(.solving.repos) ul {
-        grid-template-columns:
-          [c-number] 3rem [c-title] minmax(0, 1fr) [c-repo] minmax(13rem, 16rem)
-          [c-kind] 7.5rem [c-age] 4.75rem [c-end] auto;
-      }
-      :host(.solving) li {
-        grid-column: 1 / -1;
-        grid-template-columns: subgrid;
-      }
-      :host(.solving) a.hx-list-row {
-        grid-column: 1 / c-end;
-        align-items: center;
-      }
-      :host(.solving) .facts {
-        display: contents;
-      }
-      :host(.solving) .repo {
-        grid-column: c-repo;
-        grid-row: 1;
-      }
-      :host(.solving) .kind {
-        grid-column: c-kind;
-        grid-row: 1;
-        justify-self: start;
-      }
-      :host(.solving) .solve {
-        grid-column: c-end;
-        grid-row: 1;
-        align-self: center;
-        justify-self: end;
-        padding-bottom: 0;
-      }
-    }
-  `, treeStyles],
+  `, columnStyles, treeStyles],
   template: `
     <ng-template #content let-row="row">
       <span class="number hx-list-row-icon">@if (row.depth) {<span aria-hidden="true">└ </span>}{{ row.number ? '#' + row.number : '' }}</span>

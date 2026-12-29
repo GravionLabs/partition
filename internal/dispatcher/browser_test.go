@@ -1058,7 +1058,8 @@ func newBrowserAppFor(t *testing.T, blocked func() ([]store.BlockedIssue, []stri
 
 // The repository of a row is whole where the window has room for it, and its owner
 // is cut off first: the name after the slash stays down to the width at which a row
-// becomes a block; the focused row shows both parts whole, wrapped as one text.
+// becomes a block, and the title keeps its width beside it; the focused row shows
+// both parts whole, wrapped as one text.
 func TestTheNameOfARepositoryStaysWholeInTheRows(t *testing.T) {
 	t.Parallel()
 	if !web.Built() {
@@ -1102,53 +1103,64 @@ func TestTheNameOfARepositoryStaysWholeInTheRows(t *testing.T) {
 	}
 
 	b := browsertest.Start(t, chrome)
-	widths := []int{400, 680, 1024, 1280, 1440, 1920}
-	b.Call("Emulation.setDeviceMetricsOverride", map[string]any{
-		"width": widths[len(widths)-1], "height": 1000, "deviceScaleFactor": 1, "mobile": false,
-	})
-	b.Call("Page.navigate", map[string]any{"url": app.URL + "/"})
-	b.Until("the rows of two repositories", `document.querySelectorAll('app-rows .repo').length >= 4`, 2*time.Minute)
-
-	// Every repository is whole in its title, and its name is whole at every width.
-	nameWhole := `[...document.querySelectorAll('app-rows .repo')].every((r) => {
-		const name = r.querySelector('.name');
-		return name.scrollWidth <= name.clientWidth + 1 && name.textContent.startsWith('/')
-			&& r.title === r.textContent;
-	})`
-	for _, width := range widths {
+	resize := func(width int) {
 		b.Call("Emulation.setDeviceMetricsOverride", map[string]any{
 			"width": width, "height": 1000, "deviceScaleFactor": 1, "mobile": false,
 		})
-		b.Expect(fmt.Sprintf("the name of every repository is whole at %d px", width), nameWhole)
 	}
+	resize(1920)
+	// Without motion, so that no width is read while the menu moves.
+	b.Call("Emulation.setEmulatedMedia", map[string]any{"features": []any{
+		map[string]any{"name": "prefers-reduced-motion", "value": "reduce"},
+	}})
+	b.Call("Page.navigate", map[string]any{"url": app.URL + "/"})
+	b.Until("the rows of two repositories", `document.querySelectorAll('app-rows .repo').length >= 4
+		&& document.querySelector('app-rows.lines .repo') !== null && document.querySelector('app-rows.solving .repo') !== null
+		&& document.fonts.status === 'loaded'`, 2*time.Minute)
+	// A part of a pixel too few already ends a text in an ellipsis.
+	b.Eval(`window.whole = (n) => {
+			const text = document.createRange();
+			text.selectNodeContents(n);
+			return text.getBoundingClientRect().width <= n.getBoundingClientRect().width + 0.05;
+		};
+		// Of the column of the title: a row under a blocker is indented within it.
+		window.narrowest = (list) => Math.min(...[...document.querySelectorAll(list + ' .main')]
+			.map((n) => n.getBoundingClientRect().width + parseFloat(getComputedStyle(n).marginLeft)));`)
 
-	// At 1920 px the whole repository of the row is whole: the owner is not cut either,
-	// and the title keeps room beside it.
-	b.Call("Emulation.setDeviceMetricsOverride", map[string]any{
-		"width": 1920, "height": 1000, "deviceScaleFactor": 1, "mobile": false,
-	})
-	b.Expect("the whole repositories are whole at 1920 px", `[...document.querySelectorAll('app-rows .repo')].every((r) => {
-		const owner = r.querySelector('.owner');
-		return owner.scrollWidth <= owner.clientWidth + 1 && r.scrollWidth <= r.clientWidth + 1;
-	})`)
-	b.Expect("the title of a line keeps room beside the repository at 1920 px", `[...document.querySelectorAll('app-rows.lines .repo')].length > 0
-		&& [...document.querySelectorAll('app-rows.lines .repo')].every((r) => {
-		const main = r.closest('a').querySelector('.main');
-		return main.getBoundingClientRect().width >= 10 * parseFloat(getComputedStyle(document.documentElement).fontSize);
-	})`)
+	// The least widths of a title: under Running, Next and Blocked those it had with a
+	// column of 7rem for the repository; under Needs you what leaves room for a few words.
+	// At 620 px the lists are just wide enough for an entry in one line.
+	for _, at := range []struct{ width, line, solving int }{
+		{width: 400}, {620, 108, 125}, {900, 139, 160}, {1024, 200, 250}, {1280, 216, 250}, {1440, 312, 350}, {1920, 600, 700},
+	} {
+		resize(at.width)
+		// Until, not Expect: the menu follows the width a moment later.
+		b.Until(fmt.Sprintf("the name of every repository is whole at %d px", at.width), `[...document.querySelectorAll('app-rows .repo')].every((r) =>
+			window.whole(r.querySelector('.name')) && r.querySelector('.name').textContent.startsWith('/') && r.title === r.textContent)`, 5*time.Second)
+		b.Until(fmt.Sprintf("an entry is one line from 620 px on, at %d px", at.width),
+			fmt.Sprintf(`[...document.querySelectorAll('app-rows .facts')].every((n) => (getComputedStyle(n).display === 'contents') === %t)`, at.line > 0), 5*time.Second)
+		b.Until(fmt.Sprintf("the title of a line keeps its width at %d px", at.width), fmt.Sprintf(`window.narrowest('app-rows.lines') >= %d - 1`, at.line), 5*time.Second)
+		b.Until(fmt.Sprintf("a title under Needs you keeps room at %d px", at.width), fmt.Sprintf(`window.narrowest('app-rows.solving') >= %d`, at.solving), 5*time.Second)
+	}
+	b.Expect("the whole repositories are whole at 1920 px",
+		`[...document.querySelectorAll('app-rows .repo')].every((r) => window.whole(r.querySelector('.owner')) && window.whole(r))`)
 
-	// The focused row shows both parts whole, one text wrapped within the column.
-	b.Call("Emulation.setDeviceMetricsOverride", map[string]any{
-		"width": 680, "height": 1000, "deviceScaleFactor": 1, "mobile": false,
-	})
-	b.Eval(`document.querySelector('a[data-key="` + mobile + `#6"]').focus()`)
+	// Where the owner is cut off in its line, the focused row shows it whole: owner and name
+	// wrap as one text within the column.
+	resize(1280)
+	row := `document.querySelector('a[data-key="` + mobile + `#6"]')`
+	b.Until("the owner is cut off at 1280 px", `!window.whole(`+row+`.querySelector('.owner'))`, 5*time.Second)
+	b.Eval(row + `.focus()`)
 	b.Expect("the focused row shows its repository whole", `(() => {
-		const row = document.activeElement;
-		const repo = row.querySelector('.repo');
+		const repo = document.activeElement.querySelector('.repo');
 		const box = repo.getBoundingClientRect();
-		return row.matches(':focus-visible') && row.querySelector('.owner').getBoundingClientRect().width > 0
-			&& [...repo.querySelectorAll('.owner, .name')].every((n) => n.getBoundingClientRect().right <= box.right + 0.5)
-			&& repo.textContent === '`+mobile+`';
+		const text = document.createRange();
+		text.selectNodeContents(repo.querySelector('.owner'));
+		const owner = [...text.getClientRects()];
+		text.selectNodeContents(repo);
+		return document.activeElement.matches(':focus-visible') && owner.length === 1
+			&& owner[0].width <= repo.querySelector('.owner').getBoundingClientRect().width + 0.5
+			&& [...text.getClientRects()].every((r) => r.left >= box.left - 0.5 && r.right <= box.right + 0.5 && r.bottom <= box.bottom + 0.5);
 	})()`)
 }
 

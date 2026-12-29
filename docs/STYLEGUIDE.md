@@ -43,10 +43,10 @@ The two button rules do not read a bound `[variant]` or `[severity]`. An excepti
 **Running**, **Next** and **Blocked** stay `hx-list` and do not become an `app-grid`, although they are lists of records: they are short, their order has a meaning, and the page **Items** sorts and filters.
 
 - **Blocked** is one list, grouped by what holds issues up: a row below a blocker stands a step to the right with `└`, three steps at most, and has no line above it. The structure is not told by indentation alone: the row has `aria-level`, and a text for screen readers says what it waits for.
-- Where there is room, an entry is one line in columns that these lists share. A title, repository or reason that does not fit ends in an ellipsis; `title` gives it to the pointer, and the focused row shows it whole. A repository is cut off in its owner first: the name after its slash stays, so the column is 13rem wide at least, 16rem where the room is free, and a name such as `GravionLabs/delivery-sandbox` stays whole at 1920 px. Only a name longer than that is cut off in its name too, with an ellipsis.
+- Where there is room, an entry is one line in columns that these lists share. A title, repository or reason that does not fit ends in an ellipsis; `title` gives it to the pointer, and the focused row shows it whole. A repository is cut off in its owner first: the name after its slash stays, so its column takes 22% of the list, from 10.5rem to 14rem, and `GravionLabs/delivery-sandbox` is whole at 1920 px. That room comes from the reason, not from the title. Only a name too long for the column is cut off itself, with an ellipsis.
 - In a narrow window an entry is a block: the title wraps, and the rest follows below.
 - What is changed seldom, such as the priority, is behind a **⋯** button that opens an `hx-menu`. What it says stays visible as a mark.
-- A row under **Needs you** has title and reason below each other, then repository, kind, age and the button that solves it. Its heading says what it holds, also folded.
+- A row under **Needs you** has title and reason below each other, then repository, kind, age and the button that solves it. The repository has a column of its own only in a list at least 72rem wide; in a narrower one it stands below the reason and wraps, so that the title keeps its width. Its heading says what it holds, also folded.
 
 ## AG Grid or another table
 

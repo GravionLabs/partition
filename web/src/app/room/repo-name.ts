@@ -20,14 +20,15 @@ import { ChangeDetectionStrategy, Component, computed, input } from '@angular/co
       white-space: nowrap;
     }
     .owner {
-      flex: 0 100 auto;
+      flex: 0 1 auto;
       min-width: 0;
       overflow: hidden;
       text-overflow: ellipsis;
     }
+    /* It gives nothing while the owner can: a part of a pixel would already cost it a letter. */
     .name {
-      flex: 0 1 auto;
-      min-width: 0;
+      flex: none;
+      max-width: 100%;
       overflow: hidden;
       text-overflow: ellipsis;
     }
