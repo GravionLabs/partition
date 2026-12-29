@@ -19,6 +19,7 @@ import { Ago } from './ago';
 import { handoverAction } from './handover-action';
 import { PriorityMark } from './priority-mark';
 import { More, Prose } from './reason';
+import { treeStyles } from './rows-tree';
 import { WaitsFor } from './waits-for';
 import type { Row } from './view';
 
@@ -36,7 +37,7 @@ import type { Row } from './view';
     '[class.solving]': 'solving()',
     '[class.repos]': 'repos()',
   },
-  styles: `
+  styles: [`
     :host {
       display: block;
     }
@@ -263,15 +264,18 @@ import type { Row } from './view';
         padding-bottom: 0;
       }
     }
-  `,
+  `, treeStyles],
   template: `
     <ng-template #content let-row="row">
-      <span class="number hx-list-row-icon">{{ row.number ? '#' + row.number : '' }}</span>
+      <span class="number hx-list-row-icon">@if (row.depth) {<span aria-hidden="true">└ </span>}{{ row.number ? '#' + row.number : '' }}</span>
       <span class="main hx-list-row-label">
         @if (row.paused) {
           <hx-tag class="paused" severity="warn" icon="pi pi-pause" value="Paused" />
         }
         <strong [title]="row.title">{{ row.title || 'No title' }}</strong>
+        @if (row.under) {
+          <span class="told">Waits for {{ row.under }}.</span>
+        }
         @if (row.priority) {
           <app-priority-mark [priority]="row.priority" [raisedBy]="row.raisedBy" />
         }
@@ -319,7 +323,11 @@ import type { Row } from './view';
       <hx-list [attr.aria-label]="label()">
         <ul>
           @for (row of rows(); track row.id) {
-            <li>
+            <li
+              [class.nested]="row.depth"
+              [style.--depth]="row.depth || null"
+              [attr.aria-level]="row.depth === undefined ? null : row.depth + 1"
+            >
               @if (row.route; as route) {
                 <a hx-list-row [routerLink]="route" queryParamsHandling="preserve" [attr.data-key]="row.key">
                   <ng-container [ngTemplateOutlet]="content" [ngTemplateOutletContext]="{ row }" />
@@ -335,8 +343,13 @@ import type { Row } from './view';
                   <ng-container [ngTemplateOutlet]="content" [ngTemplateOutletContext]="{ row }" />
                 </a>
               }
-              @if (row.blockers) {
-                <app-waits-for class="waits" [repo]="row.repo" [blockers]="row.blockers" />
+              @if (row.blockers?.length) {
+                <app-waits-for
+                  class="waits"
+                  lead="also waits for"
+                  [repo]="row.repo"
+                  [blockers]="row.blockers!"
+                />
               }
               @let step = row.handedOver ? action(row.handedOver) : undefined;
               @let back = row.handedOver && mayGiveBack(row.handedOver, me);
@@ -450,7 +463,7 @@ import type { Row } from './view';
 })
 export class Rows {
   readonly rows = input.required<Row[]>();
-  /** Each entry is one line with columns, where there is room: of Running and Waiting. */
+  /** Each entry is one line with columns, where there is room: of Running, Next and Blocked. */
   readonly lines = input(false, { transform: booleanAttribute });
   /** The button that solves a row has its column: of "Needs you". */
   readonly solving = input(false, { transform: booleanAttribute });

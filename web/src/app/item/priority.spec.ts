@@ -312,8 +312,8 @@ describe('the priority of a blocked issue in the control room', () => {
   // Without any item the control room is the checklist and has no list.
   const merged = [item(1, 'merged')];
   const rows = () =>
-    [...element.querySelectorAll('section[aria-labelledby="waiting"] li')].map(
-      (li) => li.querySelector('.number')!.textContent,
+    [...element.querySelectorAll('section[aria-labelledby="blocked"] li.nested')].map((li) =>
+      li.querySelector('.number')!.textContent!.replace('└', '').trim(),
     );
 
   it('is set from the row, and the focus stays on the control while the row moves', async () => {
@@ -349,7 +349,7 @@ describe('the priority of a blocked issue in the control room', () => {
     await render(state(16, { items: merged, blocked_issues: [blocked(2, 'low')] }), '/');
 
     expect(element.querySelector('button[aria-label^="Priority of"]')).toBeNull();
-    expect(element.querySelector('section[aria-labelledby="waiting"] li')!.textContent).toContain(
+    expect(element.querySelector('section[aria-labelledby="blocked"] li.nested')!.textContent).toContain(
       'Low priority',
     );
   });
