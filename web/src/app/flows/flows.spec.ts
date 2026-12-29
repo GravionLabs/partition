@@ -127,8 +127,9 @@ async function openFlow(name: string): Promise<void> {
   await vi.waitFor(() => expect(element.querySelector('app-flow-page [data-step]')).not.toBeNull());
   await settle();
 }
+/** The select of the version; the page also has the filter of the repository. */
 const chooser = () =>
-  fixture.debugElement.query(By.directive(HxSelect)).componentInstance as HxSelect<number>;
+  fixture.debugElement.query(By.css('.controls hx-select')).componentInstance as HxSelect<number>;
 const shownSteps = () => all('[data-step] strong').map(clean);
 
 function setUp(): void {

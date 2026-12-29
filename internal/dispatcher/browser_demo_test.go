@@ -97,9 +97,10 @@ var demoPages = []demoPage{
 	{"releases", "/releases", `document.querySelector('app-releases-page .command') !== null`, false},
 	{"releases/all", "/releases/all", `document.querySelectorAll('app-all-releases-page [data-release]').length >= 4`, false},
 	{"flows", "/flows", `document.querySelector('app-flows-page a') !== null`, false},
-	{"flowPage", "/flows/default", `document.querySelector('app-flow-page hx-flow [data-node-id]') !== null`, false},
+	{"flowPage", "/flows/default", `document.querySelector('app-flow-page hx-flow [data-node-id] .running') !== null`, false},
 	{"flowPage", "/flows/default/19", `document.querySelector('app-flow-page hx-flow [data-node-id]') !== null`, false},
-	// The properties of a step and of a transition, in the panel.
+	// The properties of a step, one of them with its items, and of a transition, in the panel.
+	{"flowPage", "/flows/default?step=implement", `document.querySelector('app-flow-page [data-part="items"] a') !== null`, false},
 	{"flowPage", "/flows/default?step=review", `document.querySelector('app-flow-page [data-part="step"] [data-part="out"] a') !== null`, false},
 	{"flowPage", "/flows/default?from=*&to=handover", `document.querySelector('app-flow-page [data-part="transition"]') !== null`, false},
 	{"flowPage", "/flows/default?from=new&to=implement", `document.querySelector('app-flow-page [data-part="transition"]') !== null

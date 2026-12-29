@@ -16,6 +16,7 @@ import { NgTemplateOutlet } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { HxList, HxListRow, HxPanel } from '@gravionlabs/helix-ui';
 import type { ReadFlows, ReadFlowVersion } from '../data/read';
+import type { Card } from '../room/board-view';
 import { fromSteps } from '../item/diagram';
 import { choiceKey, choiceQuery, type FlowChoice } from './choice';
 import { RouteList } from './route-list';
@@ -78,7 +79,8 @@ function wayOf(version: ReadFlowVersion, from: string, to: string): Way | undefi
 
 /**
  * The lists of a version of a flow (steps, transitions, routes) and, for a choice of the address,
- * the properties of a step or a transition. A choice the version does not have shows the lists.
+ * the properties of a step, with its open items where the page shows them, or of a transition. A
+ * choice the version does not have shows the lists.
  * When the choice changes, the focus goes to the properties, or back to the row of what was open.
  */
 @Component({
@@ -177,6 +179,35 @@ function wayOf(version: ReadFlowVersion, from: string, to: string): Way | undefi
           <dt>Roles</dt>
           <dd>{{ roles(step) }}</dd>
         </dl>
+        @if (items(); as cards) {
+          <section data-part="items">
+            <h3>Open items</h3>
+            @if (cards.length) {
+              <hx-list aria-label="Open items">
+                <ul>
+                  @for (card of cards; track card.row.id) {
+                    <li>
+                      <a
+                        hx-list-row
+                        [routerLink]="card.row.route"
+                        [queryParams]="leaving"
+                        queryParamsHandling="merge"
+                      >
+                        <strong>#{{ card.row.number }}</strong>
+                        &ngsp;<span>{{ card.row.title || 'No title' }}</span>
+                        @if (named()) {
+                          &ngsp;<span class="cause">{{ card.row.repo }}</span>
+                        }
+                      </a>
+                    </li>
+                  }
+                </ul>
+              </hx-list>
+            } @else {
+              <p class="muted">None.</p>
+            }
+          </section>
+        }
         @for (side of sides(); track side.title) {
           <section [attr.data-part]="side.part">
             <h3>{{ side.title }}</h3>
@@ -297,8 +328,14 @@ export class FlowPanel {
   readonly routes = input.required<ReadFlows['routes']>();
   /** The choice of the address, whether the version has it or not. */
   readonly choice = input.required<FlowChoice | null>();
+  /** The open items of the chosen step; null where the page shows no items. */
+  readonly items = input<Card[] | null>(null);
+  /** Whether an item has to name its repository. */
+  readonly named = input(false);
 
   protected readonly query = choiceQuery;
+  /** What a link to an item leaves of the address: the repository filter, not this page's own. */
+  protected readonly leaving = { ...choiceQuery(null), items: null };
   protected readonly words = kindWords;
   /** The key of the row of what was open. */
   protected readonly marked = signal<string | null>(null);
