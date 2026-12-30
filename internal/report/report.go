@@ -8,7 +8,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"maps"
 	"slices"
 	"time"
 
@@ -556,13 +555,7 @@ func build(records store.Records, since, until time.Time, repo string) (Report, 
 	}
 	out.Totals.average(out.Items, leads, firstWaits, deliveries, mergedConflicts)
 
-	slots := map[string]int{}
-	for _, w := range records.Workers {
-		slots[w.Worker] = w.Slots
-	}
-	for _, name := range slices.Sorted(maps.Keys(workerSessions)) {
-		out.Workers = append(out.Workers, buildWorker(name, slots[name], workerSessions[name], period))
-	}
+	out.Workers = buildWorkers(records.Workers, workerSessions, period)
 	out.Rates = rates(out)
 	return out, nil
 }
@@ -574,22 +567,6 @@ func asOf(s store.SessionRecord, until time.Time) store.SessionRecord {
 		s.ReleasedAt, s.Expired, s.Outcome, s.Usage = nil, false, "", nil
 	}
 	return s
-}
-
-// onlyTakenBack says that all an item did since a time was to be withdrawn or
-// closed, as the issue of a merged item is: that alone is no activity.
-func onlyTakenBack(evs []store.Event, since time.Time) bool {
-	found := false
-	for _, ev := range evs {
-		if ev.Time.Before(since) {
-			continue
-		}
-		if ev.Type != events.ItemWithdrawn && ev.Type != events.ItemClosed {
-			return false
-		}
-		found = true
-	}
-	return found
 }
 
 // buildItem follows the steps of an item through its events, in order.
@@ -636,14 +613,12 @@ func buildItem(ref store.ItemRef, evs []store.Event, sessions []store.SessionRec
 		case events.ItemWithdrawn, events.ItemClosed:
 			withdrawn = withdrawn || item.Step != flow.StepMerged
 		case events.ItemAccepted:
-			if withdrawn && item.Step != flow.StepMerged {
+			anew := withdrawn && item.Step != flow.StepMerged
+			if anew {
 				stop(at)
-				item.AcceptedAt, item.requestedAt, item.byTrain = nil, nil, false
 			}
-			withdrawn = false
-			if reverted {
-				item.AcceptedAt, item.MergedAt, reverted = nil, nil, false
-			}
+			item.forgetAcceptance(anew, reverted)
+			withdrawn, reverted = false, false
 			if item.AcceptedAt == nil {
 				item.AcceptedAt, since = &at, &at
 			}
@@ -736,20 +711,8 @@ func buildItem(ref store.ItemRef, evs []store.Event, sessions []store.SessionRec
 		for _, o := range open {
 			working = append(working, spanOf(s, period.to).clip(o))
 		}
-		if s.Expired {
-			item.leaseLosses++
-		}
-		if s.LeasedAt.Before(period.from) {
-			continue
-		}
-		item.Sessions[s.Role]++
-		if s.Role == flow.RoleReview && s.Outcome == "succeeded" {
-			item.ReviewRounds++
-		}
-		if s.ReleasedAt != nil {
-			item.Cost.add(s)
-		}
 	}
+	item.countSessions(sessions, period.from)
 	item.spend(open, working)
 	return item, nil
 }
@@ -772,41 +735,6 @@ func overlaps(sessions []store.SessionRecord, end time.Time) int {
 		}
 	}
 	return n
-}
-
-func buildWorker(name string, slots int, sessions []store.SessionRecord, period span) Worker {
-	w := Worker{Worker: name, Slots: slots}
-	var spans []span
-	for _, s := range sessions {
-		if !s.LeasedAt.Before(period.from) {
-			w.Sessions++
-		}
-		c := spanOf(s, period.to).clip(period)
-		spans = append(spans, c)
-		w.Busy += Seconds(c.length())
-	}
-	first, last := spans[0].from, spans[0].to
-	for _, s := range spans {
-		if s.from.Before(first) {
-			first = s.from
-		}
-		if s.to.After(last) {
-			last = s.to
-		}
-		// The largest number of sessions at a time is reached when one starts.
-		n := 0
-		for _, o := range spans {
-			if !o.from.After(s.from) && o.to.After(s.from) {
-				n++
-			}
-		}
-		w.Peak = max(w.Peak, n)
-	}
-	w.Active = Seconds(last.Sub(first))
-	if w.Active > 0 {
-		w.Average = float64(w.Busy) / float64(w.Active)
-	}
-	return w
 }
 
 func median(all []time.Duration) *Seconds { return percentile(all, 50) }
