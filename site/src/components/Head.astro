@@ -1,0 +1,17 @@
+---
+// Starlight's head, and on the page of an unknown address a script that leads an address with a
+// slash at its end to the page without one. GitHub Pages serves this page for such an address.
+import DefaultHead from '@astrojs/starlight/components/Head.astro';
+const isNotFound = Astro.locals.starlightRoute.entry.id === '404';
+---
+
+<DefaultHead />
+{
+	isNotFound && (
+		<script>
+			import { slashlessTarget } from '../lib/trailing-slash.mts';
+			const target = slashlessTarget(window.location, import.meta.env.BASE_URL);
+			if (target !== undefined) window.location.replace(target);
+		</script>
+	)
+}
