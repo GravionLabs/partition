@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  The worker of partition as a LaunchAgent of your account, never a
+  LaunchDaemon (ADR 0011). An example: copy it to ~/Library/LaunchAgents/, fill
+  in the full paths (launchd expands no ~) and the URL of your dispatcher, and
+  switch it on yourself (docs/services.md, "Run a worker as a service on
+  macOS"). It holds no secret: the token is in a file of its own, mode 0600.
+-->
+<plist version="1.0">
+<dict>
+	<key>Label</key>
+	<string>io.gravionlabs.partition-worker</string>
+	<key>AssociatedBundleIdentifiers</key>
+	<string>io.gravionlabs.partition-worker</string>
+	<key>ProgramArguments</key>
+	<array>
+		<string>/Users/you/Applications/Partition Worker.app/Contents/MacOS/partition-worker</string>
+		<string>/Users/you/.local/bin/partition</string>
+		<string>worker</string>
+		<string>--dispatcher</string>
+		<string>https://server.lan:8443</string>
+		<string>--token-file</string>
+		<string>laptop.token</string>
+		<string>--config</string>
+		<string>laptop.yaml</string>
+		<string>--pid-file</string>
+		<string>worker.pid</string>
+	</array>
+	<key>WorkingDirectory</key>
+	<string>/Users/you/partition</string>
+	<key>EnvironmentVariables</key>
+	<dict>
+		<key>PATH</key>
+		<string>/Users/you/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+		<key>PARTITION_SERVICE</key>
+		<string>launchd:io.gravionlabs.partition-worker</string>
+	</dict>
+	<key>RunAtLoad</key>
+	<true/>
+	<key>KeepAlive</key>
+	<dict>
+		<key>SuccessfulExit</key>
+		<false/>
+	</dict>
+	<key>ThrottleInterval</key>
+	<integer>30</integer>
+	<key>ProcessType</key>
+	<string>Interactive</string>
+	<key>StandardOutPath</key>
+	<string>/Users/you/Library/Logs/partition-worker.log</string>
+	<key>StandardErrorPath</key>
+	<string>/Users/you/Library/Logs/partition-worker.log</string>
+</dict>
+</plist>

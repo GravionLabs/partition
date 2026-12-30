@@ -32,6 +32,10 @@ var (
 	// address of this repository.
 	ownImport = regexp.MustCompile(`"github\.com/GravionLabs/partition/internal/[\w/]+"`)
 
+	// The app of deploy/macos and its LaunchAgent have an identifier, which is
+	// no link either.
+	bundleIdentifier = regexp.MustCompile(`\bio\.gravionlabs\.partition-worker\b`)
+
 	ownName = regexp.MustCompile(`(?i)gravion|cartouche|delivery[- ]sandbox|deliver[- ]loop|deliver\.json|DELIVER_|ready-mark\.mts|ADR 0(013|029)\b|\b(corax|helix|agentlens)\b`)
 )
 
@@ -51,6 +55,7 @@ func ownNames(text string) []string {
 		rest = releaseCheck.ReplaceAllString(rest, "")
 		rest = skillInstall.ReplaceAllString(rest, "")
 		rest = releaseImage.ReplaceAllString(rest, "$1")
+		rest = bundleIdentifier.ReplaceAllString(rest, "")
 		rest = ownImport.ReplaceAllString(rest, "")
 		if ownName.MatchString(rest) {
 			found = append(found, strings.TrimSpace(line))
@@ -163,6 +168,7 @@ func TestOwnNames(t *testing.T) {
 		"--signer-workflow GravionLabs/partition/.github/workflows/release.yml",
 		"npx skills add GravionLabs/partition --skill partition -g",
 		"image: ghcr.io/gravionlabs/partition:1.2.3",
+		"<string>io.gravionlabs.partition-worker</string>",
 		"repo: acme/shop",
 		`	"github.com/GravionLabs/partition/internal/browsertest"`,
 	} {
