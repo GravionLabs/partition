@@ -116,7 +116,12 @@ const full = () =>
     waiting_jobs: [job(3), { ...job(4, 'moon_phase'), repo: 'acme/app' }],
   });
 
-const text = () => element.querySelector('app-control-room')!.textContent!.replace(/\s+/g, ' ');
+/** What the page says besides the time grid, whose legend names a red base at any time. */
+const text = () => {
+  const page = element.querySelector('app-control-room')!.cloneNode(true) as HTMLElement;
+  page.querySelector('app-activity-grid')?.remove();
+  return page.textContent!.replace(/\s+/g, ' ');
+};
 const row = (number: number) =>
   element.querySelector<HTMLAnchorElement>(`a[data-key="acme/shop#${number}"]`)!;
 const section = (name: string) =>
@@ -141,6 +146,33 @@ describe('ControlRoom', () => {
     element.remove();
     vi.useRealTimers();
     vi.unstubAllEnvs();
+  });
+
+  it('puts the time grid of yesterday and today above Needs you, and reads it every minute', async () => {
+    await render(full());
+    const page = element.querySelector('app-control-room')!;
+    const grid = page.querySelector('app-activity-grid')!;
+    expect(grid.compareDocumentPosition(page.querySelector('.needs')!)).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+    const reads = () => dispatcher.requests.filter((r) => r.url.pathname === '/v1/activity');
+    const first = reads()[0].url;
+    expect([first.searchParams.get('since'), first.searchParams.get('until')]).toEqual([
+      day(Date.now() - 24 * 3_600_000).since,
+      day(Date.now()).until,
+    ]);
+    const before = reads().length;
+    await settle(readEvery);
+    expect(reads().length).toBe(before + 1);
+  });
+
+  it('keeps the page usable when the time grid cannot be read', async () => {
+    dispatcher.activity.first.push(new Error('no connection'));
+    await render(full());
+    expect(element.querySelector('app-activity-grid')!.textContent).toContain(
+      'The time grid could not be read.',
+    );
+    expect(row(1)).not.toBeNull();
   });
 
   it('shows a reason in plain words, with code between backticks and HTML as text', async () => {
@@ -310,7 +342,7 @@ describe('ControlRoom', () => {
     const headings = [...element.querySelectorAll('app-control-room h2')].map((h) =>
       h.textContent!.replace(/\s+/g, ' ').trim(),
     );
-    expect(headings).toEqual(['Needs you 1 1 handover', 'Running 1', 'Next 2', 'Blocked 0', 'Workers 2', 'Today']);
+    expect(headings).toEqual(['Time grid', 'Needs you 1 1 handover', 'Running 1', 'Next 2', 'Blocked 0', 'Workers 2', 'Today']);
     expect(section('needs')).toContain('<b>Checks</b> red');
     expect(section('running')).toContain('Review');
     expect(section('running')).toContain('on mac');
