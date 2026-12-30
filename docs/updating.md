@@ -4,6 +4,8 @@ How a running instance gets a new version, how to go back and how a worker moves
 
 ## Back up the database
 
+How a backup is brought back is on [its own page](restore.md).
+
 partition has no backup format of its own: [`backup.command`](configuration.md#backup) of `partition.yaml` says how a backup is made. Run it by hand on `server`, with the database URL the dispatcher has:
 
 ```sh
