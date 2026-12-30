@@ -239,8 +239,6 @@ func TestARefusedTokenIsNotFollowedByTheLoginOfTheMachine(t *testing.T) {
 			}
 			mu.Lock()
 			defer mu.Unlock()
-			// With the user in the URL git first names it without a password.
-			logins = slices.DeleteFunc(logins, func(l string) bool { return l == tokenUser+":" })
 			want := "person:person-password"
 			if token != "" {
 				want = tokenUser + ":" + token
