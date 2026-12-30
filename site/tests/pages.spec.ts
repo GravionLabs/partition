@@ -22,6 +22,13 @@ describe('the pages from docs/', () => {
     expect(page('# G\n\n[c](docs/flow.md#claims) [t](#task)\n', 'D', 'GLOSSARY.md')).toContain('[c](/flow#claims) [t](#task)');
   });
 
+  it('names partition report on the start page instead of figures that go out of date', () => {
+    const section = read('../src/content/docs/index.md').split('\n## partition builds itself\n')[1]!;
+    expect(section).toContain('[`partition report`](/report#report) is the way to read the figures of an instance.');
+    expect(section).not.toMatch(/^\|/m);
+    expect(section).not.toMatch(/\d{4}-\d{2}-\d{2}|[\d,]+ (issues|repositories)/);
+  });
+
   it('turns a link to an ADR into text and leaves code alone', () => {
     const text = page('# T\n\nSee [ADR 0004](adr/0004-x.md). A flow ([ADR 0004](adr/0004-x.md)) decides.\n\n```md\n[a](b.md)\n```\n', 'D', 'docs/t.md');
     expect(text).toContain('See ADR 0004. A flow decides.');

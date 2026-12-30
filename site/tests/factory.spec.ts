@@ -162,10 +162,4 @@ describe('the page about the software factory', () => {
     expect(strip).toContain('.planned { border-style: dashed;');
     expect(read('../src/components/Hero.astro')).toContain('<Stations />');
   });
-
-  it('dates the figures of the start page and says where they come from', () => {
-    const figures = section(read('../src/content/docs/index.md'), 'partition builds itself');
-    expect(figures).toMatch(/from the first merge on \d{4}-\d{2}-\d{2} to \d{4}-\d{2}-\d{2}:/);
-    expect(figures).toContain('](/report#report)');
-  });
 });
