@@ -1,0 +1,54 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://gravionlabs.github.io/partition/schema/protocol/read-activity.schema.json",
+  "title": "read activity",
+  "type": "object",
+  "required": ["version", "since", "until", "read_at", "merges", "spans"],
+  "properties": {
+    "version": { "const": 1 },
+    "since": { "$ref": "common.schema.json#/$defs/timestamp" },
+    "until": { "$ref": "common.schema.json#/$defs/timestamp" },
+    "repo": { "$ref": "common.schema.json#/$defs/name" },
+    "read_at": { "$ref": "common.schema.json#/$defs/timestamp" },
+    "merges": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["time", "repo", "number", "title"],
+        "properties": {
+          "time": { "$ref": "common.schema.json#/$defs/timestamp" },
+          "repo": { "$ref": "common.schema.json#/$defs/name" },
+          "number": { "type": "integer", "minimum": 1 },
+          "title": { "type": "string" }
+        },
+        "additionalProperties": false
+      }
+    },
+    "spans": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["kind", "from", "to"],
+        "properties": {
+          "kind": { "enum": ["base_red", "handover", "release_waiting", "idle"] },
+          "repo": { "$ref": "common.schema.json#/$defs/name" },
+          "number": { "type": "integer", "minimum": 1 },
+          "title": { "type": "string" },
+          "from": { "$ref": "common.schema.json#/$defs/timestamp" },
+          "to": {
+            "description": "Null while the span lasts.",
+            "oneOf": [{ "$ref": "common.schema.json#/$defs/timestamp" }, { "type": "null" }]
+          }
+        },
+        "oneOf": [
+          { "properties": { "kind": { "const": "base_red" }, "number": false, "title": false }, "required": ["repo"] },
+          { "properties": { "kind": { "const": "handover" } }, "required": ["repo", "number", "title"] },
+          { "properties": { "kind": { "const": "release_waiting" }, "title": false }, "required": ["repo", "number"] },
+          { "properties": { "kind": { "const": "idle" }, "repo": false, "number": false, "title": false } }
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "additionalProperties": false
+}

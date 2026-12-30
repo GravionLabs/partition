@@ -42,12 +42,13 @@ curl --cacert dispatcher.crt -H "Authorization: Bearer $(cat alice.read-token)" 
 - **`GET /v1/item-events?repo=<owner/repo>&number=<n>`** answers with the [events of one item](#the-past-of-an-item), in parts, as the messages of the stream.
 - **`GET /v1/totals?since=<time>&until=<time>`**, with an optional `repo=<owner/repo>`, answers with the [figures of the period](#figures-of-a-period).
 - **`GET /v1/trends?since=<time>&until=<time>&time_zone=<name>`**, with an optional `repo=<owner/repo>`, answers with the [trends of the period](#trends-of-a-period): its figures per day, per repository and per worker.
+- **`GET /v1/activity?since=<time>&until=<time>`**, with an optional `repo=<owner/repo>`, answers with the [activity of the period](#activity-of-a-period): its merges with their time, and its times of trouble as spans.
 - **`GET /v1/report?since=<time>&until=<time>`**, with an optional `repo=<owner/repo>`, answers with the [report of the period](#report-of-a-period): its quality and disturbance figures, their rates, its items and the releases that ended in it.
 - **`GET /v1/flows`** answers with the [flows and the routes to them](#flows-and-routes).
 - **`GET /v1/intake`** answers with the [intake](#intake): the open proposals and the issues with the accept label that are not accepted, each with the reason.
 - **`GET /v1/open-issues?repo=<owner/repo>`** answers with the [open issues partition does not have yet](#open-issues), and **`GET /v1/open-issue?repo=<owner/repo>&number=<n>`** with the text of an open issue.
 
-[`partition mcp`](watching.md#ask-from-a-coding-agent) is a reader for a coding agent: it asks the state, the findings, the events of an item and the totals with a read token, not the stream, the trends, the report of a period or the flows, and answers the tool calls of the Model Context Protocol.
+[`partition mcp`](watching.md#ask-from-a-coding-agent) is a reader for a coding agent: it asks the state, the findings, the events of an item and the totals with a read token, not the stream, the trends, the activity, the report of a period or the flows, and answers the tool calls of the Model Context Protocol.
 
 ## Backups
 
@@ -148,7 +149,7 @@ A figure without data is `null`, never 0. The period is at most 90 days, and one
 - After that and up to 10 minutes after its read it is given at once, and one new read starts beside the request; requests that come meanwhile start no second one. A read that fails is logged and leaves the kept answer, and the next request tries again.
 - Without a kept answer, or with one older than 10 minutes, which is removed, the request waits for the read. So does the first request of a period that moved on, such as after midnight.
 
-Totals, trends and report of the same reader, period and repository that are worked out at the same time share one read of the log. Nothing after the time of the read is counted. No reader gets what was worked out for another, and a kept answer is not given once the repositories changed. So an answer is at most 10 minutes old.
+Totals, trends, report and activity of the same reader, period and repository that are worked out at the same time share one read of the log. Nothing after the time of the read is counted. No reader gets what was worked out for another, and a kept answer is not given once the repositories changed. So an answer is at most 10 minutes old.
 
 ## Trends of a period
 
@@ -186,6 +187,31 @@ The trends are the [figures of a period](#figures-of-a-period) cut into days, fo
 - **`workers`** are the workers the reader sees in the state: their own, or all for a token made with `--all` and for `partition-admin`. A revoked one is named only when it had a session in the period. `busy_seconds` is the time its slots were in use on the day, the time of all its sessions together, of tasks too. With `repo` it has only the sessions of that repository.
 - **`slots_last_registered`** are the slots of the last registration, not those of the day, so a share of use (`busy_seconds` by slots times the length of the day) is an estimate for older days.
 - A figure without data is `null`, never 0: `median_lead_seconds` when partition merged nothing, `median_waited_for_start_seconds` and `median_start_to_merged_seconds` also when none of the merged items had a session, each `p85_…` when its median is, `usd` when no cost is known, `working_seconds` and `waiting_seconds` when no item was open, `busy_seconds` when the worker had no session. Counts are counted from the log, so they are 0 when nothing happened.
+
+## Activity of a period
+
+The activity says when within a period something happened, for a page that draws the course of its days. The period is given by `since` and a later `until` in RFC 3339, at most 8 days and an hour, so that 8 days of a time zone fit also when the clocks are set back within them; a longer, missing or unreadable time is 400. The token, `repo` and [how old an answer can be](#figures-of-a-period) are those of the totals, and the read of the log for the merges is that of the totals of the same period.
+
+```js
+{
+  "version": 1, "since": "2030-03-01T00:00:00Z", "until": "2030-03-08T00:00:00Z", "read_at": "2030-03-08T09:00:00Z",
+  "merges": [{"time": "2030-03-02T10:15:00Z", "repo": "owner/name", "number": 7, "title": "Show the delivery date"}],
+  "spans": [
+    {"kind": "base_red", "repo": "owner/name", "from": "2030-02-28T22:00:00Z", "to": "2030-03-01T08:00:00Z"},
+    {"kind": "handover", "repo": "owner/name", "number": 8, "title": "Send mails from a queue", "from": "2030-03-03T09:00:00Z", "to": null},
+    {"kind": "release_waiting", "repo": "owner/name", "number": 3, "from": "2030-03-04T12:00:00Z", "to": "2030-03-04T13:00:00Z"},
+    {"kind": "idle", "from": "2030-03-05T01:00:00Z", "to": "2030-03-05T07:00:00Z"}
+  ]
+}
+```
+
+- **`merges`** has one entry per merge in the period, by partition or by hand, the oldest first: those `merged` and `merged_by_hand` of the [totals](#figures-of-a-period) count for the same period and `repo`. `title` is that of the last acceptance, empty when it carried none.
+- **`spans`** are the times of trouble that reach into the period, the oldest first. Each has the true `from`, also before `since`, and `to`, which is `null` while it lasts and may be after `until`. A span that ended before the period is not there.
+- **`base_red`** is a red phase of the base of a `repo`, from its first `base.red` to the next `base.green`.
+- **`handover`** is the time an item was in the step `handover`, with its `number` and `title`. It ends when the item leaves the step, also when its issue is closed or the acceptance is withdrawn; an item accepted again while still in the step begins a new one.
+- **`release_waiting`** is the time a [release](releases.md#releases) waited for a person, as `needs_person` of the [releases](#releases) says it. `number` is that of the release, not of an issue.
+- **`idle`** is an [idle time](watching.md#idle-instance) of the instance. It begins with the `since` of `instance.idle_started`, so with the quiet time, not when the event was written.
+- A reader gets the merges, handovers and releases of the items it sees in the state, and the red bases of the repositories of its user; with `--all` every one. `idle` belongs to the instance, so every reader gets it, also with `repo`, which limits all else to one repository. What still lasts of a repository that was removed is left out.
 
 ## Report of a period
 
@@ -266,7 +292,7 @@ The report has the quality and disturbance figures of [`partition report`](repor
 
 ## A signed-in person
 
-The [web listener](web-setup.md#web-listener) serves the same `GET /v1/state`, `GET /v1/events`, `GET /v1/findings`, `GET /v1/item-events`, `GET /v1/totals`, `GET /v1/trends`, `GET /v1/report`, `GET /v1/flows`, `GET /v1/intake`, `GET /v1/open-issues` and `GET /v1/open-issue` to a person, with `Authorization: Bearer <access token>` of the [sign-in](configuration.md#web-app). The answers and messages are those above. A read token and a worker token are refused there with 401, and an access token is refused on the listener of the worker protocol.
+The [web listener](web-setup.md#web-listener) serves the same `GET /v1/state`, `GET /v1/events`, `GET /v1/findings`, `GET /v1/item-events`, `GET /v1/totals`, `GET /v1/trends`, `GET /v1/activity`, `GET /v1/report`, `GET /v1/flows`, `GET /v1/intake`, `GET /v1/open-issues` and `GET /v1/open-issue` to a person, with `Authorization: Bearer <access token>` of the [sign-in](configuration.md#web-app). The answers and messages are those above. A read token and a worker token are refused there with 401, and an access token is refused on the listener of the worker protocol.
 
 The `roles` of `GET /v1/me` are `admin`, `operator` and `prompt_editor`, whatever the provider calls them.
 

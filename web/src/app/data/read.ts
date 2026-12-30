@@ -10,7 +10,9 @@ import type { ReadBackup, ReadVersions } from './read-instance';
 import type { ReadKept } from './read-kept';
 import type { ReadMe } from './read-me';
 import type { ReadRedBase, ReadRefusedBreakdown, ReadUntoldRelease } from './read-repos';
+import type { ReadActivity } from './read-activity';
 import type { ReadItemTrain, ReadTrain } from './read-train';
+import type { ReadTrendFigures, ReadTrends } from './read-trends';
 import type { ReadWaitingJob } from './read-waiting';
 import type { SettingName } from './setting-name';
 
@@ -21,6 +23,7 @@ export type { ReadEventData, ReadKept, ReadValue };
 export type { ReadBackup, ReadIdle, ReadIdleHolder, ReadMe };
 export type { ReadRedBase, ReadRefusedBreakdown, ReadUntoldRelease };
 export type { ReadItemTrain, ReadTrain, ReadWaitingJob };
+export type { ReadActivity, ReadTrendFigures, ReadTrends };
 
 export interface ReadWorker {
   user: string;
@@ -494,41 +497,6 @@ export interface ReadReport {
   releases?: ReadReportRelease[];
   /** The figures that have a target; absent without one and from an older dispatcher. */
   targets?: ReadReportTarget[];
-}
-
-/** The figures of a day or a repository; a figure without data is null. */
-export interface ReadTrendFigures {
-  merged: number;
-  merged_by_hand: number;
-  handovers: number;
-  median_lead_seconds: number | null;
-  median_waited_for_start_seconds?: number | null;
-  median_start_to_merged_seconds?: number | null;
-  /** The 85th percentiles of the three times; absent from an older dispatcher. */
-  p85_lead_seconds?: number | null;
-  p85_waited_for_start_seconds?: number | null;
-  p85_start_to_merged_seconds?: number | null;
-  cost: ReadTotals['cost'];
-  working_seconds: number | null;
-  waiting_seconds: number | null;
-}
-
-/** The answer of GET /v1/trends. */
-export interface ReadTrends {
-  version: number;
-  since: string;
-  until: string;
-  time_zone: string;
-  repo?: string;
-  read_at: string;
-  days: (ReadTrendFigures & { day: string })[];
-  repos: (ReadTrendFigures & { repo: string })[];
-  workers: {
-    user: string;
-    name: string;
-    slots_last_registered: number;
-    days: { day: string; busy_seconds: number | null }[];
-  }[];
 }
 
 export interface ReadEvent {
