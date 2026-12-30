@@ -32,8 +32,8 @@ export default defineConfig({
       ],
       social: [{ icon: 'github', label: 'GitHub', href: 'https://github.com/GravionLabs/partition' }],
       sidebar: groups,
-      // The hero of the theme has no place for a picture.
-      components: { Hero: './src/components/Hero.astro' },
+      // The hero of the theme has no place for a picture; the head leads a slash-ended address on the 404 page.
+      components: { Hero: './src/components/Hero.astro', Head: './src/components/Head.astro' },
       plugins: [
         helixStarlight({
           brand: '#8f1d55',
