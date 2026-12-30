@@ -105,7 +105,7 @@ The web listener cannot tell the app from another program that holds an access t
 
 ## Amendment of 2026-12-30
 
-**Status: Proposed** (issue #1303). It holds once the owner accepts it. It replaces "There is no hand over all" under [What is released is what was shown](#what-is-released-is-what-was-shown).
+**Status: Accepted** (issue #1303), by the owner on 2026-12-30. It replaces "There is no hand over all" under [What is released is what was shown](#what-is-released-is-what-was-shown).
 
 A person may select several open issues of one repository and mark them as ready in one step:
 
