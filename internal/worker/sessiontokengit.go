@@ -2,8 +2,10 @@ package worker
 
 // Where git connects with the token of a job. A login in the URL and the one of
 // ~/.netrc go before every credential helper, so each URL of the host is
-// rewritten to one with the user of the token: netrc then gives no other login,
-// and no rewrite of the person to a URL with a login applies. Of equally long
+// rewritten to one with the user of the token: no rewrite of the person to a URL
+// with a login applies, and netrc gives no other login. The curl of macOS takes
+// its password all the same, so git also sends the token with the first request
+// (http.proactiveAuth in sessiontoken.go), which git before 2.46 does not know. Of equally long
 // rewrites git takes the one it reads first, so they are in a file that stands
 // for the system config, before the config of the person.
 

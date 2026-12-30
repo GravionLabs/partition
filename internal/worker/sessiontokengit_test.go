@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -110,6 +111,80 @@ func TestTheNetrcIsNotUsedForAUsualSpellingOfTheHost(t *testing.T) {
 		onlyTheToken(t, f, logins, "https://"+host+"/other/repo", "https://"+host+"/owner/repo",
 			"http://"+host+"/other/repo", "https://person@"+host+"/other/repo",
 			"https://two%20words@"+host+"/other/repo")
+	}
+}
+
+// No rewrite matches GITHUB.COM, so git connects with the URL as it is.
+func TestTheNetrcIsNotUsedForAnUnusualSpellingOfTheHost(t *testing.T) {
+	netrcFor := func(t *testing.T) {
+		home := t.TempDir()
+		t.Setenv("HOME", home)
+		netrc := "machine github.com login person password netrc-password\n"
+		if err := os.WriteFile(filepath.Join(home, ".netrc"), []byte(netrc), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	resolve := func(t *testing.T, address string) (host string) {
+		name, port, _ := strings.Cut(address, ":")
+		t.Setenv("GH_HOST", "github.com:"+port)
+		config := "[http]\n\tcurloptResolve = github.com:" + port + ":" + name + "\n"
+		if err := os.WriteFile(os.Getenv("GIT_CONFIG_GLOBAL"), []byte(config), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return "GITHUB.COM:" + port
+	}
+	t.Run("https", func(t *testing.T) {
+		f, _ := tokenFixture(t)
+		server, logins := loginServer(t, http.StatusForbidden)
+		host := resolve(t, strings.TrimPrefix(server, "https://"))
+		netrcFor(t)
+		onlyTheToken(t, f, logins, "https://"+host+"/other/repo", "https://person@"+host+"/other/repo")
+	})
+	t.Run("http", func(t *testing.T) {
+		f, _ := tokenFixture(t)
+		var requests atomic.Int32
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			requests.Add(1)
+			w.WriteHeader(http.StatusForbidden)
+		}))
+		defer server.Close()
+		host := resolve(t, strings.TrimPrefix(server.URL, "http://"))
+		netrcFor(t)
+		c, err := f.worker.repos.credential("owner/repo", protocol.SessionToken{Token: jobToken, ExpiresAt: time.Now().Add(time.Hour)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer f.worker.repos.drop(c)
+		for _, url := range []string{"http://" + host + "/other/repo", "http://person@" + host + "/other/repo"} {
+			cmd := exec.CommandContext(context.Background(), "git", "ls-remote", url)
+			cmd.Dir = t.TempDir()
+			cmd.Env = c.apply(os.Environ())
+			out, err := cmd.CombinedOutput()
+			if err == nil || !strings.Contains(string(out), "quit") || requests.Load() != 0 {
+				t.Errorf("%s: %d requests, error %v\n%s", url, requests.Load(), err, out)
+			}
+		}
+	})
+}
+
+func TestNoEntryOfTheNetrcGivesAPassword(t *testing.T) {
+	for name, entry := range map[string]string{
+		"user of the token": "machine 127.0.0.1 login x-access-token password netrc-password\n",
+		"no login":          "machine 127.0.0.1 password netrc-password\n",
+		"default":           "default login person password netrc-password\n",
+		"default, no login": "default password netrc-password\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			f, _ := tokenFixture(t)
+			server, logins := loginServer(t, http.StatusUnauthorized)
+			home := t.TempDir()
+			t.Setenv("HOME", home)
+			if err := os.WriteFile(filepath.Join(home, ".netrc"), []byte(entry), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			host := strings.TrimPrefix(server, "https://")
+			onlyTheToken(t, f, logins, server+"/owner/repo", server+"/other/repo", "https://nobody@"+host+"/other/repo")
+		})
 	}
 }
 
