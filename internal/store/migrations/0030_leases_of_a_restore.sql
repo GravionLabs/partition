@@ -1,6 +1,8 @@
--- compatible: no, the version before was not tried on it (scripts/check-previous.sh)
+-- compatible: yes, from 0.19.0
 -- A lease from before a restore of the database never holds afterwards
--- (docs/store.md#guarantees).
+-- (docs/store.md#guarantees). A version before names neither the sequence nor
+-- the new column, and its inserts take the defaults. It does not compare the
+-- database, so under it a lease of a backup still holds after a restore.
 
 -- A sequence goes back with a restore and gives its numbers out again, so a
 -- fencing token is a random number instead: 1 to 2^53 - 1, which every reader

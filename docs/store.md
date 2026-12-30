@@ -112,7 +112,7 @@ Two branches built side by side can take the same number, and git sees no confli
 | `read_tokens` | user, token hash, read all, revocation (migration `0004`) |
 | `user_accounts` | the `sub` of an account of the identity provider, its user, creation time; a user may have several, an account one user (migration `0005`) |
 | `viewer_position` | one row: the stream position up to which the events were sent to the viewer (migration `0006`) |
-| `leases` | job, worker, item with its kind, fencing token, expiry, release (`completed` or `expired`), and the database that gave it out: `database_id` (migration `0030`), see [guarantees](#guarantees) |
+| `leases` | job, worker, item with its kind, fencing token, expiry, release (`completed` or `expired`), and the database that gave it out: `database_id` (migration `0030`, compatible from release 0.19.0: a version before does not read it), see [guarantees](#guarantees) |
 | `expiry_runs` | one row: when the expiry of leases last ran (migration `0021`, compatible from release 0.10.0: a version before does not know it) |
 | `notify_cases` | per message case of the owner: key, reason, item, the silent worker and when it was last seen, creation and done time, the message that told it and whether that was a summary (migration `0007`) |
 | `notify_position` | one row: the stream position up to which the log was read for handovers (migration `0007`) |
