@@ -286,7 +286,7 @@ After `lease_lost` the worker stops the session. The same holds for `lease_lost`
 A lease holds for 2 minutes after its claim and after each heartbeat. Then the dispatcher releases it and discards its job, and the flow of the item decides what comes next. An outage of the dispatcher does not end a session ([ADR 0004](adr/0004-events-dispatcher-workers-and-jobs.md)):
 
 - A worker keeps a session for 15 minutes while its heartbeats get no answer. `lease_lost` stops it at once, and it then pushes and sends nothing.
-- The dispatcher stores when its expiry last ran. After a start, before it answers, it spares the leases that were live then: each holds for at least 5 minutes from the start. Nobody handed out jobs while it was down, so no other worker has one of them. A worker that sends a heartbeat or its result within that time goes on under the lease; the lease of one that does not expires, and its job goes on as above.
+- The dispatcher stores when its expiry last ran. After a start, before it answers, it spares the leases that were live then: each holds for at least 5 minutes from the start. Nobody handed out jobs while it was down, so no other worker has one of them. After a [restore of the database](restore.md) it spares none: a lease from before it gets `lease_lost`. A worker that sends a heartbeat or its result within that time goes on under the lease; the lease of one that does not expires, and its job goes on as above.
 - A worker that alone cannot reach a running dispatcher loses its lease after 2 minutes, but goes on for up to 15: the fencing token refuses its result.
 
 ## token

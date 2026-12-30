@@ -47,7 +47,12 @@ type env struct {
 
 func newEnv(t *testing.T) *env {
 	t.Helper()
-	url := storetest.NewMigratedDatabase(t, Migrate)
+	return openEnv(t, storetest.NewMigratedDatabase(t, Migrate))
+}
+
+// openEnv is a store on the migrated database at url with a fake clock.
+func openEnv(t *testing.T, url string) *env {
+	t.Helper()
 	ctx := context.Background()
 	pool, err := Connect(ctx, url)
 	if err != nil {

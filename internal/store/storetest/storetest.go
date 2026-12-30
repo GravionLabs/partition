@@ -98,6 +98,19 @@ func NewMigratedDatabase(t testing.TB, migrate func(context.Context, *pgxpool.Po
 	return database(t, raw, u, name)
 }
 
+// Copy creates a copy of the database of a test as it is now, as a backup that
+// is restored, drops it when the test ends and returns its URL. Nobody may be
+// connected to the database at url.
+func Copy(t testing.TB, url string) string {
+	t.Helper()
+	raw, u := server(t)
+	from, err := pgx.ParseConfig(url)
+	if err != nil {
+		t.Fatal("the database to copy is not a URL")
+	}
+	return database(t, raw, u, from.Database)
+}
+
 // server returns the URL of the test server, or skips the test.
 func server(t testing.TB) (string, *url.URL) {
 	t.Helper()
