@@ -355,7 +355,7 @@ func TestParallelClaimsNeverDoubleTake(t *testing.T) {
 	}
 }
 
-func TestFencingTokensGrowAndStaleTokensAreRefused(t *testing.T) {
+func TestEachLeaseHasAFencingTokenOfItsOwnAndStaleTokensAreRefused(t *testing.T) {
 	e := newEnv(t)
 	w := e.worker("owner", "mac", []string{repo}, claude(1))
 	e.enqueue(repo, 1)
@@ -371,8 +371,8 @@ func TestFencingTokensGrowAndStaleTokensAreRefused(t *testing.T) {
 	if second == nil || second.JobID == first.JobID {
 		t.Fatalf("the session did not come back as a new job: %+v", second)
 	}
-	if second.LeaseRef.FencingToken <= first.LeaseRef.FencingToken {
-		t.Errorf("token %d after %d, want a larger one", second.LeaseRef.FencingToken, first.LeaseRef.FencingToken)
+	if second.LeaseRef.FencingToken == first.LeaseRef.FencingToken {
+		t.Errorf("token %d after %d, want another one", second.LeaseRef.FencingToken, first.LeaseRef.FencingToken)
 	}
 
 	stale := first.LeaseRef
@@ -566,7 +566,7 @@ func TestLeaseNamesTheJobOfTheWorker(t *testing.T) {
 
 	// Expiry does not hide the job: a late result still finds its schema.
 	e.clock.Advance(3 * time.Minute)
-	info, err := e.store.Lease(e.ctx, w.WorkerID, job.LeaseRef.LeaseID)
+	info, err := e.store.Lease(e.ctx, w.WorkerID, job.LeaseRef)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -574,10 +574,14 @@ func TestLeaseNamesTheJobOfTheWorker(t *testing.T) {
 	if info.JobID != job.JobID || info.Item != want || info.Session.ResultSchema != protocol.ResultPullRequest {
 		t.Errorf("Lease = %+v", info)
 	}
-	if _, err := e.store.Lease(e.ctx, other.WorkerID, job.LeaseRef.LeaseID); !errors.Is(err, ErrLeaseLost) {
+	if _, err := e.store.Lease(e.ctx, other.WorkerID, job.LeaseRef); !errors.Is(err, ErrLeaseLost) {
 		t.Errorf("Lease of another worker = %v, want ErrLeaseLost", err)
 	}
-	if _, err := e.store.Lease(e.ctx, w.WorkerID, 999); !errors.Is(err, ErrLeaseLost) {
+	stale := LeaseRef{LeaseID: job.LeaseRef.LeaseID, FencingToken: job.LeaseRef.FencingToken + 1}
+	if _, err := e.store.Lease(e.ctx, w.WorkerID, stale); !errors.Is(err, ErrLeaseLost) {
+		t.Errorf("Lease with another token = %v, want ErrLeaseLost", err)
+	}
+	if _, err := e.store.Lease(e.ctx, w.WorkerID, LeaseRef{LeaseID: 999, FencingToken: job.LeaseRef.FencingToken}); !errors.Is(err, ErrLeaseLost) {
 		t.Errorf("Lease of an unknown lease = %v, want ErrLeaseLost", err)
 	}
 }

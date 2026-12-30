@@ -76,13 +76,3 @@ func pickJob(ctx context.Context, tx pgx.Tx, candidates []*candidate,
 	}
 	return 0, SessionArgs{}, false, nil
 }
-
-// CheckLease says whether a lease of the worker still holds; ErrLeaseLost says
-// that it does not.
-func (s *Store) CheckLease(ctx context.Context, workerID int64, ref LeaseRef) error {
-	now := utc(s.now())
-	return s.InTx(ctx, func(ctx context.Context, tx Tx) error {
-		_, err := lockLive(ctx, tx, workerID, ref, now)
-		return err
-	})
-}

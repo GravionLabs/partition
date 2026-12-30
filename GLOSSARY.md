@@ -66,7 +66,7 @@ _Avoid_: lock, lease, taking a job (which is a lease)
 
 ### Fencing token
 
-A fencing token is the growing number of a lease, by which the dispatcher refuses a worker whose lease no longer holds.
+A fencing token is the random number of a lease, by which the dispatcher refuses a worker whose lease no longer holds.
 
 Names: command line none; protocol `fencing_token`; labels none; web app none.
 

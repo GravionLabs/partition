@@ -373,8 +373,8 @@ func TestAStaleResultIsRefusedAndLogged(t *testing.T) {
 	// The expired job is discarded; the flow enqueues the session again.
 	e.enqueue(3)
 	second := e.pull(mac, 1)
-	if second == nil || second.JobID == first.JobID || second.FencingToken <= first.FencingToken {
-		t.Fatalf("the session did not come back as a new job with a larger token: %+v", second)
+	if second == nil || second.JobID == first.JobID || second.FencingToken == first.FencingToken {
+		t.Fatalf("the session did not come back as a new job with another token: %+v", second)
 	}
 
 	var resp protocol.ResultResponse

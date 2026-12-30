@@ -2,13 +2,13 @@
 
 How the database comes back from a [backup](configuration.md#the-backup-of-the-day), and what partition does afterwards. The event log is then older than GitHub: what was merged, closed or released since the backup is missing in it.
 
-The steps were tried with a copy of a real database on 2026-12-30, apart from GitHub and without workers ([what was and was not tried](research-log/2026-12-30-a-restore-ends-the-sessions-of-the-backup-and-gives-lease-numbers-twice.md)).
+The steps were tried with a copy of a real database on 2026-12-30, apart from GitHub and without workers; the leases have changed since ([what was and was not tried](research-log/2026-12-30-a-restore-ends-the-sessions-of-the-backup-and-gives-lease-numbers-twice.md)).
 
 ## Restore the database
 
 On `server`, in the directory of `partition.yaml`, with `PARTITION_DATABASE_URL` set and the database of [`deploy/compose.yaml`](running.md#1-database-on-server).
 
-1. **Stop every worker, then the dispatcher**, and wait until their logs say so ([services](services.md)). A worker lets its sessions end within `grace`. This step matters: a worker that runs on can hold a lease whose number the restored database gives out again.
+1. **Stop every worker, then the dispatcher**, and wait until their logs say so ([services](services.md)). A worker lets its sessions end within `grace`. A worker that runs on does no harm to the jobs after the restore: the dispatcher answers `lease_lost` to a [lease from before it](store.md#guarantees), and its session stops. What that session did is lost.
 2. **Keep the database as it is**, if it can still be read. It is the only record of what happened since the backup:
 
    ```sh
@@ -24,27 +24,21 @@ On `server`, in the directory of `partition.yaml`, with `PARTITION_DATABASE_URL`
    compose pg_restore -U partition --dbname=partition --no-owner --exit-on-error < <backup>.dump
    ```
 
-4. **Skip the lease numbers** given out since the backup ([#1306](https://github.com/GravionLabs/partition/issues/1306) will make this step needless):
-
-   ```sh
-   compose psql -U partition partition -c "SELECT setval('lease_fencing_tokens', nextval('lease_fencing_tokens') + 1000000)"
-   ```
-
-5. **Check the schema.** `partition db pending` says whether the installed version needs a migration; `partition db migrate` applies it.
-6. **Pause** before anything runs, so that nothing starts and nothing merges while the dispatcher catches up:
+4. **Check the schema.** `partition db pending` says whether the installed version needs a migration; `partition db migrate` applies it.
+5. **Pause** before anything runs, so that nothing starts and nothing merges while the dispatcher catches up:
 
    ```sh
    partition pause --reason "restored from a backup"
    ```
 
-7. **Start the dispatcher**, not the workers. Wait until it has read GitHub, then compare `partition status` with GitHub: see [below](#what-the-dispatcher-does-after-a-restore).
-8. **Start the workers**, then `partition unpause`.
+6. **Start the dispatcher**, not the workers. Wait until it has read GitHub, then compare `partition status` with GitHub: see [below](#what-the-dispatcher-does-after-a-restore).
+7. **Start the workers**, then `partition unpause`.
 
 ## What the dispatcher does after a restore
 
 | In the backup | Afterwards |
 | :-- | :-- |
-| A session that ran | Its lease is spared for 5 minutes from the start, then it expires and the flow asks for the session again. It counts against the budget of the item. What the old session pushed is still on its branch. |
+| A session that ran | Its lease no longer holds and is not spared: it expires after the start, and the flow asks for the session again. It counts against the budget of the item. What the old session pushed is still on its branch. In a backup made by a version without migration `0030`, its lease is spared for 5 minutes like after a restart: that is what stopping the workers is for. |
 | A merge that was asked for | The dispatcher reads the pull request before it merges. One that is merged by now is taken as merged, and is not merged twice; one with another head or a conflict is not merged. |
 | A job that waited | It waits on, in its old place. |
 | A timer whose time has passed | It fires at once after the start. |
