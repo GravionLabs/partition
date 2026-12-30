@@ -115,11 +115,12 @@ describe('the section about the control room', () => {
   it('starts with what the page answers and a list of its parts', () => {
     const intro = text.split('\n### ')[0]!;
     expect(intro).toMatch(/^## The control room\n\nIt answers \*\*What needs a person\?\*\*\n/);
-    expect([...intro.matchAll(/^\d+\. /gm)]).toHaveLength(6);
+    expect([...intro.matchAll(/^\d+\. /gm)]).toHaveLength(7);
   });
 
   it('keeps its headings, so links to them still work, and has one for each part', () => {
     for (const heading of [
+      'The time grid',
       'The lists and their keyboard use',
       'The workers beside the lists',
       'The figures of today and the cost of the day',

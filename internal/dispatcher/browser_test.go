@@ -110,7 +110,23 @@ func TestTheControlRoomInABrowser(t *testing.T) {
 		b.Call("Input.dispatchKeyEvent", map[string]any{"type": "keyDown", "key": "Tab", "code": "Tab", "windowsVirtualKeyCode": 9})
 		b.Call("Input.dispatchKeyEvent", map[string]any{"type": "keyUp", "key": "Tab", "code": "Tab", "windowsVirtualKeyCode": 9})
 	}
+	b.Until("the time grid", `document.querySelector('app-activity-grid .frame:not(.reading)') !== null`, 30*time.Second)
+	b.Expect("the last 12 hours in one line, with columns to tell apart", `(() => {
+		const cells = [...document.querySelectorAll('app-activity-grid [role=gridcell]')];
+		const boxes = cells.map((c) => c.getBoundingClientRect());
+		return document.querySelectorAll('app-activity-grid [role=row]').length === 1 && cells.length === 48
+			&& boxes.every((box, i) => box.width >= 4 && (i === 0 || box.left >= boxes[i - 1].right + 0.5));
+	})()`)
 	b.Eval(`document.querySelector('#repo').focus()`)
+	tab()
+	b.Expect("the keyboard reaches a column of the time grid", `document.activeElement.matches('app-activity-grid [role=gridcell]')`)
+	b.Eval(`window.column = document.activeElement`)
+	b.Press("ArrowLeft", 37)
+	b.Expect("the arrows move between columns", `document.activeElement === window.column.previousElementSibling`)
+	b.Press("Enter", 13)
+	b.Until("what happened in the column", `document.querySelector('app-activity-grid .details h3') !== null`, 5*time.Second)
+	tab()
+	b.Expect("the keyboard reaches the button of the repositories", `document.activeElement.textContent.trim() === 'Show repositories'`)
 	tab()
 	b.Expect("the keyboard reaches the heading", `document.activeElement === document.querySelector('#needs button')`)
 	tab()

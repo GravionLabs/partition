@@ -209,6 +209,17 @@ The sessions share the blue and differ by their icon: **implement** `pi pi-code`
 
 The color is that of the kind, so it means the same in every flow. Green, red and the primary color are left to the states of an item. The main way is drawn stronger, and ways back are dashed.
 
+## The time grid
+
+The time grid of the control room (`web/src/app/room/activity-grid.ts`) has no chart of Helix: `hx-chart` draws no hatching and no strip and gives the keyboard no column, and `hx-timeline` lists events. It is drawn with tokens of Helix. A legend below it names all four marks, and each column says in words what it shows.
+
+| Mark | Look |
+| :--- | :--- |
+| Merged | a column of `--h-text-color`, its height the number of merges |
+| Idle | hatched with `--h-text-muted-color`, behind the column |
+| Red base | a strip of `--h-badge-danger-background` |
+| Needs a person | a strip of `--h-badge-warn-background`; a red base lies on top of it |
+
 ## Figures
 
 A figure has the same name on every page, the one of the [glossary](../GLOSSARY.md#lead-time): **Lead time**, **Wait time**, **Delivery time**, **First-pass rate**, **Review rounds**, **Escaped faults**, **Cost per item**.

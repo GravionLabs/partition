@@ -1,5 +1,4 @@
-import { signal } from '@angular/core';
-import { Renewal, Session, Start } from '../app/auth/session';
+import { FakeActivity } from './activity';
 import type {
   ReadMe,
   ReadEvent,
@@ -19,33 +18,9 @@ import type {
 } from '../app/data/read';
 import type { ReadPrompts } from '../app/data/read-prompts';
 
-export const origin = 'https://server.example:8444';
+export { FakeSession } from './session';
 
-export class FakeSession extends Session {
-  readonly name = signal('Alice Doe');
-  starts: Start = 'signedIn';
-  renewal: Renewal = 'renewed';
-  access = 'access-1';
-  renewals = 0;
-  signIns = 0;
-  /** Whether the sign-in can leave for the provider. */
-  reachable = true;
-  signOuts = 0;
-  start = async () => this.starts;
-  signIn = async () => {
-    this.signIns++;
-    return this.reachable;
-  };
-  signOut = () => void this.signOuts++;
-  token = async () => this.access;
-  renew = async () => {
-    this.renewals++;
-    if (this.renewal === 'renewed') {
-      this.access = `access-${this.renewals + 1}`;
-    }
-    return this.renewal;
-  };
-}
+export const origin = 'https://server.example:8444';
 
 export function state(position: number, more: Partial<ReadState> = {}): ReadState {
   return {
@@ -259,6 +234,8 @@ export class Dispatcher {
   figures = totals();
   /** What GET /v1/trends answers now. */
   trends = trends();
+  /** GET /v1/activity. */
+  readonly activity = new FakeActivity();
   /** What GET /v1/report answers now. */
   report = report();
   /** The figures of a period that ended before today, when they differ. */
@@ -603,6 +580,9 @@ export class Dispatcher {
       return (
         answer ?? json(this.earlierReport && until < Date.now() ? this.earlierReport : this.report)
       );
+    }
+    if (url.pathname === '/v1/activity') {
+      return this.activity.answer(url);
     }
     if (url.pathname === '/v1/trends') {
       const answer = this.trendAnswers.shift();
