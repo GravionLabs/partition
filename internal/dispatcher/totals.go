@@ -1,7 +1,8 @@
 // GET /v1/totals (docs/read.md): the figures of a period. A report reads the
 // whole log of the period, so an answer is kept: a young one is given again, an
-// older one is given at once while a new one is worked out. GET /v1/trends and
-// /v1/report are kept in the same way, and the three share the read of the log.
+// older one is given at once while a new one is worked out. GET /v1/trends,
+// /v1/report and /v1/activity are kept in the same way, and the four share the
+// read of the log.
 
 package dispatcher
 
@@ -21,8 +22,8 @@ import (
 )
 
 const (
-	// totalsKept is how long an answer of GET /v1/totals, /v1/trends or
-	// /v1/report is given again without a new read.
+	// totalsKept is how long an answer of GET /v1/totals, /v1/trends,
+	// /v1/report or /v1/activity is given again without a new read.
 	totalsKept = 30 * time.Second
 	// totalsStale is how old a kept answer may be that is given while a new one
 	// is worked out. An older one is removed.
@@ -31,9 +32,10 @@ const (
 
 // The answers that are kept.
 const (
-	keptTotals = "totals"
-	keptTrends = "trends"
-	keptReport = "report"
+	keptTotals   = "totals"
+	keptTrends   = "trends"
+	keptReport   = "report"
+	keptActivity = "activity"
 )
 
 // totalsKey names a kept answer or, without kind and zone, a read of the log.
@@ -198,6 +200,14 @@ func (p *periodReads) do(key totalsKey, read func() (*report.Period, error)) (*r
 	}()
 	r.period, r.err = read()
 	return r.period, r.err
+}
+
+// periodRoutes adds the reads of a period to the listener of the workers.
+func (s *Server) periodRoutes() {
+	s.mux.HandleFunc("GET "+protocol.PathTotals, s.totals)
+	s.mux.HandleFunc("GET "+protocol.PathTrends, s.trends)
+	s.mux.HandleFunc("GET "+protocol.PathReport, s.periodReport)
+	s.mux.HandleFunc("GET "+protocol.PathActivity, s.activity)
 }
 
 func (s *Server) totals(w http.ResponseWriter, r *http.Request) {
