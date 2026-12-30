@@ -142,10 +142,10 @@ It answers **What happens to an item?**
 
 **Flows** in the navigation (`/flows`) lists the [flows](flow.md) the dispatcher has, from [`GET /v1/flows`](read.md#flows-and-routes), in three groups: the flows that deliver issues, the task flows and the flow of a release, each with what it is for. A dispatcher that is newer than the app may have a flow the app has no description of; it is listed under **Other flows**.
 
-A flow opens at `/flows/<name>` in its latest version; `/flows/<name>/<version>` is one version, and both addresses can be linked to. **Version** chooses another. The page shows:
+A flow opens at `/flows/<name>` in its latest version; `/flows/<name>/<version>` is one version, and both addresses can be linked to. **Version** chooses another. What the flow is for stands beside its name, and below it where there is no room. The page shows:
 
-- the diagram of the version: the steps of the normal way and every other step with a session, with their ways; **Draw all disturbances** adds every other step and way. Each step shows its [kind](STYLEGUIDE.md#kind-of-a-step) by color, icon and word, with `start` and `end` as pills. The main way, of `default` from `new` over `implement`, `review` and `merge` to `merged`, is straight and stronger, ways back are dashed, all others are thin. Lines run at right angles over a grid of dots. Of a flow that delivers issues the diagram also shows [where the items are](#the-items-on-a-flow). The diagram fills what the header and the controls leave of the window, and the page does not scroll; buttons in the diagram zoom in, zoom out and fit it; in a low window it keeps a height of 20rem, and the page scrolls;
-- a panel on its right, which scrolls by itself. **Hide panel** closes it and **Show panel** opens it, and the diagram is fitted to the new width. In a window narrower than 640 px it stands below the diagram, and the page scrolls.
+- the diagram of the version: the steps of the normal way and every other step with a session, with their ways; **Draw all disturbances** adds every other step and way. **Version**, **Draw all disturbances** and **Show items** are at the top left within the frame of the diagram. Each step shows its [kind](STYLEGUIDE.md#kind-of-a-step) by color, icon and word, with `start` and `end` as pills. The main way, of `default` from `new` over `implement`, `review` and `merge` to `merged`, is straight and stronger, ways back are dashed, all others are thin. Lines run at right angles over a grid of dots. Of a flow that delivers issues the diagram also shows [where the items are](#the-items-on-a-flow). The diagram fills what the header leaves of the window, and the page does not scroll; buttons at its top right zoom in, zoom out and fit it; in a low window its frame keeps a height of 20rem, and the page scrolls;
+- a panel on its right, in a frame as the diagram has, which scrolls by itself. The button at its top right, named **Hide panel** or **Show panel**, folds it to a narrow strip at the right edge and opens it again, and the diagram is fitted to the new width. In a window narrower than 640 px the panel stands below the diagram, its button folds it there, and the page scrolls.
 
 The panel has three lists:
 
@@ -157,7 +157,7 @@ A step of the diagram (click, Enter or space) or a row of **Steps** opens the pr
 
 The diagram marks what is open in the panel, however it was opened: a step by a second border, a line by a thicker stroke. The way from every step may be drawn as several lines; they are then thicker and labeled **chosen**, also for a screen reader. What the diagram does not draw, such as a disturbance while **Draw all disturbances** is off, is open in the panel and nothing is marked.
 
-What is open is in the address, `?step=<name>` or `?from=<name>&to=<name>` (`from=*` is the way from every step), so a link opens it and the back button of the browser goes back. It stays when you choose another version; a step or transition the version does not have shows the lists. A version that does not exist has no diagram, and the routes stand below the message.
+What is open is in the address, `?step=<name>` or `?from=<name>&to=<name>` (`from=*` is the way from every step), so a link opens it and the back button of the browser goes back. It stays when you choose another version; a step or transition the version does not have shows the lists. A version that does not exist has no diagram: **Version** stands above the message, and the routes below it.
 
 ### The items on a flow
 

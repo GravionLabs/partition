@@ -19,7 +19,7 @@ import {
   type HxFlowNode,
   HxFlowNodeTemplate,
 } from '@gravionlabs/helix-flow';
-import { HxButton, HxPageHeader, HxSelect, HxSwitch } from '@gravionlabs/helix-ui';
+import { HxButton, HxPageHeader, HxTooltip } from '@gravionlabs/helix-ui';
 import { injectFlowsPolled } from '../data/flows';
 import { StateStore } from '../data/state.store';
 import { runningTag } from '../room/board-view';
@@ -29,6 +29,7 @@ import { RepoFilter } from '../room/repo-filter';
 import { described } from './catalog';
 import { ChangedIn } from './changed-in';
 import { choiceKey, choiceQuery, readFlowChoice, type FlowChoice } from './choice';
+import { FlowControls } from './flow-controls';
 import { FlowPanel } from './flow-panel';
 import { graph, marked } from './graph';
 import { flowItems, type ItemNode, unsaid, withItems } from './numbers';
@@ -43,13 +44,13 @@ import { RouteList } from './route-list';
   selector: 'app-flow-page',
   imports: [
     ChangedIn,
+    FlowControls,
     FlowPanel,
     HxButton,
     HxFlow,
     HxFlowNodeTemplate,
     HxPageHeader,
-    HxSelect,
-    HxSwitch,
+    HxTooltip,
     RepoFilter,
     RouteList,
     RouterLink,
@@ -68,18 +69,15 @@ import { RouteList } from './route-list';
     p {
       margin: 0 0 var(--h-space-2);
     }
-    .controls {
+    /* What the flow is for stands beside its name, and below it where there is no room. */
+    :host ::ng-deep .hx-page-header-text {
       display: flex;
       flex-wrap: wrap;
-      align-items: center;
-      gap: var(--h-space-2) var(--h-space-4);
-      margin-bottom: var(--h-space-2);
+      align-items: baseline;
+      column-gap: var(--h-space-3);
     }
-    .controls > div,
-    .controls > label {
-      display: flex;
-      align-items: center;
-      gap: var(--h-space-2);
+    app-flow-controls {
+      padding: var(--h-space-2) var(--h-space-3);
     }
     /* What is left of the page, and at least 20rem: in a low window the page scrolls. */
     .body {
@@ -88,18 +86,25 @@ import { RouteList } from './route-list';
       grid-template-columns: minmax(0, 1fr) clamp(15rem, 35%, 22rem);
       grid-template-rows: minmax(0, 1fr);
       gap: var(--h-space-4);
+      /* With reduced motion every property changes by a transition (accessibility.css): the
+         columns would still have their old width where the drawing is fitted to the new one. */
+      transition-property: none !important;
     }
     .body.alone {
-      grid-template-columns: minmax(0, 1fr);
+      grid-template-columns: minmax(0, 1fr) auto;
     }
-    .graph {
+    .graph,
+    .side {
+      display: flex;
+      flex-direction: column;
       min-width: 0;
       border: 1px solid var(--h-content-border-color);
       border-radius: var(--h-border-radius-md);
     }
     hx-flow {
       display: block;
-      height: 100%;
+      flex: 1 1 0;
+      min-height: 0;
     }
     p > a {
       color: var(--h-primary-color);
@@ -136,35 +141,45 @@ import { RouteList } from './route-list';
         stroke: Highlight;
       }
     }
+    /* The button stays above what scrolls, and is all that is left of a folded panel. */
+    .side > button {
+      align-self: flex-end;
+      margin: var(--h-space-1);
+    }
     /* Its content gives the page no height: it scrolls by itself. */
     aside {
+      flex: 1;
+      min-height: 0;
       contain: size;
       overflow: auto;
-      padding: 0 var(--h-space-1) 0 var(--h-space-4);
-      border-left: 1px solid var(--h-content-border-color);
+      padding: 0 var(--h-space-3) var(--h-space-3);
     }
     aside[hidden] {
       display: none;
     }
     @media (width < 640px) {
-      .body {
+      .body,
+      .body.alone {
         flex: none;
         grid-template-columns: minmax(0, 1fr);
         grid-template-rows: auto;
       }
-      .graph {
+      hx-flow {
+        flex: none;
         height: 24rem;
       }
       aside {
         contain: none;
         overflow: visible;
-        padding: 0;
-        border-left: 0;
+      }
+      /* The panel is below the drawing: it folds up and down. */
+      .side > button i {
+        rotate: -90deg;
       }
     }
   `,
   template: `
-    <hx-page-header [title]="name()">
+    <hx-page-header [title]="name()" [subtitle]="entry() ? purpose() : undefined">
       @if (counted()) {
         <div hxPageActions class="page-actions">
           <app-repo-filter [repo]="filter.repo()" [repos]="filter.repos()" />
@@ -176,55 +191,6 @@ import { RouteList } from './route-list';
       <p role="alert">The flows cannot be read.</p>
     }
     @if (entry(); as entry) {
-      <p>{{ purpose() }}</p>
-      <div class="controls">
-        <div>
-          <label for="version">Version</label>
-          <hx-select
-            inputId="version"
-            optionLabel="label"
-            optionValue="value"
-            [options]="versions()"
-            [value]="version()?.version ?? null"
-            (valueChange)="choose($any($event))"
-          />
-        </div>
-        @if (version()) {
-          <label>
-            <input
-              hx-switch
-              type="checkbox"
-              role="switch"
-              [checked]="all()"
-              (change)="all.set($any($event.target).checked)"
-            />
-            Draw all disturbances
-          </label>
-          @if (counted()) {
-            <label>
-              <input
-                hx-switch
-                type="checkbox"
-                role="switch"
-                name="items"
-                [checked]="showItems()"
-                (change)="switchItems($any($event.target).checked)"
-              />
-              Show items
-            </label>
-          }
-          <button
-            hx-button
-            severity="secondary"
-            type="button"
-            aria-controls="flow-panel"
-            [attr.aria-expanded]="open()"
-            (click)="open.set(!open())"
-          >
-            {{ open() ? 'Hide panel' : 'Show panel' }}
-          </button>
-        }
-      </div>
       @if (version(); as version) {
         @if (items(); as items) {
           @for (other of items.elsewhere; track other.version) {
@@ -250,6 +216,15 @@ import { RouteList } from './route-list';
         }
         <div class="body" [class.alone]="!open()">
           <div class="graph">
+            <app-flow-controls
+              [versions]="versions()"
+              [version]="version.version"
+              [counted]="counted()"
+              [showItems]="showItems()"
+              [(all)]="all"
+              (versionChosen)="choose($event)"
+              (itemsSwitched)="switchItems($event)"
+            />
             @if (drawn().nodes.length) {
               <hx-flow
                 [label]="'Flow ' + entry.name + ', version ' + version.version"
@@ -285,18 +260,39 @@ import { RouteList } from './route-list';
               </hx-flow>
             }
           </div>
-          <aside id="flow-panel" aria-label="Flow details" [hidden]="!open()">
-            <app-flow-panel
-              [flow]="entry.name"
-              [version]="version"
-              [routes]="routes()"
-              [choice]="choice()"
-              [items]="chosenItems()"
-              [named]="filter.named()"
-            />
-          </aside>
+          <div class="side">
+            <button
+              hx-button
+              severity="secondary"
+              size="small"
+              type="button"
+              [iconOnly]="true"
+              [hx-tooltip]="foldName()"
+              [attr.aria-label]="foldName()"
+              aria-controls="flow-panel"
+              [attr.aria-expanded]="open()"
+              (click)="open.set(!open())"
+            >
+              <i [class]="open() ? 'pi pi-angle-right' : 'pi pi-angle-left'" aria-hidden="true"></i>
+            </button>
+            <aside id="flow-panel" aria-label="Flow details" [hidden]="!open()">
+              <app-flow-panel
+                [flow]="entry.name"
+                [version]="version"
+                [routes]="routes()"
+                [choice]="choice()"
+                [items]="chosenItems()"
+                [named]="filter.named()"
+              />
+            </aside>
+          </div>
         </div>
       } @else {
+        <app-flow-controls
+          [versions]="versions()"
+          [version]="null"
+          (versionChosen)="choose($event)"
+        />
         <p role="alert">There is no version {{ asked() }} of this flow.</p>
         <app-route-list data-part="routes" [flow]="entry.name" [routes]="routes()" />
       }
@@ -310,10 +306,14 @@ import { RouteList } from './route-list';
 export class FlowPage {
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
-  private readonly injector = inject(Injector);
-  private readonly params = toSignal(this.route.paramMap, { requireSync: true });
-  private readonly queryParams = toSignal(this.route.queryParamMap, { requireSync: true });
+  private readonly params = toSignal(this.route.paramMap, {
+    requireSync: true,
+  });
+  private readonly queryParams = toSignal(this.route.queryParamMap, {
+    requireSync: true,
+  });
   private readonly flow = viewChild(HxFlow);
+  private readonly injector = inject(Injector);
   private readonly store = inject(StateStore);
   protected readonly filter = injectRepoFilter();
   protected readonly runningIcon = runningTag.icon;
@@ -333,6 +333,7 @@ export class FlowPage {
     source: this.choice,
     computation: (choice, previous) => !!choice || (previous?.value ?? true),
   });
+  protected readonly foldName = computed(() => (this.open() ? 'Hide panel' : 'Show panel'));
   protected readonly entry = computed(() =>
     this.flows.value()?.flows.find((f) => f.name === this.name()),
   );

@@ -118,6 +118,8 @@ async function render(path: string): Promise<void> {
 const clean = (e: Element) => e.textContent!.replace(/\s+/g, ' ').trim();
 /** The text of the children of an element, which are lines of their own. */
 const linesOf = (e: Element) => [...e.children].map(clean).join(' | ');
+const one = <T extends HTMLElement = HTMLElement>(selector: string) =>
+  element.querySelector<T>(selector)!;
 const all = (selector: string) => [...element.querySelectorAll(selector)];
 const part = (name: string) => element.querySelector(`[data-part="${name}"]`)!;
 const drawn = () => fixture.debugElement.query(By.directive(HxFlow)).componentInstance as HxFlow;
@@ -367,6 +369,54 @@ describe('the pages of the flows', () => {
       'There is no version 9 of this flow.',
     );
     expect(element.querySelector('app-flow-page hx-flow')).toBeNull();
+    expect(chooser().options()).toHaveLength(2);
+
+    chooser().value.set(1);
+    await settle();
+    expect(TestBed.inject(Router).url).toBe('/flows/default/1');
+    expect(element.querySelector('app-flow-page hx-flow')).not.toBeNull();
+  });
+
+  it('says what the flow is for beside its name, also where it has no description', async () => {
+    const beside = () => linesOf(one('app-flow-page hx-page-header .hx-page-header-text'));
+    await render('/flows/default');
+    expect(beside()).toBe(`default | ${described('default').purpose}`);
+    expect(element.querySelector('app-flow-page > p')).toBeNull();
+
+    await TestBed.inject(Router).navigateByUrl('/flows/tomorrow/9');
+    await settle();
+    expect(beside()).toBe('tomorrow | This version of the app has no description of this flow.');
+    expect(chooser().options()).toHaveLength(1);
+  });
+
+  it('has the controls in the frame of the diagram, before it in the order of Tab', async () => {
+    await render('/flows/default/1');
+    const controls = one('app-flow-page .graph app-flow-controls');
+
+    expect([...controls.querySelectorAll('label')].map(clean)).toEqual([
+      'Version',
+      'Draw all disturbances',
+      'Show items',
+    ]);
+    expect(element.querySelectorAll('app-flow-controls')).toHaveLength(1);
+    expect(
+      controls.compareDocumentPosition(one('app-flow-page hx-flow')) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(element.querySelector('app-flow-page hx-flow app-flow-controls')).toBeNull();
+  });
+
+  it('chooses nothing and does not fit the view when a switch of the diagram is used', async () => {
+    await render('/flows/default/1?step=review');
+    const fit = vi.spyOn(drawn(), 'fit');
+    const steps = drawn().nodes().length;
+
+    one('app-flow-controls label:nth-of-type(1) input').click();
+    await settle();
+
+    expect(drawn().nodes().length).toBeGreaterThan(steps);
+    expect(TestBed.inject(Router).url).toBe('/flows/default/1?step=review');
+    expect(fit).not.toHaveBeenCalled();
   });
 
   it.each(['/flows', '/flows/default'])(
@@ -405,14 +455,11 @@ describe('the panel of a flow', () => {
   afterEach(() => tearDown());
 
   const router = () => TestBed.inject(Router);
-  const one = <T extends HTMLElement = HTMLElement>(selector: string) =>
-    element.querySelector<T>(selector)!;
   const row = (...key: string[]) => one(`app-flow-panel [data-key='${JSON.stringify(key)}']`);
   const heading = () => one('app-flow-panel h2');
   const facts = (of: string) =>
     [...one(`[data-part="${of}"] > dl`).querySelectorAll('dt, dd')].map(clean);
-  const waysOf = (side: 'in' | 'out') =>
-    all(`[data-part="${side}"] li`).map(clean);
+  const waysOf = (side: 'in' | 'out') => all(`[data-part="${side}"] li`).map(clean);
   const lists = () => element.querySelector('[data-part="steps"]') !== null;
 
   /** The back button of the browser, which the history answers later. */
@@ -462,12 +509,7 @@ describe('the panel of a flow', () => {
     expect(router().url).toBe('/flows/default/1?step=review');
     expect(clean(heading())).toBe('review');
     expect(document.activeElement).toBe(heading());
-    expect(facts('step')).toEqual([
-      'Kind',
-      'a session',
-      'Roles',
-      'review',
-    ]);
+    expect(facts('step')).toEqual(['Kind', 'a session', 'Roles', 'review']);
     expect(waysOf('in')).toEqual([
       'implement → review implement to review',
       'fix → review fix to review',
@@ -515,8 +557,7 @@ describe('the panel of a flow', () => {
       'Disturbance',
       disturbance,
     ];
-    const shown = () =>
-      [...one('[data-part="transition"]').querySelectorAll('dt, dd')].map(clean);
+    const shown = () => [...one('[data-part="transition"]').querySelectorAll('dt, dd')].map(clean);
 
     await click(row('new', 'implement'));
     expect(router().url).toBe('/flows/default/1?from=new&to=implement');
@@ -557,7 +598,12 @@ describe('the panel of a flow', () => {
           ...defaultFlow,
           transitions: [
             ...defaultFlow.transitions,
-            { from: 'merge', to: 'fix', cause: 'a red base', disturbance: true },
+            {
+              from: 'merge',
+              to: 'fix',
+              cause: 'a red base',
+              disturbance: true,
+            },
           ],
         }),
       ],
@@ -634,16 +680,28 @@ describe('the panel of a flow', () => {
     const fit = vi.spyOn(drawn(), 'fit');
     const toggle = () => one<HTMLButtonElement>('button[aria-controls="flow-panel"]');
     const panel = () => one('aside#flow-panel');
+    const icon = () => toggle().querySelector('i')!.classList;
     expect(panel().hidden).toBe(false);
     expect(toggle().getAttribute('aria-expanded')).toBe('true');
+    expect(toggle().getAttribute('aria-label')).toBe('Hide panel');
+    expect(icon()).toContain('pi-angle-right');
+    // Beside the panel, not in what is hidden or scrolls.
+    expect(panel().contains(toggle())).toBe(false);
+    expect(panel().previousElementSibling).toBe(toggle());
 
-    await click(toggle());
+    const button = toggle();
+    button.focus();
+    await click(button);
     expect(panel().hidden).toBe(true);
     expect(toggle().getAttribute('aria-expanded')).toBe('false');
-    expect(clean(toggle())).toBe('Show panel');
+    expect(toggle().getAttribute('aria-label')).toBe('Show panel');
+    expect(icon()).toContain('pi-angle-left');
+    expect(toggle()).toBe(button);
+    expect(document.activeElement).toBe(button);
     expect(fit).toHaveBeenCalledTimes(1);
 
     await click(toggle());
+    expect(document.activeElement).toBe(button);
     expect(panel().hidden).toBe(false);
     expect(fit).toHaveBeenCalledTimes(2);
   });
@@ -741,7 +799,12 @@ describe('the panel of a flow', () => {
         entry('default', {
           ...defaultFlow,
           transitions: [
-            { from: 'repair', to: 'handover', cause: 'a person decides', disturbance: true },
+            {
+              from: 'repair',
+              to: 'handover',
+              cause: 'a person decides',
+              disturbance: true,
+            },
             ...defaultFlow.transitions,
           ],
         }),

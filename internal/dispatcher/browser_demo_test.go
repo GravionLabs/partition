@@ -443,6 +443,36 @@ func TestLinksInTheTablesOfTheDashboardAreUnderlined(t *testing.T) {
 	}
 }
 
+// uncovered is true where no control of the diagram of a flow covers a step:
+// neither the switches nor the buttons for zoom and fit.
+const uncovered = `(() => {
+	const steps = [...document.querySelectorAll('app-flow-page hx-flow [data-node-id]')];
+	const controls = [...document.querySelectorAll('app-flow-controls :is(label, hx-select), app-flow-page .hx-flow-tools button')];
+	return steps.length > 0 && controls.length >= 6 && controls.every((c) => {
+		const a = c.getBoundingClientRect();
+		return steps.every((n) => {
+			const b = n.getBoundingClientRect();
+			return a.right <= b.left || a.left >= b.right || a.bottom <= b.top || a.top >= b.bottom;
+		});
+	});
+})()`
+
+// uncoveredAlways checks uncovered as the page was opened, after Fit, and both
+// again with every disturbance drawn.
+func (b *demoBrowser) uncoveredAlways(at string) {
+	for _, drawn := range []string{"the normal way", "all disturbances"} {
+		if drawn == "all disturbances" {
+			b.Eval(`window.steps = document.querySelectorAll('app-flow-page hx-flow [data-node-id]').length;
+				document.querySelector('app-flow-controls input[role="switch"]').click()`)
+			b.Until(at+": the disturbances drawn",
+				`document.querySelectorAll('app-flow-page hx-flow [data-node-id]').length > window.steps`, 5*time.Second)
+		}
+		b.Until(at+": no control covers a step of "+drawn, uncovered, 5*time.Second)
+		b.Eval(`document.querySelector('app-flow-page .hx-flow-tools button[aria-label="Fit"]').click()`)
+		b.Until(at+": no control covers a step after Fit of "+drawn, uncovered, 5*time.Second)
+	}
+}
+
 // The graph of a flow takes what the header and the controls leave of the
 // window, and the panel on its right scrolls by itself. Narrower than 640 px the
 // panel stands below the graph, and the page scrolls.
@@ -471,19 +501,47 @@ func TestTheGraphOfAFlowFillsThePage(t *testing.T) {
 	b.Until("the graph to the end of the window", `window.filled()`, 5*time.Second)
 	b.Expect("the panel is on the right", `window.box('#flow-panel').left >= window.box('app-flow-page .graph').right
 		&& window.box('#flow-panel').height <= window.box('app-flow-page .graph').height + 1`)
+	b.Expect("the panel has the frame of the diagram", `(() => {
+		const [graph, side] = ['.graph', '.side'].map((s) => document.querySelector('app-flow-page ' + s));
+		const [a, c] = [graph, side].map((n) => n.getBoundingClientRect());
+		const frame = (n) => ['borderTopWidth', 'borderRightWidth', 'borderBottomWidth', 'borderLeftWidth',
+			'borderTopStyle', 'borderTopColor', 'borderTopLeftRadius', 'borderBottomRightRadius']
+			.map((p) => getComputedStyle(n)[p]).join();
+		return frame(graph) === frame(side) && parseFloat(getComputedStyle(side).borderTopWidth) >= 1
+			&& Math.abs(a.top - c.top) < 1 && Math.abs(a.bottom - c.bottom) < 1;
+	})()`)
+	b.Expect("the controls are at the top left of the diagram, the zoom at its top right", `(() => {
+		const graph = window.box('app-flow-page .graph');
+		const controls = window.box('app-flow-controls');
+		const tools = window.box('app-flow-page .hx-flow-tools');
+		return controls.top - graph.top < 2 && controls.left - graph.left < 2
+			&& graph.right - tools.right < 12 && tools.top >= controls.bottom - 1 && tools.top - controls.bottom < 12;
+	})()`)
+	// The button is at the top right of the panel, also when the panel is scrolled.
+	b.Eval(`window.atTheTopRight = () => {
+		const side = window.box('app-flow-page .side');
+		const button = window.box('[aria-controls="flow-panel"]');
+		return side.right - button.right < 12 && button.top - side.top < 12;
+	}`)
+	b.Expect("the button is at the top right of the panel", `window.atTheTopRight()`)
 	b.Expect("the panel scrolls by itself", `(() => {
 		const panel = document.querySelector('#flow-panel');
 		panel.scrollTop = 1e6;
 		return panel.scrollTop > 0 && window.main().scrollTop === 0;
 	})()`)
+	b.Expect("the button stays in reach", `window.atTheTopRight()`)
 	b.Screenshot("flow-page.png")
 
 	// Without the panel the graph has the width, and is fitted to it.
 	b.Eval(`window.before = window.box('app-flow-page .graph').width;
 		document.querySelector('[aria-controls="flow-panel"]').click()`)
 	b.Until("the wider graph", `window.box('app-flow-page .graph').width > window.before + 200 && window.filled() && window.fitted()`, 5*time.Second)
+	b.Expect("a narrow strip is left of the panel", `window.box('app-flow-page .side').width <= 64 && window.atTheTopRight()
+		&& Math.abs(window.box('app-flow-page .side').right - window.box('app-flow-page .body').right) < 1`)
+	b.Screenshot("flow-page-folded.png")
 	b.Eval(`document.querySelector('[aria-controls="flow-panel"]').click()`)
 	b.Until("the graph fitted beside the panel", `window.box('app-flow-page .graph').width === window.before && window.fitted()`, 5*time.Second)
+	b.uncoveredAlways("wide")
 
 	for _, width := range []int{639, 400} {
 		b.viewport(width)
@@ -492,7 +550,8 @@ func TestTheGraphOfAFlowFillsThePage(t *testing.T) {
 		b.Until(fmt.Sprintf("the panel below the graph at %d px", width), `(() => {
 			const main = document.querySelector('.layout-main');
 			const panel = document.querySelector('#flow-panel');
-			return window.box('#flow-panel').top >= window.box('app-flow-page .graph').bottom
+			return window.box('app-flow-page .side').top >= window.box('app-flow-page .graph').bottom
+				&& parseFloat(getComputedStyle(document.querySelector('app-flow-page .side')).borderLeftWidth) >= 1
 				&& window.box('app-flow-page .graph').height >= 320
 				&& panel.scrollHeight <= panel.clientHeight + 1
 				&& Math.max(main.scrollHeight - main.clientHeight, document.documentElement.scrollHeight - innerHeight) > 100
@@ -500,6 +559,13 @@ func TestTheGraphOfAFlowFillsThePage(t *testing.T) {
 				&& [...document.querySelectorAll('app-flow-panel *')].every((n) => n.getBoundingClientRect().right <= innerWidth + 0.5);
 		})()`, 5*time.Second)
 		b.Screenshot(fmt.Sprintf("flow-page-%d.png", width))
+		b.Eval(`document.querySelector('[aria-controls="flow-panel"]').click()`)
+		b.Until(fmt.Sprintf("the panel folded below the graph at %d px", width), `document.querySelector('#flow-panel').hidden
+			&& window.box('app-flow-page .side').top >= window.box('app-flow-page .graph').bottom
+			&& window.box('app-flow-page .side').height <= 64
+			&& document.documentElement.scrollWidth <= innerWidth`, 5*time.Second)
+		b.Screenshot(fmt.Sprintf("flow-page-%d-folded.png", width))
+		b.uncoveredAlways(fmt.Sprintf("at %d px", width))
 	}
 }
 
