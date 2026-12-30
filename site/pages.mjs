@@ -95,29 +95,63 @@ export function picture(link) {
   return posix.join('../../../../docs', link);
 }
 
+const entities = { '&': '&amp;', '"': '&quot;', '<': '&lt;', '>': '&gt;', '\n': '&#10;' };
+const escape = (text) => text.replace(/[&"<>\n]/g, (character) => entities[character]);
+
+/** The name of a diagram for a screen reader, after the heading it stands under. */
+function nameDiagram(heading, taken) {
+  const text = heading.replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/[`*]/g, '').trim();
+  const count = (taken.get(text) ?? 0) + 1;
+  taken.set(text, count);
+  return `Diagram: ${text}${count > 1 ? ` (${count})` : ''}`;
+}
+
+/**
+ * The place of a Mermaid block in a written page. The browser draws the diagram from
+ * `data-diagram` (src/lib/diagrams.ts); the link stands there until then, and stays when it cannot.
+ * It is one HTML block of Markdown, so it holds no empty line and one follows it.
+ */
+function figure({ indent, name, source }, file) {
+  return [
+    `${indent}<figure class="diagram" data-diagram="${escape(source.join('\n'))}" data-name="${escape(name)}">`,
+    `${indent}<a href="${repository}/blob/main/${file}">Diagram on GitHub</a>`,
+    `${indent}</figure>`,
+    '',
+  ];
+}
+
 /** The page of the site for the Markdown of `file`, a path from the root of the repository. */
 export function page(markdown, description, file) {
   const [, title, body] = /^# (.+)\n([\s\S]*)$/.exec(markdown) ?? [];
   if (title === undefined || body === undefined) throw new Error('the file does not start with a title');
   const folder = posix.dirname(file);
-  // The fence that is open, and whether its lines are left out.
+  // The fence that is open, and the Mermaid block it holds, if it is one.
   let fence;
-  let dropped = false;
+  let diagram;
+  let heading = title;
+  const taken = new Map();
   const lines = body.split('\n').flatMap((line) => {
     const [, indent, marker, info = ''] = /^(\s*)(`{3,}|~{3,})(.*)$/.exec(line) ?? [];
     if (fence !== undefined) {
       const closes = marker?.startsWith(fence) === true && info.trim() === '';
       if (closes) fence = undefined;
-      if (!dropped) return [line];
-      if (closes) dropped = false;
-      return [];
+      if (diagram === undefined) return [line];
+      if (!closes) {
+        // A line of the block loses the indent of its fence, not more.
+        diagram.source.push(line.slice(Math.min(diagram.indent.length, line.search(/\S|$/))));
+        return [];
+      }
+      const drawn = figure(diagram, file);
+      diagram = undefined;
+      return drawn;
     }
     if (marker !== undefined) {
       fence = marker;
-      // The site draws no Mermaid; GitHub does.
-      dropped = /^\s*mermaid\b/.test(info);
-      return [dropped ? `${indent}[Diagram on GitHub](${repository}/blob/main/${file})` : line];
+      if (!/^\s*mermaid\b/.test(info)) return [line];
+      diagram = { indent, name: nameDiagram(heading, taken), source: [] };
+      return [];
     }
+    heading = /^#{2,6} (.+)$/.exec(line)?.[1] ?? heading;
     // An ADR named only in brackets goes with its brackets.
     const plain = line.replace(/ \(\[[^\]]*\]\(adr\/[^)]*\)\)/g, '');
     return [
@@ -128,6 +162,8 @@ export function page(markdown, description, file) {
       }),
     ];
   });
+  // A block that is never closed runs to the end of the file, as on GitHub.
+  if (diagram !== undefined) lines.push(...figure(diagram, file));
   const front = `---\ntitle: ${JSON.stringify(title)}\ndescription: ${JSON.stringify(description)}\n---\n`;
   return front + lines.join('\n');
 }

@@ -37,17 +37,44 @@ describe('the pages from docs/', () => {
     }
   });
 
-  it('shows a link to GitHub in place of a Mermaid block, never its source', () => {
-    const link = '[Diagram on GitHub](https://github.com/GravionLabs/partition/blob/main/docs/t.md)';
+  it('writes a Mermaid block as a figure with its source and a link to GitHub', () => {
+    const link = '<a href="https://github.com/GravionLabs/partition/blob/main/docs/t.md">Diagram on GitHub</a>';
+    const figure = (source: string, name: string, indent = '') =>
+      `${indent}<figure class="diagram" data-diagram="${source}" data-name="${name}">\n${indent}${link}\n${indent}</figure>\n\n`;
     const text = page(
-      '# T\n\n```mermaid\nstateDiagram-v2\n  a --> b\n```\nafter [x](x.md)\n\n  ~~~~ mermaid\n  ```\n  flowchart TD\n  ~~~~\n\n````md\n```mermaid\nkept\n```\n````\n',
+      '# T\n\n```mermaid\nstateDiagram-v2\n  a --> b: "<x> & y"\n\n  b --> c\n```\nafter [x](x.md)\n\n  ~~~~ mermaid\n  ```\n  flowchart TD\n  ~~~~\n\n````md\n```mermaid\nkept\n```\n````\n',
       'D',
       'docs/t.md',
     );
     const [, shown = ''] = text.split('---\n\n');
     expect(shown).toBe(
-      `${link}\nafter [x](https://github.com/GravionLabs/partition/blob/main/docs/x.md)\n\n  ${link}\n\n\`\`\`\`md\n\`\`\`mermaid\nkept\n\`\`\`\n\`\`\`\`\n`,
+      figure('stateDiagram-v2&#10;  a --&gt; b: &quot;&lt;x&gt; &amp; y&quot;&#10;&#10;  b --&gt; c', 'Diagram: T') +
+        'after [x](https://github.com/GravionLabs/partition/blob/main/docs/x.md)\n\n' +
+        figure('```&#10;flowchart TD', 'Diagram: T (2)', '  ') +
+        '\n````md\n```mermaid\nkept\n```\n````\n',
     );
+  });
+
+  it('names a diagram after the heading it stands under', () => {
+    const block = '```mermaid\nflowchart TD\n```\n';
+    const text = page(`# T\n\n## The \`way\` of [an item](x.md)\n\n\`\`\`sh\n# no heading\n\`\`\`\n${block}${block}### Other\n\n${block}`, 'D', 'docs/t.md');
+    expect([...text.matchAll(/data-name="([^"]*)"/g)].map(([, name]) => name)).toEqual([
+      'Diagram: The way of an item',
+      'Diagram: The way of an item (2)',
+      'Diagram: Other',
+    ]);
+  });
+
+  it('draws a Mermaid block that is never closed, up to the end of the file', () => {
+    expect(page('# T\n\n```mermaid\nflowchart TD', 'D', 'docs/t.md')).toContain('data-diagram="flowchart TD"');
+  });
+
+  it('has a figure for each diagram of the flows, the refinement and the store', () => {
+    for (const [name, count] of [['flow', 8], ['refinement', 2], ['store', 1]] as const) {
+      const text = page(read(`../../docs/${name}.md`), pages[name], source(name));
+      expect(text.match(/<figure class="diagram" /g), name).toHaveLength(count);
+    }
+    expect(target('refinement.md#an-example')).toBe('/refinement#an-example');
   });
 
   it('publishes each page of a subject of running.md, with a description', () => {
@@ -56,18 +83,10 @@ describe('the pages from docs/', () => {
     for (const name of subjects) expect((pages as Record<string, string>)[name], name).toMatch(/^.{30,}\.$/);
   });
 
-  it('publishes the guide to the refinement, with a link to GitHub for each diagram', () => {
-    const text = page(read('../../docs/refinement.md'), pages.refinement, source('refinement'));
-    expect(text).toContain('title: "Refinement and project reviews"');
-    expect(text.match(/\[Diagram on GitHub\]\([^)]*\/docs\/refinement\.md\)/g)).toHaveLength(2);
-    expect(target('refinement.md#an-example')).toBe('/refinement#an-example');
-  });
-
   it('leaves no Mermaid block in a published page', () => {
     for (const [name, description] of Object.entries(pages)) {
       expect(page(read(`../../${source(name)}`), description, source(name))).not.toMatch(/^\s*(```|~~~)\s*mermaid/m);
     }
-    expect(page(read('../../docs/flow.md'), 'D', 'docs/flow.md')).toContain('[Diagram on GitHub](');
   });
 
   it('shows the diagrams of the architecture page as pictures of a release, with no link in their place', () => {

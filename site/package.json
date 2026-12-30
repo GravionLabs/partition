@@ -17,6 +17,7 @@
     "@astrojs/starlight": "~0.43.2",
     "@gravionlabs/helix-starlight": "23.6.2",
     "astro": "^7.4.14",
+    "mermaid": "^13.0.0",
     "starlight-links-validator": "^0.27.2"
   },
   "devDependencies": {
