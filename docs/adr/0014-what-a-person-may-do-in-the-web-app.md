@@ -60,7 +60,7 @@ These rules are:
 
 - The app shows title and text as their source, with control and invisible characters made visible, and asks before it hands the issue over.
 - The request carries the title and the SHA-256 of the body that were shown. When GitHub has another title or text, nothing is recorded or written, and the app shows the new text.
-- One request hands over one issue. There is no "hand over all".
+- One request hands over one issue. There is no "hand over all". (Replaced by the [amendment of 2026-12-30](#amendment-of-2026-12-30).)
 - The answer says whether the mark is written or still to be written, and what still holds the issue back: a skip label, an open blocker, a `Requires:` line. The handover removes no skip label.
 - It works during a [pause](../queue.md#pause) too. The issue is accepted and its sessions wait.
 
@@ -102,3 +102,16 @@ The web listener cannot tell the app from another program that holds an access t
 ## Note of 2026-12-27
 
 **Status: Proposed.** It holds once the owner accepts it. [ADR 0022](0022-a-release-is-brought-to-an-environment-by-a-workflow.md) adds `partition deploy approve` to the commands a person has. The web app shows the environments and names the command; approving there is not yet built, as for `release approve`.
+
+## Amendment of 2026-12-30
+
+**Status: Proposed** (issue #1303). It holds once the owner accepts it. It replaces "There is no hand over all" under [What is released is what was shown](#what-is-released-is-what-was-shown).
+
+A person may select several open issues of one repository and mark them as ready in one step:
+
+- One dialog shows number, title and text of each selected issue, as for one issue, and nothing is sent before the person confirms. The button names the number of issues.
+- Every issue is still handed over by its own request, with the title and the SHA-256 of the body that were shown. A refusal or failure of one does not stop the others.
+- The result is named per issue. An issue whose title or text changed is not handed over and is shown anew.
+- Nothing selects issues by itself, and there is no selection across repositories and no refinement of several issues from the dialog.
+
+The cost: a person can release much work with one confirmation, and may confirm texts without having read them. It passes the same review and checks as one issue.

@@ -174,7 +174,7 @@ interface Write {
 
 const issueWrite = {
   from: ["webissue.go", "webwrites.go:decodeBody", "take.go:userOn"],
-  app: "intake/handover-dialog.ts",
+  app: "intake/handover.ts",
   sentences: handoverRefusals,
 };
 
@@ -184,7 +184,7 @@ const writes: Record<string, Write> = {
   // A read that is refused in words too; the list of the open issues is the same file.
   "/v1/open-issue": {
     from: ["openissues.go"],
-    app: "intake/handover-dialog.ts",
+    app: "intake/handover.ts",
     sentences: handoverRefusals,
   },
   "/v1/take-over": {

@@ -20,6 +20,7 @@ const noText: Record<string, string> = {
   'Holds up 4 · needs you': 'an example of the line of a group, which the app puts together from the number and the marks',
   'In force: 10 (default)': 'hx-field of Helix writes it, for the inherited state',
   Implement: 'the tag of a step, which the app writes from the name of the step',
+  'Mark 3 issues as ready': 'an example of the button, whose label the app puts together from the number of issues',
   'In force: … (instance)': 'hx-field of Helix writes it, for the inherited state',
   'In force: … (default)': 'hx-field of Helix writes it, for the inherited state',
   Merge: 'the tag of a step, which the app writes from the name of the step',
