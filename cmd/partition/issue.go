@@ -129,8 +129,7 @@ func issueCommand(args []string, stdin io.Reader, stdout, stderr io.Writer) int 
 	for _, l := range shown.SkipLabels(labels) {
 		fmt.Fprintf(stdout, "Note: the skip label %q keeps it from being accepted.\n", l)
 	}
-	printMissing(stdout, github.MissingParts(shown.Body))
-	printUncovered(stdout, github.UncoveredTests(shown.Body))
+	printBeforeMark(stdout, item.Repo, shown)
 	if !*yes {
 		fmt.Fprint(stdout, "Mark this title and text as ready for an agent? [y/N] ")
 		answer, err := bufio.NewReader(stdin).ReadString('\n')
@@ -159,6 +158,14 @@ func issueCommand(args []string, stdin io.Reader, stdout, stderr io.Writer) int 
 	return 0
 }
 
+// printBeforeMark says what a person should know of the text before they mark
+// it: what it lacks, and the workflow files the mark releases.
+func printBeforeMark(stdout io.Writer, repo string, shown github.Shown) {
+	printMissing(stdout, github.MissingParts(shown.Body))
+	printUncovered(stdout, github.UncoveredTests(shown.Body))
+	printWorkflows(stdout, dispatcher.ReleasedWorkflows(repo, shown.Touches()))
+}
+
 // printMissing warns of the parts the text of an issue lacks. An issue for a
 // report or a plan needs none of them, and the command does not know the
 // routes, so it says what such a session will miss and not that it is wrong.
@@ -180,6 +187,21 @@ func printUncovered(stdout io.Writer, uncovered []string) {
 	}
 	fmt.Fprintln(stdout, "`Touches:` does not cover these paths of the `Tests:` line:")
 	for _, p := range uncovered {
+		fmt.Fprintf(stdout, "  %s\n", visible(p))
+	}
+}
+
+// printWorkflows names the workflow files the mark releases. The paths are text
+// of the issue, so they are made safe to print.
+func printWorkflows(stdout io.Writer, released []string) {
+	if len(released) == 0 {
+		return
+	}
+	fmt.Fprintln(stdout, "The mark releases these workflow files: partition merges a change of them without a person, after the review and the checks. They run with the secrets of the repository.")
+	for _, p := range released {
+		if strings.HasSuffix(p, "/") {
+			p += " (every file in it)"
+		}
 		fmt.Fprintf(stdout, "  %s\n", visible(p))
 	}
 }

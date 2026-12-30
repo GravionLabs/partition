@@ -3,6 +3,7 @@ package fake
 import (
 	"context"
 	"crypto/sha1"
+	"errors"
 	"fmt"
 	"maps"
 	"slices"
@@ -19,6 +20,9 @@ type trains struct {
 	trees    map[string][]string
 	branches map[string]string
 	builds   [][]string
+	// workflows says of each build whether it had the right to write workflow
+	// files.
+	workflows []bool
 	// pushed are the branches that were put somewhere, checked those whose
 	// checks were asked for, both in order and without repeats.
 	pushed, checked []string
@@ -113,6 +117,14 @@ func (h *CodeHost) Builds() [][]string {
 	return slices.Clone(h.train.builds)
 }
 
+// WorkflowBuilds says of each train built so far whether it had the right to
+// write workflow files.
+func (h *CodeHost) WorkflowBuilds() []bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return slices.Clone(h.train.workflows)
+}
+
 // TrainBranches names the branches of trains that are there.
 func (h *CodeHost) TrainBranches() []string {
 	h.mu.Lock()
@@ -178,14 +190,19 @@ func treeOf(heads []string) string {
 
 // BuildTrain merges the heads onto the commit and puts the branch there, unless
 // the tree is known.
-func (h *CodeHost) BuildTrain(_ context.Context, _, branch, base string, heads, known []string) (events.TrainBuild, error) {
+func (h *CodeHost) BuildTrain(_ context.Context, _, branch, base string, heads, known []string, workflows bool) (events.TrainBuild, error) {
 	var out events.TrainBuild
 	var failed error
 	h.set(func(t *trains) {
 		if failed = t.buildFails; failed != nil {
 			return
 		}
+		if workflows && h.noWorkflows != "" {
+			failed = errors.New(h.noWorkflows)
+			return
+		}
 		t.builds = append(t.builds, slices.Clone(heads))
+		t.workflows = append(t.workflows, workflows)
 		tree := slices.Clone(t.trees[base])
 		for i, head := range heads {
 			if slices.Contains(t.conflict, head) {

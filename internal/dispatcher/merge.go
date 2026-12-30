@@ -189,6 +189,10 @@ func branchDeletion(ref store.ItemRef, ev *store.Event) (write, bool, error) {
 type mergeRequest struct {
 	Request int64 `json:"request"`
 	flow.Action
+	// Workflows is set on a merge that is on a train and changes workflow files
+	// the accepted text releases: the branch of the train needs the right to
+	// write them.
+	Workflows bool `json:"workflows,omitempty"`
 	// listed are the paths the configuration protects in the repository, read
 	// anew for each merge.
 	listed []string
@@ -211,7 +215,8 @@ type mergeRequest struct {
 	waits func(ctx context.Context, facts events.PullState) bool
 	// board, when set, takes the merge once every check passed: it gets on the
 	// train of its base instead of being merged now.
-	board func(base string)
+	// workflows says that it changes workflow files the accepted text releases.
+	board func(base string, workflows bool)
 	// refused, when set, is told why the merge did not get on the train of its
 	// base.
 	refused func(base, reason string)
@@ -393,11 +398,11 @@ func (r merger) merge(ctx context.Context, ref store.ItemRef, m mergeRequest) (s
 		o.Reason, o.Error = flow.RefusedPicturesBranch, why
 		return flow.EventMergeRefused, o
 	}
-	reason, why := flow.RefusedWorkflowFiles, ""
+	reason, why, workflows := flow.RefusedWorkflowFiles, "", false
 	if m.Sync != nil {
 		reason, why, err = r.host.SyncNeedsPerson(ctx, ref.Repo, m.Pull, state, *m.Sync)
 	} else {
-		why, err = r.host.NeedsPerson(ctx, ref.Repo, m.Pull, state)
+		workflows, why, err = r.changesWorkflows(ctx, ref.Repo, state, m)
 	}
 	switch {
 	case err != nil:
@@ -424,14 +429,14 @@ func (r merger) merge(ctx context.Context, ref store.ItemRef, m mergeRequest) (s
 	if m.waits != nil && m.waits(ctx, state) {
 		return "", o
 	}
-	if typ, decided := r.askLast(ctx, ref.Repo, state, m, &o); decided {
+	if typ, decided := r.askLast(ctx, ref.Repo, state, m, workflows, &o); decided {
 		return typ, o
 	}
 	if err := r.gate.verify(ctx, ref.Repo, state, m); err != nil {
 		o.Error = err.Error()
 		return flow.EventMergeFailed, o
 	}
-	commit, err := r.host.Merge(ctx, ref.Repo, m.Pull, m.Head, m.Method)
+	commit, err := r.call(workflows)(ctx, ref.Repo, m.Pull, m.Head, m.Method)
 	if err == nil {
 		o.Head, o.Commit = m.Head, commit
 		return flow.EventMergeDone, o
@@ -449,11 +454,47 @@ func (r merger) merge(ctx context.Context, ref store.ItemRef, m mergeRequest) (s
 	return flow.EventMergeFailed, o
 }
 
+// changesWorkflows reports whether the merge changes workflow files, all of them
+// released by the accepted text, or says why a person has to do it: a file that
+// is not released, a list that is cut off or an app that may not write them.
+func (r merger) changesWorkflows(ctx context.Context, repo string, state events.PullState, m mergeRequest) (bool, string, error) {
+	files, why, err := r.host.WorkflowFiles(ctx, repo, m.Pull, state)
+	if err != nil || why != "" || len(files) == 0 {
+		return false, why, err
+	}
+	if why := workflowChanges(repo, m.Pull, unreleasedWorkflows(repo, files, m.Protected)); why != "" {
+		return false, why, nil
+	}
+	missing, err := r.host.MayMergeWorkflows(ctx, repo)
+	if err != nil || missing != "" {
+		return false, withoutWorkflowsRight(m.Pull, missing), err
+	}
+	return true, "", nil
+}
+
+// call is the merge call of the code host, with the right to change workflow
+// files only for a merge that does.
+func (r merger) call(workflows bool) func(ctx context.Context, repo string, number int, head, method string) (string, error) {
+	if workflows {
+		return r.host.MergeWorkflows
+	}
+	return r.host.Merge
+}
+
+// withoutWorkflowsRight says why a person has to merge released workflow files;
+// missing is what CodeHost.MayMergeWorkflows says, empty for none.
+func withoutWorkflowsRight(pull int, missing string) string {
+	if missing == "" {
+		return ""
+	}
+	return fmt.Sprintf("pull request #%d changes workflow files the accepted text releases, but %s; until then a person has to merge it", pull, missing)
+}
+
 // askLast asks what may have changed since the request, right before the merge
 // call: a withdrawal, a pause, the train of the base and a base that moved. It
 // reports false when the merge may go ahead; decided without a type leaves the
 // request without an outcome.
-func (r merger) askLast(ctx context.Context, repo string, state events.PullState, m mergeRequest, o *flow.MergeOutcome) (string, bool) {
+func (r merger) askLast(ctx context.Context, repo string, state events.PullState, m mergeRequest, workflows bool, o *flow.MergeOutcome) (string, bool) {
 	// The read comes first: a merge that happened is done, also when the issue
 	// was taken back after it.
 	if m.withdrawn != nil {
@@ -485,7 +526,7 @@ func (r merger) askLast(ctx context.Context, repo string, state events.PullState
 			}
 			return flow.EventMergeFailed, true
 		default:
-			m.board(state.BaseRef)
+			m.board(state.BaseRef, workflows)
 			return "", true
 		}
 	}

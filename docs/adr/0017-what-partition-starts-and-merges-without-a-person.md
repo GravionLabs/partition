@@ -113,3 +113,10 @@ Each of them has a note.
 ## Note of 2026-12-27
 
 **Status: Proposed.** It holds once the owner accepts it. [ADR 0022](0022-a-release-is-brought-to-an-environment-by-a-workflow.md) extends point 4 to environments: partition starts a deployment only for an approval of a person, also when it goes back, and no setting changes that.
+
+## Amendment of 2026-12-30
+
+Decided by the owner on 2026-12-29 (#1279). Outside the repository of partition the dispatcher merges a change of workflow files when a person released it with the issue: the `Touches:` line of the accepted text names each file, or `.github/workflows/`. The rule and its reason are in the [amendment of ADR 0009](0009-what-partition-may-change-about-itself.md#protected-paths).
+
+- **Repairs of a red base do not change.** Where this record says that workflow files stay with a person, that holds for every issue the dispatcher releases by itself, whatever its text names, and for the revert of point 1.
+- **The risk:** a workflow runs with the secrets of its repository, and only the review and the checks stand between a wrong change and the base. A person has released the files, but not read the change. The way back is to take the permission Workflows: write from the app.

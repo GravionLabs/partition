@@ -252,19 +252,19 @@ func TestATrainDoesNotLeaveDuringAPause(t *testing.T) {
 	b.wantMerged(12)
 }
 
-// duringHost does something once, while it is asked whether a person merges:
+// duringHost does something once, while it is asked for the workflow files:
 // one of the checks right before a merge.
 type duringHost struct {
 	*fake.CodeHost
 	then func()
 }
 
-func (h *duringHost) NeedsPerson(ctx context.Context, repo string, number int, state events.PullState) (string, error) {
+func (h *duringHost) WorkflowFiles(ctx context.Context, repo string, number int, state events.PullState) ([]string, string, error) {
 	if then := h.then; then != nil {
 		h.then = nil
 		then()
 	}
-	return h.CodeHost.NeedsPerson(ctx, repo, number, state)
+	return h.CodeHost.WorkflowFiles(ctx, repo, number, state)
 }
 
 // tested is a bench with #12 on a train whose checks run; what happens during

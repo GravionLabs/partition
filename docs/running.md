@@ -309,6 +309,7 @@ It reads and changes nothing, and lists each line with `yes`, `no` or `unknown`;
 | Advice | |
 | :-- | :-- |
 | the accept label and the labels partition writes exist | those of the switched-on features, and `partition:proposal` always, since learn tasks write it; the old name of a label counts while its [changeover](configuration.md#the-old-names-of-the-labels) has not ended |
+| the app has the permission Workflows: write | without it a person merges each pull request that changes a [workflow file](github-app.md#workflow-files), also one the issue names; no line for the repository of partition |
 | the head of the base has a check run or commit status | a pull request without any check is never merged ([gates](flow.md#gates)) |
 | the base branch is not deleted on merge | `yes` when the base is the default branch or the repository does not delete head branches on merge (`delete_branch_on_merge`), `unknown` when GitHub does not name the setting, as to an app without Contents: write |
 | the app may write commit statuses | only for partition's own repository with `merge: train`; without it the whole gate runs on each pull request before it gets on a train ([the two steps](gate.md#the-two-steps)) |

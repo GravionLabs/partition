@@ -265,7 +265,8 @@ func (c *Client) PullFacts(ctx context.Context, repo string, number int) (events
 
 const (
 	// workflowDir holds the workflows of a repository. They run with its
-	// secrets, so a person merges what changes them.
+	// secrets, so a person merges what changes them, or releases the change with
+	// the issue.
 	workflowDir = ".github/workflows/"
 	// maxFiles is how many files of a pull request GitHub lists.
 	maxFiles = 3000
@@ -273,30 +274,55 @@ const (
 	maxNamed = 3
 )
 
-// NeedsPerson says why a person has to merge the pull request, and is empty
-// when none has to: it changes, adds, deletes or renames a file below
-// .github/workflows/, or more files than GitHub lists. facts is the read the
-// merge is judged by. One request per 100 files; GraphQL would answer with
-// facts, but does not name the old path of a renamed file.
+// WorkflowFiles returns the files below .github/workflows/ the pull request
+// changes, adds or deletes; one that is renamed into, out of or within that
+// folder counts with both of its names. Or it says why no whole list of them can
+// be had: the pull request changes more files than GitHub lists. facts is the
+// read the merge is judged by. One request per 100 files; GraphQL would answer
+// with facts, but does not name the old path of a renamed file.
 //
 // The list does not say which commit it is of, but each file that is not
 // removed does. A list with another commit or another number of files than
 // facts is an error, so no merge follows from an older head; from a newer one
 // none can, since Merge names the head.
-func (c *Client) NeedsPerson(ctx context.Context, repo string, number int, facts events.PullState) (string, error) {
-	found, _, why, err := c.workflowChanges(ctx, repo, number, facts)
-	if err != nil || why != "" || len(found) == 0 {
-		return why, err
+func (c *Client) WorkflowFiles(ctx context.Context, repo string, number int, facts events.PullState) (files []string, why string, err error) {
+	if facts.ChangedFiles > maxFiles {
+		return nil, fmt.Sprintf("pull request #%d changes %d files and GitHub lists only %d, so changes of workflow files cannot be ruled out; a person has to merge it",
+			number, facts.ChangedFiles, maxFiles), nil
 	}
-	return fmt.Sprintf("pull request #%d changes %s; workflows run with the secrets of the repository, so a person has to merge it",
-		number, quotedPaths(found)), nil
+	err = c.changedFiles(ctx, repo, number, facts, func(f changedName) {
+		names := []string{f.Name}
+		if f.Status == "renamed" {
+			names = append(names, f.Previous)
+		}
+		if slices.ContainsFunc(names, inWorkflowDir) {
+			files = append(files, names...)
+		}
+	})
+	if err != nil {
+		return nil, "", err
+	}
+	return files, "", nil
+}
+
+func inWorkflowDir(name string) bool { return strings.HasPrefix(name, workflowDir) }
+
+// MayMergeWorkflows says why the app cannot merge a change of workflow files in
+// the repository, empty when it can. It sends nothing while the token for it is
+// held.
+func (c *Client) MayMergeWorkflows(ctx context.Context, repo string) (string, error) {
+	_, err := c.token(ctx, repo, scopeWorkflows)
+	if errors.Is(err, errNoWorkflowsWrite) {
+		return errNoWorkflowsWrite.Error(), nil
+	}
+	return "", err
 }
 
 // PullFiles returns the paths the pull request touches, a renamed file with its
 // new and its old one, and of these the ones it takes away: a removed file and
 // the old name of a renamed one. Or it says why no whole list of them can be
 // had: the pull request changes more files than GitHub lists. A list that cannot be read, or that is not that of
-// facts, is an error. It asks for the pages NeedsPerson asked for, which GitHub
+// facts, is an error. It asks for the pages WorkflowFiles asked for, which GitHub
 // does not count again while they are unchanged.
 func (c *Client) PullFiles(ctx context.Context, repo string, number int, facts events.PullState) (files, gone []string, why string, err error) {
 	if facts.ChangedFiles > maxFiles {
@@ -316,33 +342,6 @@ func (c *Client) PullFiles(ctx context.Context, repo string, number int, facts e
 		return nil, nil, "", err
 	}
 	return files, gone, "", nil
-}
-
-// workflowChanges returns the files below .github/workflows/ the pull request
-// touches, each once by the name a reason gives it, and left, the old names of
-// those renamed from one workflow name to another; or why no list of them can
-// be had.
-func (c *Client) workflowChanges(ctx context.Context, repo string, number int, facts events.PullState) (found, left []string, why string, err error) {
-	if facts.ChangedFiles > maxFiles {
-		return nil, nil, fmt.Sprintf("pull request #%d changes %d files and GitHub lists only %d, so changes of workflow files cannot be ruled out; a person has to merge it",
-			number, facts.ChangedFiles, maxFiles), nil
-	}
-	err = c.changedFiles(ctx, repo, number, facts, func(f changedName) {
-		moved := f.Status == "renamed" && strings.HasPrefix(f.Previous, workflowDir)
-		switch {
-		case strings.HasPrefix(f.Name, workflowDir):
-			found = append(found, f.Name)
-			if moved {
-				left = append(left, f.Previous)
-			}
-		case moved:
-			found = append(found, f.Previous)
-		}
-	})
-	if err != nil {
-		return nil, nil, "", err
-	}
-	return found, left, "", nil
 }
 
 // changedName is one file of the list of a pull request.
@@ -413,6 +412,16 @@ var mergeMethods = map[string]bool{"merge": true, "squash": true, "rebase": true
 // is no bypass actor of a ruleset: required checks and reviews hold for it.
 // It returns the commit the merge made.
 func (c *Client) Merge(ctx context.Context, repo string, number int, head, method string) (string, error) {
+	return c.mergeAs(ctx, scopeMerge, repo, number, head, method)
+}
+
+// MergeWorkflows is Merge with a token that may write workflow files too, for a
+// pull request whose workflow files the accepted text releases.
+func (c *Client) MergeWorkflows(ctx context.Context, repo string, number int, head, method string) (string, error) {
+	return c.mergeAs(ctx, scopeWorkflows, repo, number, head, method)
+}
+
+func (c *Client) mergeAs(ctx context.Context, s scope, repo string, number int, head, method string) (string, error) {
 	if !commit.MatchString(head) {
 		return "", fmt.Errorf("github: %q is no commit", head)
 	}
@@ -423,7 +432,7 @@ func (c *Client) Merge(ctx context.Context, repo string, number int, head, metho
 	a, err := c.installation(ctx, repo, "core", request{
 		method: http.MethodPut, route: "/repos/{repo}/pulls/{number}/merge",
 		url:  c.apiURL + "/repos/" + repo + "/pulls/" + strconv.Itoa(number) + "/merge",
-		body: []byte(body), scope: scopeMerge,
+		body: []byte(body), scope: s,
 	})
 	if err != nil {
 		return "", err
