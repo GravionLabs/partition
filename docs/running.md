@@ -84,7 +84,6 @@ This is the one place that names what partition does not do yet, with the issue 
 | A second coding agent | sessions run with Claude Code only | [#536](https://github.com/GravionLabs/partition/issues/536) |
 | Checks of a change beside its review and the checks of the repository | a second session and those checks verify a change; a person can start an [`acceptance` task](tasks.md#try-out-the-merged-result) that tries the merged result | [#527](https://github.com/GravionLabs/partition/issues/527) |
 | A check of a waiting issue against the code before it starts | its session finds out while it works | [#247](https://github.com/GravionLabs/partition/issues/247) |
-| The worker as a service on macOS | on `laptop` you start it in a terminal | [#360](https://github.com/GravionLabs/partition/issues/360) |
 | Binaries signed and notarized for the operating system | a release has a SHA-256 file for each archive and an [attestation](updating.md#the-signature-of-a-release) that `partition update` checks; macOS knows neither | none |
 | Use by a second person in operation | one user so far; a second one is shown in tests | [#469](https://github.com/GravionLabs/partition/issues/469), [#544](https://github.com/GravionLabs/partition/issues/544) |
 
@@ -352,6 +351,8 @@ If the worker logs `register failed, tried again` with `connect: no route to hos
 
 1. Allow that app in System Settings → Privacy & Security → Local Network, then start the worker again.
 2. If it stays blocked, start the worker from Apple's Terminal.app, which needs no such permission.
+
+A service has no terminal to take the permission from: launchd has to start the worker [through the app of `deploy/macos/`](services.md#run-a-worker-as-a-service-on-macos), which macOS asks for.
 
 The permission can be on and the connection still be blocked; then step 2 helps.
 

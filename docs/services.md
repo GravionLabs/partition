@@ -4,7 +4,7 @@ How the processes of an instance stay up: as services of your account, or in ter
 
 ## Run as services
 
-On `server` (Linux), database, sign-in, dispatcher and workers can run as services of your account: they come back after a crash and after a restart of the machine ([ADR 0011](adr/0011-dispatcher-and-workers-may-run-as-services-of-a-person.md)). partition installs nothing: you copy the example files of `deploy/` and switch them on. Never make them system units and never run them as root. macOS has no guide for this.
+On `server` (Linux), database, sign-in, dispatcher and workers can run as services of your account: they come back after a crash and after a restart of the machine ([ADR 0011](adr/0011-dispatcher-and-workers-may-run-as-services-of-a-person.md)). partition installs nothing: you copy the example files of `deploy/` and switch them on. Never make them system units and never run them as root. This section is about `server`; on a Mac, [a worker runs as a LaunchAgent](#run-a-worker-as-a-service-on-macos).
 
 **Work then goes on, and costs money, when nobody watches.** A closed terminal no longer stops it. To stop new sessions, [pause](queue.md#pause), and set a [daily cost limit](queue.md#daily-cost-limit) before you switch on; both hold over a restart.
 
@@ -103,6 +103,95 @@ systemctl --user daemon-reload
 
 Then [start by hand](running.md#5-start-the-dispatcher-on-server) as before. `up -d` without the file takes the restart policy away again.
 
+## Run a worker as a service on macOS
+
+On `laptop`, a worker can run as a LaunchAgent of your account ([ADR 0011](adr/0011-dispatcher-and-workers-may-run-as-services-of-a-person.md)). partition installs nothing: you build a small app from [the files of `deploy/macos/`](../deploy/macos/) once, copy the example property list and switch it on. Never make it a LaunchDaemon and never run it as root.
+
+The app, `Partition Worker.app`, is a launcher. macOS gives the Local Network permission to an app, not to a bare binary that launchd starts: such a worker gets `connect: no route to host`, and macOS asks nothing. The app starts the installed `partition` as its child, so macOS asks for the app and gives the permission to it. No release holds it: you build it once, and it stays for every new version of partition.
+
+**Work then goes on, and costs money, when nobody watches.** Before you switch on, [pause](queue.md#pause) or set a [daily cost limit](queue.md#daily-cost-limit). The agent **starts at your login**, not before it: a session needs your keychain. `gh` and the harness need a login stored on the machine.
+
+Do a first run [by hand](running.md#6-start-the-workers) before, and stop that worker.
+
+### Build and fill in
+
+You need the Xcode Command Line Tools (`xcode-select --install`), `partition` in `~/.local/bin` and, in `~/partition`, the files of the worker (here `laptop.yaml` and `laptop.token`, mode 0600) and `deploy/` of [a release](running.md#the-files-of-deploy) or of a clone.
+
+```sh
+cd ~/partition
+deploy/macos/build-app.sh ~/Applications
+mkdir -p ~/Library/LaunchAgents
+cp deploy/macos/io.gravionlabs.partition-worker.plist ~/Library/LaunchAgents/
+```
+
+Then edit the copy. launchd expands no `~` and no `$HOME`, so write full paths:
+
+- replace every `/Users/you` with your home directory;
+- set the URL of `--dispatcher`, and the names of your token and configuration files;
+- set `PATH` to the directories of `git`, `gh`, the harness and what the sessions build with (`command -v git gh claude` in your terminal shows them).
+
+The file holds no secret. `plutil -lint ~/Library/LaunchAgents/io.gravionlabs.partition-worker.plist` checks that it is well formed.
+
+### Switch on and allow the local network
+
+```sh
+launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/io.gravionlabs.partition-worker.plist
+```
+
+macOS asks once whether Partition Worker may find devices in your local network. Allow it; you find the switch later in System Settings → Privacy & Security → Local Network. The first `register` after a start can still fail once with `no route to host`; the worker tries again and registers about 10 seconds later. Then check with `partition status`, as on `server`: a worker without the permission looks alive and does nothing.
+
+**Building the app again may make macOS ask again**, as its signature changes. A new version of partition needs no new app.
+
+### Read the log
+
+```sh
+tail -f ~/Library/Logs/partition-worker.log
+launchctl print gui/$(id -u)/io.gravionlabs.partition-worker    # state, process id, last exit code
+```
+
+The file only grows; partition does not rotate it.
+
+### Stop
+
+```sh
+launchctl kill SIGTERM gui/$(id -u)/io.gravionlabs.partition-worker
+# wait until the log says Stopped., then:
+launchctl bootout gui/$(id -u)/io.gravionlabs.partition-worker
+```
+
+The signal reaches the worker once: it lets its sessions end within `grace` (10 minutes) and exits with 0, which launchd does not restart. Without the `bootout`, the agent starts again at your next login.
+
+Do not stop with `bootout` alone: launchd kills the app **after 60 seconds**, whatever `ExitTimeOut` of a LaunchAgent says, long before `grace` ends. The worker, in a process group of its own, goes on then, but launchd no longer knows it.
+
+### Restart
+
+Stop with `launchctl kill SIGTERM` as above and, once the worker has ended, start it again:
+
+```sh
+launchctl kickstart gui/$(id -u)/io.gravionlabs.partition-worker
+```
+
+After a change of the property list, `bootout` and `bootstrap` it instead: launchd reads the file at the `bootstrap`.
+
+### How it behaves
+
+- **A failure restarts**, after at least 30 seconds since the last start; an exit with 0 does not. launchd has **no limit for the number of restarts**, unlike the systemd units: a worker whose token was revoked is started again for ever. Read the log, and `bootout` it.
+- **A restart or a crash of the machine** can leave `~/partition/worker.pid` behind. If its number belongs to another process by then, the worker refuses to start and names the file: remove it.
+- **Updates stay with you**, as on `server`: the worker has its pid file and `PARTITION_SERVICE`, so [`partition update --restart worker.pid`](updating.md#update-with-one-command), run in `~/partition`, leaves the start to launchd.
+
+Not tried on a real machine yet ([#360](https://github.com/GravionLabs/partition/issues/360)): a login after a restart of the machine, an update of the running worker and a stop while a session runs.
+
+### Back to a terminal
+
+Stop it as [above](#stop), then:
+
+```sh
+rm ~/Library/LaunchAgents/io.gravionlabs.partition-worker.plist
+rm -r ~/Applications/"Partition Worker.app"
+```
+
+Then [start by hand](running.md#6-start-the-workers) as before, in a terminal that has the Local Network permission.
+
 ## The backup of the day
 
 With [`at` of the setting `backup`](configuration.md#the-backup-of-the-day) the dispatcher backs the database up once a day by its own clock, as a service or in a terminal; `deploy/` has no timer for it, and none is needed. A service that was down at that time backs up after its start. The command runs with the environment of the service, so a program it calls has to be on the `PATH` of the unit.
@@ -112,7 +201,7 @@ With [`at` of the setting `backup`](configuration.md#the-backup-of-the-day) the 
 A lease ends 2 minutes after the last heartbeat, but only while the dispatcher runs: after a start it spares the leases that were live when it last ran for 5 minutes, and a worker keeps a session for 15 minutes while its heartbeats get no answer ([leases and outages](protocol.md#leases-and-outages)). So an outage of the dispatcher, of at most 15 minutes, ends no session of a worker that runs on.
 
 - **A laptop slept** for more than two minutes while the dispatcher ran: its leases ended, and the dispatcher queued those sessions again; a session that counts against a budget counts again. When the machine wakes, the worker learns that its lease is lost, stops the session, sends nothing and goes on pulling. It needs no restart. See [the lease](worker.md#lease).
-- **A worker machine was restarted:** nothing of partition runs. Start the worker again ([step 6](running.md#6-start-the-workers)); it cleans up the worktrees left over.
+- **A worker machine was restarted,** without a service: nothing of partition runs. Start the worker again ([step 6](running.md#6-start-the-workers)); it cleans up the worktrees left over.
 - **`server` was restarted,** without [services](#run-as-services): start the database, the dispatcher and its worker again (steps [1](running.md#1-database-on-server), [5](running.md#5-start-the-dispatcher-on-server) and [6](running.md#6-start-the-workers)), with `PARTITION_DATABASE_URL` set as before, and Keycloak and Seq if you use them. The event log lets the dispatcher resume where it stopped. Workers elsewhere keep trying and need no restart; their sessions go on when the dispatcher is back within 15 minutes. A session of the worker on `server` ended with the machine: its lease expires 5 minutes after the start.
 
 ## A closed terminal
