@@ -287,7 +287,7 @@ The frame is `hx-web-layout` of Helix, with its colors, spacing and headings; a 
 
 - Every page starts with `hx-page-header`. Two have none: the settings, whose view of Helix brings its own titles, and the views without a state (sign-in, unreachable), which have no frame.
 - A page of the navigation has its name there as `title` and, as `subtitle`, the question it answers ("What needs a person?").
-- A page below another one (an item, a flow) has the name of its thing as `title`. The way back is in the breadcrumb of the top bar, never above the title: no page header has a `breadcrumb`.
+- A page below another one (an item, a flow) has the name of its thing as `title`. The page of a flow also has what the flow is for as `subtitle`, beside the title on one baseline and below it where there is no room. The way back is in the breadcrumb of the top bar, never above the title: no page header has a `breadcrumb`.
 - The actions of the page are in `hxPageActions` of the header. Facts about the thing stand below the header as tags, not in the subtitle.
 - A filter of the page is in `hxPageActions` of the header, in a `div` with the class `page-actions` together with the actions, or in the heading of the column it filters. Several are side by side, each an `app-filter-select`; on a narrow page each has a line, with labels and selects aligned.
 - A page is named once: its header is the one heading with its name, and the top bar has no title. The breadcrumb of the top bar says where the page stands, not what it is called: its last entry may be the word of the title.
@@ -298,10 +298,11 @@ The frame is `hx-web-layout` of Helix, with its colors, spacing and headings; a 
 
 A drawing with properties, such as the page of a flow, has the drawing on the left and a panel on its right, docked with a border. Helix has no such panel for a page: it is an `aside` of the page.
 
-- The drawing takes the height that is left of the window, at least 20rem; the panel scrolls by itself and gives the page no height.
-- A button beside the controls of the drawing closes and opens the panel (`aria-expanded`), and the drawing is fitted to its new width.
+- The drawing and the panel have the same frame, with the same top and bottom edge. The frame of the drawing takes the height that is left of the window, at least 20rem; the panel scrolls by itself and gives the page no height.
+- The controls of the drawing are within its frame, at the top left, and cover nothing of it. Those for zoom and fit are at the top right.
+- A button at the top right of the panel, which does not scroll with it, folds the panel to a narrow strip at the right edge and opens it again: an icon with the name **Hide panel** or **Show panel** for a screen reader and as a tooltip, with `aria-expanded` and `aria-controls`. It keeps the focus, and the drawing is fitted to its new width.
 - The panel shows lists (`hx-list`) or the properties of one row. What is open is in the address. The focus goes to the heading of the properties, and back to the row, which is marked.
-- Below 640 px the panel stands below the drawing, and the page scrolls.
+- Below 640 px the panel stands below the drawing, with its frame, its button folds it there, and the page scrolls.
 
 A panel can be resized when what it holds is read at length, such as prose, and not only picked from: the edge is then an `hx-splitter` with a name, with a least width for the panel and for the drawing. The tab **Flow** of the page of an item is such a page: its panel is the timeline. It is closed at first, the browser keeps whether it is open and its width, and below 1024 px there is none, as the tab **Timeline** has the same.
 
