@@ -1,0 +1,28 @@
+---
+// The content of a page, as Starlight shows it, with its Mermaid diagrams drawn in the browser.
+import Default from '@astrojs/starlight/components/MarkdownContent.astro';
+---
+
+<Default><slot /></Default>
+
+<script>
+  // Only a page with a diagram loads the code that draws it.
+  const figures = [...document.querySelectorAll<HTMLElement>('figure[data-diagram]')];
+  if (figures.length > 0) {
+    Promise.all([import('mermaid'), import('../lib/diagrams')])
+      .then(([{ default: mermaid }, { keepDiagrams }]) => keepDiagrams(figures, mermaid, document.documentElement))
+      // The links to GitHub stay in place of the diagrams.
+      .catch((error: unknown) => console.warn('The diagrams cannot be drawn:', error));
+  }
+</script>
+
+<style is:global>
+  .diagram { margin-inline: 0; }
+  /* A diagram keeps its size, so that its labels can be read, and scrolls when it is wider than the text. */
+  .diagram-view { overflow-x: auto; }
+  .diagram-view > svg { display: block; margin-inline: auto; }
+  /* On a narrow screen a wide table scrolls too, not the page: the theme shows it as a plain table. */
+  @media (max-width: 50rem) {
+    .sl-markdown-content.sl-markdown-content table:not(:where(.not-content *, .scroll *)) { display: block; overflow-x: auto; }
+  }
+</style>
