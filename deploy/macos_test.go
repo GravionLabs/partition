@@ -217,9 +217,8 @@ func TestBuildAppSaysWhyItCannotBuild(t *testing.T) {
 	}
 }
 
-// builtLauncher builds the app into a temporary folder, twice, and returns its
-// program. It skips where the app cannot be built.
-func builtLauncher(t *testing.T) string {
+// needCommandLineTools skips where the launcher cannot be compiled.
+func needCommandLineTools(t *testing.T) {
 	t.Helper()
 	if runtime.GOOS != "darwin" {
 		t.Skip("plutil, codesign and the app are checked on macOS only")
@@ -227,6 +226,13 @@ func builtLauncher(t *testing.T) string {
 	if exec.Command("xcode-select", "-p").Run() != nil {
 		t.Skip("the Xcode Command Line Tools are not installed")
 	}
+}
+
+// builtLauncher builds the app into a temporary folder, twice, and returns its
+// program. It skips where the app cannot be built.
+func builtLauncher(t *testing.T) string {
+	t.Helper()
+	needCommandLineTools(t)
 	dir := t.TempDir()
 	// The second time over the app of the first.
 	for range 2 {
@@ -351,16 +357,43 @@ exit 3`
 	}
 }
 
+// signalingSpawn stands in for posix_spawn in the launcher: the signal reaches
+// the launcher when the child runs and the launcher does not know it yet.
+const signalingSpawn = `#include <signal.h>
+#include <spawn.h>
+#include <stdlib.h>
+#include <unistd.h>
+
+int signaling_spawn(pid_t *pid, const char *path, const posix_spawn_file_actions_t *actions,
+                    const posix_spawnattr_t *attributes, char *const argv[], char *const envp[]) {
+  int failed = posix_spawn(pid, path, actions, attributes, argv, envp);
+  if (!failed) kill(getpid(), atoi(getenv("SIGNAL_AT_SPAWN")));
+  return failed;
+}
+`
+
 func TestTheLauncherLosesNoSignalWhileTheChildStarts(t *testing.T) {
-	launcher := builtLauncher(t)
-	// The first thing the child does is to ask the launcher to stop it.
-	script := `trap 'exit 42' TERM
-kill -TERM $PPID
-i=0; while [ $i -lt 100 ]; do sleep 0.05; i=$((i+1)); done
-exit 1`
-	for range 20 {
-		if got := status(t, exec.Command(launcher, "/bin/sh", "-c", script).Run()); got != 42 {
-			t.Fatalf("status %d, want 42", got)
+	needCommandLineTools(t)
+	dir := t.TempDir()
+	source := filepath.Join(dir, "spawn.c")
+	if err := os.WriteFile(source, []byte(signalingSpawn), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	object, launcher := filepath.Join(dir, "spawn.o"), filepath.Join(dir, "launcher")
+	for _, args := range [][]string{
+		{"-c", "-o", object, source},
+		{"-Dposix_spawn=signaling_spawn", "-o", launcher, "macos/launcher.c", object},
+	} {
+		if out, err := exec.Command("clang", append([]string{"-Wall", "-Wextra", "-Werror"}, args...)...).CombinedOutput(); err != nil {
+			t.Fatalf("clang: %v\n%s", err, out)
+		}
+	}
+	for _, signal := range []syscall.Signal{syscall.SIGTERM, syscall.SIGINT, syscall.SIGHUP} {
+		// A lost signal leaves the child to end by itself, with 0.
+		cmd := exec.Command(launcher, "/bin/sleep", "5")
+		cmd.Env = append(os.Environ(), "SIGNAL_AT_SPAWN="+strconv.Itoa(int(signal)))
+		if got := status(t, cmd.Run()); got != 128+int(signal) {
+			t.Errorf("%v: status %d, want %d", signal, got, 128+int(signal))
 		}
 	}
 }
