@@ -76,7 +76,7 @@ flowchart TD
   class L planned
 ```
 
-Today partition proposes, and a person marks every issue as ready, but for the repair of a red base where a repository has partition release it. [The overview](https://gravionlabs.github.io/partition/overview#how-partition-develops-itself) says who does what, and [what partition has delivered so far](https://gravionlabs.github.io/partition/#partition-builds-itself) has the figures.
+Today partition proposes, and a person marks every issue as ready, but for the repair of a red base where a repository has partition release it. [The overview](https://gravionlabs.github.io/partition/overview#how-partition-develops-itself) says who does what, and [partition builds itself](https://gravionlabs.github.io/partition/#partition-builds-itself) says how to read the figures of an instance with `partition report`.
 
 ## License
 
