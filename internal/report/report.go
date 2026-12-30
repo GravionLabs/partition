@@ -36,7 +36,7 @@ const trackerWrite = "tracker.write"
 // eventTypes are the events a report reads.
 var eventTypes = []string{
 	events.ItemAccepted, events.PullMerged, flow.EventStepChanged, flow.EventMergeDone, flow.EventMergeRefused, mergeRequested,
-	flow.EventPullRead, trackerWrite, events.ItemReverted,
+	flow.EventPullRead, trackerWrite, events.ItemReverted, events.ItemWithdrawn, events.ItemClosed,
 }
 
 // taskTypes are the events of a task and of a release a report reads.
@@ -485,6 +485,9 @@ func build(records store.Records, since, until time.Time, repo string) (Report, 
 	var leads, firstWaits, deliveries []time.Duration
 	mergedConflicts := 0
 	for ref, evs := range itemEvents {
+		if len(itemSessions[ref]) == 0 && onlyTakenBack(evs, since) {
+			continue
+		}
 		item, err := buildItem(ref, evs, itemSessions[ref], records.Jobs[ref], waits, period)
 		if err != nil {
 			return Report{}, err
@@ -573,6 +576,22 @@ func asOf(s store.SessionRecord, until time.Time) store.SessionRecord {
 	return s
 }
 
+// onlyTakenBack says that all an item did since a time was to be withdrawn or
+// closed, as the issue of a merged item is: that alone is no activity.
+func onlyTakenBack(evs []store.Event, since time.Time) bool {
+	found := false
+	for _, ev := range evs {
+		if ev.Time.Before(since) {
+			continue
+		}
+		if ev.Type != events.ItemWithdrawn && ev.Type != events.ItemClosed {
+			return false
+		}
+		found = true
+	}
+	return found
+}
+
 // buildItem follows the steps of an item through its events, in order.
 func buildItem(ref store.ItemRef, evs []store.Event, sessions []store.SessionRecord,
 	jobs []store.JobRecord, waits waitLog, period span) (Item, error) {
@@ -587,7 +606,9 @@ func buildItem(ref store.ItemRef, evs []store.Event, sessions []store.SessionRec
 			since = nil
 		}
 	}
-	mergeDone, reverted := false, false
+	// withdrawn says that the acceptance no longer stands for an item that was
+	// not merged, so that the next one starts its time anew.
+	mergeDone, reverted, withdrawn := false, false, false
 	for _, ev := range evs {
 		at := ev.Time.UTC()
 		in := !at.Before(period.from)
@@ -612,7 +633,14 @@ func buildItem(ref store.ItemRef, evs []store.Event, sessions []store.SessionRec
 			item.Step, item.inPeriod, mergeDone, reverted = flow.StepNew, false, false, true
 			item.requestedAt, item.byTrain = nil, false
 			item.takenBack = item.takenBack || in
+		case events.ItemWithdrawn, events.ItemClosed:
+			withdrawn = withdrawn || item.Step != flow.StepMerged
 		case events.ItemAccepted:
+			if withdrawn && item.Step != flow.StepMerged {
+				stop(at)
+				item.AcceptedAt, item.requestedAt, item.byTrain = nil, nil, false
+			}
+			withdrawn = false
 			if reverted {
 				item.AcceptedAt, item.MergedAt, reverted = nil, nil, false
 			}
