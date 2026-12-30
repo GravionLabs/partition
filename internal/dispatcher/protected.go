@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	"github.com/GravionLabs/partition/internal/events"
+	"github.com/GravionLabs/partition/internal/flow"
 )
 
 // ownRepo is the repository the list of the binary is that of.
@@ -64,8 +65,8 @@ func dependencyFile(name string) bool {
 // maxProtectedNamed is how many paths a reason names.
 const maxProtectedNamed = 10
 
-// neverMergedPaths are those no Touches: line lets the dispatcher merge a
-// change of: the workflow files, the ADRs that decide the
+// neverMergedPaths are those of this repository no Touches: line lets the
+// dispatcher merge a change of: the workflow files, the ADRs that decide the
 // list of protected paths, that list and the gate.
 var neverMergedPaths = []string{".github/workflows/", "docs/adr/", "internal/dispatcher/protected.go", "scripts/verify.sh"}
 
@@ -111,21 +112,85 @@ func protectedChanges(number int, files []string, own bool) string {
 	if len(files) == 0 {
 		return ""
 	}
-	var found []string
-	for _, f := range files {
-		found = append(found, events.Code(f))
-	}
-	more := ""
-	if n := len(found) - maxProtectedNamed; n > 0 {
-		found, more = found[:maxProtectedNamed], fmt.Sprintf(" and %d more", n)
-	}
 	never := ""
 	if own {
 		never = ", or the dispatcher never merges them"
 	}
-	return fmt.Sprintf("pull request #%d changes protected paths a person has to merge: %s%s; "+
+	return fmt.Sprintf("pull request #%d changes protected paths a person has to merge: %s; "+
 		"the `Touches:` line of the accepted text does not cover them%s",
-		number, strings.Join(found, ", "), more, never)
+		number, namedPaths(files), never)
+}
+
+// namedPaths names the first of the paths for a reason.
+func namedPaths(files []string) string {
+	more := ""
+	if n := len(files) - maxProtectedNamed; n > 0 {
+		files, more = files[:maxProtectedNamed], fmt.Sprintf(" and %d more", n)
+	}
+	named := make([]string, len(files))
+	for i, f := range files {
+		named[i] = events.Code(f)
+	}
+	return strings.Join(named, ", ") + more
+}
+
+// ReleasedWorkflows returns the workflow files the paths of a Touches: line
+// release, so that the dispatcher may merge a change of them once a person
+// marked the text as ready: a file by its name, and every one by that of the
+// folder .github/workflows/. A wider name, such as .github/, and a pattern
+// release none, and neither does any line in the repository of partition.
+func ReleasedWorkflows(repo string, touches []string) []string {
+	if strings.EqualFold(repo, ownRepo) {
+		return nil
+	}
+	var released []string
+	for _, t := range touches {
+		name := path.Clean(t)
+		if name+"/" == workflowFolder {
+			name = workflowFolder
+		}
+		if strings.HasPrefix(name, workflowFolder) && !strings.Contains(name, "*") && !slices.Contains(released, name) {
+			released = append(released, name)
+		}
+	}
+	return released
+}
+
+// unreleasedWorkflows are those of the changed workflow files the accepted text
+// does not release for a merge by the dispatcher; all of them when no person
+// released that text. The name outside of .github/workflows/ of a file that is
+// renamed into or out of it has to be covered as a protected path is.
+func unreleasedWorkflows(repo string, files []string, accepted *flow.ProtectedMerge) []string {
+	if accepted == nil || !accepted.Released {
+		return files
+	}
+	released := ReleasedWorkflows(repo, accepted.Touches)
+	var left []string
+	for _, f := range files {
+		ok := slices.Contains(released, f) || slices.Contains(released, workflowFolder)
+		if !strings.HasPrefix(f, workflowFolder) {
+			ok = covered(accepted.Touches, f)
+		}
+		if !ok {
+			left = append(left, f)
+		}
+	}
+	return left
+}
+
+// workflowChanges says why a person has to merge a pull request that changes
+// these files, which the accepted text does not release, and is empty when there
+// is none.
+func workflowChanges(repo string, number int, files []string) string {
+	if len(files) == 0 {
+		return ""
+	}
+	way := "the `Touches:` line of a text a person marks as ready can release them, by the name of each or as " + events.Code(workflowFolder)
+	if strings.EqualFold(repo, ownRepo) {
+		way = "the dispatcher never merges them in the repository of partition"
+	}
+	return fmt.Sprintf("pull request #%d changes %s; workflows run with the secrets of the repository, so a person has to merge it; %s",
+		number, namedPaths(files), way)
 }
 
 // protectedPath reports whether no session changes a file of this repository

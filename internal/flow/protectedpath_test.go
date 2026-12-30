@@ -61,3 +61,37 @@ func TestAnAcceptanceFromStepClosedBringsItsOwnPaths(t *testing.T) {
 		t.Errorf("after the acceptance from closed: %+v", d)
 	}
 }
+
+// Only the text a person released lets its line release workflow files.
+func TestTheMergeSaysWhetherAPersonReleasedTheText(t *testing.T) {
+	for payload, want := range map[string]bool{
+		`{"paths":["a"],"released_by":"owner","released_by_kind":"github"}`: true,
+		`{"paths":["a"],"released_by":"bert","released_by_kind":"user"}`:    true,
+		`{"paths":["a"],"released_by":"partition"}`:                         false,
+		`{"paths":["a"],"released_by":"x","released_by_kind":"other"}`:      false,
+		`{"paths":["a"]}`: false,
+	} {
+		r, _ := newRunOf(t, flow.Default{}, flow.DefaultPolicy("owner", "main"))
+		r.item.Step, r.item.State = flow.StepNew, nil
+		r.event(flow.EventItemAccepted, payload)
+		if p := r.touchesOfTheMerge(); p == nil || p.Released != want {
+			t.Errorf("%s: the merge carries %+v, want released %v", payload, p, want)
+		}
+	}
+}
+
+// A person's release does not outlive its text.
+func TestANewAcceptanceBringsItsOwnRelease(t *testing.T) {
+	r, _ := newRunOf(t, flow.Default{}, flow.DefaultPolicy("owner", "main"))
+	r.item.Step, r.item.State = flow.StepNew, nil
+	r.event(flow.EventItemAccepted, `{"paths":["a"],"released_by":"owner","released_by_kind":"github"}`)
+	r.implemented()
+	r.item.Step = flow.StepClosed
+	r.event(flow.EventItemAccepted, `{"paths":["a"],"released_by":"partition"}`)
+	r.reviewed()
+	d := r.result(approves(commitA))
+	i := slices.IndexFunc(d.Actions, func(a flow.Action) bool { return a.Kind == flow.ActionMerge })
+	if i < 0 || d.Actions[i].Protected == nil || d.Actions[i].Protected.Released {
+		t.Errorf("after the acceptance from closed: %+v", d)
+	}
+}

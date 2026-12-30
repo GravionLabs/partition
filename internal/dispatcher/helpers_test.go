@@ -93,7 +93,12 @@ type env struct {
 
 func newEnv(t *testing.T, opts Options) *env {
 	t.Helper()
-	url := storetest.NewMigratedDatabase(t, store.Migrate)
+	return envOn(t, storetest.NewMigratedDatabase(t, store.Migrate), opts)
+}
+
+// envOn is newEnv on the migrated database at url.
+func envOn(t *testing.T, url string, opts Options) *env {
+	t.Helper()
 	ctx := context.Background()
 	pool, err := store.Connect(ctx, url)
 	if err != nil {

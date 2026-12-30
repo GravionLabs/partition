@@ -131,6 +131,7 @@ func (d *loader) load(ctx context.Context) error {
 		func() error { return d.blockedIssues(ctx) },
 		func() error { return d.intake(ctx) },
 		func() error { return d.releases(ctx) },
+		func() error { return d.idleYesterday(ctx) },
 		func() error { return d.redBase(ctx) },
 		func() error { return d.updates(ctx, comet) },
 	} {
@@ -678,6 +679,22 @@ func (d *loader) openIssues(ctx context.Context) error {
 		}
 	}
 	return nil
+}
+
+// idleYesterday leaves an idle time of an hour that ended two hours before the
+// day of the person began, so that the course of yesterday shows one. Nothing
+// of the demo runs then.
+func (d *loader) idleYesterday(ctx context.Context) error {
+	midnight := max(d.opts.SinceMidnight, 0)
+	d.ago(midnight + 3*time.Hour)
+	since := d.clock
+	// The dispatcher records an idle time a quarter of an hour after it began.
+	d.pass(15 * time.Minute)
+	if err := d.store.StartIdle(ctx, store.Idle{Since: since, Repo: Shop, Number: 110}); err != nil {
+		return err
+	}
+	d.ago(midnight + 2*time.Hour)
+	return d.store.EndIdle(ctx, since)
 }
 
 // redBase makes the base of one repository red, so that the demo shows it. It

@@ -41,7 +41,7 @@ const (
 // The repositories of the demo; its configuration lists both.
 const (
 	Shop   = "acme/shop"
-	Mobile = "acme/mobile"
+	Mobile = "acme/field-service-mobile-app"
 )
 
 // The source and types of the events that only the demo writes; eventLoaded

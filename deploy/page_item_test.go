@@ -9,15 +9,15 @@ const flowData = `(!matchMedia('(min-width: 48rem)').matches || document.querySe
 func init() {
 	addPage(demoPage{
 		pictures: []pagePicture{
-			{"item-handed-over", "/items/acme/mobile/44", itemData + ` && document.querySelector('app-item .needs') !== null`},
-			{"item-flow", "/items/acme/mobile/44", itemData + " && " + flowData},
+			{"item-handed-over", "/items/acme/field-service-mobile-app/44", itemData + ` && document.querySelector('app-item .needs') !== null`},
+			{"item-flow", "/items/acme/field-service-mobile-app/44", itemData + " && " + flowData},
 			{"item-merged-by-person", "/items/acme/shop/103",
 				itemData + ` && document.querySelector('app-item').textContent.includes('A person merged it after the handover.')`},
 		},
 		check: func(d demoBrowser) {
 			d.open("/items/acme/shop/103", "an item a person merged",
 				`document.querySelector('app-item').textContent.includes('A person merged it after the handover.')`)
-			d.open("/items/acme/mobile/41", "the page of an item", `document.querySelectorAll('app-item [data-entry]').length > 3`)
+			d.open("/items/acme/field-service-mobile-app/41", "the page of an item", `document.querySelectorAll('app-item [data-entry]').length > 3`)
 		},
 	})
 }

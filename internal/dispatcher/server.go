@@ -308,9 +308,7 @@ func (s *Server) mountRead() {
 	s.mux.HandleFunc("GET "+protocol.PathState, s.state)
 	s.mux.HandleFunc("GET "+protocol.PathFindings, s.findings)
 	s.mux.HandleFunc("GET "+protocol.PathItemEvents, s.itemEvents)
-	s.mux.HandleFunc("GET "+protocol.PathTotals, s.totals)
-	s.mux.HandleFunc("GET "+protocol.PathTrends, s.trends)
-	s.mux.HandleFunc("GET "+protocol.PathReport, s.periodReport)
+	s.periodRoutes()
 	s.mux.HandleFunc("GET "+protocol.PathFlows, s.flowRead)
 	s.mux.HandleFunc("GET "+protocol.PathIntake, s.intake)
 	s.mux.HandleFunc("GET "+protocol.PathOpenIssues, s.openIssues)
@@ -702,13 +700,13 @@ func leaseRef(l protocol.Lease) (store.LeaseRef, bool) {
 }
 
 // leaseJob looks up the job of a lease of the worker for the log line and
-// returns it; a lease that is not the worker's gives none.
+// returns it; a lease that is not the worker's, or has another token, gives none.
 func (s *Server) leaseJob(r *http.Request, id store.Identity, ref store.LeaseRef) (store.LeaseInfo, bool) {
 	rec := recordOf(r.Context())
 	if ref.LeaseID > 0 {
 		rec.set(func(r *record) { r.lease = leasePrefix + strconv.FormatInt(ref.LeaseID, 10) })
 	}
-	info, err := s.store.Lease(r.Context(), id.WorkerID, ref.LeaseID)
+	info, err := s.store.Lease(r.Context(), id.WorkerID, ref)
 	if err != nil {
 		if !errors.Is(err, store.ErrLeaseLost) {
 			rec.context(s.log).Warn("lease lookup failed", "error", err)

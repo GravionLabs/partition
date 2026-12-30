@@ -12,9 +12,15 @@ import { waitReason } from './wait-reason';
 
 export type WorkState = 'running' | 'needs_you' | 'paused' | 'waiting';
 
+/**
+ * The tag of what a session works on now, on every page (docs/STYLEGUIDE.md, "Work"). Its icon is
+ * the one sign of that: a turning circle, which stands still with reduced motion.
+ */
+export const runningTag = { severity: 'info', icon: 'pi pi-spinner pi-spin', value: 'Running' } as const;
+
 /** The tag of each state of a card, of the table "Work" in docs/STYLEGUIDE.md. */
 export const workTags = {
-  running: { severity: 'info', icon: 'pi pi-play', value: 'Running' },
+  running: runningTag,
   needs_you: { severity: 'warn', icon: 'pi pi-user', value: 'Needs you' },
   paused: { severity: 'warn', icon: 'pi pi-pause', value: 'Paused' },
   waiting: { severity: 'secondary', icon: 'pi pi-clock', value: 'Waiting' },

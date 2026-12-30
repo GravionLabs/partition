@@ -18,7 +18,12 @@ type stubHost struct {
 	mergeErr error
 	read     int
 	merged   []string
-	// person and personErr answer NeedsPerson, asked counts its calls.
+	// workflows, person and personErr answer WorkflowFiles, asked counts its
+	// calls; noWorkflows and noWorkflowsErr answer MayMergeWorkflows.
+	workflows      []string
+	noWorkflows    string
+	noWorkflowsErr error
+
 	person    string
 	personErr error
 	asked     int
@@ -50,9 +55,17 @@ func (h *stubHost) PullFiles(context.Context, string, int, events.PullState) ([]
 	return h.files, h.gone, h.filesCut, h.filesErr
 }
 
-func (h *stubHost) NeedsPerson(context.Context, string, int, events.PullState) (string, error) {
+func (h *stubHost) WorkflowFiles(context.Context, string, int, events.PullState) ([]string, string, error) {
 	h.asked++
-	return h.person, h.personErr
+	return h.workflows, h.person, h.personErr
+}
+
+func (h *stubHost) MayMergeWorkflows(context.Context, string) (string, error) {
+	return h.noWorkflows, h.noWorkflowsErr
+}
+
+func (h *stubHost) MergeWorkflows(ctx context.Context, repo string, number int, head, method string) (string, error) {
+	return h.Merge(ctx, repo, number, head, method+" with workflows")
 }
 
 func (h *stubHost) SyncNeedsPerson(context.Context, string, int, events.PullState, flow.SyncMerge) (string, string, error) {

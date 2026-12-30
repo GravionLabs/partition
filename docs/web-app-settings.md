@@ -142,10 +142,10 @@ It answers **What happens to an item?**
 
 **Flows** in the navigation (`/flows`) lists the [flows](flow.md) the dispatcher has, from [`GET /v1/flows`](read.md#flows-and-routes), in three groups: the flows that deliver issues, the task flows and the flow of a release, each with what it is for. A dispatcher that is newer than the app may have a flow the app has no description of; it is listed under **Other flows**.
 
-A flow opens at `/flows/<name>` in its latest version; `/flows/<name>/<version>` is one version, and both addresses can be linked to. **Version** chooses another. The page shows:
+A flow opens at `/flows/<name>` in its latest version; `/flows/<name>/<version>` is one version, and both addresses can be linked to. **Version** chooses another. What the flow is for stands beside its name, and below it where there is no room. The page shows:
 
-- the diagram of the version: the steps of the normal way and every other step with a session, with their ways; **Draw all disturbances** adds every other step and way. Each step shows its [kind](STYLEGUIDE.md#kind-of-a-step) by color, icon and word, with `start` and `end` as pills. The main way, of `default` from `new` over `implement`, `review` and `merge` to `merged`, is straight and stronger, ways back are dashed, all others are thin. Lines run at right angles over a grid of dots. The page shows no item: no step has a state, and nothing moves. The diagram fills what the header and the controls leave of the window, and the page does not scroll; buttons in the diagram zoom in, zoom out and fit it; in a low window it keeps a height of 20rem, and the page scrolls;
-- a panel on its right, which scrolls by itself. **Hide panel** closes it and **Show panel** opens it, and the diagram is fitted to the new width. In a window narrower than 640 px it stands below the diagram, and the page scrolls.
+- the diagram of the version: the steps of the normal way and every other step with a session, with their ways; **Draw all disturbances** adds every other step and way. **Version**, **Draw all disturbances** and **Show items** are at the top left within the frame of the diagram. Each step shows its [kind](STYLEGUIDE.md#kind-of-a-step) by color, icon and word, with `start` and `end` as pills. The main way, of `default` from `new` over `implement`, `review` and `merge` to `merged`, is straight and stronger, ways back are dashed, all others are thin. Lines run at right angles over a grid of dots. Of a flow that delivers issues the diagram also shows [where the items are](#the-items-on-a-flow). The diagram fills what the header leaves of the window, and the page does not scroll; buttons at its top right zoom in, zoom out and fit it; in a low window its frame keeps a height of 20rem, and the page scrolls;
+- a panel on its right, in a frame as the diagram has, which scrolls by itself. The button at its top right, named **Hide panel** or **Show panel**, folds it to a narrow strip at the right edge and opens it again, and the diagram is fitted to the new width. In a window narrower than 640 px the panel stands below the diagram, its button folds it there, and the page scrolls.
 
 The panel has three lists:
 
@@ -157,7 +157,17 @@ A step of the diagram (click, Enter or space) or a row of **Steps** opens the pr
 
 The diagram marks what is open in the panel, however it was opened: a step by a second border, a line by a thicker stroke. The way from every step may be drawn as several lines; they are then thicker and labeled **chosen**, also for a screen reader. What the diagram does not draw, such as a disturbance while **Draw all disturbances** is off, is open in the panel and nothing is marked.
 
-What is open is in the address, `?step=<name>` or `?from=<name>&to=<name>` (`from=*` is the way from every step), so a link opens it and the back button of the browser goes back. It stays when you choose another version; a step or transition the version does not have shows the lists. A version that does not exist has no diagram, and the routes stand below the message.
+What is open is in the address, `?step=<name>` or `?from=<name>&to=<name>` (`from=*` is the way from every step), so a link opens it and the back button of the browser goes back. It stays when you choose another version; a step or transition the version does not have shows the lists. A version that does not exist has no diagram: **Version** stands above the message, and the routes below it.
+
+### The items on a flow
+
+The page of a flow that delivers issues shows how many open items are in each step, while **Show items** is on, as it is at first. Off is `?items=off` in the address, so a link keeps it. A task flow and the flow of a release have neither the numbers nor the switch: their sessions belong to tasks and releases, which are no items.
+
+- A step where an item runs has the [frame of the running step](STYLEGUIDE.md#work), the turning circle and the number, such as **3 running**. Below the name the other items of the step are counted as on the [board](web-app-control-room.md#the-board), such as **1 needs you** and **2 waiting**. A step without an item has neither. Running and waiting are those of the board, also for an item its merge train works on.
+- Only the open items that follow the shown flow in the shown version count; merged, closed and inactive ones do not. Above the diagram the page says how many follow another version, with a link to it, and how many are in steps that are not drawn, such as a disturbance while **Draw all disturbances** is off.
+- **Repository** narrows the items, as on the other pages.
+- The panel of a chosen step lists its open items with number, title and a link to the item. A chosen step has a second border, a running one the frame; a step can have both.
+- The numbers follow the state without a reload, and zoom and position stay. A screen reader hears them with the name of the step. You see the items the dispatcher gives you.
 
 The pages show only. Flows are changed in [`partition.yaml`](configuration.md), and the pages say so and link to its documentation.
 
@@ -165,6 +175,6 @@ The pages show only. Flows are changed in [`partition.yaml`](configuration.md), 
 
 The same list [in the dark theme](https://gravionlabs.github.io/partition/pictures/flow-list-dark.png), and at 400 px [light](https://gravionlabs.github.io/partition/pictures/flow-list-narrow-light.png) and [dark](https://gravionlabs.github.io/partition/pictures/flow-list-narrow-dark.png).
 
-![The flow default of the demo: its diagram, and on its right the panel with the lists of steps, transitions and routes.](https://gravionlabs.github.io/partition/pictures/flows-light.png)
+![The flow default of the demo: its diagram with the numbers of the items on its steps, and on its right the panel with the lists of steps, transitions and routes.](https://gravionlabs.github.io/partition/pictures/flows-light.png)
 
 The same flow [in the dark theme](https://gravionlabs.github.io/partition/pictures/flows-dark.png), and at 400 px [light](https://gravionlabs.github.io/partition/pictures/flows-narrow-light.png) and [dark](https://gravionlabs.github.io/partition/pictures/flows-narrow-dark.png).

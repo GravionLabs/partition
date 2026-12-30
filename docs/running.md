@@ -13,7 +13,7 @@ For the short way to a first merged issue on one machine, follow the [quick star
 
 Only with `github.reader: pinax` ([configuration.md](configuration.md)), `server` also needs `pinax` 0.13.0 or newer on the `PATH` of the dispatcher; [pinax](https://github.com/GravionLabs/pinax) keeps a local read copy of GitHub issues ([releases](https://github.com/GravionLabs/pinax/releases); check with `pinax --version`). Without it the reader logs a warning and reads with REST.
 
-Install the binary once on each machine, [from a release](#install-from-a-release) or built from the repository (Go 1.26.12 or newer, which an older Go downloads; a binary built without the web app says on its start page that the app is missing):
+Install the binary once on each machine, [from a release](#install-from-a-release) or built from the repository (Go 1.27.5 or newer, which an older Go downloads; a binary built without the web app says on its start page that the app is missing):
 
 ```sh
 go build -o partition ./cmd/partition
@@ -84,7 +84,6 @@ This is the one place that names what partition does not do yet, with the issue 
 | A second coding agent | sessions run with Claude Code only | [#536](https://github.com/GravionLabs/partition/issues/536) |
 | Checks of a change beside its review and the checks of the repository | a second session and those checks verify a change; a person can start an [`acceptance` task](tasks.md#try-out-the-merged-result) that tries the merged result | [#527](https://github.com/GravionLabs/partition/issues/527) |
 | A check of a waiting issue against the code before it starts | its session finds out while it works | [#247](https://github.com/GravionLabs/partition/issues/247) |
-| The worker as a service on macOS | on `laptop` you start it in a terminal | [#360](https://github.com/GravionLabs/partition/issues/360) |
 | Binaries signed and notarized for the operating system | a release has a SHA-256 file for each archive and an [attestation](updating.md#the-signature-of-a-release) that `partition update` checks; macOS knows neither | none |
 | Use by a second person in operation | one user so far; a second one is shown in tests | [#469](https://github.com/GravionLabs/partition/issues/469), [#544](https://github.com/GravionLabs/partition/issues/544) |
 
@@ -310,6 +309,7 @@ It reads and changes nothing, and lists each line with `yes`, `no` or `unknown`;
 | Advice | |
 | :-- | :-- |
 | the accept label and the labels partition writes exist | those of the switched-on features, and `partition:proposal` always, since learn tasks write it; the old name of a label counts while its [changeover](configuration.md#the-old-names-of-the-labels) has not ended |
+| the app has the permission Workflows: write | without it a person merges each pull request that changes a [workflow file](github-app.md#workflow-files), also one the issue names; no line for the repository of partition |
 | the head of the base has a check run or commit status | a pull request without any check is never merged ([gates](flow.md#gates)) |
 | the base branch is not deleted on merge | `yes` when the base is the default branch or the repository does not delete head branches on merge (`delete_branch_on_merge`), `unknown` when GitHub does not name the setting, as to an app without Contents: write |
 | the app may write commit statuses | only for partition's own repository with `merge: train`; without it the whole gate runs on each pull request before it gets on a train ([the two steps](gate.md#the-two-steps)) |
@@ -352,6 +352,8 @@ If the worker logs `register failed, tried again` with `connect: no route to hos
 
 1. Allow that app in System Settings → Privacy & Security → Local Network, then start the worker again.
 2. If it stays blocked, start the worker from Apple's Terminal.app, which needs no such permission.
+
+A service has no terminal to take the permission from: launchd has to start the worker [through the app of `deploy/macos/`](services.md#run-a-worker-as-a-service-on-macos), which macOS asks for.
 
 The permission can be on and the connection still be blocked; then step 2 helps.
 

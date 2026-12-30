@@ -79,10 +79,16 @@ const promptVersionsReady = promptReady + ` && (document.querySelector('app-prom
 	(document.querySelector('app-prompts [role="tab"][aria-selected="false"]:last-of-type')?.click(),
 	document.querySelector('app-prompt-versions details:not([open]) summary')?.click(), false))`
 
+const roomReady = `document.querySelectorAll('app-rows a:not(.poimen)').length > 0 && document.querySelector('app-today dl') !== null
+	&& document.querySelector('app-activity-grid .frame:not(.reading)') !== null`
+
 // demoPages are every route of the app, and the views of one that a person
 // opens by its address.
 var demoPages = []demoPage{
-	{"", "/", `document.querySelectorAll('app-rows a:not(.poimen)').length > 0 && document.querySelector('app-today dl') !== null`, false},
+	{"", "/", roomReady, false},
+	// The time grid with its repositories; the browser keeps the choice.
+	{"", "/", roomReady + ` && (document.querySelectorAll('app-activity-grid [role="grid"]').length === 2 ||
+		(document.querySelector('app-activity-grid button[aria-expanded="false"]')?.click(), false))`, false},
 	{"first-steps", "/first-steps", `document.querySelectorAll('app-checklist li').length === 6 && document.querySelector('app-checklist [data-mark="reading"]') === null`, false},
 	{"board", "/board", `document.querySelectorAll('app-board a').length > 0`, false},
 	{"board", "/board?group=repo", `document.querySelectorAll('app-board a').length > 0`, false},
@@ -97,9 +103,10 @@ var demoPages = []demoPage{
 	{"releases", "/releases", `document.querySelector('app-releases-page .command') !== null`, false},
 	{"releases/all", "/releases/all", `document.querySelectorAll('app-all-releases-page [data-release]').length >= 4`, false},
 	{"flows", "/flows", `document.querySelector('app-flows-page a') !== null`, false},
-	{"flowPage", "/flows/default", `document.querySelector('app-flow-page hx-flow [data-node-id]') !== null`, false},
+	{"flowPage", "/flows/default", `document.querySelector('app-flow-page hx-flow [data-node-id] .running') !== null`, false},
 	{"flowPage", "/flows/default/19", `document.querySelector('app-flow-page hx-flow [data-node-id]') !== null`, false},
-	// The properties of a step and of a transition, in the panel.
+	// The properties of a step, one of them with its items, and of a transition, in the panel.
+	{"flowPage", "/flows/default?step=implement", `document.querySelector('app-flow-page [data-part="items"] a') !== null`, false},
 	{"flowPage", "/flows/default?step=review", `document.querySelector('app-flow-page [data-part="step"] [data-part="out"] a') !== null`, false},
 	{"flowPage", "/flows/default?from=*&to=handover", `document.querySelector('app-flow-page [data-part="transition"]') !== null`, false},
 	{"flowPage", "/flows/default?from=new&to=implement", `document.querySelector('app-flow-page [data-part="transition"]') !== null
@@ -134,10 +141,10 @@ var demoPages = []demoPage{
 	{"settingsPages", "/settings/prompts/" + demoPrompt, promptVersionsReady, false},
 	{"settingsPages", "/settings/flows", `document.querySelector('app-limits-page form hx-input-number') !== null`, false},
 	{"settingsPages", "/settings/tasks", `document.querySelector('app-limits-page form hx-input-number') !== null`, false},
-	{"items/:owner/:name/:number", "/items/acme/mobile/44", itemReady + ` && document.querySelector('app-item .needs') !== null`, false},
+	{"items/:owner/:name/:number", "/items/acme/field-service-mobile-app/44", itemReady + ` && document.querySelector('app-item .needs') !== null`, false},
 	{"items/:owner/:name/:number", "/items/acme/shop/103", itemReady, false},
 	// The diagram is behind a tab, which is opened as soon as it is there.
-	{"items/:owner/:name/:number", "/items/acme/mobile/44", itemReady + ` && (document.querySelector('app-item hx-flow [data-node-id="handover"]') !== null ||
+	{"items/:owner/:name/:number", "/items/acme/field-service-mobile-app/44", itemReady + ` && (document.querySelector('app-item hx-flow [data-node-id="handover"]') !== null ||
 		(document.querySelector('app-item [role="tab"][aria-selected="false"]')?.click(), false))`, true},
 }
 
@@ -442,6 +449,36 @@ func TestLinksInTheTablesOfTheDashboardAreUnderlined(t *testing.T) {
 	}
 }
 
+// uncovered is true where no control of the diagram of a flow covers a step:
+// neither the switches nor the buttons for zoom and fit.
+const uncovered = `(() => {
+	const steps = [...document.querySelectorAll('app-flow-page hx-flow [data-node-id]')];
+	const controls = [...document.querySelectorAll('app-flow-controls :is(label, hx-select), app-flow-page .hx-flow-tools button')];
+	return steps.length > 0 && controls.length >= 6 && controls.every((c) => {
+		const a = c.getBoundingClientRect();
+		return steps.every((n) => {
+			const b = n.getBoundingClientRect();
+			return a.right <= b.left || a.left >= b.right || a.bottom <= b.top || a.top >= b.bottom;
+		});
+	});
+})()`
+
+// uncoveredAlways checks uncovered as the page was opened, after Fit, and both
+// again with every disturbance drawn.
+func (b *demoBrowser) uncoveredAlways(at string) {
+	for _, drawn := range []string{"the normal way", "all disturbances"} {
+		if drawn == "all disturbances" {
+			b.Eval(`window.steps = document.querySelectorAll('app-flow-page hx-flow [data-node-id]').length;
+				document.querySelector('app-flow-controls input[role="switch"]').click()`)
+			b.Until(at+": the disturbances drawn",
+				`document.querySelectorAll('app-flow-page hx-flow [data-node-id]').length > window.steps`, 5*time.Second)
+		}
+		b.Until(at+": no control covers a step of "+drawn, uncovered, 5*time.Second)
+		b.Eval(`document.querySelector('app-flow-page .hx-flow-tools button[aria-label="Fit"]').click()`)
+		b.Until(at+": no control covers a step after Fit of "+drawn, uncovered, 5*time.Second)
+	}
+}
+
 // The graph of a flow takes what the header and the controls leave of the
 // window, and the panel on its right scrolls by itself. Narrower than 640 px the
 // panel stands below the graph, and the page scrolls.
@@ -470,19 +507,47 @@ func TestTheGraphOfAFlowFillsThePage(t *testing.T) {
 	b.Until("the graph to the end of the window", `window.filled()`, 5*time.Second)
 	b.Expect("the panel is on the right", `window.box('#flow-panel').left >= window.box('app-flow-page .graph').right
 		&& window.box('#flow-panel').height <= window.box('app-flow-page .graph').height + 1`)
+	b.Expect("the panel has the frame of the diagram", `(() => {
+		const [graph, side] = ['.graph', '.side'].map((s) => document.querySelector('app-flow-page ' + s));
+		const [a, c] = [graph, side].map((n) => n.getBoundingClientRect());
+		const frame = (n) => ['borderTopWidth', 'borderRightWidth', 'borderBottomWidth', 'borderLeftWidth',
+			'borderTopStyle', 'borderTopColor', 'borderTopLeftRadius', 'borderBottomRightRadius']
+			.map((p) => getComputedStyle(n)[p]).join();
+		return frame(graph) === frame(side) && parseFloat(getComputedStyle(side).borderTopWidth) >= 1
+			&& Math.abs(a.top - c.top) < 1 && Math.abs(a.bottom - c.bottom) < 1;
+	})()`)
+	b.Expect("the controls are at the top left of the diagram, the zoom at its top right", `(() => {
+		const graph = window.box('app-flow-page .graph');
+		const controls = window.box('app-flow-controls');
+		const tools = window.box('app-flow-page .hx-flow-tools');
+		return controls.top - graph.top < 2 && controls.left - graph.left < 2
+			&& graph.right - tools.right < 12 && tools.top >= controls.bottom - 1 && tools.top - controls.bottom < 12;
+	})()`)
+	// The button is at the top right of the panel, also when the panel is scrolled.
+	b.Eval(`window.atTheTopRight = () => {
+		const side = window.box('app-flow-page .side');
+		const button = window.box('[aria-controls="flow-panel"]');
+		return side.right - button.right < 12 && button.top - side.top < 12;
+	}`)
+	b.Expect("the button is at the top right of the panel", `window.atTheTopRight()`)
 	b.Expect("the panel scrolls by itself", `(() => {
 		const panel = document.querySelector('#flow-panel');
 		panel.scrollTop = 1e6;
 		return panel.scrollTop > 0 && window.main().scrollTop === 0;
 	})()`)
+	b.Expect("the button stays in reach", `window.atTheTopRight()`)
 	b.Screenshot("flow-page.png")
 
 	// Without the panel the graph has the width, and is fitted to it.
 	b.Eval(`window.before = window.box('app-flow-page .graph').width;
 		document.querySelector('[aria-controls="flow-panel"]').click()`)
 	b.Until("the wider graph", `window.box('app-flow-page .graph').width > window.before + 200 && window.filled() && window.fitted()`, 5*time.Second)
+	b.Expect("a narrow strip is left of the panel", `window.box('app-flow-page .side').width <= 64 && window.atTheTopRight()
+		&& Math.abs(window.box('app-flow-page .side').right - window.box('app-flow-page .body').right) < 1`)
+	b.Screenshot("flow-page-folded.png")
 	b.Eval(`document.querySelector('[aria-controls="flow-panel"]').click()`)
 	b.Until("the graph fitted beside the panel", `window.box('app-flow-page .graph').width === window.before && window.fitted()`, 5*time.Second)
+	b.uncoveredAlways("wide")
 
 	for _, width := range []int{639, 400} {
 		b.viewport(width)
@@ -491,7 +556,8 @@ func TestTheGraphOfAFlowFillsThePage(t *testing.T) {
 		b.Until(fmt.Sprintf("the panel below the graph at %d px", width), `(() => {
 			const main = document.querySelector('.layout-main');
 			const panel = document.querySelector('#flow-panel');
-			return window.box('#flow-panel').top >= window.box('app-flow-page .graph').bottom
+			return window.box('app-flow-page .side').top >= window.box('app-flow-page .graph').bottom
+				&& parseFloat(getComputedStyle(document.querySelector('app-flow-page .side')).borderLeftWidth) >= 1
 				&& window.box('app-flow-page .graph').height >= 320
 				&& panel.scrollHeight <= panel.clientHeight + 1
 				&& Math.max(main.scrollHeight - main.clientHeight, document.documentElement.scrollHeight - innerHeight) > 100
@@ -499,6 +565,13 @@ func TestTheGraphOfAFlowFillsThePage(t *testing.T) {
 				&& [...document.querySelectorAll('app-flow-panel *')].every((n) => n.getBoundingClientRect().right <= innerWidth + 0.5);
 		})()`, 5*time.Second)
 		b.Screenshot(fmt.Sprintf("flow-page-%d.png", width))
+		b.Eval(`document.querySelector('[aria-controls="flow-panel"]').click()`)
+		b.Until(fmt.Sprintf("the panel folded below the graph at %d px", width), `document.querySelector('#flow-panel').hidden
+			&& window.box('app-flow-page .side').top >= window.box('app-flow-page .graph').bottom
+			&& window.box('app-flow-page .side').height <= 64
+			&& document.documentElement.scrollWidth <= innerWidth`, 5*time.Second)
+		b.Screenshot(fmt.Sprintf("flow-page-%d-folded.png", width))
+		b.uncoveredAlways(fmt.Sprintf("at %d px", width))
 	}
 }
 
@@ -732,7 +805,11 @@ const keyboard = `(() => {
 		},
 		result() {
 			// What is in an item of a tree is reached with its item.
-			const missed = wanted.filter((n) => !reached.has(n) &&
+			// The time grid is reached by one column, from which the arrows move:
+			// TestTheControlRoomInABrowser moves in it.
+			const inGrid = (n) => n.matches('app-activity-grid [role=gridcell]') &&
+				[...reached].some((r) => n.closest('[role=grid]').contains(r));
+			const missed = wanted.filter((n) => !reached.has(n) && !inGrid(n) &&
 				!reached.has(n.closest('[role=treeitem]')));
 			return JSON.stringify({ controls: wanted.length, missed: missed.map(name), invisible });
 		},
@@ -867,6 +944,31 @@ func TestMotionIsReducedWhenTheBrowserAsks(t *testing.T) {
 	}
 }
 
+// runningSign is the circle of the first row under Running of the control room:
+// whether it turns, and what tells the state beside it.
+const runningSign = `(() => {
+	const tag = document.querySelector('section[aria-labelledby="running"] li hx-tag.step');
+	const icon = tag.querySelector('.pi-spinner.pi-spin');
+	const s = getComputedStyle(icon);
+	const turns = s.animationName !== 'none' && (s.animationIterationCount === 'infinite' || parseFloat(s.animationDuration) > 0.001);
+	return [turns ? 'turns' : 'still', tag.classList.contains('hx-tag-info') ? 'info' : tag.className,
+		tag.closest('li').querySelector('.told')?.textContent.trim(), tag.textContent.trim() !== ''].join(' ');
+})()`
+
+// The circle of what runs turns, and stands still where the browser asks for
+// reduced motion; color and text tell the state either way.
+func TestTheSignOfRunningStandsStillWithReducedMotion(t *testing.T) {
+	t.Parallel()
+	b := newDemoBrowser(t)
+	for _, theme := range []string{"light", "dark"} {
+		for motion, want := range map[string]string{"no-preference": "turns", "reduce": "still"} {
+			b.media(theme, motion)
+			b.open(demoPages[0], theme)
+			b.Expect(motion+", "+theme, runningSign+` === '`+want+` info Running. true'`)
+		}
+	}
+}
+
 // The graphs of a flow have no finding in forced colors either, in which the
 // browser paints with the colors of the person, light or dark: the pages of a
 // flow, and the tab Flow of an item, which no address opens.
@@ -893,7 +995,7 @@ func TestTheFlowGraphsPassTheAccessibilityCheckInForcedColors(t *testing.T) {
 				check(b.open(p, theme) + ", " + theme)
 			}
 		}
-		b.open(demoPage{path: "/items/acme/mobile/44", ready: itemReady + ` && ` + tab + ` !== undefined`}, theme)
+		b.open(demoPage{path: "/items/acme/field-service-mobile-app/44", ready: itemReady + ` && ` + tab + ` !== undefined`}, theme)
 		b.Expect("forced colors", `matchMedia('(forced-colors: active)').matches`)
 		b.Eval(tab + `.click()`)
 		b.Until("the tab Flow", `document.querySelector('app-flow-diagram hx-badge') !== null`, 30*time.Second)

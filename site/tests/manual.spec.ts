@@ -106,3 +106,40 @@ describe('the manual of the web app', () => {
     ]);
   });
 });
+
+describe('the section about the control room', () => {
+  const text = section(manualText(), 'The control room');
+  /** Prose and the entries of lists: not headings, tables or pictures. */
+  const paragraphs = text.split('\n\n').filter((block) => !/^(#|\||!|\d+\. |- )/.test(block));
+
+  it('starts with what the page answers and a list of its parts', () => {
+    const intro = text.split('\n### ')[0]!;
+    expect(intro).toMatch(/^## The control room\n\nIt answers \*\*What needs a person\?\*\*\n/);
+    expect([...intro.matchAll(/^\d+\. /gm)]).toHaveLength(7);
+  });
+
+  it('keeps its headings, so links to them still work, and has one for each part', () => {
+    for (const heading of [
+      'The time grid',
+      'The lists and their keyboard use',
+      'The workers beside the lists',
+      'The figures of today and the cost of the day',
+      'The step and the items without a job',
+      'The idle instance',
+      'The order under Next',
+      'What is blocked',
+      'What needs you',
+      'A handover in the web app',
+      'The action of a handover',
+      'Notifications of the browser',
+      'The times of a delivery',
+    ]) {
+      expect(text.split('\n')).toContain(`### ${heading}`);
+    }
+  });
+
+  it('has no paragraph of more than 120 words', () => {
+    expect(paragraphs.length).toBeGreaterThan(20);
+    expect(paragraphs.filter((block) => block.trim().split(/\s+/).length > 120)).toEqual([]);
+  });
+});

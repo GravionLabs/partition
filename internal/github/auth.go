@@ -74,6 +74,10 @@ const (
 	// scopeMerge writes contents and pull requests and nothing else: the
 	// merge of a pull request.
 	scopeMerge
+	// scopeWorkflows is scopeMerge with workflow files: the merge of a pull
+	// request that changes some the accepted text releases, and the branch of a
+	// merge train with one. Every other merge has a token that cannot write them.
+	scopeWorkflows
 	// scopePulls writes pull requests and nothing else: a comment on one. GitHub
 	// refuses that to a token that may write issues only, although the comment
 	// goes to the path of an issue.
@@ -93,16 +97,20 @@ const (
 // writes are the write permissions of a scope; a token of the scope asks for
 // them alone.
 var writes = map[scope][]string{
-	scopeIssues:   {"issues"},
-	scopeMerge:    {"contents", "pull_requests"},
-	scopePulls:    {"pull_requests"},
-	scopeActions:  {"actions"},
-	scopeSettings: {"contents"},
-	scopeStatuses: {"statuses"},
+	scopeIssues:    {"issues"},
+	scopeMerge:     {"contents", "pull_requests"},
+	scopeWorkflows: {"contents", "pull_requests", "workflows"},
+	scopePulls:     {"pull_requests"},
+	scopeActions:   {"actions"},
+	scopeSettings:  {"contents"},
+	scopeStatuses:  {"statuses"},
 }
 
 // errNoActionsWrite names the right a start of a workflow needs.
 var errNoActionsWrite = errors.New("the app needs the permission Actions: write; add it to the app and accept it on the installation")
+
+// errNoWorkflowsWrite names the right a merge of workflow files needs.
+var errNoWorkflowsWrite = errors.New("the app needs the permission Workflows: write; add it to the app and accept it on the installation")
 
 // tokenKey names the token of a repository and scope.
 func tokenKey(repo string, s scope) string {
@@ -167,6 +175,9 @@ func (c *Client) token(ctx context.Context, repo string, s scope) (string, error
 				}
 				if p == "actions" {
 					return "", fmt.Errorf("github: %w on %s", errNoActionsWrite, repo)
+				}
+				if p == "workflows" {
+					return "", fmt.Errorf("github: %w on %s", errNoWorkflowsWrite, repo)
 				}
 				return "", notGrantedError{permission: p, repo: repo}
 			}

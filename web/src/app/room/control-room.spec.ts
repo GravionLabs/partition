@@ -116,7 +116,12 @@ const full = () =>
     waiting_jobs: [job(3), { ...job(4, 'moon_phase'), repo: 'acme/app' }],
   });
 
-const text = () => element.querySelector('app-control-room')!.textContent!.replace(/\s+/g, ' ');
+/** What the page says besides the time grid, whose legend names a red base at any time. */
+const text = () => {
+  const page = element.querySelector('app-control-room')!.cloneNode(true) as HTMLElement;
+  page.querySelector('app-activity-grid')?.remove();
+  return page.textContent!.replace(/\s+/g, ' ');
+};
 const row = (number: number) =>
   element.querySelector<HTMLAnchorElement>(`a[data-key="acme/shop#${number}"]`)!;
 const section = (name: string) =>
@@ -141,6 +146,33 @@ describe('ControlRoom', () => {
     element.remove();
     vi.useRealTimers();
     vi.unstubAllEnvs();
+  });
+
+  it('puts the time grid of yesterday and today above Needs you, and reads it every minute', async () => {
+    await render(full());
+    const page = element.querySelector('app-control-room')!;
+    const grid = page.querySelector('app-activity-grid')!;
+    expect(grid.compareDocumentPosition(page.querySelector('.needs')!)).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+    const reads = () => dispatcher.requests.filter((r) => r.url.pathname === '/v1/activity');
+    const first = reads()[0].url;
+    expect([first.searchParams.get('since'), first.searchParams.get('until')]).toEqual([
+      day(Date.now() - 24 * 3_600_000).since,
+      day(Date.now()).until,
+    ]);
+    const before = reads().length;
+    await settle(readEvery);
+    expect(reads().length).toBe(before + 1);
+  });
+
+  it('keeps the page usable when the time grid cannot be read', async () => {
+    dispatcher.activity.first.push(new Error('no connection'));
+    await render(full());
+    expect(element.querySelector('app-activity-grid')!.textContent).toContain(
+      'The time grid could not be read.',
+    );
+    expect(row(1)).not.toBeNull();
   });
 
   it('shows a reason in plain words, with code between backticks and HTML as text', async () => {
@@ -310,7 +342,7 @@ describe('ControlRoom', () => {
     const headings = [...element.querySelectorAll('app-control-room h2')].map((h) =>
       h.textContent!.replace(/\s+/g, ' ').trim(),
     );
-    expect(headings).toEqual(['Needs you 1 1 handover', 'Running 1', 'Next 2', 'Blocked 0', 'Workers 2', 'Today']);
+    expect(headings).toEqual(['Time grid', 'Needs you 1 1 handover', 'Running 1', 'Next 2', 'Blocked 0', 'Workers 2', 'Today']);
     expect(section('needs')).toContain('<b>Checks</b> red');
     expect(section('running')).toContain('Review');
     expect(section('running')).toContain('on mac');
@@ -348,9 +380,18 @@ describe('ControlRoom', () => {
     expect(rows.map((li) => li.querySelectorAll('hx-tag.step').length)).toEqual([1, 1, 1, 1]);
     const tag = (number: number) => row(number).querySelector('hx-tag.step')!;
     expect(tag(2).textContent!.trim()).toBe('Review');
-    expect(tag(2).querySelector('.hx-tag-icon')!.className).toContain('pi-eye');
-    expect(tag(2).className).toContain('secondary');
+    // Under Running the tag has the circle and the color info, and the row says that it runs.
+    expect(tag(2).querySelector('.hx-tag-icon')!.className.split(' ')).toEqual(expect.arrayContaining(['pi-spinner', 'pi-spin']));
+    expect(tag(2).className).toContain('info');
+    expect(row(2).querySelector('.told')!.textContent!.trim()).toBe('Running.');
     expect(tag(5).textContent!.trim()).toBe('Merge');
+    expect(tag(5).className).toContain('secondary');
+    expect(tag(5).querySelector('.hx-tag-icon')!.className).toContain('pi-code-branch');
+    // Nothing under Next or Needs you moves or says that it runs.
+    const still = element.querySelectorAll(
+      'section[aria-labelledby="next"], section[aria-labelledby="needs"]',
+    );
+    expect([...still].flatMap((s) => [...s.querySelectorAll('.pi-spin, .told')])).toEqual([]);
     // The mark of the priority stands beside the title.
     expect(row(3).querySelector('.main app-priority-mark')).not.toBeNull();
     expect(section('next')).toContain('Waits for the merge.');
@@ -407,6 +448,11 @@ describe('ControlRoom', () => {
     const rows = [...list.querySelectorAll('li')];
     expect(rows.map((li) => li.getAttribute('aria-level'))).toEqual(['1', '2', '3', '1']);
     expect(rows[0].textContent).toContain('Holds up 2 · running');
+    // The head runs, and its tag of the step stays as it is here.
+    const tag = rows[0].querySelector('hx-tag.step')!;
+    expect(tag.className).toContain('secondary');
+    expect(tag.querySelector('.hx-tag-icon')!.classList).toContain('pi-eye');
+    expect(list.querySelector('.pi-spin')).toBeNull();
     expect(rows[1].querySelector('.told')!.textContent).toBe('Waits for #2.');
     expect(rows[2].querySelector('.told')!.textContent).toBe('Waits for #5.');
     expect(rows[2].querySelector('app-waits-for')!.textContent!.replace(/\s+/g, ' ').trim()).toBe(
@@ -572,6 +618,19 @@ describe('ControlRoom', () => {
     await pick('repo', 'acme/shop', settle);
     expect(repos()).toEqual([]);
     expect(host().classList).not.toContain('repos');
+  });
+
+  it('names the whole repository in the title and in the text, cut into owner and name', async () => {
+    const long = 'GravionLabs/delivery-sandbox';
+    const state = full();
+    state.items[2] = { ...state.items[2], repo: long };
+    await render(state);
+    const name = element.querySelector(`a[data-key="${long}#3"] .repo`)!;
+
+    expect(name.getAttribute('title')).toBe(long);
+    expect(name.textContent).toBe(long);
+    expect(name.querySelector('.owner')!.textContent).toBe('GravionLabs');
+    expect(name.querySelector('.name')!.textContent).toBe('/delivery-sandbox');
   });
 
   it('has lines under Running, Next and Blocked, and the full title for the pointer', async () => {

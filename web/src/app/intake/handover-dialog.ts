@@ -17,6 +17,8 @@ import type { ReadOpenIssue, ReadSetting } from '../data/read';
 import { StateStore } from '../data/state.store';
 import {
   handoverRefusals,
+  outcomeWords,
+  refusedWords,
   readyWords,
   refineWhen,
   visible,
@@ -27,7 +29,35 @@ import {
 /** A request without an answer after this long is taken as lost. */
 export const handOverWithin = 30_000;
 
-const unknownOutcome = 'it is not known whether the issue was handed over.';
+/** How the title and the text of an issue are shown, in a dialog that releases them. */
+export const issueTextStyles = `
+  h3 {
+    margin: 0 0 var(--h-space-2);
+    font-size: 1rem;
+  }
+  pre {
+    max-height: 45vh;
+    overflow: auto;
+    margin: var(--h-space-2) 0;
+    padding: var(--h-space-2);
+    border: 1px solid var(--h-content-border-color);
+    border-radius: var(--h-border-radius-md);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    /* Shows what turns the direction of the text as the characters it is written as. */
+    unicode-bidi: isolate;
+  }
+  pre:focus-visible {
+    outline: 2px solid var(--h-primary-color);
+    outline-offset: 2px;
+  }
+  .actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: var(--h-space-2);
+  }
+`;
 
 /** The issue a person asks to hand over. */
 export interface HandOverTarget {
@@ -43,41 +73,18 @@ export interface HandOverTarget {
   selector: 'app-hand-to-partition',
   imports: [HxButton, HxDialog],
   changeDetection: ChangeDetectionStrategy.OnPush,
-  styles: `
-    :host {
-      display: block;
-      overflow-wrap: anywhere;
-    }
-    p:empty {
-      margin: 0;
-    }
-    h3 {
-      margin: 0 0 var(--h-space-2);
-      font-size: 1rem;
-    }
-    pre {
-      max-height: 45vh;
-      overflow: auto;
-      margin: var(--h-space-2) 0;
-      padding: var(--h-space-2);
-      border: 1px solid var(--h-content-border-color);
-      border-radius: var(--h-border-radius-md);
-      white-space: pre-wrap;
-      overflow-wrap: anywhere;
-      /* Shows what turns the direction of the text as the characters it is written as. */
-      unicode-bidi: isolate;
-    }
-    pre:focus-visible {
-      outline: 2px solid var(--h-primary-color);
-      outline-offset: 2px;
-    }
-    .actions {
-      display: flex;
-      flex-wrap: wrap;
-      justify-content: flex-end;
-      gap: var(--h-space-2);
-    }
-  `,
+  styles: [
+    issueTextStyles,
+    `
+      :host {
+        display: block;
+        overflow-wrap: anywhere;
+      }
+      p:empty {
+        margin: 0;
+      }
+    `,
+  ],
   template: `
     <p #answer class="answer" role="status" tabindex="-1">{{ message() }}</p>
     <hx-dialog
@@ -259,12 +266,12 @@ export class HandToPartition {
         await this.load(target);
         return;
       }
-      this.done(about + this.words(response.status, error));
+      this.done(about + refusedWords(response.status, error));
     } catch (error) {
       if (error instanceof TokenNotRenewed) {
-        this.done(`${about}Your sign-in could not be renewed. Nothing was handed over; try again.`);
+        this.done(about + outcomeWords({ kind: 'signed_out' }));
       } else if (!(error instanceof SessionEnded)) {
-        this.done(`${about}No answer came, so ${unknownOutcome}`);
+        this.done(about + outcomeWords({ kind: 'unanswered' }));
       }
     } finally {
       clearTimeout(unanswered);
@@ -291,17 +298,7 @@ export class HandToPartition {
     return body.error ?? '';
   }
 
-  private words(status: number, error: string): string {
-    if (Object.hasOwn(handoverRefusals, error)) {
-      return handoverRefusals[error];
-    }
-    if (status >= 500) {
-      return `The dispatcher failed, so ${unknownOutcome}`;
-    }
-    return `The dispatcher refused the change (status ${status}).`;
-  }
-
   private async refusal(response: Response): Promise<string> {
-    return this.words(response.status, await this.errorOf(response));
+    return refusedWords(response.status, await this.errorOf(response));
   }
 }

@@ -213,6 +213,26 @@ func TestIssueReadyHintsAtTheTestsThatTouchesLeavesOut(t *testing.T) {
 	}
 }
 
+// Not parallel: it sets environment variables and the address of GitHub.
+func TestIssueReadyNamesTheWorkflowFilesTheTextReleases(t *testing.T) {
+	const says = "The mark releases these workflow files:"
+	h := newIssueHub(t)
+	h.body = wholeIssue + "Touches: `.github/workflows/ci.yml`, .github/workflows/\u202ex.yml, docs/\n"
+	code, out := runIssue("n\n", "ready", "--label", "ready", "o/r#7")
+	at, named, asks := strings.Index(out, says), strings.Index(out, "\n  .github/workflows/ci.yml\n  .github/workflows/\\u{202E}x.yml\nMark this title"), strings.Index(out, "[y/N]")
+	if code != 1 || at < 0 || named < at || asks < named || len(h.writes) != 0 {
+		t.Fatalf("asked: %d %q, writes %q", code, out, h.writes)
+	}
+	h.body = wholeIssue + "Touches: .github/workflows/\n"
+	if code, out = runIssue("", "ready", "--yes", "--label", "ready", "o/r#7"); code != 0 || !strings.Contains(out, "\n  .github/workflows/ (every file in it)\n") {
+		t.Fatalf("the folder: %d %q", code, out)
+	}
+	h.body = wholeIssue + "Touches: .github/\n"
+	if _, out = runIssue("n\n", "ready", "--label", "ready", "o/r#7"); strings.Contains(out, says) {
+		t.Fatalf("a wider folder: %q", out)
+	}
+}
+
 // The warnings come from the text that is read already.
 // Not parallel: it sets environment variables and the address of GitHub.
 func TestIssueReadyAsksTheAPINothingForTheMissingParts(t *testing.T) {

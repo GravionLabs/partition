@@ -28,8 +28,9 @@ type TrainHost interface {
 	BranchHead(ctx context.Context, repo, branch string) (string, error)
 	// BuildTrain merges the heads one after the other onto the commit base and
 	// puts the branch at the result; one that is there is replaced. A result
-	// whose tree is one of known gets no branch.
-	BuildTrain(ctx context.Context, repo, branch, base string, heads, known []string) (events.TrainBuild, error)
+	// whose tree is one of known gets no branch. workflows says that a head
+	// changes workflow files, which the branch needs a right of its own for.
+	BuildTrain(ctx context.Context, repo, branch, base string, heads, known []string, workflows bool) (events.TrainBuild, error)
 	// TrainChecks says how the checks of the commit on the branch stand. With
 	// attempt 2 it starts those again that failed in the first.
 	TrainChecks(ctx context.Context, repo, branch, commit string, attempt int) (events.TrainChecks, error)
@@ -380,8 +381,33 @@ func (r trainDriver) watchTrain(ctx context.Context, d *trainData) error {
 			d.apply(r.now(), train.Event{Kind: train.EventWithdraw, Pull: c.Pull})
 		case carHeadChanged:
 			d.apply(r.now(), train.Event{Kind: train.EventHeadChanged, Pull: c.Pull, Head: state.Head})
+		default:
+			if err := r.offWithoutRight(ctx, d, car); err != nil {
+				return err
+			}
 		}
 	}
+	return nil
+}
+
+// offWithoutRight takes a car with workflow files off when the app may not write
+// them any more: the train could not be built with it, and the others would wait.
+func (r trainDriver) offWithoutRight(ctx context.Context, d *trainData, car trainCar) error {
+	if !car.Request.Workflows {
+		return nil
+	}
+	missing, err := r.host.MayMergeWorkflows(ctx, d.repo)
+	if err != nil || missing == "" {
+		return err
+	}
+	if err := r.recordMerge(ctx, car, flow.EventMergeRefused, flow.MergeOutcome{
+		Request: car.Request.Request, Pull: car.Request.Pull, Head: car.Request.Head, BaseRef: d.State.Base,
+		Reason: flow.RefusedWorkflowFiles, Error: withoutWorkflowsRight(car.Request.Pull, missing),
+	}); err != nil {
+		return err
+	}
+	d.leaves(car, "The app may not write workflow files.", r.now())
+	d.apply(r.now(), train.Event{Kind: train.EventWithdraw, Pull: car.Request.Pull})
 	return nil
 }
 
@@ -456,11 +482,12 @@ func (r trainDriver) carryOut(ctx context.Context, d *trainData, q train.Decisio
 }
 
 func (r trainDriver) buildTrain(ctx context.Context, d *trainData, q train.Decision) (bool, []train.Event, error) {
-	heads := make([]string, len(q.Cars))
+	heads, workflows := make([]string, len(q.Cars)), false
 	for i, c := range q.Cars {
 		heads[i] = c.Head
+		workflows = workflows || d.Cars[carKey(c.Pull, c.Head)].Request.Workflows
 	}
-	built, err := r.trains.BuildTrain(ctx, d.repo, q.Branch, q.BaseCommit, heads, q.Known)
+	built, err := r.trains.BuildTrain(ctx, d.repo, q.Branch, q.BaseCommit, heads, q.Known, workflows)
 	if err != nil {
 		return false, nil, err
 	}

@@ -87,6 +87,49 @@ export function readyWords(answer: ReadyAnswer): string {
   ].join(' ');
 }
 
+/** What became of a request that hands an issue over. */
+export type HandOutcome =
+  | { kind: 'ready'; answer: ReadyAnswer }
+  | { kind: 'refused'; status: number; error: string }
+  /** The sign-in could not be renewed, so nothing was sent. */
+  | { kind: 'signed_out' }
+  | { kind: 'unanswered' };
+
+const unknownOutcome = 'it is not known whether the issue was handed over.';
+
+/** A refusal or failure with the status and the code of the answer, in words. */
+export function refusedWords(status: number, error: string): string {
+  if (Object.hasOwn(handoverRefusals, error)) {
+    return handoverRefusals[error];
+  }
+  if (status >= 500) {
+    return `The dispatcher failed, so ${unknownOutcome}`;
+  }
+  return `The dispatcher refused the change (status ${status}).`;
+}
+
+/** What became of one issue of a handover, in words. */
+export function outcomeWords(outcome: HandOutcome): string {
+  switch (outcome.kind) {
+    case 'ready':
+      return readyWords(outcome.answer);
+    case 'refused':
+      return outcome.error === 'issue_changed'
+        ? `${handoverRefusals[outcome.error]} Nothing was handed over.`
+        : refusedWords(outcome.status, outcome.error);
+    case 'signed_out':
+      return 'Your sign-in could not be renewed. Nothing was handed over; try again.';
+    case 'unanswered':
+      return `No answer came, so ${unknownOutcome}`;
+  }
+}
+
+export const countIssues = (count: number): string =>
+  `${count} ${count === 1 ? 'issue' : 'issues'}`;
+
+/** The button that releases the texts of a number of issues. */
+export const markLabel = (count: number): string => `Mark ${countIssues(count)} as ready`;
+
 /** What the settings of the store say about when refine runs of a repository start. */
 interface Trigger {
   refine_at?: string | null;

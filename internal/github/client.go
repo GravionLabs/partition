@@ -355,6 +355,11 @@ func (c *Client) installation(ctx context.Context, repo, resource string, r requ
 			c.forget(repo, r.scope)
 			continue
 		}
+		// The permission may have been taken from the app since the token was
+		// made. The next one is made anew, which finds that out.
+		if err != nil && r.scope == scopeWorkflows {
+			c.forget(repo, r.scope)
+		}
 		return a, err
 	}
 }

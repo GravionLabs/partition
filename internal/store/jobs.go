@@ -439,37 +439,6 @@ func pulledTx(ctx context.Context, tx pgx.Tx, workerID int64, accounts []protoco
 	return err
 }
 
-// liveLease is a lease row locked for an update.
-type liveLease struct {
-	id     int64
-	jobID  int64
-	item   ItemRef
-	expiry time.Time
-}
-
-// lockLive locks a lease of a worker and checks that it still holds: the
-// token is the lease's, it is not released and not expired. Anything else is
-// ErrLeaseLost, also a lease of another worker.
-func lockLive(ctx context.Context, tx pgx.Tx, workerID int64, ref LeaseRef, now time.Time) (liveLease, error) {
-	var l liveLease
-	var owner, token int64
-	var released bool
-	err := tx.QueryRow(ctx, `
-		SELECT id, job_id, worker_id, item_repo, item_number, item_kind, fencing_token, expires_at, released_at IS NOT NULL
-		FROM leases WHERE id = $1 FOR UPDATE`, ref.LeaseID).
-		Scan(&l.id, &l.jobID, &owner, &l.item.Repo, &l.item.Number, &l.item.Kind, &token, &l.expiry, &released)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return liveLease{}, ErrLeaseLost
-	}
-	if err != nil {
-		return liveLease{}, err
-	}
-	if owner != workerID || token != ref.FencingToken || released || !now.Before(l.expiry) {
-		return liveLease{}, ErrLeaseLost
-	}
-	return l, nil
-}
-
 // Heartbeat extends a lease that still holds and returns its new expiry.
 func (s *Store) Heartbeat(ctx context.Context, workerID int64, ref LeaseRef) (time.Time, error) {
 	now := utc(s.now())
@@ -723,7 +692,8 @@ func (s *Store) ExpireLeases(ctx context.Context, now time.Time) ([]int64, error
 // while it was down, so no other worker can have a job whose lease was live
 // when ExpireLeases last ran. Such a lease holds for at least SparingTime from
 // now, and its worker can go on under it. It returns how many were extended;
-// before the first run of ExpireLeases there is none.
+// before the first run of ExpireLeases there is none. A lease from before a
+// restore of the database is not spared: it no longer holds.
 func (s *Store) SpareLeases(ctx context.Context, now time.Time) (int64, error) {
 	now = utc(now)
 	var spared int64
@@ -731,6 +701,7 @@ func (s *Store) SpareLeases(ctx context.Context, now time.Time) (int64, error) {
 		tag, err := tx.Exec(ctx, `
 			UPDATE leases SET expires_at = $1
 			WHERE released_at IS NULL AND expires_at < $1
+			  AND database_id = (SELECT current_database_id())
 			  AND expires_at > (SELECT ran_at FROM expiry_runs)`, now.Add(SparingTime))
 		spared = tag.RowsAffected()
 		return err
@@ -781,9 +752,10 @@ type LeaseInfo struct {
 }
 
 // Lease returns the job of a lease of the worker, whether the lease still
-// holds or not; the fencing token is not checked. A lease that does not exist
-// or belongs to another worker is ErrLeaseLost.
-func (s *Store) Lease(ctx context.Context, workerID, leaseID int64) (LeaseInfo, error) {
+// holds or not. A lease that does not exist, belongs to another worker or has
+// another fencing token is ErrLeaseLost: after a restore of the database its
+// number may stand for another job.
+func (s *Store) Lease(ctx context.Context, workerID int64, ref LeaseRef) (LeaseInfo, error) {
 	ctx, cancel := s.bound(ctx)
 	defer cancel()
 	var info LeaseInfo
@@ -791,7 +763,7 @@ func (s *Store) Lease(ctx context.Context, workerID, leaseID int64) (LeaseInfo, 
 	err := s.pool.QueryRow(ctx, `
 		SELECT l.job_id, l.item_repo, l.item_number, l.item_kind, j.args
 		FROM leases l JOIN river_job j ON j.id = l.job_id
-		WHERE l.id = $1 AND l.worker_id = $2`, leaseID, workerID).
+		WHERE l.id = $1 AND l.worker_id = $2 AND l.fencing_token = $3`, ref.LeaseID, workerID, ref.FencingToken).
 		Scan(&info.JobID, &info.Item.Repo, &info.Item.Number, &info.Item.Kind, &rawArgs)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return LeaseInfo{}, ErrLeaseLost

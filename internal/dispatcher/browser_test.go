@@ -110,7 +110,23 @@ func TestTheControlRoomInABrowser(t *testing.T) {
 		b.Call("Input.dispatchKeyEvent", map[string]any{"type": "keyDown", "key": "Tab", "code": "Tab", "windowsVirtualKeyCode": 9})
 		b.Call("Input.dispatchKeyEvent", map[string]any{"type": "keyUp", "key": "Tab", "code": "Tab", "windowsVirtualKeyCode": 9})
 	}
+	b.Until("the time grid", `document.querySelector('app-activity-grid .frame:not(.reading)') !== null`, 30*time.Second)
+	b.Expect("the last 12 hours in one line, with columns to tell apart", `(() => {
+		const cells = [...document.querySelectorAll('app-activity-grid [role=gridcell]')];
+		const boxes = cells.map((c) => c.getBoundingClientRect());
+		return document.querySelectorAll('app-activity-grid [role=row]').length === 1 && cells.length === 48
+			&& boxes.every((box, i) => box.width >= 4 && (i === 0 || box.left >= boxes[i - 1].right + 0.5));
+	})()`)
 	b.Eval(`document.querySelector('#repo').focus()`)
+	tab()
+	b.Expect("the keyboard reaches a column of the time grid", `document.activeElement.matches('app-activity-grid [role=gridcell]')`)
+	b.Eval(`window.column = document.activeElement`)
+	b.Press("ArrowLeft", 37)
+	b.Expect("the arrows move between columns", `document.activeElement === window.column.previousElementSibling`)
+	b.Press("Enter", 13)
+	b.Until("what happened in the column", `document.querySelector('app-activity-grid .details h3') !== null`, 5*time.Second)
+	tab()
+	b.Expect("the keyboard reaches the button of the repositories", `document.activeElement.textContent.trim() === 'Show repositories'`)
 	tab()
 	b.Expect("the keyboard reaches the heading", `document.activeElement === document.querySelector('#needs button')`)
 	tab()
@@ -1009,6 +1025,22 @@ func TestTheControlRoomInABrowser(t *testing.T) {
 // names the issues that wait for a blocker.
 func newBrowserApp(t *testing.T, blocked func() ([]store.BlockedIssue, []string)) (*env, *httptest.Server, *atomic.Value) {
 	t.Helper()
+	return newBrowserAppFor(t, blocked, repo, otherRepo)
+}
+
+// repoUsers gives each repository to the user "owner".
+func repoUsers(repos ...string) map[string]string {
+	users := map[string]string{}
+	for _, r := range repos {
+		users[r] = "owner"
+	}
+	return users
+}
+
+// newBrowserAppFor is newBrowserApp with the repositories of the user, for a test
+// that needs names of its own.
+func newBrowserAppFor(t *testing.T, blocked func() ([]store.BlockedIssue, []string), repos ...string) (*env, *httptest.Server, *atomic.Value) {
+	t.Helper()
 	signer := webauthtest.New(t)
 	var clock *fakeClock
 	// The role the next sign-in gets.
@@ -1026,7 +1058,7 @@ func newBrowserApp(t *testing.T, blocked func() ([]store.BlockedIssue, []string)
 	}
 	e := newEnv(t, Options{
 		Blocked:        blocked,
-		RepoUsers:      map[string]string{repo: "owner", otherRepo: "owner"},
+		RepoUsers:      repoUsers(repos...),
 		Web:            &WebOptions{Verifier: verifier, Issuer: idp.URL, IssuerOrigin: idp.URL, ClientID: "app", DocsURL: "https://docs.example/partition"},
 		WorkerListener: testListener,
 	})
@@ -1038,6 +1070,135 @@ func newBrowserApp(t *testing.T, blocked func() ([]store.BlockedIssue, []string)
 	t.Cleanup(app.Close)
 
 	return e, app, role
+}
+
+// The repository of a row is whole where the window has room for it, and its owner
+// is cut off first: the name after the slash stays down to the width at which a row
+// becomes a block, and the title keeps its width beside it; the focused row shows
+// both parts whole, wrapped as one text. In a block a name longer than its row wraps
+// within it.
+func TestTheNameOfARepositoryStaysWholeInTheRows(t *testing.T) {
+	t.Parallel()
+	if !web.Built() {
+		t.Skip("the binary holds no web app: npm run build in web/")
+	}
+	chrome := browsertest.Chrome(t)
+	const sandbox = "GravionLabs/delivery-sandbox"
+	const mobile = "acme/field-service-mobile-app"
+	// Longer than a row at 400 px, and than the column of a line.
+	const long = "GravionLabs/elysion-business-backend-integration-tests"
+
+	// Three issues need a person, three wait for a blocker: each names its repository.
+	blockedRef := func(ref store.ItemRef, blockers ...string) store.BlockedIssue {
+		return store.BlockedIssue{Ref: ref, Title: "Held back", Blockers: blockers, ReadAt: time.Unix(0, 0)}
+	}
+	e, app, _ := newBrowserAppFor(t, func() ([]store.BlockedIssue, []string) {
+		return []store.BlockedIssue{
+			blockedRef(store.ItemRef{Repo: sandbox, Number: 5}, mobile+"#1"),
+			blockedRef(store.ItemRef{Repo: mobile, Number: 6}, sandbox+"#1"),
+			blockedRef(store.ItemRef{Repo: long, Number: 7}, sandbox+"#1"),
+		}, nil
+	}, sandbox, mobile, long)
+	e.worker("owner", "mac", 2, sandbox, mobile, long)
+	if err := e.store.LinkAccount(e.ctx, "owner", "account-1"); err != nil {
+		t.Fatal(err)
+	}
+	for _, ref := range []store.ItemRef{{Repo: sandbox, Number: 1}, {Repo: mobile, Number: 2}, {Repo: long, Number: 3}} {
+		err := e.store.InTx(e.ctx, func(ctx context.Context, tx store.Tx) error {
+			if err := e.store.PutItem(ctx, tx, store.Item{
+				Ref: ref, Owner: "owner", FlowName: "default", FlowVersion: latestDefault, Step: "handover",
+			}); err != nil {
+				return err
+			}
+			write, _ := json.Marshal(map[string]any{"action": map[string]string{"kind": "handover", "reason": "Checks are red."}})
+			_, _, err := e.store.AppendEventTx(ctx, tx, store.NewEvent{
+				Source: store.SourceDispatcher, Key: "handover:" + ref.String(), Type: "tracker.write",
+				Item: &ref, Payload: write,
+			})
+			return err
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	b := browsertest.Start(t, chrome)
+	// High enough for all rows from 620 px on: a scrollbar would take its width from the titles.
+	resize := func(width int) {
+		b.Call("Emulation.setDeviceMetricsOverride", map[string]any{
+			"width": width, "height": 1600, "deviceScaleFactor": 1, "mobile": false,
+		})
+	}
+	resize(1920)
+	// Without motion, so that no width is read while the menu moves.
+	b.Call("Emulation.setEmulatedMedia", map[string]any{"features": []any{
+		map[string]any{"name": "prefers-reduced-motion", "value": "reduce"},
+	}})
+	b.Call("Page.navigate", map[string]any{"url": app.URL + "/"})
+	b.Until("the rows of three repositories", `document.querySelectorAll('app-rows .repo').length >= 6
+		&& document.querySelector('app-rows.lines .repo') !== null && document.querySelector('app-rows.solving .repo') !== null
+		&& document.fonts.status === 'loaded'`, 2*time.Minute)
+	// A part of a pixel too few already ends a text in an ellipsis.
+	b.Eval(`window.whole = (n) => {
+			const text = document.createRange();
+			text.selectNodeContents(n);
+			return text.getBoundingClientRect().width <= n.getBoundingClientRect().width + 0.05;
+		};
+		// The repositories whose name fits the column of a line.
+		window.fitting = () => [...document.querySelectorAll('app-rows .repo')].filter((r) => r.title !== '` + long + `');
+		// Of the column of the title: a row under a blocker is indented within it.
+		window.narrowest = (list) => Math.min(...[...document.querySelectorAll(list + ' .main')]
+			.map((n) => n.getBoundingClientRect().width + parseFloat(getComputedStyle(n).marginLeft)));`)
+
+	// The least widths of a title: under Running, Next and Blocked those it had with a
+	// column of 7rem for the repository; under Needs you what leaves room for a few words.
+	// At 620 px the lists are just wide enough for an entry in one line.
+	for _, at := range []struct{ width, line, solving int }{
+		{width: 400}, {620, 108, 125}, {900, 139, 160}, {1024, 200, 250}, {1280, 216, 250}, {1440, 312, 350}, {1920, 600, 700},
+	} {
+		resize(at.width)
+		// Until, not Expect: the menu follows the width a moment later.
+		b.Until(fmt.Sprintf("the name of every repository is whole at %d px", at.width), `window.fitting().every((r) =>
+			window.whole(r.querySelector('.name')) && r.querySelector('.name').textContent.startsWith('/') && r.title === r.textContent)`, 5*time.Second)
+		b.Until(fmt.Sprintf("an entry is one line from 620 px on, at %d px", at.width),
+			fmt.Sprintf(`[...document.querySelectorAll('app-rows .facts')].every((n) => (getComputedStyle(n).display === 'contents') === %t)`, at.line > 0), 5*time.Second)
+		b.Until(fmt.Sprintf("the title of a line keeps its width at %d px", at.width), fmt.Sprintf(`window.narrowest('app-rows.lines') >= %d - 1`, at.line), 5*time.Second)
+		b.Until(fmt.Sprintf("a title under Needs you keeps room at %d px", at.width), fmt.Sprintf(`window.narrowest('app-rows.solving') >= %d`, at.solving), 5*time.Second)
+	}
+	b.Expect("the whole repositories are whole at 1920 px",
+		`window.fitting().every((r) => window.whole(r.querySelector('.owner')) && window.whole(r))`)
+
+	// In a block nothing of a name longer than the row is cut off or leaves the row.
+	resize(400)
+	b.Until("a name longer than its row wraps within it at 400 px", `(() => {
+		const repos = [...document.querySelectorAll('app-rows .repo')].filter((r) => r.title === '`+long+`');
+		return repos.length === 2 && repos.every((r) => {
+			const row = r.closest('li').getBoundingClientRect();
+			const text = document.createRange();
+			text.selectNodeContents(r);
+			const lines = [...text.getClientRects()];
+			return new Set(lines.map((l) => l.top)).size > 1
+				&& lines.every((l) => l.left >= row.left - 0.5 && l.right <= row.right + 0.5 && l.bottom <= row.bottom + 0.5);
+		}) && document.documentElement.scrollWidth <= window.innerWidth;
+	})()`, 5*time.Second)
+
+	// Where the owner is cut off in its line, the focused row shows it whole: owner and name
+	// wrap as one text within the column.
+	resize(1280)
+	row := `document.querySelector('a[data-key="` + mobile + `#6"]')`
+	b.Until("the owner is cut off at 1280 px", `!window.whole(`+row+`.querySelector('.owner'))`, 5*time.Second)
+	b.Eval(row + `.focus()`)
+	b.Expect("the focused row shows its repository whole", `(() => {
+		const repo = document.activeElement.querySelector('.repo');
+		const box = repo.getBoundingClientRect();
+		const text = document.createRange();
+		text.selectNodeContents(repo.querySelector('.owner'));
+		const owner = [...text.getClientRects()];
+		text.selectNodeContents(repo);
+		return document.activeElement.matches(':focus-visible') && owner.length === 1
+			&& owner[0].width <= repo.querySelector('.owner').getBoundingClientRect().width + 0.5
+			&& [...text.getClientRects()].every((r) => r.left >= box.left - 0.5 && r.right <= box.right + 0.5 && r.bottom <= box.bottom + 0.5);
+	})()`)
 }
 
 // The grid of items with 2,000 of them: the rows scroll without pages and only

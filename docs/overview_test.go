@@ -77,7 +77,7 @@ func readDiagram(t *testing.T, heading, name, kind string) diagram {
 	return out
 }
 
-// TestArchitectureHasNoMermaid: the website draws none.
+// TestArchitectureHasNoMermaid: its diagrams are Cartouche files.
 func TestArchitectureHasNoMermaid(t *testing.T) {
 	t.Parallel()
 	if strings.Contains(read(t, architecture), "```mermaid") {

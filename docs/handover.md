@@ -4,22 +4,22 @@ partition hands an item over when a person has to decide or act. From then on it
 
 ## The example: a change to a workflow file
 
-The pull request passed its review and its checks. The dispatcher still does not merge it, because a workflow runs with the secrets of the repository ([workflow files](github-app.md#workflow-files)). The item is now yours.
+The pull request passed its review and its checks. The dispatcher still does not merge it, because a workflow runs with the secrets of the repository and the accepted issue did not name the file ([workflow files](github-app.md#workflow-files)). The item is now yours.
 
 ### Where you see it
 
 - **The control room** of the [web app](web-app-control-room.md#the-control-room) lists it first, under **Needs you**, with a short sentence; **more** opens the reason ([a handover in the web app](web-app-control-room.md#a-handover-in-the-web-app)).
 - **`partition status`** lists it under **Handed over**, with the reason and the title ([read the state](watching.md#read-the-state)).
 - **On GitHub** the issue has the label `agent:handover` and a comment that starts with `Handed over to a person by the partition dispatcher:` and gives the reason.
-- **A notification**, when you [set one up](watching.md#notifications): `partition: handover acme/mobile#44` with the link to the issue. It does not carry the reason.
+- **A notification**, when you [set one up](watching.md#notifications): `partition: handover acme/field-service-mobile-app#44` with the link to the issue. It does not carry the reason.
 
 ### Read the reason and the timeline
 
 Open the item in the web app. Its actions are in the header of the page, and the main one is [the step that solves the handover](web-app-control-room.md#the-action-of-a-handover), here **Review and merge #n**; **Open in poimen** and **Give back to partition** stand beside it. A short sentence, with the reason behind **more**, stands below the tags and figures of the item, and below it the [timeline](web-app-items.md#the-page-of-an-item), the newest entry first: who implemented it, what the review said, and the handover, whose details hold that the merge was asked for and refused. A session shows its outcome, one line and its summary; its [**Details**](web-app-items.md#the-page-of-an-item) hold the criteria and notes of a review.
 
-![The page of the handed-over item acme/mobile #44 in the step handover: its header has the way back to the control room, the main action Review and merge #205, then Open in poimen, Give back to partition and Open issue; below are tags for repository, step, flow, priority and sessions used, figures, the choice of the priority and a box "Needs you" that says that only a person may merge a change to workflow files, above a timeline under a day heading with one entry for the handover with its details, the review session tagged Approved, with a line that counts its criteria and notes, its summary and Details, and the implement session tagged Succeeded, closed in the same way.](https://gravionlabs.github.io/partition/pictures/item-handed-over-light.png)
+![The page of the handed-over item acme/field-service-mobile-app #44 in the step handover: its header has the way back to the control room, the main action Review and merge #205, then Open in poimen, Give back to partition and Open issue; below are tags for repository, step, flow, priority and sessions used, figures, the choice of the priority and a box "Needs you" that says that only a person may merge a change to workflow files, above a timeline under a day heading with one entry for the handover with its details, the review session tagged Approved, with a line that counts its criteria and notes, its summary and Details, and the implement session tagged Succeeded, closed in the same way.](https://gravionlabs.github.io/partition/pictures/item-handed-over-light.png)
 
-The recorded reason names up to three of the files, such as ``the merge was refused: workflow_files: pull request #205 changes `.github/workflows/build.yml`; workflows run with the secrets of the repository, so a person has to merge it``. The web app says `workflow_files` in plain words. On the machine of the dispatcher, [`partition item show`](items.md#see-the-findings-of-an-item) prints the reviews with their findings and the commit each one is of.
+The recorded reason names up to ten of the files that are not released, such as ``the merge was refused: workflow_files: pull request #205 changes `.github/workflows/build.yml`; workflows run with the secrets of the repository, so a person has to merge it; the `Touches:` line of a text a person marks as ready can release them, by the name of each or as `.github/workflows/` ``. The web app says `workflow_files` in plain words. On the machine of the dispatcher, [`partition item show`](items.md#see-the-findings-of-an-item) prints the reviews with their findings and the commit each one is of.
 
 ### What to check in the pull request
 
@@ -30,7 +30,9 @@ The recorded reason names up to three of the files, such as ``the merge was refu
 
 ### Merge it
 
-Merge the pull request on GitHub with your own account. Do not give the item back: it would be reviewed again and handed over for the same reason, as long as the pull request changes a workflow file.
+Merge the pull request on GitHub with your own account. Do not give the item back: it would be reviewed again and handed over for the same reason, as long as the pull request changes a workflow file the issue does not release.
+
+To let partition merge it, name the file in the `Touches:` line of the issue and [mark it as ready](items.md#mark-an-issue-as-ready) anew: the item starts again with a review of the pull request ([workflow files](github-app.md#workflow-files)). In the repository of partition only a person merges them.
 
 ### How it ends
 
@@ -73,7 +75,8 @@ A reason may go on after a semicolon or colon with what a repair session found o
 ### `workflow_files`
 
 - The reason says: `workflows run with the secrets of the repository`
-- What to do: check the workflow files and merge the pull request yourself, as above. Do not give the item back.
+- What to do: check the workflow files and merge the pull request yourself, as above. Do not give the item back. Or name the files in the `Touches:` line and mark the issue as ready anew.
+- When the reason says `the app needs the permission Workflows: write`, the issue names the files but the app may not merge them: add the permission ([settings of the app](github-app.md#settings-of-the-app)) and give the item back, or merge the pull request yourself.
 
 ### `protected_path`
 

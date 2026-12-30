@@ -17,6 +17,7 @@ import { HxFlow, HxFlowNodeTemplate } from '@gravionlabs/helix-flow';
 import { HxBadge, HxSwitch, HxTooltip } from '@gravionlabs/helix-ui';
 import type { ReadEvent, ReadFlowVersion } from '../data/read';
 import { span } from '../room/time';
+import { runningTag } from '../room/board-view';
 import { diagram, type StepNode } from './diagram';
 
 /** The keys by which `hx-flow` moves and zooms. */
@@ -82,15 +83,6 @@ const moves = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', '+', '
       gap: var(--h-space-1);
       white-space: nowrap;
     }
-    /* Stands still with reduced motion, as everything does (accessibility.css). */
-    .running .pi {
-      animation: beat 1.2s ease-in-out infinite;
-    }
-    @keyframes beat {
-      50% {
-        transform: scale(0.6);
-      }
-    }
   `,
   template: `
     <div class="controls">
@@ -140,7 +132,7 @@ const moves = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', '+', '
             </span>
             @if (node.work === 'running') {
               <span class="hx-flow-state running">
-                <span class="pi pi-play" aria-hidden="true"></span>
+                <span [class]="runningIcon" aria-hidden="true"></span>
                 running · {{ lasted(node.since!) }}
               </span>
             } @else if (node.work === 'waiting') {
@@ -168,6 +160,7 @@ const moves = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', '+', '
   `,
 })
 export class FlowDiagram {
+  protected readonly runningIcon = runningTag.icon;
   readonly flow = input.required<ReadFlowVersion>();
   /** The step the item is in. */
   readonly current = input.required<string>();

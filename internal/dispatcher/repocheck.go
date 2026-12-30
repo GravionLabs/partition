@@ -321,6 +321,25 @@ func (l *repositoryList) installation() {
 		}
 	}
 	l.statusRight()
+	l.workflowsRight()
+}
+
+// workflowsRight checks the permission the merge of released workflow files
+// needs. Without it only those merges are left to a person. In the repository of
+// partition the dispatcher merges none.
+func (l *repositoryList) workflowsRight() {
+	if strings.EqualFold(l.Repo.Repo, ownRepo) {
+		return
+	}
+	const name = "permission Workflows: write (merge of released workflow files)"
+	switch {
+	case l.permissions == nil:
+		l.line(false, name, CheckUnknown, "the permissions of the installation were not read", "first get the app installed and readable", docPerms)
+	case grants(l.permissions["workflows"], "write"):
+		l.line(false, name, CheckYes, "", "", "")
+	default:
+		l.line(false, name, CheckNo, "without it a person merges each pull request that changes a workflow file, also one the `Touches:` line of the issue names", doGrant, docPerms)
+	}
 }
 
 // base returns the head of the base branch, or why there is none.

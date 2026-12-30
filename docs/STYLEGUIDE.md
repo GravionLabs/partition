@@ -43,10 +43,10 @@ The two button rules do not read a bound `[variant]` or `[severity]`. An excepti
 **Running**, **Next** and **Blocked** stay `hx-list` and do not become an `app-grid`, although they are lists of records: they are short, their order has a meaning, and the page **Items** sorts and filters.
 
 - **Blocked** is one list, grouped by what holds issues up: a row below a blocker stands a step to the right with `└`, three steps at most, and has no line above it. The structure is not told by indentation alone: the row has `aria-level`, and a text for screen readers says what it waits for.
-- Where there is room, an entry is one line in columns that these lists share. A title, repository or reason that does not fit ends in an ellipsis; `title` gives it to the pointer, and the focused row shows it whole.
+- Where there is room, an entry is one line in columns that these lists share. A title, repository or reason that does not fit ends in an ellipsis; `title` gives it to the pointer, and the focused row shows it whole. A repository is cut off in its owner first: the name after its slash stays, so its column takes 22% of the list, from 11rem to 14rem, and `GravionLabs/delivery-sandbox` is whole at 1920 px. That room comes from the reason, not from the title. Only a name too long for the column is cut off itself, with an ellipsis.
 - In a narrow window an entry is a block: the title wraps, and the rest follows below.
 - What is changed seldom, such as the priority, is behind a **⋯** button that opens an `hx-menu`. What it says stays visible as a mark.
-- A row under **Needs you** has title and reason below each other, then repository, kind, age and the button that solves it. Its heading says what it holds, also folded.
+- A row under **Needs you** has title and reason below each other, then repository, kind, age and the button that solves it. The repository has a column of its own only in a list at least 72rem wide; in a narrower one it stands below the reason and wraps, so that the title keeps its width. Its heading says what it holds, also folded.
 
 ## AG Grid or another table
 
@@ -96,12 +96,14 @@ A state is an `hx-tag`. Its color is the `severity`, its icon a class of PrimeIc
 
 | State     | Color (`severity`) | Icon                | Text      |
 | :-------- | :----------------- | :------------------ | :-------- |
-| Running   | `info`             | `pi pi-play`        | Running   |
+| Running   | `info`             | `pi pi-spinner pi-spin` | Running |
 | Waiting   | `secondary`        | `pi pi-clock`       | Waiting   |
 | Needs you | `warn`             | `pi pi-user`        | Needs you |
 | Paused    | `warn`             | `pi pi-pause`       | Paused    |
 | Done      | `success`          | `pi pi-check`       | Done      |
 | Dropped   | `secondary`        | `pi pi-stop-circle` | Dropped   |
+
+The turning circle of **Running** means that a session works on it now. It is the one sign of that on every page, and nothing else moves so: what waits, is paused, needs a person or has ended stands still. With reduced motion the circle stands still too, and color and text tell the state. Its classes stand in `runningTag` of `web/src/app/room/board-view.ts`, which every page takes them from. In the diagram of the tab **Flow** of an item the running step has the same circle. On the page of a flow a step where items run has it too, with their number, such as "3 running", and the frame of the running step (the state `current` of a node of `hx-flow`); what is chosen has the second border of `aria-current` instead, so that a step can have both. `pi pi-play` is not this sign: it is the icon of the [step a flow starts with](#kind-of-a-step).
 
 The cards of the board use the states Running, Needs you, Paused and Waiting of this table, the first of these that applies ([web-app.md](web-app-control-room.md#the-board)).
 
@@ -144,7 +146,7 @@ A worker has one tag; the first that applies counts: silent, at its limit, other
 
 | State   | Color (`severity`) | Icon                | Text    |
 | :------ | :----------------- | :------------------ | :------ |
-| Goes on | `info`             | `pi pi-play`        | Running |
+| Goes on | `info`             | `pi pi-spinner pi-spin` | Running |
 | Held    | `secondary`        | `pi pi-clock`       | Waiting |
 | Stopped | `secondary`        | `pi pi-stop-circle` | Stopped |
 | Done    | `success`          | `pi pi-check`       | Done    |
@@ -170,7 +172,7 @@ The line on what runs has no color: no value is judged without a target.
 
 ### Step of an item
 
-The rows under **Running**, **Next** and **Blocked** of the control room have the tag of the step of their item. The text is the name of the step with a capital first letter. All are `secondary`: a step is neither good nor bad.
+The rows under **Running**, **Next** and **Blocked** of the control room have the tag of the step of their item. The text is the name of the step with a capital first letter. All are `secondary`: a step is neither good nor bad. The exception is a row under **Running**: its tag is `info` and has the turning circle of [Running](#work) in place of the icon of the step, with the name of the step as its text, and a screen reader reads **Running** in the row. Under **Next**, **Blocked** and **Needs you** the tag of a step stays as in this table.
 
 | Step        | Color (`severity`) | Icon                | Text                 |
 | :---------- | :----------------- | :------------------ | :------------------- |
@@ -206,6 +208,17 @@ The graphs of a flow, on the page of a flow and on the tab **Flow** of an item, 
 The sessions share the blue and differ by their icon: **implement** `pi pi-code`, **review** `pi pi-eye`, **fix** `pi pi-wrench`, **repair** `pi pi-hammer`, any other `pi pi-sparkles`.
 
 The color is that of the kind, so it means the same in every flow. Green, red and the primary color are left to the states of an item. The main way is drawn stronger, and ways back are dashed.
+
+## The time grid
+
+The time grid of the control room (`web/src/app/room/activity-grid.ts`) has no chart of Helix: `hx-chart` draws no hatching and no strip and gives the keyboard no column, and `hx-timeline` lists events. It is drawn with tokens of Helix. A legend below it names all four marks, and each column says in words what it shows.
+
+| Mark | Look |
+| :--- | :--- |
+| Merged | a column of `--h-text-color`, its height the number of merges |
+| Idle | hatched with `--h-text-muted-color`, behind the column |
+| Red base | a strip of `--h-badge-danger-background` |
+| Needs a person | a strip of `--h-badge-warn-background`; a red base lies on top of it |
 
 ## Figures
 
@@ -285,7 +298,7 @@ The frame is `hx-web-layout` of Helix, with its colors, spacing and headings; a 
 
 - Every page starts with `hx-page-header`. Two have none: the settings, whose view of Helix brings its own titles, and the views without a state (sign-in, unreachable), which have no frame.
 - A page of the navigation has its name there as `title` and, as `subtitle`, the question it answers ("What needs a person?").
-- A page below another one (an item, a flow) has the name of its thing as `title`. The way back is in the breadcrumb of the top bar, never above the title: no page header has a `breadcrumb`.
+- A page below another one (an item, a flow) has the name of its thing as `title`. The page of a flow also has what the flow is for as `subtitle`, beside the title on one baseline and below it where there is no room. The way back is in the breadcrumb of the top bar, never above the title: no page header has a `breadcrumb`.
 - The actions of the page are in `hxPageActions` of the header. Facts about the thing stand below the header as tags, not in the subtitle.
 - A filter of the page is in `hxPageActions` of the header, in a `div` with the class `page-actions` together with the actions, or in the heading of the column it filters. Several are side by side, each an `app-filter-select`; on a narrow page each has a line, with labels and selects aligned.
 - A page is named once: its header is the one heading with its name, and the top bar has no title. The breadcrumb of the top bar says where the page stands, not what it is called: its last entry may be the word of the title.
@@ -296,10 +309,11 @@ The frame is `hx-web-layout` of Helix, with its colors, spacing and headings; a 
 
 A drawing with properties, such as the page of a flow, has the drawing on the left and a panel on its right, docked with a border. Helix has no such panel for a page: it is an `aside` of the page.
 
-- The drawing takes the height that is left of the window, at least 20rem; the panel scrolls by itself and gives the page no height.
-- A button beside the controls of the drawing closes and opens the panel (`aria-expanded`), and the drawing is fitted to its new width.
+- The drawing and the panel have the same frame, with the same top and bottom edge. The frame of the drawing takes the height that is left of the window, at least 20rem; the panel scrolls by itself and gives the page no height.
+- The controls of the drawing are within its frame, at the top left, and cover nothing of it. Those for zoom and fit are at the top right.
+- A button at the top right of the panel, which does not scroll with it, folds the panel to a narrow strip at the right edge and opens it again: an icon with the name **Hide panel** or **Show panel** for a screen reader and as a tooltip, with `aria-expanded` and `aria-controls`. It keeps the focus, and the drawing is fitted to its new width.
 - The panel shows lists (`hx-list`) or the properties of one row. What is open is in the address. The focus goes to the heading of the properties, and back to the row, which is marked.
-- Below 640 px the panel stands below the drawing, and the page scrolls.
+- Below 640 px the panel stands below the drawing, with its frame, its button folds it there, and the page scrolls.
 
 A panel can be resized when what it holds is read at length, such as prose, and not only picked from: the edge is then an `hx-splitter` with a name, with a least width for the panel and for the drawing. The tab **Flow** of the page of an item is such a page: its panel is the timeline. It is closed at first, the browser keeps whether it is open and its width, and below 1024 px there is none, as the tab **Timeline** has the same.
 

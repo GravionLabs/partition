@@ -128,6 +128,11 @@ describe("Tasks", () => {
       "acme/shop · Worker alice / mac · Requested 40 d ago",
     );
     expect(clean(row(2))).toContain("Waiting");
+    // Only the running one turns.
+    const icon = (n: number) => row(n).querySelector("hx-tag .hx-tag-icon")!.className;
+    expect(icon(1).split(' ')).toEqual(expect.arrayContaining(['pi-spinner', 'pi-spin']));
+    expect(row(1).querySelector("hx-tag")!.className).toContain("info");
+    expect(icon(2)).not.toContain("pi-spin");
     expect(clean(row(2))).toContain("No worker yet · Requested 50 d ago");
     expect(element.querySelector("app-tasks-page code")).toBeNull();
   });

@@ -88,23 +88,23 @@ func TestASyncMergesOnlyWorkflowFilesOfTheDefaultBranch(t *testing.T) {
 			if reason != flow.RefusedWorkflowFiles || !strings.Contains(why, "`"+c.refused+"`") || !strings.Contains(why, syncOf12.Default) {
 				t.Errorf("reason %q, why %q", reason, why)
 			}
-			// The same pull request of an item is refused as before.
-			if why, err := needsPerson(t, f, len(c.files)); err != nil || why == "" {
-				t.Errorf("an item: %q, %v", why, err)
+			// The same pull request of an item changes workflow files too.
+			if files, _, err := workflowFiles(t, f, len(c.files)); err != nil || len(files) == 0 {
+				t.Errorf("an item: %q, %v", files, err)
 			}
 		})
 	}
 }
 
 // The rule is that of a sync alone: what it merges, an item does not.
-func TestAnItemIsRefusedWorkflowFilesOfTheDefaultBranchToo(t *testing.T) {
+func TestAnItemChangesWorkflowFilesOfTheDefaultBranchToo(t *testing.T) {
 	same := map[string][2]string{"ci.yml": {"100644", "1"}}
 	f := syncFake(t, []m{file("modified", ".github/workflows/ci.yml", "", sha1)}, same, same)
 	if _, why, err := syncNeedsPerson(t, f, 1); err != nil || why != "" {
 		t.Fatalf("a sync: %q, %v", why, err)
 	}
-	if why, err := needsPerson(t, f, 1); err != nil || !strings.Contains(why, "ci.yml") {
-		t.Errorf("an item: %q, %v", why, err)
+	if files, _, err := workflowFiles(t, f, 1); err != nil || len(files) != 1 {
+		t.Errorf("an item: %q, %v", files, err)
 	}
 }
 

@@ -107,11 +107,13 @@ func (f *fake) serve(w http.ResponseWriter, r *http.Request) {
 		_ = json.Unmarshal(body, &asked)
 		writeIssues := len(asked.Permissions) == 1 && asked.Permissions["issues"] == "write"
 		merge := len(asked.Permissions) == 2 && asked.Permissions["contents"] == "write" && asked.Permissions["pull_requests"] == "write"
+		workflows := len(asked.Permissions) == 3 && asked.Permissions["contents"] == "write" && asked.Permissions["pull_requests"] == "write" &&
+			asked.Permissions["workflows"] == "write"
 		actions := len(asked.Permissions) == 1 && asked.Permissions["actions"] == "write"
 		pulls := len(asked.Permissions) == 1 && asked.Permissions["pull_requests"] == "write"
 		statuses := len(asked.Permissions) == 1 && asked.Permissions["statuses"] == "write"
 		for p, level := range asked.Permissions {
-			if p == "members" || (level != "read" && !writeIssues && !merge && !actions && !pulls && !statuses) {
+			if p == "members" || (level != "read" && !writeIssues && !merge && !workflows && !actions && !pulls && !statuses) {
 				f.t.Errorf("the token asks for %s", body)
 			}
 		}
