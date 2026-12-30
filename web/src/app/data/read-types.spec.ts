@@ -9,6 +9,7 @@ const folder = resolve(process.cwd(), '../schema/protocol');
 
 /** The type of read.ts that holds the message of each schema. */
 const messages: Record<string, string> = {
+  'read-activity.schema.json': 'ReadActivity',
   'read-event.schema.json': 'ReadEvent',
   'read-findings.schema.json': 'ReadFindings',
   'read-flows.schema.json': 'ReadFlows',

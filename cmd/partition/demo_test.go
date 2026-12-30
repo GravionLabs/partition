@@ -408,3 +408,53 @@ func TestCertInitKeepLeavesAPairThatIsThere(t *testing.T) {
 		t.Errorf("exit %d, %q then %q: %s", code, first.String(), second.String(), errOut.String())
 	}
 }
+
+// The time grid of the control room has something to show in the demo.
+// Not parallel: it sets environment variables.
+func TestTheDemoHasTheActivityOfYesterdayAndToday(t *testing.T) {
+	config := demoConfig(t)
+	pool, s := demoStore(t)
+	ctx := context.Background()
+	settings, _, err := loadSettings(config, slog.New(slog.DiscardHandler))
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Date(2026, 12, 22, 18, 0, 0, 0, time.UTC)
+	midnight := now.Truncate(24 * time.Hour)
+	if err := demo.Load(ctx, pool, settings, demo.Options{Now: now, SinceMidnight: now.Sub(midnight)}); err != nil {
+		t.Fatal(err)
+	}
+	repos, err := dispatcher.NewStoredRepositories(ctx, s, settings, slog.New(slog.DiscardHandler))
+	if err != nil {
+		t.Fatal(err)
+	}
+	yesterday := midnight.Add(-24 * time.Hour)
+	reader := store.Reader{User: demo.User}
+	users := repos.Current().Users()
+	period, err := report.ReadPeriod(ctx, s, reader, users, yesterday, now, now, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	evs, err := s.ReadActivity(ctx, store.ActivityQuery{
+		Reader: reader, RepoUsers: users, Since: yesterday, ReleaseWaits: flow.ReleaseWaitSteps(),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	activity, err := period.Activity(evs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(activity.Merges) == 0 {
+		t.Error("no merge")
+	}
+	kinds := map[string]bool{}
+	for _, span := range activity.Spans {
+		kinds[span.Kind] = true
+	}
+	for _, kind := range []string{protocol.SpanBaseRed, protocol.SpanHandover, protocol.SpanIdle} {
+		if !kinds[kind] {
+			t.Errorf("no span %s in %+v", kind, activity.Spans)
+		}
+	}
+}

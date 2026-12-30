@@ -3,8 +3,12 @@ package report
 import (
 	"context"
 	"encoding/json"
+	"fmt"
+	"reflect"
+	"testing"
 	"time"
 
+	"github.com/GravionLabs/partition/internal/events"
 	"github.com/GravionLabs/partition/internal/flow"
 	"github.com/GravionLabs/partition/internal/protocol"
 	"github.com/GravionLabs/partition/internal/store"
@@ -122,4 +126,63 @@ func (d *database) finishReplay(name string) error {
 
 func (d *database) replaysAt(now time.Time, name, other, by string) (ReplayComparison, error) {
 	return CompareReplays(d.w.ctx, d.w.store, name, other, by, now)
+}
+
+// What was open when the period began needs events from before it, which
+// store.ReadActivity reads.
+func TestTheSpansOpenAtTheStartOfAPeriodAreReadFromTheDatabase(t *testing.T) {
+	t.Parallel()
+	w := newStoreWorld(t)
+	users := map[string]string{repo: "owner"}
+	open, over := store.ItemRef{Repo: repo, Number: 1}, store.ItemRef{Repo: repo, Number: 2}
+	release := store.ItemRef{Repo: repo, Number: 1, Kind: store.KindRelease}
+	base := func(m int, typ string) {
+		w.log(minute(m), store.NewEvent{
+			Source: events.SourceGitHub, Type: typ, Key: fmt.Sprintf("%s#0/%s/%d", repo, typ, m),
+			Payload: json.RawMessage(`{"repo":"` + repo + `"}`),
+		})
+	}
+	// A phase that is over before the period, then one that lasts into it.
+	base(1, events.BaseRed)
+	base(2, events.BaseGreen)
+	base(3, events.BaseRed)
+	base(4, events.BaseRed)
+	w.accept(5, over)
+	w.step(6, over, flow.StepHandover)
+	w.step(7, over, flow.StepImplement)
+	w.accept(5, open)
+	w.step(8, open, flow.StepHandover)
+	w.at(9, release, store.SourceDispatcher, flow.EventStepChanged, `{"to":"approval"}`)
+	w.must(w.store.StartIdle(w.ctx, store.Idle{Since: minute(10)}))
+	w.put(store.Item{Ref: open, FlowName: "default", FlowVersion: 1, Step: flow.StepHandover})
+	w.put(store.Item{Ref: over, FlowName: "default", FlowVersion: 1, Step: flow.StepImplement})
+	w.put(store.Item{Ref: release, FlowName: flow.NameRelease, FlowVersion: 1, Step: flow.StepApproval})
+	w.now = minute(120)
+
+	for name, c := range map[string]struct {
+		reader store.Reader
+		repo   string
+		want   []string
+	}{
+		"its user": {store.Reader{User: "owner"}, "", []string{
+			"base_red " + repo + "#0 3-...", "handover " + repo + "#1 8-...",
+			"release_waiting " + repo + "#1 9-...", "idle #0 10-...",
+		}},
+		"another user sees the idle time only": {store.Reader{User: "guest"}, "", []string{"idle #0 10-..."}},
+		"another repository":                   {store.Reader{All: true}, "GravionLabs/other", []string{"idle #0 10-..."}},
+	} {
+		evs, err := w.store.ReadActivity(w.ctx, store.ActivityQuery{
+			Reader: c.reader, RepoUsers: users, Repo: c.repo, Since: minute(60), ReleaseWaits: flow.ReleaseWaitSteps(),
+		})
+		w.must(err)
+		spans, err := buildSpans(evs, span{minute(60), minute(100)})
+		w.must(err)
+		var got []string
+		for _, s := range spans {
+			got = append(got, spanText(s))
+		}
+		if !reflect.DeepEqual(got, c.want) {
+			t.Errorf("%s: got %q, want %q", name, got, c.want)
+		}
+	}
 }
