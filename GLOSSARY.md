@@ -68,7 +68,7 @@ _Avoid_: lock, lease, taking a job (which is a lease)
 
 The activity is the merges of a period with their time, and its spans ([read.md](docs/read.md#activity-of-a-period)).
 
-Names: command line none; protocol `GET /v1/activity`, `merges` and `spans`; labels none; web app none.
+Names: command line none; protocol `GET /v1/activity`, `merges` and `spans`; labels none; web app none, the [time grid](#time-grid) shows it.
 
 _Avoid_: history
 
@@ -80,9 +80,17 @@ Names: command line none; protocol `spans` with the kinds `base_red`, `handover`
 
 _Avoid_: incident, outage
 
+### Time grid
+
+The time grid is the picture of yesterday and today at the top of the control room, which shows the [activity](#activity) in columns of 15 minutes ([web-app-control-room.md](docs/web-app-control-room.md#the-time-grid)).
+
+Names: command line none; protocol none; labels none; web app **Time grid**.
+
+_Avoid_: timeline (which is the events of an item), heat map
+
 ### Fencing token
 
-A fencing token is the growing number of a lease, by which the dispatcher refuses a worker whose lease no longer holds.
+A fencing token is the random number of a lease, by which the dispatcher refuses a worker whose lease no longer holds.
 
 Names: command line none; protocol `fencing_token`; labels none; web app none.
 

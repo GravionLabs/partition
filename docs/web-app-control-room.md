@@ -8,18 +8,31 @@ It answers **What needs a person?**
 
 While there is no item, the start page is the [checklist of the first steps](web-app.md#first-steps) below [what needs you](#what-needs-you). Otherwise it shows these parts, in this order:
 
-1. [What needs you](#what-needs-you).
-2. What runs: worker, since when.
-3. What is next and why it waits, [in the order it starts](#the-order-under-next).
-4. [What is blocked](#what-is-blocked), each row with [the tag of its step](#the-step-and-the-items-without-a-job).
-5. The [workers](#the-workers-beside-the-lists), with their state and slots in use.
-6. **Today**, beside the lists: the [figures of the current day](#the-figures-of-today-and-the-cost-of-the-day).
+1. The [time grid](#the-time-grid) of yesterday and today, across the width of the page.
+2. [What needs you](#what-needs-you).
+3. What runs: worker, since when.
+4. What is next and why it waits, [in the order it starts](#the-order-under-next).
+5. [What is blocked](#what-is-blocked), each row with [the tag of its step](#the-step-and-the-items-without-a-job).
+6. The [workers](#the-workers-beside-the-lists), with their state and slots in use.
+7. **Today**, beside the lists: the [figures of the current day](#the-figures-of-today-and-the-cost-of-the-day).
 
 On a wide window the workers and the figures stay in view while the lists scroll.
 
 ![The control room of the demo: the rows under Needs you with their actions, the lists of what runs, what is next and what is blocked, and beside them the workers with their slots and the figures of today.](https://gravionlabs.github.io/partition/pictures/control-room-light.png)
 
 The same page [in the dark theme](https://gravionlabs.github.io/partition/pictures/control-room-dark.png), and at 400 px [light](https://gravionlabs.github.io/partition/pictures/control-room-narrow-light.png) and [dark](https://gravionlabs.github.io/partition/pictures/control-room-narrow-dark.png).
+
+### The time grid
+
+The time grid shows without a word to read whether the factory runs, stood still or is stuck: a line for yesterday and one for today, in days and hours of your browser, also on a day of 23 or 25 hours. A column is 15 minutes. Its height is the number of merges, by partition or by hand, on one scale for the whole grid. A quarter hour in which the [instance was idle](watching.md#idle-instance) is hatched. The time that has not come yet is empty.
+
+The strip below a line says when trouble began: red for a red base, orange for a handover or a waiting release, each for at most the first 4 hours after it began, so that an old trouble does not hide new ones. Where both apply, it is red. A legend below the grid names the colors and the hatching.
+
+**Show repositories** adds the lines of each repository: its merges and below them one line for a red base and one for what needs a person, both for their whole length. A repository with no merge and no trouble in the two days is left out, and the one with the most merges comes first. The browser keeps whether they are shown.
+
+Click a column, or move to it with the arrow keys, **Home** and **End** and press **Enter**, to read below the grid what happened in it: the merged items, and what was red, needed a person or was idle, with since when. An item opens its [page](web-app-items.md#the-page-of-an-item). Tab reaches one column of the grid, and a screen reader reads each column in words.
+
+In a window narrower than 640 px the grid is one line of the last 12 hours. The [repository filter](#the-repository-filter-and-new-events) narrows the grid; the idle time stays, as it belongs to the instance. The grid is read from [`GET /v1/activity`](read.md#activity-of-a-period) every minute while the page is visible. A red base, a handover and a waiting release are in the grid as far as you may see them.
 
 ### The lists and their keyboard use
 
@@ -47,7 +60,7 @@ With a [limit for the cost of a day](configuration.md#daily-cost-limit), **Cost 
 
 ### The repository filter and new events
 
-Every page says its name once, in its header; the repository filter and the other choices of a page, such as the period, stand at the right of that header, below it in a narrow window. The repository filter is part of the address (`?repo=<owner/repo>`), so it survives a reload and can be kept as a bookmark. The navigation keeps it from page to page. In the control room it narrows the lists and the figures, not the workers and not the rows of the instance under **Needs you**.
+Every page says its name once, in its header; the repository filter and the other choices of a page, such as the period, stand at the right of that header, below it in a narrow window. The repository filter is part of the address (`?repo=<owner/repo>`), so it survives a reload and can be kept as a bookmark. The navigation keeps it from page to page. In the control room it narrows the time grid, the lists and the figures, not the workers and not the rows of the instance under **Needs you**.
 
 An event shows within seconds without a reload; what is no event, such as a heartbeat or the reason a job waits, shows with the next read of the state, every 15 s while the page is visible or [notifications](#notifications-of-the-browser) are on.
 

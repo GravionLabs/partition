@@ -181,7 +181,7 @@ func TestAnIssueAndATaskOfOneNumberBothHoldALease(t *testing.T) {
 	if second.Item != task || second.Session.Item != "task-7" || second.JobID != taskJob {
 		t.Errorf("second claim %+v", second)
 	}
-	info, err := e.store.Lease(e.ctx, w.WorkerID, second.LeaseRef.LeaseID)
+	info, err := e.store.Lease(e.ctx, w.WorkerID, second.LeaseRef)
 	if err != nil || info.Item != task {
 		t.Errorf("Lease = %+v, %v", info, err)
 	}
@@ -625,7 +625,7 @@ func TestTheMigrationOfTheKindKeepsWorkInProgress(t *testing.T) {
 	}
 
 	applied, err := Migrate(ctx, pool)
-	if err != nil || !slices.Equal(applied, []int{8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29}) {
+	if err != nil || !slices.Equal(applied, []int{8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30}) {
 		t.Fatalf("applied %v, %v", applied, err)
 	}
 	issue := ItemRef{Repo: repo, Number: 43}

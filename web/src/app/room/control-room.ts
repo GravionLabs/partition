@@ -18,6 +18,8 @@ import { GiveBack } from "../item/give-back";
 import { DismissTask } from "../tasks/dismiss";
 import { DayCost } from "./day-cost";
 import { number } from "./format";
+import { activityPeriod } from "./activity";
+import { ActivityGrid } from "./activity-grid";
 import { Ago } from "./ago";
 import { blockedList } from "./blocked";
 import { injectFolds } from "./folds";
@@ -27,17 +29,21 @@ import { needsYou } from "./needs";
 import { injectNow, injectRepoFilter } from "./page";
 import { RepoFilter } from "./repo-filter";
 import { Rows } from "./rows";
-import { Today } from "./today";
+import { readEvery, Today } from "./today";
+import { Api } from "../data/api";
+import { injectPolled } from "../data/poll";
+import type { ReadActivity } from "../data/read-activity";
 import { idleRows, room } from "./view";
 import { Workers } from "./workers";
 
 /**
- * The start page: what needs a person (needs.ts), what runs, what is next, what is blocked, the workers, the cost and
+ * The start page: yesterday and today (activity-grid.ts), what needs a person (needs.ts), what runs, what is next, what is blocked, the workers, the cost and
  * today. Without an item it is the checklist of the first steps below what needs a person.
  */
 @Component({
   selector: "app-control-room",
   imports: [
+    ActivityGrid,
     Ago,
     Checklist,
     DayCost,
@@ -226,6 +232,12 @@ import { Workers } from "./workers";
       <app-checklist />
     } @else if (store.state(); as state) {
       @if (lists(); as lists) {
+        <app-activity-grid
+          [activity]="activity.value()"
+          [failed]="activity.failed()"
+          [now]="now()"
+          [repo]="filter.repo()"
+        />
         <div class="columns">
           <div class="lists" appKeepFocus>
             <ng-container [ngTemplateOutlet]="idling" />
@@ -334,6 +346,21 @@ export class ControlRoom {
   protected readonly filter = injectRepoFilter();
   protected readonly now = injectNow();
   protected readonly folds = injectFolds();
+  private readonly api = inject(Api);
+  /** Yesterday and today for the time grid, read as the figures of today are. */
+  protected readonly activity = injectPolled<ReadActivity>(readEvery, () => {
+    const query = new URLSearchParams(activityPeriod(Date.now())).toString();
+    return {
+      key: query,
+      read: async (signal) => {
+        const response = await this.api.get(`/v1/activity?${query}`, signal);
+        if (!response.ok) {
+          throw new Error(`activity: ${response.status}`);
+        }
+        return (await response.json()) as ReadActivity;
+      },
+    };
+  });
   /** No item yet, in any repository: the steps to the first one are shown. */
   protected readonly checklist = computed(() => this.store.state()?.items.length === 0);
   protected readonly needs = computed(() => {

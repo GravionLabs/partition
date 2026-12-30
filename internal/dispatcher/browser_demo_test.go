@@ -79,10 +79,16 @@ const promptVersionsReady = promptReady + ` && (document.querySelector('app-prom
 	(document.querySelector('app-prompts [role="tab"][aria-selected="false"]:last-of-type')?.click(),
 	document.querySelector('app-prompt-versions details:not([open]) summary')?.click(), false))`
 
+const roomReady = `document.querySelectorAll('app-rows a:not(.poimen)').length > 0 && document.querySelector('app-today dl') !== null
+	&& document.querySelector('app-activity-grid .frame:not(.reading)') !== null`
+
 // demoPages are every route of the app, and the views of one that a person
 // opens by its address.
 var demoPages = []demoPage{
-	{"", "/", `document.querySelectorAll('app-rows a:not(.poimen)').length > 0 && document.querySelector('app-today dl') !== null`, false},
+	{"", "/", roomReady, false},
+	// The time grid with its repositories; the browser keeps the choice.
+	{"", "/", roomReady + ` && (document.querySelectorAll('app-activity-grid [role="grid"]').length === 2 ||
+		(document.querySelector('app-activity-grid button[aria-expanded="false"]')?.click(), false))`, false},
 	{"first-steps", "/first-steps", `document.querySelectorAll('app-checklist li').length === 6 && document.querySelector('app-checklist [data-mark="reading"]') === null`, false},
 	{"board", "/board", `document.querySelectorAll('app-board a').length > 0`, false},
 	{"board", "/board?group=repo", `document.querySelectorAll('app-board a').length > 0`, false},
@@ -799,7 +805,11 @@ const keyboard = `(() => {
 		},
 		result() {
 			// What is in an item of a tree is reached with its item.
-			const missed = wanted.filter((n) => !reached.has(n) &&
+			// The time grid is reached by one column, from which the arrows move:
+			// TestTheControlRoomInABrowser moves in it.
+			const inGrid = (n) => n.matches('app-activity-grid [role=gridcell]') &&
+				[...reached].some((r) => n.closest('[role=grid]').contains(r));
+			const missed = wanted.filter((n) => !reached.has(n) && !inGrid(n) &&
 				!reached.has(n.closest('[role=treeitem]')));
 			return JSON.stringify({ controls: wanted.length, missed: missed.map(name), invisible });
 		},
