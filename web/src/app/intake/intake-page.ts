@@ -18,6 +18,7 @@ import { injectNow, injectRepoFilter } from '../room/page';
 import { RepoFilter } from '../room/repo-filter';
 import { issue } from '../room/view';
 import { HandToPartition } from './handover-dialog';
+import { HandSeveralToPartition } from './hand-several-dialog';
 import { readyCommand, reasonWords, repoIntake } from './intake';
 import { OpenIssues } from './open-issues';
 
@@ -27,13 +28,15 @@ export const intakeEvery = 30_000;
 /**
  * What waits before it can be an item: per repository the open proposals and the issues that are
  * not accepted, and the other open issues of a chosen repository. A person with the right hands one
- * over; where a ready mark is missing the page also names the command.
+ * over, or several of the other open issues together; where a ready mark is missing the page also
+ * names the command.
  */
 @Component({
   selector: 'app-intake-page',
   imports: [
     Ago,
     GitHubLink,
+    HandSeveralToPartition,
     HandToPartition,
     HxButton,
     HxCard,
@@ -184,8 +187,13 @@ export const intakeEvery = 30_000;
       }
       <p class="copied muted" role="status">{{ copied() }}</p>
       <app-hand-to-partition #handTo [settings]="settings()" (handedOver)="reload()" />
+      <app-hand-several-to-partition #handSeveral (handedOver)="reload()" />
       @if (chosen(); as repo) {
-        <app-open-issues [repo]="repo" (handOver)="handTo.ask($event)" />
+        <app-open-issues
+          [repo]="repo"
+          (handOver)="handTo.ask($event)"
+          (handOverSelected)="handSeveral.ask($event)"
+        />
       } @else if (repoNames().length) {
         <p class="choose muted">Choose a repository above to see its other open issues.</p>
       }

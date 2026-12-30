@@ -8,7 +8,7 @@ import {
   output,
   signal,
 } from '@angular/core';
-import { HxButton, HxCard, HxField, HxInput } from '@gravionlabs/helix-ui';
+import { HxButton, HxCard, HxCheckbox, HxField, HxInput } from '@gravionlabs/helix-ui';
 import { Api } from '../data/api';
 import { Me } from '../data/me';
 import { injectPolled } from '../data/poll';
@@ -19,6 +19,7 @@ import { injectNow } from '../room/page';
 import { issue } from '../room/view';
 import { handoverRefusals, visible } from './handover';
 import type { HandOverTarget } from './handover-dialog';
+import type { HandOverSeveral } from './hand-several-dialog';
 
 /** How often the list is read again; the dispatcher keeps the answer of GitHub for some minutes. */
 export const openIssuesEvery = 60_000;
@@ -43,7 +44,7 @@ export function filterIssues(
 /** The open issues of one repository that partition does not have yet. */
 @Component({
   selector: 'app-open-issues',
-  imports: [Ago, FilterSelect, HxButton, HxCard, HxField, HxInput],
+  imports: [Ago, FilterSelect, HxButton, HxCard, HxCheckbox, HxField, HxInput],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: `
     :host {
@@ -79,6 +80,28 @@ export function filterIssues(
       margin-top: var(--h-space-3);
       padding-top: var(--h-space-3);
       border-top: 1px solid var(--h-content-border-color);
+    }
+    .selection {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: var(--h-space-3);
+      margin-bottom: var(--h-space-3);
+    }
+    .selection label,
+    .row {
+      display: flex;
+      gap: var(--h-space-2);
+    }
+    .selection label {
+      align-items: center;
+    }
+    .row input {
+      flex: none;
+      margin-top: var(--h-space-1);
+    }
+    .row > div {
+      min-width: 0;
     }
     a {
       color: var(--h-primary-color);
@@ -117,36 +140,90 @@ export function filterIssues(
             (picked)="picked.set($event)"
           />
         </div>
+        @if (mayHandOver() && list.issues.length) {
+          <div class="selection">
+            <label>
+              <input
+                hx-checkbox
+                type="checkbox"
+                name="all-shown"
+                [checked]="allShown()"
+                [indeterminate]="!allShown() && someShown()"
+                [disabled]="!shown().length"
+                (change)="selectShown($any($event.target).checked)"
+              />
+              Select all shown
+            </label>
+            @if (chosen().length) {
+              <span class="count" role="status">
+                {{ chosen().length }} selected{{
+                  hidden() ? ', ' + hidden() + ' of them hidden by the filter' : ''
+                }}
+              </span>
+              <button
+                hx-button
+                size="small"
+                type="button"
+                class="hand-selected"
+                (click)="handOverSelected.emit({ repo: list.repo, numbers: chosen() })"
+              >
+                Hand over selected to partition
+              </button>
+              <button
+                hx-button
+                variant="text"
+                severity="secondary"
+                size="small"
+                type="button"
+                class="clear-selection"
+                (click)="selected.set(none)"
+              >
+                Clear selection
+              </button>
+            }
+          </div>
+        }
         <ul>
           @for (i of shown(); track i.number) {
-            <li [attr.data-open]="i.number">
-              <p>
-                <a [href]="link(list.repo, i.number)" target="_blank" rel="noopener noreferrer"
-                  >#{{ i.number }} {{ show(i.title) }}</a
-                >
-              </p>
-              <p class="muted">
-                Opened <app-ago [at]="i.created_at" [now]="now()" />
-                @if (i.labels.length) {
-                  · {{ show(i.labels.join(', ')) }}
-                }
-                @if (i.refine) {
-                  · waits for the refinement
-                }
-              </p>
+            <li class="row" [attr.data-open]="i.number">
               @if (mayHandOver()) {
-                <button
-                  hx-button
-                  severity="secondary"
-                  size="small"
-                  type="button"
-                  class="hand-over"
-                  [attr.aria-label]="'Hand over to partition: #' + i.number"
-                  (click)="handOver.emit({ repo: list.repo, number: i.number })"
-                >
-                  Hand over to partition
-                </button>
+                <input
+                  hx-checkbox
+                  type="checkbox"
+                  [attr.aria-label]="'Select #' + i.number"
+                  [checked]="selected().has(i.number)"
+                  (change)="select([i.number], $any($event.target).checked)"
+                />
               }
+              <div>
+                <p>
+                  <a [href]="link(list.repo, i.number)" target="_blank" rel="noopener noreferrer"
+                    >#{{ i.number }} {{ show(i.title) }}</a
+                  >
+                </p>
+                <p class="muted">
+                  Opened <app-ago [at]="i.created_at" [now]="now()" />
+                  @if (i.labels.length) {
+                    · {{ show(i.labels.join(', ')) }}
+                  }
+                  @if (i.refine) {
+                    · waits for the refinement
+                  }
+                </p>
+                @if (mayHandOver()) {
+                  <button
+                    hx-button
+                    severity="secondary"
+                    size="small"
+                    type="button"
+                    class="hand-over"
+                    [attr.aria-label]="'Hand over to partition: #' + i.number"
+                    (click)="handOver.emit({ repo: list.repo, number: i.number })"
+                  >
+                    Hand over to partition
+                  </button>
+                }
+              </div>
             </li>
           }
         </ul>
@@ -168,6 +245,7 @@ export class OpenIssues {
 
   readonly repo = input.required<string>();
   readonly handOver = output<HandOverTarget>();
+  readonly handOverSelected = output<HandOverSeveral>();
 
   /** Counts `reload`. */
   private readonly asked = signal(0);
@@ -240,8 +318,61 @@ export class OpenIssues {
    */
   protected readonly mayHandOver = computed(() => this.me.changes(this.me.me()?.user));
 
+  protected readonly none: ReadonlySet<number> = new Set();
+  /**
+   * The issues selected to be handed over together, also those a filter hides. Another repository
+   * clears it, and an issue that left the list is not selected when it comes back.
+   */
+  protected readonly selected = linkedSignal<
+    { repo: string; list: ReadOpenIssues | null },
+    ReadonlySet<number>
+  >({
+    source: () => ({ repo: this.repo(), list: this.list() }),
+    computation: ({ repo, list }, previous) => {
+      if (!previous || previous.source.repo !== repo) {
+        return this.none;
+      }
+      if (!list) {
+        return previous.value;
+      }
+      return new Set(list.issues.map((i) => i.number).filter((n) => previous.value.has(n)));
+    },
+  });
+  /** The selected issues in the order of the list. */
+  protected readonly chosen = computed(() =>
+    (this.list()?.issues ?? []).map((i) => i.number).filter((n) => this.selected().has(n)),
+  );
+  protected readonly someShown = computed(() =>
+    this.shown().some((i) => this.selected().has(i.number)),
+  );
+  protected readonly allShown = computed(
+    () => this.shown().length > 0 && this.shown().every((i) => this.selected().has(i.number)),
+  );
+  protected readonly hidden = computed(
+    () => this.chosen().length - this.shown().filter((i) => this.selected().has(i.number)).length,
+  );
+
   protected readonly link = issue;
   protected readonly show = visible;
+
+  protected selectShown(on: boolean): void {
+    this.select(
+      this.shown().map((i) => i.number),
+      on,
+    );
+  }
+
+  protected select(numbers: number[], on: boolean): void {
+    const selected = new Set(this.selected());
+    for (const number of numbers) {
+      if (on) {
+        selected.add(number);
+      } else {
+        selected.delete(number);
+      }
+    }
+    this.selected.set(selected);
+  }
 
   /** Reads GitHub anew, as after a handover. */
   reload(): void {
