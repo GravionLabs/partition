@@ -16,7 +16,7 @@ import (
 
 	"github.com/GravionLabs/partition/internal/flow"
 	"github.com/GravionLabs/partition/internal/protocol"
-	"go.yaml.in/yaml/v3"
+	"go.yaml.in/yaml/v4"
 )
 
 // flowLimitKeys are the keys of a flows entry that are in the store, without

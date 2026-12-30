@@ -13,7 +13,7 @@ import (
 	"github.com/GravionLabs/partition/internal/config"
 	"github.com/GravionLabs/partition/internal/protocol"
 	"github.com/GravionLabs/partition/internal/store"
-	"go.yaml.in/yaml/v3"
+	"go.yaml.in/yaml/v4"
 )
 
 var errNoWorkerSettings = errors.New("there are no settings")
