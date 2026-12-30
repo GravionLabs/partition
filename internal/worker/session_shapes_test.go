@@ -82,8 +82,8 @@ func TestASessionSaysThatItCannotDeliver(t *testing.T) {
 	}
 	for written, want := range map[string]string{
 		`{"blocked":"The release is missing.","summary":"Stopped."}`: `{"blocked":"The release is missing."}`,
-		`{"summary":"Stopped."}`:                                     "",
-		`{"blocked":"","summary":"Stopped."}`:                        "",
+		`{"summary":"Stopped."}`:              "",
+		`{"blocked":"","summary":"Stopped."}`: "",
 	} {
 		path := filepath.Join(t.TempDir(), "result.json")
 		if err := os.WriteFile(path, []byte(written), 0o600); err != nil {
