@@ -320,6 +320,10 @@ const (
 type ProtectedMerge struct {
 	// Touches are the paths of the Touches: line of the accepted text.
 	Touches []string `json:"touches,omitempty"`
+	// Released says that a person released that text; only then may its line
+	// release workflow files. It is false for an item accepted before the flow
+	// kept it.
+	Released bool `json:"released,omitempty"`
 }
 
 // NewEvent is an event to append to the log of the item. The dispatcher makes

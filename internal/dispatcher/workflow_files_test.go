@@ -4,12 +4,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"slices"
 	"strings"
 	"testing"
 
 	"github.com/GravionLabs/partition/internal/events"
 	"github.com/GravionLabs/partition/internal/flow"
+	"github.com/GravionLabs/partition/internal/store"
 )
 
 const changesCI = "pull request #12 changes `.github/workflows/ci.yml`; a person has to merge it"
@@ -196,4 +198,195 @@ func TestTheCloseAfterAPersonInAHandover(t *testing.T) {
 			t.Errorf("closes %q", got)
 		}
 	})
+}
+
+const (
+	ciFile    = ".github/workflows/ci.yml"
+	otherFile = ".github/workflows/other.yml"
+	elsewhere = "GravionLabs/sandbox"
+)
+
+func byAPerson(touches ...string) *flow.ProtectedMerge {
+	return &flow.ProtectedMerge{Touches: touches, Released: true}
+}
+
+func TestWhatTheAcceptedTextReleasesOfWorkflowFiles(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		name     string
+		repo     string
+		files    []string
+		accepted *flow.ProtectedMerge
+		left     []string
+	}{
+		{"the file", elsewhere, []string{ciFile}, byAPerson(ciFile), nil},
+		{"each file", elsewhere, []string{ciFile, otherFile}, byAPerson("main.go", otherFile, ciFile), nil},
+		{"the folder", elsewhere, []string{ciFile, otherFile}, byAPerson(".github/workflows/"), nil},
+		{"the folder without slash", elsewhere, []string{ciFile}, byAPerson(".github/workflows"), nil},
+		{"one of two", elsewhere, []string{ciFile, otherFile}, byAPerson(ciFile), []string{otherFile}},
+		{"a wider folder", elsewhere, []string{ciFile}, byAPerson(".github/"), []string{ciFile}},
+		{"the repository as a whole", elsewhere, []string{ciFile}, byAPerson(".", "/", "./"), []string{ciFile}},
+		{"a pattern", elsewhere, []string{ciFile}, byAPerson(".github/workflows/*", ".github/workflows/*.yml"), []string{ciFile}},
+		{"a name that only starts like it", elsewhere, []string{ciFile}, byAPerson(".github/workflows/ci"), []string{ciFile}},
+		// A renamed file is there with both names.
+		{"renamed, both names", elsewhere, []string{otherFile, ciFile}, byAPerson(ciFile, otherFile), nil},
+		{"renamed, the old name", elsewhere, []string{otherFile, ciFile}, byAPerson(ciFile), []string{otherFile}},
+		{"renamed, the new name", elsewhere, []string{otherFile, ciFile}, byAPerson(otherFile), []string{ciFile}},
+		{"renamed away, the old name", elsewhere, []string{"docs/ci.yml", ciFile}, byAPerson(ciFile), []string{"docs/ci.yml"}},
+		{"renamed away, both", elsewhere, []string{"docs/ci.yml", ciFile}, byAPerson(ciFile, "docs/"), nil},
+		{"no line", elsewhere, []string{ciFile}, byAPerson(), []string{ciFile}},
+		{"no person released it", elsewhere, []string{ciFile}, &flow.ProtectedMerge{Touches: []string{ciFile}}, []string{ciFile}},
+		{"nothing of the text", elsewhere, []string{ciFile}, nil, []string{ciFile}},
+		{"the repository of partition", repo, []string{ciFile}, byAPerson(ciFile, ".github/workflows/"), []string{ciFile}},
+		{"that repository in other case", strings.ToLower(repo), []string{ciFile}, byAPerson(ciFile), []string{ciFile}},
+	} {
+		if got := unreleasedWorkflows(c.repo, c.files, c.accepted); !slices.Equal(got, c.left) {
+			t.Errorf("%s: left to a person %q, want %q", c.name, got, c.left)
+		}
+	}
+}
+
+func TestTheMergeOfWorkflowFiles(t *testing.T) {
+	t.Parallel()
+	const missing = "the app needs the permission Workflows: write"
+	for _, c := range []struct {
+		name     string
+		repo     string
+		host     stubHost
+		accepted *flow.ProtectedMerge
+		listed   []string
+		typ      string
+		reason   string
+		says     []string
+		merged   []string
+	}{
+		{name: "released", repo: elsewhere, host: stubHost{workflows: []string{ciFile}}, accepted: byAPerson(ciFile),
+			typ: flow.EventMergeDone, merged: []string{headA + " squash with workflows"}},
+		{name: "no workflow file", repo: elsewhere, accepted: byAPerson(ciFile), host: stubHost{noWorkflows: missing},
+			typ: flow.EventMergeDone, merged: []string{headA + " squash"}},
+		{name: "one is not named", repo: elsewhere, host: stubHost{workflows: []string{ciFile, otherFile}}, accepted: byAPerson(ciFile),
+			typ: flow.EventMergeRefused, reason: flow.RefusedWorkflowFiles, says: []string{"changes `" + otherFile + "`;", "`Touches:` line", "can release them"}},
+		{name: "the repository of partition", repo: repo, host: stubHost{workflows: []string{ciFile}}, accepted: byAPerson(ciFile),
+			typ: flow.EventMergeRefused, reason: flow.RefusedWorkflowFiles, says: []string{"`" + ciFile + "`", "never merges them"}},
+		{name: "the app lacks the right", repo: elsewhere, host: stubHost{workflows: []string{ciFile}, noWorkflows: missing}, accepted: byAPerson(ciFile),
+			typ: flow.EventMergeRefused, reason: flow.RefusedWorkflowFiles, says: []string{missing}},
+		{name: "the right cannot be read", repo: elsewhere, host: stubHost{workflows: []string{ciFile}, noWorkflowsErr: errors.New("HTTP 502")}, accepted: byAPerson(ciFile),
+			typ: flow.EventMergeFailed, says: []string{"HTTP 502"}},
+		{name: "a protected path of the configuration", repo: elsewhere, accepted: byAPerson(ciFile), listed: []string{"secret/"},
+			host: stubHost{workflows: []string{ciFile}, files: []string{ciFile, "secret/key"}},
+			typ:  flow.EventMergeRefused, reason: flow.RefusedProtectedPath, says: []string{"`secret/key`"}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			host, m := c.host, approvedA
+			host.reads = []events.PullState{open(headA, "success")}
+			m.Protected, m.listed = c.accepted, c.listed
+			typ, o := merger{host: &host}.merge(t.Context(), store.ItemRef{Repo: c.repo, Number: 7}, m)
+			if typ != c.typ || o.Reason != c.reason || !slices.Equal(host.merged, c.merged) {
+				t.Errorf("merge = %s %+v, merged %q", typ, o, host.merged)
+			}
+			for _, s := range c.says {
+				if !strings.Contains(o.Error, s) {
+					t.Errorf("%q lacks %q", o.Error, s)
+				}
+			}
+		})
+	}
+}
+
+// The review and the checks are needed for released workflow files too.
+func TestReleasedWorkflowFilesNeedTheChecksAndTheApprovedHead(t *testing.T) {
+	t.Parallel()
+	for reason, state := range map[string]events.PullState{
+		flow.RefusedChecksFailed: open(headA, events.ConclusionFailure), flow.RefusedHeadChanged: open(headB, "success"),
+	} {
+		host, m := &stubHost{reads: []events.PullState{state}, workflows: []string{ciFile}}, approvedA
+		m.Protected = byAPerson(ciFile)
+		typ, o := merger{host: host, log: slog.New(slog.DiscardHandler)}.merge(t.Context(), store.ItemRef{Repo: elsewhere, Number: 7}, m)
+		if typ != flow.EventMergeRefused || o.Reason != reason || len(host.merged) != 0 {
+			t.Errorf("merge = %s %+v, want %s", typ, o, reason)
+		}
+	}
+}
+
+// workflowBench is a bench of another repository than that of partition, whose
+// accepted texts release ciFile.
+func workflowBench(t *testing.T, size int) *trainBench {
+	b := newTrainBench(t, size)
+	b.repo, b.accepted = elsewhere, *byAPerson(ciFile)
+	return b
+}
+
+func TestATrainHasTheRightForWorkflowFilesOnlyWithSuchAPullRequest(t *testing.T) {
+	t.Parallel()
+	b := workflowBench(t, 1)
+	b.approved(7, 12, headA, ciFile)
+	b.ask(7, 12, headA)
+	b.settle()
+	b.boarded(8, 13, headB)
+	b.settle()
+	b.wantMerged(12, 13)
+	if got := b.host.WorkflowBuilds(); !slices.Equal(got, []bool{true, false}) {
+		t.Errorf("builds with the right: %v", got)
+	}
+	if m := b.host.Merges(); !m[0].Workflows || m[1].Workflows {
+		t.Errorf("merges %+v", m)
+	}
+}
+
+func TestWithoutTheRightOnlyThePullRequestWithWorkflowFilesLeavesTheTrain(t *testing.T) {
+	t.Parallel()
+	const missing = "the app needs the permission Workflows: write"
+	t.Run("before it gets on", func(t *testing.T) {
+		t.Parallel()
+		b := workflowBench(t, 1)
+		b.host.LackWorkflows(missing)
+		b.approved(7, 12, headA, ciFile)
+		b.ask(7, 12, headA)
+		b.boarded(8, 13, headB)
+		b.settle()
+		b.wantMerged(13)
+		b.wantOutcomes(7, "refused workflow_files")
+	})
+	t.Run("while it is on", func(t *testing.T) {
+		t.Parallel()
+		b := workflowBench(t, 2)
+		b.approved(7, 12, headA, ciFile)
+		b.ask(7, 12, headA)
+		b.check(b.pass())
+		// The train is not full, so it is not built yet. It leaves with the
+		// next one, without the pull request that may not be merged any more.
+		b.wantBuilds(0)
+		b.host.LackWorkflows(missing)
+		b.boarded(8, 13, headB)
+		b.settle()
+		b.wantMerged(13)
+		b.wantOutcomes(7, "refused workflow_files")
+		if o := b.outcomes(7)[0]; !strings.Contains(o.Error, missing) {
+			t.Errorf("outcome %+v", o)
+		}
+		b.wantNoBranches()
+	})
+}
+
+func TestTheRepositoryCheckNamesTheRightForWorkflowFiles(t *testing.T) {
+	t.Parallel()
+	const name = "permission Workflows: write (merge of released workflow files)"
+	f := newRepoFake()
+	if got := state(t, f.list(checkedRepo), name); got.State != CheckNo || got.Required {
+		t.Errorf("without the right: %+v", got)
+	}
+	f.installation.Permissions["workflows"] = "write"
+	if got := state(t, f.list(checkedRepo), name); got.State != CheckYes {
+		t.Errorf("with the right: %+v", got)
+	}
+	f.fail["installation"] = errors.New("HTTP 502")
+	if got := state(t, f.list(checkedRepo), name); got.State != CheckUnknown {
+		t.Errorf("not read: %+v", got)
+	}
+	own := checkedRepo
+	own.Repo = repo
+	if slices.ContainsFunc(newRepoFake().list(own), func(l RepositoryLine) bool { return l.Name == name }) {
+		t.Error("the repository of partition is asked for the right")
+	}
 }

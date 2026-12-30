@@ -44,8 +44,11 @@ classes:
         name: NotStartedChecks
         params: repo, head
       - visibility: +
-        name: NeedsPerson
+        name: WorkflowFiles
         params: repo, number, facts
+      - visibility: +
+        name: MayMergeWorkflows
+        params: repo
       - visibility: +
         name: PullFiles
         params: repo, number, facts
@@ -57,6 +60,9 @@ classes:
         params: repo, number, facts
       - visibility: +
         name: Merge
+        params: repo, number, head, method
+      - visibility: +
+        name: MergeWorkflows
         params: repo, number, head, method
       - visibility: +
         name: DeleteMergedBranch

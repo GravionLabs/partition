@@ -50,45 +50,36 @@ func files(f *fake, pages ...[]m) {
 	}
 }
 
-func needsPerson(t *testing.T, f *fake, changed int) (string, error) {
+func workflowFiles(t *testing.T, f *fake, changed int) ([]string, string, error) {
 	t.Helper()
-	return newAppClient(t, f).NeedsPerson(context.Background(), repo, 12, events.PullState{Head: sha1, ChangedFiles: changed})
+	return newAppClient(t, f).WorkflowFiles(context.Background(), repo, 12, events.PullState{Head: sha1, ChangedFiles: changed})
 }
 
-func TestAPersonMergesWhatChangesWorkflowFiles(t *testing.T) {
-	const ci = ".github/workflows/ci.yml"
+func TestTheWorkflowFilesOfAPullRequest(t *testing.T) {
+	const ci, other = ".github/workflows/ci.yml", ".github/workflows/other.yml"
 	code := file("modified", "main.go", "", sha1)
-	cases := []struct {
-		name  string
+	for name, c := range map[string]struct {
 		files []m
-		want  string
+		want  []string
 	}{
-		{"changed", []m{code, file("modified", ci, "", sha1)}, "`" + ci + "`;"},
-		{"added", []m{code, file("added", ci, "", sha1)}, "`" + ci + "`;"},
-		{"deleted", []m{file("removed", ci, "", sha1)}, "`" + ci + "`;"},
-		{"renamed away", []m{file("renamed", "docs/ci.yml", ci, sha1)}, "`" + ci + "`;"},
-		{"renamed into", []m{file("renamed", ci, "docs/ci.yml", sha1)}, "`" + ci + "`;"},
-		{"below a directory", []m{file("added", ".github/workflows/lib/a.sh", "", sha1)}, "`.github/workflows/lib/a.sh`;"},
-		{"five files", []m{
-			file("added", ".github/workflows/a.yml", "", sha1), file("added", ".github/workflows/b.yml", "", sha1),
-			file("added", ".github/workflows/c.yml", "", sha1), file("added", ".github/workflows/d.yml", "", sha1),
-			file("added", ".github/workflows/e.yml", "", sha1),
-		}, "`.github/workflows/a.yml`, `.github/workflows/b.yml`, `.github/workflows/c.yml` and 2 more;"},
-		{"a name that is markup", []m{file("added", ".github/workflows/`@team\n.yml", "", sha1)}, "`.github/workflows/'@team\\n.yml`;"},
-		{"none", []m{code, file("removed", "old.go", "", sha1), file("renamed", "b.go", "a.go", sha1),
-			file("modified", ".github/dependabot.yml", "", sha1), file("added", "docs/.github/workflows/x.yml", "", sha1)}, ""},
-		{"no file at all", nil, ""},
-	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
+		"changed":           {[]m{code, file("modified", ci, "", sha1)}, []string{ci}},
+		"added":             {[]m{code, file("added", ci, "", sha1)}, []string{ci}},
+		"deleted":           {[]m{file("removed", ci, "", sha1)}, []string{ci}},
+		"renamed":           {[]m{file("renamed", other, ci, sha1)}, []string{other, ci}},
+		"renamed away":      {[]m{file("renamed", "docs/ci.yml", ci, sha1)}, []string{"docs/ci.yml", ci}},
+		"renamed into":      {[]m{file("renamed", ci, "docs/ci.yml", sha1)}, []string{ci, "docs/ci.yml"}},
+		"copied":            {[]m{file("copied", ci, "docs/ci.yml", sha1)}, []string{ci}},
+		"below a directory": {[]m{file("added", ".github/workflows/lib/a.sh", "", sha1)}, []string{".github/workflows/lib/a.sh"}},
+		"none": {[]m{code, file("removed", "old.go", "", sha1), file("renamed", "b.go", "a.go", sha1),
+			file("modified", ".github/dependabot.yml", "", sha1), file("added", "docs/.github/workflows/x.yml", "", sha1)}, nil},
+		"no file at all": {},
+	} {
+		t.Run(name, func(t *testing.T) {
 			f := newFake(t)
 			files(f, c.files)
-			why, err := needsPerson(t, f, len(c.files))
-			if err != nil {
-				t.Fatal(err)
-			}
-			if (c.want == "") != (why == "") || !strings.Contains(why, c.want) {
-				t.Errorf("reason %q, want %q in it", why, c.want)
+			got, why, err := workflowFiles(t, f, len(c.files))
+			if err != nil || why != "" || !slices.Equal(got, c.want) {
+				t.Errorf("files %q, reason %q, %v; want %q", got, why, err, c.want)
 			}
 			if n := f.count("GET /repos/" + repo + "/pulls/12/files"); n != 1 {
 				t.Errorf("%d requests, want one", n)
@@ -108,8 +99,8 @@ func TestEveryPageOfTheFilesIsJudged(t *testing.T) {
 	last := []m{file("modified", ".github/workflows/ci.yml", "", sha1)}
 	f := newFake(t)
 	files(f, first, last)
-	if why, err := needsPerson(t, f, 101); err != nil || !strings.Contains(why, "ci.yml") {
-		t.Errorf("reason %q, %v", why, err)
+	if got, why, err := workflowFiles(t, f, 101); err != nil || why != "" || !slices.Equal(got, []string{".github/workflows/ci.yml"}) {
+		t.Errorf("files %q, reason %q, %v", got, why, err)
 	}
 	if n := f.count("GET /repos/" + repo + "/pulls/12/files"); n != 2 {
 		t.Errorf("%d requests, want one per page", n)
@@ -126,13 +117,13 @@ func TestEveryPageOfTheFilesIsJudged(t *testing.T) {
 		}
 		return inner(w, r)
 	}
-	if why, err := needsPerson(t, f, 101); err == nil || why != "" {
-		t.Errorf("reason %q, %v, want the error of the page", why, err)
+	if got, why, err := workflowFiles(t, f, 101); err == nil || why != "" || got != nil {
+		t.Errorf("files %q, reason %q, %v, want the error of the page", got, why, err)
 	}
 
 	// GitHub lists no more than 3000 files.
 	f = newFake(t)
-	if why, err := needsPerson(t, f, 3001); err != nil || !strings.Contains(why, "changes 3001 files") || len(f.calls) != 0 {
+	if _, why, err := workflowFiles(t, f, 3001); err != nil || !strings.Contains(why, "changes 3001 files") || len(f.calls) != 0 {
 		t.Errorf("reason %q, %v after %q", why, err, f.calls)
 	}
 }
@@ -140,13 +131,13 @@ func TestEveryPageOfTheFilesIsJudged(t *testing.T) {
 func TestTheFilesOfAnotherCommitDecideNothing(t *testing.T) {
 	f := newFake(t)
 	files(f, []m{file("modified", "main.go", "", sha2)})
-	if why, err := needsPerson(t, f, 1); err == nil || !strings.Contains(err.Error(), "not of its head "+sha1) {
+	if _, why, err := workflowFiles(t, f, 1); err == nil || !strings.Contains(err.Error(), "not of its head "+sha1) {
 		t.Errorf("an older head: reason %q, %v", why, err)
 	}
 	// Removed files name no head; their number still has to be that of the head.
 	f = newFake(t)
 	files(f, []m{file("removed", "old.go", "", sha1)})
-	if why, err := needsPerson(t, f, 2); err == nil {
+	if _, why, err := workflowFiles(t, f, 2); err == nil {
 		t.Errorf("a list that is too short: reason %q", why)
 	}
 }
@@ -163,7 +154,7 @@ func TestTheFilesAreReadAnewEachTime(t *testing.T) {
 	}
 	c := newAppClient(t, f)
 	for range 2 {
-		if _, err := c.NeedsPerson(context.Background(), repo, 12, events.PullState{Head: sha1, ChangedFiles: 1}); err != nil {
+		if _, _, err := c.WorkflowFiles(context.Background(), repo, 12, events.PullState{Head: sha1, ChangedFiles: 1}); err != nil {
 			t.Fatal(err)
 		}
 	}

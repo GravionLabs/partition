@@ -73,7 +73,8 @@
           "type": "object",
           "description": "set on a merge the rule of the protected paths holds for",
           "properties": {
-            "touches": { "type": "array", "items": { "type": "string" }, "description": "the paths of the Touches: line of the accepted text" }
+            "touches": { "type": "array", "items": { "type": "string" }, "description": "the paths of the Touches: line of the accepted text" },
+            "released": { "type": "boolean", "description": "a person released the accepted text, so its Touches: line may release workflow files" }
           }
         },
         "name": { "$ref": "common.schema.json#/$defs/name", "description": "the name of a timer or a claim; of file_faults base, when the first fault is that of a red base" },

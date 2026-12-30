@@ -121,7 +121,7 @@ func TestALightHeadBoardsOnlyWithTheRight(t *testing.T) {
 	boarded := 0
 	boards := func(m *mergeRequest) {
 		byTrain(m)
-		m.board = func(string) { boarded++ }
+		m.board = func(string, bool) { boarded++ }
 	}
 	if typ, o := r.mergeLight(t, boards); typ != "" || boarded != 1 || len(host.FullGates()) != 0 {
 		t.Fatalf("with the right: %q %+v, boarded %d, whole gate on %v", typ, o, boarded, host.FullGates())

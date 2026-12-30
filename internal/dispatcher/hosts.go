@@ -23,14 +23,18 @@ type CodeHost interface {
 	// code host did not start. What it found is returned also with an error,
 	// which says what could not be read.
 	NotStartedChecks(ctx context.Context, repo, head string) ([]flow.NotStartedCheck, error)
-	// NeedsPerson says why only a person may merge the pull request with these
-	// facts, empty when the dispatcher may.
-	NeedsPerson(ctx context.Context, repo string, number int, facts events.PullState) (string, error)
+	// WorkflowFiles returns the workflow files the pull request with these facts
+	// changes, a renamed one with both of its names, or why no whole list of them
+	// can be had.
+	WorkflowFiles(ctx context.Context, repo string, number int, facts events.PullState) (files []string, why string, err error)
+	// MayMergeWorkflows says why MergeWorkflows cannot merge in the repository,
+	// empty when it can.
+	MayMergeWorkflows(ctx context.Context, repo string) (string, error)
 	// PullFiles returns the paths the pull request touches, a renamed file with
 	// both of its own, or why no whole list of them can be had.
 	PullFiles(ctx context.Context, repo string, number int, facts events.PullState) (files, gone []string, why string, err error)
-	// SyncNeedsPerson is NeedsPerson for the solution of a conflict of a
-	// release pull request: it also refuses a pull request that is not the one
+	// SyncNeedsPerson says why only a person may merge the solution of a conflict
+	// of a release pull request: it refuses a pull request that is not the one
 	// asked for, and passes workflow files that are those of the default
 	// branch. It returns the reason of the refusal and why, both empty when the
 	// dispatcher may merge.
@@ -41,6 +45,8 @@ type CodeHost interface {
 	// Merge merges the pull request only when head is its head, and returns
 	// the commit the merge made.
 	Merge(ctx context.Context, repo string, number int, head, method string) (string, error)
+	// MergeWorkflows is Merge with the right to change workflow files.
+	MergeWorkflows(ctx context.Context, repo string, number int, head, method string) (string, error)
 	// DeleteMergedBranch deletes the head branch of a merged pull request. It
 	// keeps one of another repository, one that is no longer at the merged
 	// commit, the default branch, base, a protected branch and one another

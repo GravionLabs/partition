@@ -56,8 +56,8 @@ func (c *Client) SyncNeedsPerson(ctx context.Context, repo string, number int, f
 				"%s was rebased, squashed or left out", number, commit), nil
 		}
 	}
-	found, left, why, err := c.workflowChanges(ctx, repo, number, facts)
-	found = append(found, left...)
+	found, why, err := c.WorkflowFiles(ctx, repo, number, facts)
+	found = slices.DeleteFunc(found, func(name string) bool { return !inWorkflowDir(name) })
 	if err != nil || why != "" {
 		return flow.RefusedWorkflowFiles, why, err
 	}
