@@ -60,6 +60,9 @@ Every variable of partition that starts with `PARTITION_`, with who reads it. Th
 | `PARTITION_SCREENSHOTS_DIR` | `screenshots.sh`: [`screenshots.sh`](../scripts/screenshots.sh) | where the pictures go, default `docs/images` |
 | `PARTITION_SCREENSHOTS_PROJECT` | `screenshots.sh`: [`screenshots.sh`](../scripts/screenshots.sh) | the Compose project, which must not exist |
 | `PARTITION_CHROME` | `screenshots.sh` and the browser tests: [`screenshots.sh`](../scripts/screenshots.sh), [`browser.go`](../internal/browsertest/browser.go) | the Chrome to drive, else one on the `PATH` |
+| `PARTITION_UI_REVIEW_DIR` | `ui-review.mjs`: [`ui-review.mjs`](../scripts/ui-review.mjs) | where the pictures and measurements of a review go, outside the tree; default a new folder below the temporary folder |
+| `PARTITION_UI_REVIEW_PAGES` | the list of pages of `deploy` for the review: [`ui_review_pages_test.go`](../deploy/ui_review_pages_test.go) | the file it writes the pages to; `ui-review.mjs` sets it |
+| `PARTITION_UI_REVIEW_CLOCK` | the list of pages of `deploy` for the review: [`ui_review_pages_test.go`](../deploy/ui_review_pages_test.go) | the time the clock of the pages starts at; `ui-review.mjs` sets it |
 | `PARTITION_PICTURES_CLOCK` | the picture test of `deploy`: [`screenshots_test.go`](../deploy/screenshots_test.go) | the time the clock of the pages starts at; `screenshots.sh` sets it |
 | `PARTITION_PICTURES_ADDRESS` | the picture test of `deploy`: [`screenshots_test.go`](../deploy/screenshots_test.go) | the address of the demo; `screenshots.sh` sets it |
 | `PARTITION_PICTURES_USER` | the picture test of `deploy`: [`screenshots_test.go`](../deploy/screenshots_test.go) | the user of the demo; `screenshots.sh` sets it |
