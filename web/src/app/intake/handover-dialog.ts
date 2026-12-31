@@ -33,7 +33,7 @@ export const handOverWithin = 30_000;
 export const issueTextStyles = `
   h3 {
     margin: 0 0 var(--h-space-2);
-    font-size: 1rem;
+    font-size: var(--h-font-size-md);
   }
   pre {
     max-height: 45vh;

@@ -58,6 +58,9 @@ func TestTheOpenDialogsPassTheAccessibilityCheck(t *testing.T) {
 	}
 }
 
+// secondaryButton is the filled secondary button of the top bar.
+const secondaryButton = `document.querySelector('hx-topbar button.pause-action.hx-button-secondary')`
+
 // borderContrast puts a copy of the filled secondary button of the top bar into
 // the element of a selector and gives the contrast of its border to what it
 // stands on there; 0 where it has no border.
@@ -75,7 +78,7 @@ const borderContrast = `((selector) => {
 	const luminance = (rgb) => rgb.map((c) => c / 255)
 		.map((c) => c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)
 		.reduce((sum, c, i) => sum + c * [0.2126, 0.7152, 0.0722][i], 0);
-	const button = document.querySelector('hx-topbar button.pause-action.hx-button-secondary').cloneNode(true);
+	const button = ` + secondaryButton + `.cloneNode(true);
 	const surface = document.querySelector(selector);
 	surface.append(button);
 	const under = [];
@@ -99,6 +102,8 @@ func TestASecondaryButtonIsSeenInADialogACardAndAPopover(t *testing.T) {
 		b.media(theme, "reduce")
 		check := func(surface, selector string) {
 			t.Helper()
+			// It comes with the answer of /v1/me, which may be after the surface.
+			b.Until("the secondary button of the top bar", secondaryButton+` !== null`, 10*time.Second)
 			got, err := b.Evaluate(fmt.Sprintf(`%s(%q)`, borderContrast, selector))
 			if ratio, _ := got.(float64); err != nil || ratio < 3 {
 				t.Errorf("%s, %s: the border has %v to 1: %v", surface, theme, got, err)

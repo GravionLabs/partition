@@ -118,7 +118,7 @@ export const formStyles = `
     gap: 0.5rem;
   }
   .error {
-    color: var(--h-red-500, #c00);
+    color: var(--h-red-500);
     overflow-wrap: anywhere;
   }
 `;

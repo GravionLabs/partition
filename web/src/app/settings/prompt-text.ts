@@ -46,9 +46,7 @@ import { current, heldBy, sources } from './prompt-texts';
     p:empty {
       display: none;
     }
-    /* The danger red of the theme has too little contrast as text on a light page. */
     .actions {
-      --h-button-outlined-danger-color: var(--h-tag-danger-color);
       display: flex;
       flex-wrap: wrap;
       gap: var(--h-space-2);

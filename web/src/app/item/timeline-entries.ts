@@ -61,7 +61,7 @@ import type { Entry, Session } from "./timeline";
         display: flex;
         flex-wrap: wrap;
         gap: var(--h-space-1) var(--h-space-2);
-        font-size: 0.875rem;
+        font-size: var(--h-font-size-sm);
         color: var(--h-text-muted-color);
       }
       /* An event is one line, and wraps where the place is narrow. */

@@ -7,15 +7,6 @@
   outline-offset: 1px;
 }
 
-/* A field, a select and their like show the focus by the color of their border alone, which is less
-   than 3 to 1 to the border at rest: they get a ring. */
-:root {
-  --h-form-field-focus-ring-width: 2px;
-  --h-form-field-focus-ring-style: solid;
-  --h-form-field-focus-ring-color: var(--h-primary-color);
-  --h-form-field-focus-ring-offset: 1px;
-}
-
 /* A link within a sentence is told from it by more than its color, which is near that of the text. */
 p a,
 .waiting a,

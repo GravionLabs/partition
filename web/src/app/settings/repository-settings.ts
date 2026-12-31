@@ -73,10 +73,6 @@ import { type Refusal, SettingSave } from './setting-save';
       :host ::ng-deep .hx-tab-tabs {
         flex-wrap: wrap;
       }
-      /* The danger red of the theme has too little contrast as text on a light page. */
-      button[name='remove'] {
-        --h-button-outlined-danger-color: var(--h-tag-danger-color);
-      }
       form > :is(app-repository-basics, app-repository-delivery, app-repository-automation) {
         align-self: stretch;
       }
