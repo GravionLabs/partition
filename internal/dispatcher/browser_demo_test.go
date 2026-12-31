@@ -366,6 +366,32 @@ func TestTheActivityByRepositoryInANarrowWindow(t *testing.T) {
 	b.Until("what happened in the column", `document.querySelector('app-activity-page h3') !== null`, 5*time.Second)
 }
 
+// In a narrow window the status bar has one line: the connection, the slots and
+// the number of warnings. Every entry stays in the window, and the number opens
+// the list of all warnings, also by the keyboard, in light and dark.
+func TestTheStatusBarIsOneLineInANarrowWindow(t *testing.T) {
+	t.Parallel()
+	b := newDemoBrowser(t)
+	b.viewport(400)
+	for _, theme := range []string{"light", "dark"} {
+		b.media(theme, "reduce")
+		b.open(demoPage{"control room", "/", `document.querySelector('hx-status-bar button.warnings-count') !== null`, false}, theme)
+		b.Expect("every entry of the bar is in the bar and the window, on one line, "+theme, `(() => {
+			const bar = document.querySelector('hx-status-bar').getBoundingClientRect();
+			const entries = [...document.querySelectorAll('hx-status-bar hx-status-item, hx-status-bar button')]
+				.filter((e) => getComputedStyle(e).display !== 'none' && e.getBoundingClientRect().width > 0);
+			return bar.bottom <= innerHeight && entries.length > 1 && entries.every((e) => {
+				const r = e.getBoundingClientRect();
+				return r.left >= 0 && r.right <= innerWidth && r.top >= bar.top && r.bottom <= bar.bottom;
+			});
+		})()`)
+		b.Eval(`document.querySelector('hx-status-bar button.warnings-count').focus()`)
+		b.Press("Enter", 13)
+		b.Until("the list of the warnings opens by the keyboard, "+theme, `document.querySelector('.warnings-list') !== null`, 5*time.Second)
+		b.Press("Escape", 27)
+	}
+}
+
 // Pause stands in the top bar of every page, left of the theme button, takes no
 // line above the header of a page, and at 400 px has its icon alone.
 func TestPauseIsAButtonOfTheTopBar(t *testing.T) {

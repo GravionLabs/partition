@@ -97,6 +97,60 @@ describe('App', () => {
     expect(element.querySelector('hx-status-bar')?.textContent).toContain('partition');
   });
 
+  describe('the warnings of the status bar', () => {
+    const red = { repo: 'acme/shop', branch: 'main', commit: 'abc', since: '2026-12-22T09:00:00Z' };
+    const mac = {
+      user: 'alice',
+      name: 'mac',
+      tags: ['linux'],
+      slots: 2,
+      used: 1,
+      free: 1,
+      last_seen: '2026-12-22T10:00:00Z',
+      accounts_at_limit: [],
+      version: 'v1.3.0',
+      version_differs: true,
+    };
+
+    it('counts them in a narrow window, and lists each one when the number is opened', async () => {
+      dispatcher.snapshot = state(1, { items: [item(42)], red_bases: [red], workers: [mac] });
+
+      const element = await render('/');
+      const count = element.querySelector<HTMLButtonElement>('hx-status-bar button.warnings-count');
+
+      expect(count?.textContent?.trim()).toBe('2');
+      expect(count?.getAttribute('aria-label')).toBe('2 warnings, open the list');
+      expect(element.querySelector('.warnings-list')).toBeNull();
+
+      count!.click();
+      await new Promise((resolve) => setTimeout(resolve));
+      TestBed.tick();
+
+      // The popover puts its panel where it likes, so the list is searched in the document.
+      const list = document.querySelector('.warnings-list')?.textContent ?? '';
+      expect(list).toContain('The base of acme/shop is red');
+      expect(list).toContain('acme/shop: main');
+      expect(list).toContain('mac runs another version');
+      expect(list).toContain('mac: v1.3.0');
+    });
+
+    it('counts a single red base as one warning', async () => {
+      dispatcher.snapshot = state(1, { items: [item(42)], red_bases: [red] });
+
+      const element = await render('/');
+
+      expect(element.querySelector('hx-status-bar button.warnings-count')?.textContent?.trim()).toBe(
+        '1',
+      );
+    });
+
+    it('shows no count without a warning', async () => {
+      const element = await render('/');
+
+      expect(element.querySelector('hx-status-bar button.warnings-count')).toBeNull();
+    });
+  });
+
   it('shows the icon in the navigation', async () => {
     const element = await render('/');
 
