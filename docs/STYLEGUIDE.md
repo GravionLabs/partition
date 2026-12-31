@@ -217,7 +217,7 @@ The time grid of the control room and of the page **Activity by repository** (`w
 | Mark | Look |
 | :--- | :--- |
 | Merged | a column of `--h-text-color`, its height the number of merges |
-| Idle | a sparse hatching of `--h-form-field-border-color` behind the column; a column of merges in it is narrower, so that the hatching shows on both sides |
+| Idle | a sparse hatching of `--h-form-field-border-color` at 40 % behind the column; a column of merges in it is narrower, so that the hatching shows on both sides |
 | Red base | a high strip (0.5 rem) of `--h-badge-danger-background` |
 | Needs a person | a low strip (0.25 rem), at the lower edge of the place of a strip, of `--h-message-warn-simple-color`; a red base lies on top of it |
 
