@@ -82,8 +82,12 @@ const toPage = (label: string, of: string, route: string[]) => ({
 function releasePlace(r: ReadRelease) {
   const repo = `https://github.com/${r.repo}`;
   if (r.pull) {
-    const verb = r.step === "approval" ? "Review" : "Open";
-    return toGitHub(`${verb} pull request #${r.pull}`, r.repo, `${repo}/pull/${r.pull}`);
+    // Whole texts, so that the test of the manual finds them.
+    const label =
+      r.step === "approval"
+        ? `Review pull request #${r.pull}`
+        : `Open pull request #${r.pull}`;
+    return toGitHub(label, r.repo, `${repo}/pull/${r.pull}`);
   }
   if (r.step === "fixing") {
     return toGitHub("Open the fault issues", r.repo, `${repo}/issues`);

@@ -135,7 +135,9 @@ A handed-over item offers the step that solves it as its main action, chosen by 
 | `report_withheld` | **Open a security advisory** | the form for a new advisory of the repository |
 | `taken_over` | **Open in poimen** | [poimen](web-app-items.md#open-in-poimen) |
 
-Where an action needs a pull request and the item has none, **Open issue #n** takes its place. The actions stay as for a handover without a code for `state_unreadable`, `no_prompt`, `unknown_session`, a code the app does not know and no code; so do they where the step cannot be taken: **Give back** without the right or for an item that cannot be given back, and poimen without a link. Where such a row under **Needs you** would have no button, it has **Open the item**. The page offers no findings or session of an item that had no session. The name of each link that leaves the app holds the repository and number and says that it opens GitHub in a new tab.
+Where an action needs a pull request and the item has none, **Open issue #n** takes its place. The actions stay as for a handover without a code for `state_unreadable`, `no_prompt`, `unknown_session`, a code the app does not know and no code; so do they where the step cannot be taken: **Give back** without the right or for an item that cannot be given back, and poimen without a link. Where such a row under **Needs you** would have no button, it has **Open the item**.
+
+The page offers no findings or session of an item that had no session. The name of each link that leaves the app holds the repository and number and says that it opens GitHub in a new tab.
 
 ### Notifications of the browser
 
