@@ -40,4 +40,4 @@ Tests hold these references to the code, so change them in the same pull request
 ## The site
 
 - `site/pages.mjs` lists the files of `docs/` that are published. Edit them in `docs/`, never the written page.
-- `npm test` and `npm run build` in `site/` check it. The build fails on a dead link and on a missing picture.
+- `npm test` and `npm run build` in `site/` check it.

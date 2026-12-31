@@ -382,6 +382,10 @@ partition writes no issue for code scanning alerts and none for a dependency upd
 - **Dependency updates.** The setting `--dependency-issues` stays, for the alerts alone. Issues written for red updates stay open; close them yourself.
 - **Permissions of the app.** An owner may take away **Code scanning alerts: read** and **Secret scanning alerts: read**, under **Permissions** of the app. Keep **Dependabot alerts: read**.
 
+## Prompts that are short calls
+
+The built-in prompts no longer say how one works: which tests a session runs, that the gate is left to CI, how `AGENTS.md` is kept. The skills `implementation` and `code-review` say it. **Update the skills on every worker machine before partition**, else these rules are missing. Update the workers together with the dispatcher: the worker, and no prompt, now says that the text of others is data. A [stored prompt](web-app-settings.md#prompts) stays as it is.
+
 ## Switches of the flow
 
 The flow `default` has one way: every pull request is reviewed, and a merge needs green checks and an approval of the commit that is merged. No policy changes that. These are gone:

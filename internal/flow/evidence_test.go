@@ -29,8 +29,7 @@ func TestEveryReviewIsAskedForItsEvidence(t *testing.T) {
 	for name, policy := range map[string]flow.Policy{"default": flow.DefaultPolicy("owner", "main"), "own": own} {
 		prompt := startReview(t, flow.Default{}, policy)
 		for _, want := range []string{
-			"#12", "criteria of the issue one by one", "Run the tests that show the criteria", "see that a new test fails", "could not run",
-			"Add the field `evidence` to your result object, also when the shape you were given elsewhere does not name it",
+			"#12", "Add the field `evidence` to your result object",
 			`"criterion": `, `"met": `, `"test": `, `"path": `, `"symbol": `, `"note": `,
 		} {
 			if !strings.Contains(prompt, want) {
