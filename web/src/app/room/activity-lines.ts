@@ -272,12 +272,12 @@ export class ActivityLines {
 
   /**
    * The hours above the first line, and above a line whose hours lie elsewhere (a change of the
-   * clocks). The lines of the repositories have those of the lines above them.
+   * clocks).
    */
   protected axis(r: number) {
     const own = axisOf(this.rows()[r].line);
     if (r === 0) {
-      return this.split() ? null : own;
+      return own;
     }
     const before = axisOf(this.rows()[r - 1].line);
     const same = JSON.stringify(own) === JSON.stringify(before);

@@ -126,7 +126,7 @@ func TestTheControlRoomInABrowser(t *testing.T) {
 	b.Press("Enter", 13)
 	b.Until("what happened in the column", `document.querySelector('app-activity-grid .details h3') !== null`, 5*time.Second)
 	tab()
-	b.Expect("the keyboard reaches the button of the repositories", `document.activeElement.textContent.trim() === 'Show repositories'`)
+	b.Expect("the keyboard reaches the link to the activity by repository", `document.activeElement.getAttribute('href') === '/activity'`)
 	tab()
 	b.Expect("the keyboard reaches the heading", `document.activeElement === document.querySelector('#needs button')`)
 	tab()

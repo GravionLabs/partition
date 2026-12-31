@@ -68,7 +68,7 @@ _Avoid_: lock, lease, taking a job (which is a lease)
 
 The activity is the merges of a period with their time, and its spans ([read.md](docs/read.md#activity-of-a-period)).
 
-Names: command line none; protocol `GET /v1/activity`, `merges` and `spans`; labels none; web app none, the [time grid](#time-grid) shows it.
+Names: command line none; protocol `GET /v1/activity`, `merges` and `spans`; labels none; web app none, the [time grid](#time-grid) and the page **Activity by repository** show it.
 
 _Avoid_: history
 
@@ -82,7 +82,7 @@ _Avoid_: incident, outage
 
 ### Time grid
 
-The time grid is the picture of yesterday and today at the top of the control room, which shows the [activity](#activity) in columns of 15 minutes ([web-app-control-room.md](docs/web-app-control-room.md#the-time-grid)).
+The time grid is the picture of yesterday and today at the top of the control room, which shows the [activity](#activity) in columns of 15 minutes ([web-app-control-room.md](docs/web-app-control-room.md#the-time-grid)). The page [Activity by repository](docs/web-app-control-room.md#activity-by-repository) shows the same columns per repository.
 
 Names: command line none; protocol none; labels none; web app **Time grid**.
 

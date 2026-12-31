@@ -441,13 +441,14 @@ export class App {
     const page = inject(PageTitle).page;
     effect(() => title.setTitle(this.waiting() ? `(${this.waiting()}) ${page()}` : page()));
     // The frame marks the entry whose `path` starts the path it has stored, which covers the pages
-    // below an entry. The start page and the page of an item, which belongs to the control room,
-    // are marked as that: `/items` alone is the entry of the list. They have no such
-    // start: they are stored as the control room. An effect runs after the frame stored the URL.
+    // below an entry. The start page, the activity by repository and the page of an item, which
+    // belong to the control room, are marked as that: `/items` alone is the entry of the list.
+    // They have no such start: they are stored as the control room. An effect runs after the frame
+    // stored the URL.
     const navigation = this.navigation;
     effect(() => {
       const path = navigation.activePath();
-      if (path !== null && /^\/?($|[?#;]|items\/)/.test(path)) {
+      if (path !== null && /^\/?($|[?#;]|items\/|activity($|[?#;]))/.test(path)) {
         navigation.setActivePath(CONTROL_ROOM);
       }
     });

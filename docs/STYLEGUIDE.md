@@ -211,7 +211,7 @@ The color is that of the kind, so it means the same in every flow. Green, red an
 
 ## The time grid
 
-The time grid of the control room (`web/src/app/room/activity-grid.ts`) has no chart of Helix: `hx-chart` draws no hatching and no strip and gives the keyboard no column, and `hx-timeline` lists events. It is drawn with tokens of Helix. A legend below it names all four marks, and each column says in words what it shows.
+The time grid of the control room and of the page **Activity by repository** (`web/src/app/room/activity-lines.ts`) has no chart of Helix: `hx-chart` draws no hatching and no strip and gives the keyboard no column, and `hx-timeline` lists events. It is drawn with tokens of Helix. A legend below it names the marks it draws, and each column says in words what it shows.
 
 | Mark | Look |
 | :--- | :--- |

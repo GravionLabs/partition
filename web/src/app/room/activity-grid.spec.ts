@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import type { ReadActivity } from '../data/read-activity';
-import { ActivityGrid, unfoldedKey } from './activity-grid';
+import { ActivityGrid } from './activity-grid';
 import { FOLDS_STORAGE } from './folds';
 
 const now = Date.parse('2026-12-22T10:00:00Z');
@@ -58,7 +58,6 @@ const press = (key: string) =>
   document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
 const details = (element: HTMLElement) =>
   element.querySelector('.details')?.textContent?.replace(/\s+/g, ' ').trim();
-const button = (element: HTMLElement) => element.querySelector<HTMLButtonElement>('button')!;
 
 describe('ActivityGrid', () => {
   beforeEach(() => {
@@ -98,23 +97,15 @@ describe('ActivityGrid', () => {
     expect(todays(element)[90].querySelector('.idle, .bar, .red, .person')).toBeNull();
   });
 
-  it('unfolds the repositories, the most merges first, and keeps the choice', async () => {
-    const { fixture, element } = await render();
+  it('links to the activity by repository and unfolds nothing, whatever the browser kept', async () => {
+    // What "Show repositories" kept before.
+    stored.set('partition.control-room.repositories', 'true');
+    const { element } = await render(activity, false, 'acme/shop');
     expect(grids(element).length).toBe(1);
-    button(element).click();
-    await fixture.whenStable();
-    expect(button(element).getAttribute('aria-expanded')).toBe('true');
-    expect(stored.get(unfoldedKey)).toBe('true');
-    const names = [...grids(element)[1].querySelectorAll('[role="rowheader"]')].map((r) =>
-      r.getAttribute('aria-label'),
-    );
-    expect(names).toEqual(['acme/shop, Mon', 'acme/shop, Tue', 'acme/app, Mon', 'acme/app, Tue']);
-  });
-
-  it('starts unfolded when the browser kept it so', async () => {
-    stored.set(unfoldedKey, 'true');
-    const { element } = await render();
-    expect(grids(element).length).toBe(2);
+    expect(element.querySelector('button')).toBeNull();
+    const link = element.querySelector<HTMLAnchorElement>('.bottom a')!;
+    expect(link.textContent!.trim()).toBe('Activity by repository');
+    expect(link.getAttribute('href')).toMatch(/^\/activity/);
   });
 
   it('shows below the grid what happened in a clicked column, with links to the items', async () => {

@@ -28,7 +28,7 @@ The time grid shows without a word to read whether the factory runs, stood still
 
 The strip below a line says when trouble began: red for a red base, orange for a handover or a waiting release, each for at most the first 4 hours after it began, so that an old trouble does not hide new ones. Where both apply, it is red. A legend below the grid names the colors and the hatching.
 
-**Show repositories** adds the lines of each repository: its merges and below them one line for a red base and one for what needs a person, both for their whole length. A repository with no merge and no trouble in the two days is left out, and the one with the most merges comes first. The browser keeps whether they are shown.
+The link **Activity by repository** below the grid opens the same two days [per repository](#activity-by-repository).
 
 Click a column, or move to it with the arrow keys, **Home** and **End** and press **Enter**, to read below the grid what happened in it: the merged items, and what was red, needed a person or was idle, with since when. An item opens its [page](web-app-items.md#the-page-of-an-item). Tab reaches one column of the grid, and a screen reader reads each column in words.
 
@@ -162,6 +162,20 @@ On the [dashboard](web-app-dashboard.md#the-dashboard), the card of each shows t
 With fewer than 10 items merged today or in the period (those merged by hand count), it says **Too few items to compare**. Without a value today, the large one says **No data**; with a median of 0 for the period, there is no percentage. Figures read before midnight show no value of **Today** after it, until they are read again.
 
 With [**Details**](web-app-dashboard.md#the-dashboard) on, the card also has the change of the period against as many days before, and the 85th percentile of the period: 85 of 100 such items took at most that long. Time behind a blocker is before the acceptance and in none of them. For one item the last two add up to the first; medians do not add up. An item merged without a session of partition counts in the first only. The [help button](web-app.md#help-in-the-web-app) beside each time says what it counts, and [figures.md](figures.md#median-and-85th-percentile) explains the medians. With a dispatcher that does not send the two parts yet, the pages show **Lead time** alone.
+
+## Activity by repository
+
+The page `/activity` shows yesterday and today per repository. It is reached by the link below the [time grid](#the-time-grid) of the control room, not from the navigation. The breadcrumb leads back to the control room, whose entry the navigation marks while the page is open.
+
+Each repository has its merges and below them one line for a red base and one for what needs a person, both for their whole length. The hours are above the lines and a legend below them. A repository with no merge and no trouble in the two days is left out, and the one with the most merges comes first.
+
+A column is chosen as in the control room, with the pointer or with the arrow keys and **Enter**, and what happened in it is below the legend. An item opens its [page](web-app-items.md#the-page-of-an-item). The repository filter in the header is part of the address, and the link and the breadcrumb keep it.
+
+The page reads [`GET /v1/activity`](read.md#activity-of-a-period) every minute while it is visible. It shows a placeholder while it reads for the first time, and says so when the read fails or when no repository had a merge or trouble. In a window narrower than 640 px each line shows the last 12 hours.
+
+![The activity by repository of the demo: for each repository a line of yesterday and one of today, with columns of its merges and strips for a red base and for what needs a person.](https://gravionlabs.github.io/partition/pictures/activity-light.png)
+
+The same page [in the dark theme](https://gravionlabs.github.io/partition/pictures/activity-dark.png), and at 400 px [light](https://gravionlabs.github.io/partition/pictures/activity-narrow-light.png) and [dark](https://gravionlabs.github.io/partition/pictures/activity-narrow-dark.png).
 
 ## The board
 
