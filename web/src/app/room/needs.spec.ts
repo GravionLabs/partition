@@ -88,10 +88,37 @@ describe('needsYou', () => {
     expect(row.poimen).toBe('poimen://task?repo=acme/shop&issue=1&pr=7');
   });
 
+  it('gives a release that waits for approval a button to its pull request', () => {
+    const [row] = rows({ releases: [release(1, { pull: 231, run_url: 'https://run' })] });
+
+    const url = 'https://github.com/acme/shop/pull/231';
+    expect(row.href).toBe(url);
+    expect(row.action).toEqual({
+      kind: 'link',
+      label: 'Review pull request #231',
+      name: 'Review pull request #231: acme/shop on GitHub (opens in a new tab)',
+      href: url,
+    });
+  });
+
+  it.each([
+    ['approval', 'a person: approve with partition release approve alice acme/shop 1.4.0, or merge https://github.com/acme/shop/pull/231. Items: #1.', 'The candidate waits for your approval.'],
+    ['asking', 'a person: the test failed 3 times, the last one: no port; test again with partition release continue acme/shop, or end the release with partition release stop acme/shop', 'The test failed 3 times, the last one: no port.'],
+    ['asking', 'a person: GitHub refuses the branch r at abc: rule; create it with git fetch origin && git push origin abc:refs/heads/r and partition opens the pull request', 'GitHub refuses the branch r at abc: rule.'],
+    ['asking', 'a person: the checks of https://github.com/acme/shop/pull/9 failed; run them again on GitHub or end the release with partition release stop acme/shop', 'The checks of the release pull request failed.'],
+    ['asking', 'a person: partition release continue acme/shop', 'Waits for a person.'],
+    ['fixing', 'the fault issues to be merged or closed: acme/shop#4', 'Waits for the fault issues to be merged or closed: acme/shop#4.'],
+    ['approval', 'a read of the pull request that works; the last one failed: timeout', 'Waits for a read of the pull request that works; the last one failed: timeout.'],
+    ['asking', '', 'Waits for a person.'],
+  ])('says in a sentence what a release in %s waits for: %s', (step, waiting, line) => {
+    expect(rows({ releases: [release(1, { step, waiting })] })[0].line).toBe(line);
+  });
+
   it('lists a release that needs a person, with the place on GitHub that helps', () => {
     const found = rows({
       releases: [
         release(1, { candidate: { commit: 'abc', version: '1.4.0', url: 'https://c' } }),
+        release(8, { step: 'asking', pull: 12 }),
         release(2, { step: 'fixing' }),
         release(3, { step: 'asking', run_url: 'https://run' }),
         release(4, { step: 'asking', candidate: { commit: 'abc', url: 'https://c' } }),
@@ -101,12 +128,15 @@ describe('needsYou', () => {
       ],
     });
 
-    expect(found.map((r) => [r.tag, r.title, r.line, r.href])).toEqual([
-      ['Release', 'Release 1.4.0', 'your approval', 'https://github.com/acme/shop/pulls'],
-      ['Release', 'Release', 'your approval', 'https://github.com/acme/shop/issues'],
-      ['Release', 'Release', 'your approval', 'https://run'],
-      ['Release', 'Release', 'your approval', 'https://c'],
-      ['Release', 'Release', 'Waits for a person.', 'https://github.com/acme/shop'],
+    const line = 'Waits for your approval.';
+    const shop = 'https://github.com/acme/shop';
+    expect(found.map((r) => [r.tag, r.title, r.line, r.href, r.action?.label])).toEqual([
+      ['Release', 'Release 1.4.0', line, 'https://c', 'Open the candidate'],
+      ['Release', 'Release', line, `${shop}/pull/12`, 'Open pull request #12'],
+      ['Release', 'Release', line, `${shop}/issues`, 'Open the fault issues'],
+      ['Release', 'Release', line, 'https://run', 'Open the run'],
+      ['Release', 'Release', line, 'https://c', 'Open the candidate'],
+      ['Release', 'Release', 'Waits for a person.', shop, 'Open the repository'],
     ]);
   });
 
@@ -298,6 +328,10 @@ describe('needsYou', () => {
         at(60),
         'https://github.com/acme/web/commit/abcdef0123456789',
       ],
+    ]);
+    expect(found.map((r) => [r.action?.label, r.action?.kind === 'link' && r.action.href])).toEqual([
+      ['Open the failed checks', 'https://ci/run/1'],
+      ['Open the failed checks', 'https://github.com/acme/web/commit/abcdef0123456789'],
     ]);
     expect(tags({ red_bases: [red] }, 'acme/web')).toEqual([]);
     expect(repositories(state(1, { red_bases: [red] }), '')).toEqual(['acme/shop']);
