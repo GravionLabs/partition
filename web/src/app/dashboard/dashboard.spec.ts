@@ -552,6 +552,17 @@ describe('the dashboard', () => {
     );
   });
 
+  it('does not say that the cost is a lower bound when it is known for every session', async () => {
+    dispatcher.figures = {
+      ...dispatcher.figures,
+      cost: { usd: 4, sessions: 6, sessions_with_cost: 6 },
+    };
+    await render();
+    const note = clean(page().querySelector('.note')!);
+    expect(note).toContain('The cost is known for all 6 sessions. The share of slots in use');
+    expect(note).not.toContain('lower bound');
+  });
+
   it('shows the cost of a day in whole cents', async () => {
     dispatcher.trends = trends({
       days: [

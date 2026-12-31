@@ -19,7 +19,7 @@ On the dashboard, the card of [Lead time](#lead-time), [Wait time](#wait-time) a
 ## Figures that are easily confused
 
 - [Handed over](#handed-over) and [Conflicts](#conflicts) count events. **Show … items** under them counts the items, so its number can be lower.
-- [Known cost](#known-cost) is the cost of all sessions of the period; [Cost per item](#cost-per-item) is that of the merged items only, divided by their number. Both are a lower bound, as a session with an unknown cost adds nothing.
+- [Known cost](#known-cost) is the cost of all sessions of the period; [Cost per item](#cost-per-item) is that of the merged items only, divided by their number. Both are a lower bound where some session has no known cost, as such a session adds nothing.
 
 ## Complexity
 
@@ -81,7 +81,7 @@ The figures that show whether partition gets more complicated are no cards of th
 
 - **Counted:** The sum of the cost that the sessions started in the period reported. **Today** shows it as **Cost**, with the number of sessions it is known for when it is not known for all.
 - **Better:** Less is better. The change has no color, as it depends on how much work there was.
-- **How to read it:** It is a lower bound: a session that was stopped or lost, or reported no cost, is unknown and adds nothing. It is of all items, merged or not; for merged items see [Cost per item](#cost-per-item).
+- **How to read it:** It is a lower bound where some session has no known cost: a session that was stopped or lost, or reported no cost, is unknown and adds nothing. It is of all items, merged or not; for merged items see [Cost per item](#cost-per-item).
 - **In `partition report`:** **Cost** (`cost`), see [report.md](report.md#report).
 - **Term:** [Known cost](../GLOSSARY.md#known-cost)
 
