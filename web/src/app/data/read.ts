@@ -9,6 +9,7 @@ import type { ReadIdle, ReadIdleHolder } from './read-idle';
 import type { ReadBackup, ReadVersions } from './read-instance';
 import type { ReadKept } from './read-kept';
 import type { ReadMe } from './read-me';
+import type { ReadRelease } from './read-releases';
 import type { ReadRedBase, ReadRefusedBreakdown, ReadUntoldRelease } from './read-repos';
 import type { ReadActivity } from './read-activity';
 import type { ReadItemTrain, ReadTrain } from './read-train';
@@ -21,7 +22,7 @@ export type { ReadFlows, ReadFlowVersion, ReadRoute };
 
 export type { ReadEventData, ReadKept, ReadValue };
 export type { ReadBackup, ReadIdle, ReadIdleHolder, ReadMe };
-export type { ReadRedBase, ReadRefusedBreakdown, ReadUntoldRelease };
+export type { ReadRedBase, ReadRefusedBreakdown, ReadRelease, ReadUntoldRelease };
 export type { ReadItemTrain, ReadTrain, ReadWaitingJob };
 export type { ReadActivity, ReadTrendFigures, ReadTrends };
 
@@ -231,33 +232,6 @@ export interface ReadTask {
 export interface ReadWritten {
   type: 'issue' | 'pull';
   number: number;
-}
-
-export interface ReadRelease {
-  repo: string;
-  number: number;
-  user: string;
-  step: string;
-  open: boolean;
-  /** The commit the release took; `items` are the issues it holds. */
-  commit?: string;
-  items: number[];
-  /** The milestone that started it, and its issues that are not in the candidate. */
-  milestone?: { number: number; title: string };
-  left?: string[];
-  candidate?: { commit: string; version?: string; url?: string };
-  run_url?: string;
-  /** What an open release waits for, and whether only a person brings it on. */
-  waiting?: string;
-  needs_person?: boolean;
-  /** Why an ended release ended. */
-  reason?: string;
-  /** When it ended. A dispatcher of an older release sends neither this nor `commands`. */
-  ended_at?: string;
-  /** The version the release run published, where known; the candidate's can be another one. */
-  released_version?: string;
-  /** The commands of `partition release` that apply to an open release now. */
-  commands?: ('approve' | 'continue' | 'stop')[];
 }
 
 /** A repository the reader of GitHub cannot read. */

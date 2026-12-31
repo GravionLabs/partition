@@ -109,6 +109,7 @@ function namesEntry(fragment: string): boolean {
         [title]="item()?.title || '#' + ref().number"
       >
         <app-item-actions
+          #actions
           hxPageActions
           class="actions"
           [ref]="ref()"
@@ -117,10 +118,19 @@ function namesEntry(fragment: string): boolean {
           [poimen]="poimen()"
           [logViewer]="logViewer()"
           [action]="action()"
+          [asks]="asks()"
           (show)="show($event)"
           (takenOver)="taken.set($event)"
         />
       </hx-page-header>
+      @if (asks()) {
+        <app-item-handover
+          [item]="item()!"
+          [now]="now()"
+          [byPerson]="byPerson()"
+          [solving]="actions.solving()"
+        />
+      }
       <app-item-facts [name]="ref().repo + ' #' + ref().number" [item]="item()" />
       @if (totals(); as totals) {
         <app-item-summary [totals]="totals" />
@@ -130,13 +140,6 @@ function namesEntry(fragment: string): boolean {
       }
       @if (item()?.waits_for_blockers; as blockers) {
         <p><app-waits-for [repo]="ref().repo" [blockers]="blockers" /></p>
-      } @else if (item()?.step === "handover") {
-        <app-item-handover
-          [item]="item()!"
-          [now]="now()"
-          [byPerson]="byPerson()"
-          [poimen]="poimen()"
-        />
       }
       @if (!drawn() && !pending() && item()?.step !== "handover" && bar().length) {
         <app-item-steps [bar]="bar()" />
@@ -215,6 +218,11 @@ export class ItemPage {
       !!item &&
       (!!item.inactive || ["merged", "closed", "done"].includes(item.step));
     return item ? [{ ...item, fixed }] : [];
+  });
+  /** Whether the item is handed over to a person; one that waits for blockers needs none. */
+  protected readonly asks = computed(() => {
+    const item = this.item();
+    return item?.step === "handover" && !item.waits_for_blockers;
   });
   protected readonly poimen = computed(() => {
     const item = this.item();

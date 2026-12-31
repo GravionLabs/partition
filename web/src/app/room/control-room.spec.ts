@@ -250,7 +250,7 @@ describe('ControlRoom', () => {
     );
 
     const rows = element.querySelectorAll(
-      'section[aria-labelledby="needs"] a[data-key]:not(.poimen)',
+      'section[aria-labelledby="needs"] li > a[data-key]:not(.poimen)',
     );
     expect([...rows].map((a) => a.getAttribute('data-key'))).toEqual(['acme/shop#2', 'acme/shop#1']);
     const age = row(2).querySelector('app-ago time')!;
@@ -899,7 +899,7 @@ describe('ControlRoom', () => {
       ]),
     ).toEqual([
       ['Handover', '/items/acme/shop/1'],
-      ['Release', 'https://github.com/acme/shop/pulls'],
+      ['Release', 'https://github.com/acme/shop'],
       ['Failed task', '/tasks/acme/shop/2'],
       ['Silent worker', '/settings/workers/alice/mac/schedule'],
       ['Cost limit', '/settings/cost-limit'],
@@ -908,6 +908,60 @@ describe('ControlRoom', () => {
     expect(section('needs')).toContain('Needs you 6');
     // A row of the instance has neither a number nor a repository.
     expect(needsRows()[4].querySelector('.number')!.textContent).toBe('');
+  });
+
+  it('has a button in the row of every kind under "Needs you"', async () => {
+    const since = '2026-12-22T09:00:00Z';
+    await render(
+      state(10, {
+        ...instance(),
+        // A handover whose code has no step, which only reads.
+        items: [{ ...item(1, 'handover'), handover_code: 'state_unreadable' }],
+        releases: [
+          {
+            repo: 'acme/shop',
+            number: 1,
+            user: 'alice',
+            step: 'approval',
+            open: true,
+            items: [],
+            pull: 5,
+            needs_person: true,
+          },
+        ],
+        untold_releases: [
+          { repo: 'acme/shop', pull: 6, text: 't', code: 'forbidden', reason: 'r', since },
+        ],
+        red_bases: [{ repo: 'acme/shop', branch: 'main', commit: 'abc', since }],
+        unreadable_repos: [{ repo: 'acme/web', code: 'not_reachable', reason: 'r', since }],
+        tasks: [
+          {
+            repo: 'acme/shop',
+            number: 2,
+            kind: 'observe',
+            user: 'alice',
+            step: 'failed',
+            sessions_used: 1,
+            flow: { name: 'observe', version: 1 },
+          },
+        ],
+      }),
+    );
+
+    const found = [...element.querySelectorAll('section[aria-labelledby="needs"] li')];
+    const kinds = found.map((li) => li.querySelector('hx-tag.kind')!.textContent!.trim());
+    expect(kinds).toEqual([
+      'Handover',
+      'Release',
+      'Release pull request',
+      'Red base',
+      'Unreadable repository',
+      'Failed task',
+      'Silent worker',
+      'Cost limit',
+      'Refused setting',
+    ]);
+    expect(found.filter((li) => !li.querySelector('.solve [hx-button]'))).toEqual([]);
   });
 
   it('shows the rows of the instance also when nothing else is there', async () => {
