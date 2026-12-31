@@ -216,9 +216,11 @@ The time grid of the control room and of the page **Activity by repository** (`w
 | Mark | Look |
 | :--- | :--- |
 | Merged | a column of `--h-text-color`, its height the number of merges |
-| Idle | hatched with `--h-text-muted-color`, behind the column |
-| Red base | a strip of `--h-badge-danger-background` |
-| Needs a person | a strip of `--h-badge-warn-background`; a red base lies on top of it |
+| Idle | a sparse hatching of `--h-form-field-border-color` behind the column; a column of merges in it is narrower, so that the hatching shows on both sides |
+| Red base | a high strip (0.5 rem) of `--h-badge-danger-background` |
+| Needs a person | a low strip (0.25 rem), at the lower edge of the place of a strip, of `--h-message-warn-simple-color`; a red base lies on top of it |
+
+The marks are defined once, in `web/src/app/room/marks.ts`, for the columns and the legend. Merged and both strips have a contrast of at least 3 to 1 to the page, light and dark; the hatching stays below them. The two strips differ by height and not by color alone.
 
 ## Figures
 
@@ -315,7 +317,7 @@ A drawing with properties, such as the page of a flow, has the drawing on the le
 - The panel shows lists (`hx-list`) or the properties of one row. What is open is in the address. The focus goes to the heading of the properties, and back to the row, which is marked.
 - Below 640 px the panel stands below the drawing, with its frame, its button folds it there, and the page scrolls.
 
-A panel can be resized when what it holds is read at length, such as prose, and not only picked from: the edge is then an `hx-splitter` with a name, with a least width for the panel and for the drawing. The tab **Flow** of the page of an item is such a page: its panel is the timeline. It is closed at first, the browser keeps whether it is open and its width, and below 1024 px there is none, as the tab **Timeline** has the same.
+A panel can be resized when what it holds is read at length, such as prose, and not only picked from: the edge is then an `hx-splitter` with a name, with a least width for the panel and for the drawing. The tab **Flow** of the page of an item is such a page: its panel is the timeline, with the same button at its top right, in the line of its first day, named **Hide timeline** or **Show timeline**. It is closed at first, the browser keeps whether it is open and its width, and below 1024 px there is none, as the tab **Timeline** has the same.
 
 ## A list with its text beside it
 

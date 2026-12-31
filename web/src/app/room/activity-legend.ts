@@ -1,10 +1,11 @@
 import { booleanAttribute, ChangeDetectionStrategy, Component, input } from '@angular/core';
+import { marks } from './marks';
 
 /** Names the colors and the hatching of the lines of the time grid. */
 @Component({
   selector: 'app-activity-legend',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  styles: `
+  styles: [marks, `
     ul {
       display: flex;
       flex-wrap: wrap;
@@ -19,38 +20,28 @@ import { booleanAttribute, ChangeDetectionStrategy, Component, input } from '@an
       align-items: center;
       gap: var(--h-space-1);
     }
+    /* A column of the grid in small: the mark at its place in it. */
     .swatch {
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-end;
       width: 0.75rem;
       height: 0.75rem;
-      forced-color-adjust: none;
     }
-    .merged {
-      background: var(--h-text-color);
+    .swatch > .bar {
+      height: 100%;
     }
-    .hatched {
-      background: repeating-linear-gradient(
-        45deg,
-        transparent 0 2px,
-        var(--h-text-muted-color) 2px 3px,
-        transparent 3px 5px
-      );
-      border: 1px solid var(--h-content-border-color);
-    }
-    .red {
-      background: var(--h-badge-danger-background);
-    }
-    .person {
-      background: var(--h-badge-warn-background);
-    }
-  `,
+  `],
   template: `
-    <ul aria-label="Legend">
-      <li><span class="swatch merged" aria-hidden="true"></span>Merged</li>
+    <ul class="legend" aria-label="Legend">
+      <li><span class="swatch" aria-hidden="true"><span class="bar"></span></span>Merged</li>
       @if (idle()) {
-        <li><span class="swatch hatched" aria-hidden="true"></span>Idle (hatched)</li>
+        <li><span class="swatch idle" aria-hidden="true"></span>Idle (hatched)</li>
       }
-      <li><span class="swatch red" aria-hidden="true"></span>Red base</li>
-      <li><span class="swatch person" aria-hidden="true"></span>Needs a person</li>
+      <li><span class="swatch" aria-hidden="true"><span class="strip red"></span></span>Red base</li>
+      <li>
+        <span class="swatch" aria-hidden="true"><span class="strip person"></span></span>Needs a person
+      </li>
     </ul>
   `,
 })

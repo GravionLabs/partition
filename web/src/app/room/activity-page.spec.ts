@@ -119,6 +119,13 @@ describe('the page of the activity by repository', () => {
       'Red base',
       'Needs a person',
     ]);
+    // Drawn with the elements and classes of the columns, a line for each trouble.
+    expect(
+      [...page().querySelectorAll('.legend .swatch')].map((s) => [...s.children].map((c) => c.className)),
+    ).toEqual([['bar'], ['strip red'], ['strip person']]);
+    for (const mark of ['.area > .bar', '.strip.red', '.strip.person']) {
+      expect(page().querySelector(`.cell ${mark}`), mark).not.toBeNull();
+    }
   });
 
   it('shows what happened in a clicked column, with links to the items', async () => {

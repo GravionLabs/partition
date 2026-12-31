@@ -140,10 +140,11 @@ var demoPages = []demoPage{
 	{"settingsPages", "/settings/flows", `document.querySelector('app-limits-page form hx-input-number') !== null`, false},
 	{"settingsPages", "/settings/tasks", `document.querySelector('app-limits-page form hx-input-number') !== null`, false},
 	{"items/:owner/:name/:number", "/items/acme/field-service-mobile-app/44", itemReady + ` && document.querySelector('app-item .needs') !== null`, false},
-	{"items/:owner/:name/:number", "/items/acme/shop/103", itemReady, false},
-	// The diagram is behind a tab, which is opened as soon as it is there.
-	{"items/:owner/:name/:number", "/items/acme/field-service-mobile-app/44", itemReady + ` && (document.querySelector('app-item hx-flow [data-node-id="handover"]') !== null ||
-		(document.querySelector('app-item [role="tab"][aria-selected="false"]')?.click(), false))`, true},
+	// The tab Timeline, which only a wide page has.
+	{"items/:owner/:name/:number", "/items/acme/shop/103", itemReady + ` && (document.querySelector('app-item [role="tab"][aria-selected="true"]')?.textContent.trim() !== 'Flow' ||
+		(document.querySelector('app-item [role="tab"][aria-selected="false"]')?.click(), false))`, false},
+	// The page opens with the diagram.
+	{"items/:owner/:name/:number", "/items/acme/field-service-mobile-app/44", itemReady + ` && document.querySelector('app-item hx-flow [data-node-id="handover"]') !== null`, true},
 }
 
 // demoPeriod is the address of the items of a period that covers the demo: the
@@ -994,7 +995,7 @@ func TestTheSignOfRunningStandsStillWithReducedMotion(t *testing.T) {
 
 // The graphs of a flow have no finding in forced colors either, in which the
 // browser paints with the colors of the person, light or dark: the pages of a
-// flow, and the tab Flow of an item, which no address opens.
+// flow, and the tab Flow of an item.
 func TestTheFlowGraphsPassTheAccessibilityCheckInForcedColors(t *testing.T) {
 	t.Parallel()
 	axe := browsertest.Axe(t, "../../web")

@@ -97,6 +97,23 @@ describe('ActivityGrid', () => {
     expect(todays(element)[90].querySelector('.idle, .bar, .red, .person')).toBeNull();
   });
 
+  it('draws the legend with the elements and classes of the columns', async () => {
+    const { element } = await render();
+    const swatches = [...element.querySelectorAll('.legend .swatch')].map((s) => [
+      s.classList.contains('idle'),
+      [...s.children].map((c) => c.className),
+    ]);
+    expect(swatches).toEqual([
+      [false, ['bar']],
+      [true, []],
+      [false, ['strip red']],
+      [false, ['strip person']],
+    ]);
+    for (const mark of ['.area > .bar', '.area.idle', '.strip.red']) {
+      expect(grids(element)[0].querySelector(`.cell ${mark}`), mark).not.toBeNull();
+    }
+  });
+
   it('links to the activity by repository and unfolds nothing, whatever the browser kept', async () => {
     // What "Show repositories" kept before.
     stored.set('partition.control-room.repositories', 'true');

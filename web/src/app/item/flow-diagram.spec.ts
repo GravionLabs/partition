@@ -40,8 +40,7 @@ async function settle(ms = 0): Promise<void> {
   await vi.advanceTimersByTimeAsync(0);
 }
 
-async function render(): Promise<void> {
-  const path = '/items/acme/shop/42';
+async function render(path = '/items/acme/shop/42'): Promise<void> {
   TestBed.configureTestingModule({
     providers: [
       appConfig.providers,
@@ -155,14 +154,9 @@ describe('the diagram of an item', () => {
     vi.unstubAllGlobals();
   });
 
-  it('has a tab of its own beside the timeline, which is shown first', async () => {
+  it('has a tab of its own beside the timeline, which is the first and shown first', async () => {
     await render();
-    expect(tabs().map((t) => t.textContent!.trim())).toEqual(['Timeline', 'Flow']);
-    expect(selected()).toEqual(['Timeline']);
-    expect(diagramElement()).toBeNull();
-    expect(timelinePanel().hidden).toBe(false);
-
-    await open('Flow');
+    expect(tabs().map((t) => t.textContent!.trim())).toEqual(['Flow', 'Timeline']);
     expect(selected()).toEqual(['Flow']);
     expect(diagramElement()).not.toBeNull();
     expect(timelinePanel().hidden).toBe(true);
@@ -173,14 +167,14 @@ describe('the diagram of an item', () => {
     await open('Timeline');
     expect(diagramElement()).toBeNull();
     expect(timelinePanel().hidden).toBe(false);
+
+    await open('Flow');
+    expect(diagramElement()).not.toBeNull();
   });
 
   it('takes the height of the page only while the diagram is shown', async () => {
     await render();
     const page = element.querySelector('app-item')!;
-    expect(page.classList.contains('fills')).toBe(false);
-
-    await open('Flow');
     expect(page.classList.contains('fills')).toBe(true);
 
     await open('Timeline');
@@ -193,21 +187,77 @@ describe('the diagram of an item', () => {
     expect(page.classList.contains('fills')).toBe(false);
   });
 
-  it('starts with the timeline again for another item', async () => {
+  it('starts with the flow again for another item', async () => {
     await render();
-    await open('Flow');
+    await open('Timeline');
 
     await TestBed.inject(Router).navigateByUrl('/items/acme/shop/41');
     await settle(1);
     await TestBed.inject(Router).navigateByUrl('/items/acme/shop/42');
     await settle(1);
 
+    expect(selected()).toEqual(['Flow']);
+  });
+
+  it.each(['job-1', 'last-session'])(
+    'opens with the timeline at an address that names %s',
+    async (fragment) => {
+      HTMLElement.prototype.scrollIntoView = () => undefined;
+      try {
+        await render(`/items/acme/shop/42#${fragment}`);
+        expect(selected()).toEqual(['Timeline']);
+        expect(marked()).toHaveLength(1);
+      } finally {
+        delete (HTMLElement.prototype as Partial<HTMLElement>).scrollIntoView;
+      }
+    },
+  );
+
+  it.each([
+    ['the history', () => (dispatcher.itemParts = { 0: new TypeError('offline') })],
+    ['the flows', () => {
+      const never = new Promise<Response>(() => undefined);
+      dispatcher.flowReads.push(never, never, never);
+    }],
+  ])('shows no timeline and no bar while %s is being read', async (_, hold) => {
+    hold();
+    await render();
+
+    expect(element.querySelector('app-item [role="status"] hx-skeleton')).not.toBeNull();
+    expect(element.querySelector<HTMLElement>('app-item h2#timeline')!.closest('[hidden]')).not.toBeNull();
+    expect(bar()).toBeNull();
+    expect(tabs()).toEqual([]);
+  });
+
+  it('keeps the tab a person chose while live events arrive', async () => {
+    await render();
+    await open('Timeline');
+
+    dispatcher.stream.send({ ...lease(5, 3, 'fix'), item: { repo: 'acme/shop', number: 42 } });
+    await settle();
+
+    expect(element.querySelector('app-item [data-entry="job-3"]')).not.toBeNull();
     expect(selected()).toEqual(['Timeline']);
   });
 
-  it('shows the timeline when the address names an entry', async () => {
+  it('keeps the timeline of a link chosen in a narrow window when it gets wider', async () => {
+    HTMLElement.prototype.scrollIntoView = () => undefined;
+    try {
+      wide = false;
+      await render();
+      await TestBed.inject(Router).navigateByUrl('/items/acme/shop/42#job-1');
+      await settle(1);
+      wide = true;
+      resized();
+      await settle();
+      expect(selected()).toEqual(['Timeline']);
+    } finally {
+      delete (HTMLElement.prototype as Partial<HTMLElement>).scrollIntoView;
+    }
+  });
+
+  it('shows the timeline when a link to an entry is followed', async () => {
     await render();
-    await open('Flow');
 
     await TestBed.inject(Router).navigateByUrl('/items/acme/shop/42#job-1');
     await settle(1);

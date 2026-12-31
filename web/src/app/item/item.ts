@@ -6,6 +6,7 @@ import {
   DestroyRef,
   effect,
   inject,
+  linkedSignal,
   signal,
   untracked,
   viewChild,
@@ -17,7 +18,7 @@ import {
   type HxMenuItem,
 } from "@gravionlabs/helix-ui";
 import { flowVersion } from "../data/flow-version";
-import { injectFlows } from "../data/flows";
+import { injectFlowsPolled } from "../data/flows";
 import { StateStore } from "../data/state.store";
 import { Me } from "../data/me";
 import { PageTitle } from "../page-title";
@@ -46,6 +47,11 @@ import { injectWide } from "./wide";
 
 /** The address of an entry, or of an event folded into one. */
 const address = /^(job|event)-\d+$/;
+
+/** Whether a fragment names an entry or event, by its address or by what it is. */
+function namesEntry(fragment: string): boolean {
+  return address.test(fragment) || fragment === lastReview || fragment === lastSession;
+}
 
 /** The page of one item: what it is, where it stands and what happened to it. */
 @Component({
@@ -132,7 +138,7 @@ const address = /^(job|event)-\d+$/;
           [poimen]="poimen()"
         />
       }
-      @if (!drawn() && item()?.step !== "handover" && bar().length) {
+      @if (!drawn() && !pending() && item()?.step !== "handover" && bar().length) {
         <app-item-steps [bar]="bar()" />
       }
       @if (item()?.step === "merged" && byPerson()) {
@@ -143,6 +149,7 @@ const address = /^(job|event)-\d+$/;
         [repo]="ref().repo"
         [drawn]="drawn()"
         [view]="view()"
+        [pending]="pending()"
         (viewChange)="tab.set($event)"
         [loading]="history.status() === 'loading'"
         [events]="history.events()"
@@ -262,8 +269,26 @@ export class ItemPage {
       ? { flow, current: item.step }
       : undefined;
   });
-  /** The tab the person opened. */
-  protected readonly tab = signal<unknown>("timeline");
+  /**
+   * The tab the person opened; at first, and for each next item, the flow, unless the address
+   * names an entry, which the timeline shows.
+   */
+  protected readonly tab = linkedSignal<object, unknown>({
+    source: this.ref,
+    computation: () =>
+      untracked(() => (namesEntry(this.fragment() ?? "") ? "timeline" : "flow")),
+  });
+  /**
+   * Whether it is not yet known if there is a diagram for the tab of the flow: the timeline shown
+   * now would give way to it.
+   */
+  protected readonly pending = computed(
+    () =>
+      this.wide() &&
+      this.tab() === "flow" &&
+      (this.history.status() === "loading" ||
+        (!this.flows.value() && !this.flows.failed())),
+  );
   /** The view that is shown: the timeline also while there is no diagram. */
   protected readonly view = computed(() =>
     this.drawn() && this.tab() === "flow" ? "flow" : "timeline",
@@ -272,11 +297,11 @@ export class ItemPage {
   protected readonly fills = computed(() => this.view() === "flow");
   private readonly views = viewChild(ItemViews);
   private readonly wide = injectWide();
-  private readonly flows = injectFlows();
+  private readonly flows = injectFlowsPolled();
   /** The flow the item is drawn with, when the dispatcher describes it. */
   private readonly flow = computed(() => {
     const wanted = this.item()?.flow;
-    const found = wanted && flowVersion(this.flows(), wanted);
+    const found = wanted && flowVersion(this.flows.value(), wanted);
     return found && found.steps.length ? found : undefined;
   });
   protected readonly byPerson = computed(
@@ -315,10 +340,7 @@ export class ItemPage {
     });
     effect(() => {
       const { repo, number } = this.ref();
-      untracked(() => {
-        this.tab.set("timeline");
-        this.history.open(repo, number);
-      });
+      untracked(() => this.history.open(repo, number));
     });
     // Once the whole history is there, the entry of the address is shown.
     afterRenderEffect(() => {
