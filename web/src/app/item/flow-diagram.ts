@@ -38,12 +38,8 @@ const moves = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', '+', '
       flex-direction: column;
       margin-top: var(--h-space-4);
     }
-    /* The switch, and beside it what the page puts there. */
     .controls {
       display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: var(--h-space-2) var(--h-space-4);
       margin-bottom: var(--h-space-2);
     }
     label {
@@ -96,7 +92,6 @@ const moves = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', '+', '
         />
         Show all disturbances
       </label>
-      <ng-content />
     </div>
     <hx-flow
       class="frame"
