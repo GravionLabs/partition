@@ -10,6 +10,12 @@ import (
 	"github.com/GravionLabs/partition/internal/browsertest"
 )
 
+// settled says that the item 44 of the demo is at its final height: the choice
+// of its priority comes with the answer of /v1/me, which may be the last, and
+// moves all below it. It has both tabs, as a wide page does.
+const settled = itemReady + ` && document.querySelectorAll('app-item [role="tab"]').length === 2
+	&& document.querySelector('app-item app-priority hx-select-button') !== null`
+
 // With the tab Flow, which the page opens with, the diagram takes what the window leaves of the
 // content panel of the item page, and the flow is fitted to it anew unless the
 // person moved the view. It needs what browser_demo_test.go needs.
@@ -27,11 +33,16 @@ func TestTheDiagramFillsTheItemPage(t *testing.T) {
 		b.Until(what, script, 10*time.Second)
 	}
 	// One that needs a person, with a message above the diagram, and one without.
-	for _, path := range []string{"/items/acme/field-service-mobile-app/44", "/items/acme/shop/103"} {
+	for _, page := range []demoPage{
+		{path: "/items/acme/field-service-mobile-app/44", ready: settled},
+		// A merged one offers no choice of its priority, so nothing comes late.
+		{path: "/items/acme/shop/103", ready: itemReady + ` && document.querySelectorAll('app-item [role="tab"]').length === 2`},
+	} {
+		path := page.path
 		for _, theme := range []string{"light", "dark"} {
 			b.media(theme, "reduce")
 			window(1440, 900)
-			b.open(demoPage{path: path, ready: itemReady + ` && document.querySelectorAll('app-item [role="tab"]').length === 2`}, theme)
+			b.open(page, theme)
 			b.Eval(diagramChecks)
 			b.Eval(`document.querySelectorAll('app-item [role="tab"]')[1].click()`)
 			b.Expect("the timeline scrolls with the page", `scrollsPage() && !document.querySelector('app-item.fills')`)
@@ -95,7 +106,7 @@ func TestAStepOfTheDiagramHasATooltip(t *testing.T) {
 	b.media("light", "reduce")
 	b.viewport(1440)
 	b.WatchPolicy()
-	b.open(demoPage{path: "/items/acme/field-service-mobile-app/44", ready: itemReady + ` && document.querySelectorAll('app-item [role="tab"]').length === 2`}, "light")
+	b.open(demoPage{path: "/items/acme/field-service-mobile-app/44", ready: settled}, "light")
 	b.Eval(diagramChecks)
 	b.Eval(`document.querySelectorAll('app-item [role="tab"]')[0].click()`)
 	b.Until("the flow is drawn", `fitted() && document.querySelector('app-item [data-node-id="review"] hx-badge') !== null`, 10*time.Second)
@@ -148,17 +159,13 @@ func TestTheTimelineStandsBesideTheDiagram(t *testing.T) {
 		t.Helper()
 		b.Until(what, script, 10*time.Second)
 	}
-	const (
-		press = `document.querySelector('app-item button[aria-label$=" timeline"]').click()`
-		page  = `app-item [role="tab"]`
-	)
-	ready := itemReady + ` && document.querySelectorAll('` + page + `').length === 2`
+	const press = `document.querySelector('app-item button[aria-label$=" timeline"]').click()`
 	for _, theme := range []string{"light", "dark"} {
 		b.media(theme, "reduce")
 		window(1440, 900)
-		b.open(demoPage{path: "/items/acme/field-service-mobile-app/44", ready: ready}, theme)
+		b.open(demoPage{path: "/items/acme/field-service-mobile-app/44", ready: settled}, theme)
 		b.Eval(`localStorage.removeItem('partition.item.timeline-panel')`)
-		b.open(demoPage{path: "/items/acme/field-service-mobile-app/44", ready: ready}, theme)
+		b.open(demoPage{path: "/items/acme/field-service-mobile-app/44", ready: settled}, theme)
 		b.Eval(diagramChecks)
 		b.Eval(panelChecks)
 		until("the diagram alone", `fillsPanel() && fitted() && !panel()`)
