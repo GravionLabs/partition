@@ -98,6 +98,14 @@ it('has a sentence and a section for every figure', () => {
   }
 });
 
+it('says a lower bound only where a cost can be missing', () => {
+  for (const [name, { sentence }] of Object.entries(figureHelp)) {
+    if (sentence.includes('lower bound')) {
+      expect(sentence, name).toMatch(/lower bound where some/);
+    }
+  }
+});
+
 describe('the help of a figure', () => {
   beforeEach(() => {
     vi.useFakeTimers({ now: Date.parse('2026-12-22T10:00:00Z') });
