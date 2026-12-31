@@ -18,6 +18,8 @@ While there is no item, the start page is the [checklist of the first steps](web
 
 On a wide window the workers and the figures stay in view while the lists scroll.
 
+On a narrow window the [status bar](web-app.md#the-status-bar) is one line: the connection, the slots in use and a number, the count of warnings (a red base, a worker of another version). The number is a button: it opens the list of all of them, with the keyboard too. The brand and the version of the dispatcher are not in that line; a wide window shows them and each warning by its words.
+
 ![The control room of the demo: the rows under Needs you with their actions, the lists of what runs, what is next and what is blocked, and beside them the workers with their slots and the figures of today.](https://gravionlabs.github.io/partition/pictures/control-room-light.png)
 
 The same page [in the dark theme](https://gravionlabs.github.io/partition/pictures/control-room-dark.png), and at 400 px [light](https://gravionlabs.github.io/partition/pictures/control-room-narrow-light.png) and [dark](https://gravionlabs.github.io/partition/pictures/control-room-narrow-dark.png).

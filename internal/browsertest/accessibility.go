@@ -90,10 +90,17 @@ func (b *Browser) Accessibility(axe string, except []Exception) []Finding {
 }
 
 // Press presses and releases one key, such as Tab or ArrowDown, whose virtual
-// key code is code.
+// key code is code. A key that types a character, such as Enter, which clicks
+// a button, sends that character with its press: Chrome clicks no button on a
+// key press without it.
 func (b *Browser) Press(key string, code int) {
 	b.t.Helper()
+	text := map[string]string{"Enter": "\r"}[key]
 	for _, kind := range []string{"keyDown", "keyUp"} {
-		b.Call("Input.dispatchKeyEvent", map[string]any{"type": kind, "key": key, "code": key, "windowsVirtualKeyCode": code})
+		ev := map[string]any{"type": kind, "key": key, "code": key, "windowsVirtualKeyCode": code}
+		if kind == "keyDown" && text != "" {
+			ev["text"] = text
+		}
+		b.Call("Input.dispatchKeyEvent", ev)
 	}
 }
