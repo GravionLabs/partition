@@ -14,7 +14,7 @@ import (
 	"strings"
 
 	"github.com/GravionLabs/partition/internal/restart"
-	"go.yaml.in/yaml/v3"
+	"go.yaml.in/yaml/v4"
 )
 
 // inheritAll is the value of inherit that hands a session every variable.

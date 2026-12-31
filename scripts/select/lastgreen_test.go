@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"go.yaml.in/yaml/v3"
+	"go.yaml.in/yaml/v4"
 )
 
 // pushedBase runs the step of ci.yml that names the base of a push in dir, with a gh that answers as given, and

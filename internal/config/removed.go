@@ -6,7 +6,7 @@ import (
 	"maps"
 	"slices"
 
-	"go.yaml.in/yaml/v3"
+	"go.yaml.in/yaml/v4"
 )
 
 // removedRepoKeys are the keys of a repository that partition no longer has. A
