@@ -735,8 +735,9 @@ describe('ItemPage', () => {
 
     expect(cards()).toEqual([
       'Known cost$1.23 known for 1 of 4 sessions',
+      'Wait time1 minuntil the first session',
       'Time worked14 min',
-      'Time waited46 min',
+      'Later waits45 minafter the first session',
       'Sessions41 implement · 2 review · 1 fix',
       'Review rounds1',
     ]);
@@ -790,11 +791,11 @@ describe('ItemPage', () => {
     await render();
     // Leased at 10:01.
     expect(page()).toContain('running for 59 min');
-    expect(cards()[1]).toBe('Time worked59 min');
+    expect(cards()[2]).toBe('Time worked59 min');
 
     await settle(2 * 60_000);
     expect(page()).toContain('running for 1 h');
-    expect(cards()[1]).toBe('Time worked1 h');
+    expect(cards()[2]).toBe('Time worked1 h');
   });
 
   it('says that a cost is unknown, and never shows it as 0', async () => {
