@@ -1,0 +1,168 @@
+{
+  "#f-a11y-item": {
+    "reason": "Part of the flow diagram of Helix, drawn over its canvas, which is no ancestor of it, so the function cannot measure it",
+    "found": {
+      "/flows/default at 1280 px": [8, 8],
+      "/flows/default at 400 px": [8, 8],
+      "/flows/default/19 at 1280 px": [8, 8],
+      "/flows/default/19 at 400 px": [8, 8],
+      "/flows/default?from=*&to=handover at 1280 px": [8, 8],
+      "/flows/default?from=*&to=handover at 400 px": [8, 8],
+      "/flows/default?from=new&to=implement at 1280 px": [8, 8],
+      "/flows/default?from=new&to=implement at 400 px": [8, 8],
+      "/flows/default?step=implement at 1280 px": [8, 8],
+      "/flows/default?step=implement at 400 px": [8, 8],
+      "/flows/default?step=review at 1280 px": [8, 8],
+      "/flows/default?step=review at 400 px": [8, 8],
+      "/items/acme/field-service-mobile-app/44 at 1280 px": [14, 14],
+      "the dialog Give back at 1280 px": [7, 7],
+      "the dialog Hand over to poimen at 1280 px": [6, 6]
+    }
+  },
+  "#number": {
+    "reason": "Helix draws a pseudo-element behind the field, whose place a script cannot read, so the function cannot measure it; its border is that of Helix",
+    "found": {
+      "/items at 1280 px": [1, 1],
+      "the menu of the repositories at 1280 px": [1, 1]
+    }
+  },
+  "#pull": {
+    "reason": "Helix draws a pseudo-element behind the field, whose place a script cannot read, so the function cannot measure it; its border is that of Helix",
+    "found": {
+      "/items at 1280 px": [1, 1],
+      "the menu of the repositories at 1280 px": [1, 1]
+    }
+  },
+  "#search": {
+    "reason": "Helix draws a pseudo-element behind the field, whose place a script cannot read, so the function cannot measure it; its border is that of Helix",
+    "found": {
+      "/items at 1280 px": [1, 1],
+      "the menu of the repositories at 1280 px": [1, 1]
+    }
+  },
+  "#sessions": {
+    "reason": "Helix draws a pseudo-element behind the field, whose place a script cannot read, so the function cannot measure it; its border is that of Helix",
+    "found": {
+      "/items at 1280 px": [1, 1],
+      "the menu of the repositories at 1280 px": [1, 1]
+    }
+  },
+  "a.helix-nav-rail-link.active": {
+    "reason": "The fill marks the current entry of a list of Helix, which its text identifies; the app gives it no color",
+    "found": {
+      "/ at 1280 px": [1, 1],
+      "/activity at 1280 px": [1, 1],
+      "/board at 1280 px": [1, 1],
+      "/board?group=repo at 1280 px": [1, 1],
+      "/dashboard at 1280 px": [2, 2],
+      "/first-steps at 1280 px": [1, 1],
+      "/flows at 1280 px": [1, 1],
+      "/flows/default at 1280 px": [1, 1],
+      "/flows/default/19 at 1280 px": [1, 1],
+      "/flows/default?from=*&to=handover at 1280 px": [1, 1],
+      "/flows/default?from=new&to=implement at 1280 px": [1, 1],
+      "/flows/default?step=implement at 1280 px": [1, 1],
+      "/flows/default?step=review at 1280 px": [1, 1],
+      "/intake at 1280 px": [1, 1],
+      "/intake?repo=acme%2Fshop at 1280 px": [1, 1],
+      "/items at 1280 px": [2, 2],
+      "/items/acme/field-service-mobile-app/44 at 1280 px": [2, 2],
+      "/items/acme/shop/103 at 1280 px": [1, 1],
+      "/releases at 1280 px": [1, 1],
+      "/releases/all at 1280 px": [1, 1],
+      "/settings at 1280 px": [1, 1],
+      "/settings/all-workers at 1280 px": [1, 1],
+      "/settings/cost-limit at 1280 px": [1, 1],
+      "/settings/flows at 1280 px": [1, 1],
+      "/settings/labels at 1280 px": [1, 1],
+      "/settings/prompts/implement at 1280 px": [2, 2],
+      "/settings/repositories at 1280 px": [1, 1],
+      "/settings/repositories/acme/shop/disturbances at 1280 px": [1, 1],
+      "/settings/repositories/acme/shop/intake at 1280 px": [1, 1],
+      "/settings/repositories/acme/shop/merge at 1280 px": [1, 1],
+      "/settings/repositories/acme/shop/planning at 1280 px": [1, 1],
+      "/settings/repositories/acme/shop/release at 1280 px": [1, 1],
+      "/settings/repositories/acme/shop/remove at 1280 px": [1, 1],
+      "/settings/repositories/acme/shop/review at 1280 px": [1, 1],
+      "/settings/repositories/acme/shop/settings at 1280 px": [1, 1],
+      "/settings/tasks at 1280 px": [1, 1],
+      "/settings/workers at 1280 px": [1, 1],
+      "/settings/workers/demo/atlas/models at 1280 px": [1, 1],
+      "/settings/workers/demo/atlas/schedule at 1280 px": [1, 1],
+      "/settings/workers/demo/atlas/settings at 1280 px": [1, 1],
+      "/settings/workers/demo/atlas/slots at 1280 px": [1, 1],
+      "/settings/workers/demo/atlas/token at 1280 px": [1, 1],
+      "/tasks at 1280 px": [1, 1],
+      "/tasks/acme/shop/1 at 1280 px": [1, 1],
+      "/workers at 1280 px": [1, 1],
+      "the dialog Give back at 1280 px": [1, 1],
+      "the dialog Hand over to partition at 1280 px": [1, 1],
+      "the dialog Hand over to poimen at 1280 px": [1, 1],
+      "the dialog Pause at 1280 px": [1, 1],
+      "the menu of a priority at 1280 px": [1, 1],
+      "the menu of the repositories at 1280 px": [1, 1],
+      "the menu of your account at 1280 px": [1, 1]
+    }
+  },
+  "a.hx-list-row.hx-list-row-current": {
+    "reason": "The fill marks the current entry of a list of Helix, which its text identifies; the app gives it no color",
+    "found": {
+      "/settings/prompts/implement at 1280 px": [2, 2]
+    }
+  },
+  "button": {
+    "reason": "Part of the flow diagram of Helix, drawn over its canvas, which is no ancestor of it, so the function cannot measure it",
+    "found": {
+      "/flows/default at 1280 px": [3, 3],
+      "/flows/default at 400 px": [3, 3],
+      "/flows/default/19 at 1280 px": [3, 3],
+      "/flows/default/19 at 400 px": [3, 3],
+      "/flows/default?from=*&to=handover at 1280 px": [3, 3],
+      "/flows/default?from=*&to=handover at 400 px": [3, 3],
+      "/flows/default?from=new&to=implement at 1280 px": [3, 3],
+      "/flows/default?from=new&to=implement at 400 px": [3, 3],
+      "/flows/default?step=implement at 1280 px": [3, 3],
+      "/flows/default?step=implement at 400 px": [3, 3],
+      "/flows/default?step=review at 1280 px": [3, 3],
+      "/flows/default?step=review at 400 px": [3, 3],
+      "/items/acme/field-service-mobile-app/44 at 1280 px": [6, 6],
+      "the dialog Give back at 1280 px": [3, 3],
+      "the dialog Hand over to poimen at 1280 px": [3, 3]
+    }
+  },
+  "button.hx-grouped-row.hx-list-row.hx-grouped-row-chevron": {
+    "reason": "A row of a grouped list of Helix, told apart by its place in the list; the app gives it no color",
+    "found": {
+      "/settings at 400 px": [10, 10]
+    }
+  },
+  "div.cm-editor": {
+    "reason": "The code editor of Helix has no boundary of its own around the text in it; the app gives it no color",
+    "found": {
+      "/settings/prompts/implement at 1280 px": [1, 1],
+      "/settings/prompts/implement at 400 px": [1, 1]
+    }
+  },
+  "div.cm-editor.cm-merge-b": {
+    "reason": "The code editor of Helix has no boundary of its own around the text in it; the app gives it no color",
+    "found": {
+      "/settings/prompts/implement at 1280 px": [2, 2],
+      "/settings/prompts/implement at 400 px": [2, 2]
+    }
+  },
+  "div.hx-select-panel": {
+    "reason": "The panel of an open select of Helix lies over the page and not on an ancestor of it, so the function cannot measure it",
+    "found": {
+      "the menu of the repositories at 1280 px": [1, 1],
+      "the menu of the repositories at 400 px": [1, 1]
+    }
+  },
+  "hx-select.hx-select.hx-select-sm.hx-filled": {
+    "reason": "Helix draws a pseudo-element behind the field, whose place a script cannot read, so the function cannot measure it; its border is that of Helix",
+    "found": {
+      "/items at 1280 px": [3, 3],
+      "/releases/all at 1280 px": [1, 1],
+      "the menu of the repositories at 1280 px": [3, 3]
+    }
+  }
+}

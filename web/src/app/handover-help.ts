@@ -12,7 +12,7 @@ import { handoverSentences } from './room/reason';
   styles: `
     :host {
       display: block;
-      font-size: 0.875rem;
+      font-size: var(--h-font-size-sm);
     }
     a {
       display: inline-block;

@@ -42,7 +42,7 @@ const points = ['circle', 'triangle', 'rect', 'rectRot', 'star', 'cross'];
     }
     h2 {
       margin: 0 0 0.5rem;
-      font-size: 1.125rem;
+      font-size: var(--h-font-size-lg);
     }
     .read {
       position: absolute;

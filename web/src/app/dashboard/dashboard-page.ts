@@ -89,7 +89,7 @@ type Range = ReturnType<typeof ranges>["current"];
       cursor: pointer;
     }
     h2 {
-      font-size: 1.125rem;
+      font-size: var(--h-font-size-lg);
     }
     .note {
       margin-block: 0 var(--h-space-4);
@@ -98,7 +98,7 @@ type Range = ReturnType<typeof ranges>["current"];
       color: var(--h-primary-color);
     }
     .note {
-      font-size: 0.875rem;
+      font-size: var(--h-font-size-sm);
       color: var(--h-text-muted-color);
     }
     .sr-only {

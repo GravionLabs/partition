@@ -27,7 +27,7 @@ import { health } from './view';
     }
     p {
       margin: 0.125rem 0;
-      font-size: 0.875rem;
+      font-size: var(--h-font-size-sm);
       color: var(--h-text-muted-color);
     }
     .slots {
@@ -52,7 +52,7 @@ import { health } from './view';
     }
     .used {
       margin-left: auto;
-      font-size: 0.875rem;
+      font-size: var(--h-font-size-sm);
       color: var(--h-text-muted-color);
     }
   `,

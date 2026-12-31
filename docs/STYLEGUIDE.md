@@ -15,7 +15,7 @@ The pages of the settings are the reference: where neither guide says something,
 | `helix/button-look` | an `hx-button` with a `severity` other than `primary`, `secondary` or `danger`, or one that is `text` or `outlined` in the primary color |
 | `helix/one-primary-button` | a second filled primary `hx-button` in one template, `hx-dialog` or `ng-template` |
 
-The two button rules do not read a bound `[variant]` or `[severity]`. An exception is a `helixAllow` with a reason in the ESLint configuration. Of the styles, only an `opacity` and an amber, orange or yellow palette step fail it, in every string of a source file.
+The two button rules do not read a bound `[variant]` or `[severity]`. An exception is a `helixAllow` with a reason in the ESLint configuration. Of the styles, ESLint fails an `opacity` and an amber, orange or yellow palette step, in every string of a source file; Stylelint has the rest, see [Accessibility](#accessibility).
 
 ## Components
 
@@ -250,7 +250,12 @@ Color judges a change or a target, never a value alone. A value keeps the color 
 - With `prefers-reduced-motion: reduce` nothing moves.
 - A link within a sentence or in a cell of a table is underlined.
 
-What Helix does not bring for this is in `web/src/app/accessibility.css`, such as the ring of 2 px around a focused field. The colors of the borders of controls are those of Helix: the app sets none, and a filled `secondary` button has at least 3 to 1 on a card, in a dialog and in a popover.
+No control is hardly seen, and the app sets no color of a control. Two checks hold that:
+
+- **The lint.** `npm run lint` runs the Stylelint config of `@gravionlabs/helix-lint` over every style of `web/src/`, the CSS files and the inline styles (`web/scripts/lint-styles.mjs`). Among others it fails a declaration of a color of a control. An exception is a `helixAllow` with a reason in `web/stylelint.config.mjs`.
+- **The browser.** `TestEveryPagePassesTheAccessibilityCheck` runs `measureControlContrast` of `@gravionlabs/helix-lint/contrast` on every page it gives to axe-core, in the dialogs and in the open menus, light and dark, wide and at 400 px. A control whose border or background has less than 3 to 1 to what is around it fails, and so does one that cannot be measured. A finding that stays is in `internal/dispatcher/testdata/contrast-baseline.json` with its reason and how often it is found on each screen; an entry that is found less often fails too.
+
+What Helix does not bring for this section is in `web/src/app/accessibility.css`, and the two colors the app gives a control are in `web/src/app/control-colors.css`: the ring of 2 px around a focused field, and the text of an outlined `danger` button on the pages of a worker, of a prompt and of a repository. The colors of the borders of controls are those of Helix, and a filled `secondary` button has at least 3 to 1 on a card, in a dialog and in a popover.
 
 ## Secondary text
 

@@ -92,7 +92,7 @@ import { Workers } from "./workers";
     }
     h2 {
       margin: 1.5rem 0 0.5rem;
-      font-size: 1.125rem;
+      font-size: var(--h-font-size-lg);
     }
     h2 span {
       margin-left: 0.5rem;
@@ -131,7 +131,7 @@ import { Workers } from "./workers";
     }
     h2 .what {
       margin-left: var(--h-space-4);
-      font-size: 0.875rem;
+      font-size: var(--h-font-size-sm);
     }
     [aria-expanded="false"] i {
       transform: rotate(-90deg);

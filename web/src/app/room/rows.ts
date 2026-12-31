@@ -95,7 +95,7 @@ import type { Row } from './view';
     app-ago {
       grid-column: c-age;
       grid-row: 1;
-      font-size: 0.875rem;
+      font-size: var(--h-font-size-sm);
       text-align: end;
       white-space: nowrap;
     }
@@ -122,7 +122,7 @@ import type { Row } from './view';
     }
     .line,
     .repo {
-      font-size: 0.875rem;
+      font-size: var(--h-font-size-sm);
       min-width: 0;
     }
     .main .line {
@@ -140,7 +140,7 @@ import type { Row } from './view';
     .solve,
     .extras {
       grid-column: c-title / -1;
-      font-size: 0.875rem;
+      font-size: var(--h-font-size-sm);
       padding-bottom: var(--h-space-3);
     }
     .waits {

@@ -9,7 +9,7 @@ import { HxTag } from '@gravionlabs/helix-ui';
   styles: `
     :host {
       display: block;
-      font-size: 0.875rem;
+      font-size: var(--h-font-size-sm);
       overflow-wrap: anywhere;
     }
   `,

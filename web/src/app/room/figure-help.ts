@@ -161,7 +161,7 @@ export type FigureName = keyof typeof figureHelp;
       border-radius: 50%;
       background: none;
       color: var(--h-text-muted-color);
-      font-size: 0.875rem;
+      font-size: var(--h-font-size-sm);
       cursor: pointer;
     }
     button:focus-visible,

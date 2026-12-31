@@ -4,7 +4,7 @@ export const itemText = `
     color: var(--h-primary-color);
   }
   .more {
-    font-size: 0.875rem;
+    font-size: var(--h-font-size-sm);
     color: var(--h-text-muted-color);
   }
   p {

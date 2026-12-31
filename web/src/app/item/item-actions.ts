@@ -59,7 +59,7 @@ export const poimenHint =
       flex: 1 0 100%;
       order: 1;
       margin: 0;
-      font-size: 0.875rem;
+      font-size: var(--h-font-size-sm);
     }
     .hint:empty {
       position: absolute;

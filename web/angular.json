@@ -24,7 +24,8 @@
               "node_modules/@gravionlabs/helix-app/styles.css",
               "node_modules/@gravionlabs/helix-app/web.css",
               "node_modules/@gravionlabs/helix-app/web-globals.css",
-              "src/app/accessibility.css"
+              "src/app/accessibility.css",
+              "src/app/control-colors.css"
             ]
           },
           "configurations": {
