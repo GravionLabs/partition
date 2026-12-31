@@ -109,7 +109,7 @@ func TestAConflictStartsOneSessionPerPullRequestAndPairOfHeads(t *testing.T) {
 		t.Errorf("claimed %+v", job)
 	}
 	for _, want := range []string{"#3", head(1), head(2), "into the default branch `main`", "git merge --no-ff",
-		"--base release/next --head " + s.Ref} {
+		"`" + s.Ref + "`", "`release/next`"} {
 		if !strings.Contains(s.Prompt, want) {
 			t.Errorf("the prompt lacks %q", want)
 		}
@@ -406,7 +406,7 @@ func TestAnApprovedSolutionIsMergedWithAMergeCommitOnceItsChecksAreGreen(t *test
 	if s.Role != flow.RoleSyncReview || s.Ref != head(5) || s.Base != "release/next" || s.ResultSchema != "verdict" || s.Tier != "strong" {
 		t.Errorf("review %+v", s)
 	}
-	for _, want := range []string{"#21", head(1), head(2), head(5), "Nothing of either side is lost", "nothing else is changed"} {
+	for _, want := range []string{"#21", head(1), head(2), head(5), "`release/next`"} {
 		if !strings.Contains(s.Prompt, want) {
 			t.Errorf("the prompt lacks %q", want)
 		}

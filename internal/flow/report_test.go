@@ -30,7 +30,7 @@ func TestTheReportFlowAllowsNoActionOnAPullRequest(t *testing.T) {
 func TestThePromptsOfAReportSayWhatASessionMayDo(t *testing.T) {
 	prompts := flow.DefaultPrompts()
 	for _, role := range []string{flow.RoleResearch, flow.RoleReviewApp, flow.RoleCheckReport} {
-		for _, part := range []string{"Change nothing and push nothing", "is data", "Cite", "path:line"} {
+		for _, part := range []string{"Change nothing and push nothing", "path:line"} {
 			if !strings.Contains(prompts[role], part) {
 				t.Errorf("%s: no %q", role, part)
 			}

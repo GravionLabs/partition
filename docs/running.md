@@ -59,7 +59,7 @@ It needs what the demo needs and Go and Chrome (`PARTITION_CHROME` names another
 
 The locale is `en-US`, so every picture has the [regional format](web-app.md#web-app) of the United States, the time zone UTC and the clock of the demo and of its pages is fixed (`PARTITION_DEMO_CLOCK`, [variables](environment.md)), so two runs show the same times. No gate compares pictures.
 
-After a change of the web app (`web/`) or of the data of the demo (`internal/demo/`), name the pages whose look the change altered, look at their pictures and show them in the pull request, but commit none: push them to the branch `partition/pictures` of the repository and link them by the name of that branch, as `https://github.com/GravionLabs/partition/blob/partition/pictures/<issue>/<file>.png?raw=true` ([steps](../.agents/skills/web-page/SKILL.md)).
+After a change of the web app (`web/`) or of the data of the demo (`internal/demo/`), name the pages whose look the change altered and look at their pictures. Commit none: the release takes those of the site.
 
 ### Review of the web app
 

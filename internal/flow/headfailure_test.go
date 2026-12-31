@@ -37,7 +37,7 @@ func TestTheNameOfACheckReachesAFixAsData(t *testing.T) {
 }
 
 func TestThePromptOfImplementSaysHowThePullRequestIsTitled(t *testing.T) {
-	want := "Its title follows Conventional Commits, without the level of the issue such as `[PBI]` or `[Bug]`, unless the repository says otherwise"
+	want := "a title in Conventional Commits, without the level of the issue such as `[PBI]`"
 	if got := flow.DefaultPolicy("u", "main").Prompt(flow.RoleImplement); !strings.Contains(got, want) {
 		t.Errorf("the prompt lacks the rule: %s", got)
 	}

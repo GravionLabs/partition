@@ -134,7 +134,7 @@ func (p *promptsPage) pick() {
 // marked, and Tab leaves it.
 func (p *promptsPage) checkEditor() {
 	p.t.Helper()
-	p.Until("Markdown is colored"+p.at, `[...document.querySelectorAll('app-prompt-text .cm-line span')].some((n) => getComputedStyle(n).fontWeight === '600' && n.textContent.includes('Work'))`, 10*time.Second)
+	p.Until("Markdown is colored"+p.at, `[...document.querySelectorAll('app-prompt-text .cm-line span')].some((n) => getComputedStyle(n).fontWeight === '600' && n.textContent.includes('Push'))`, 10*time.Second)
 	p.Expect("only the placeholders are marked"+p.at, `(() => {
 		const marks = [...document.querySelectorAll('app-prompt-text .prompt-placeholder')];
 		return marks.length > 3 && marks.every((n) => getComputedStyle(n).outlineStyle === 'solid' && n.textContent !== '{this}')
@@ -151,10 +151,12 @@ func (p *promptsPage) checkEditor() {
 func (p *promptsPage) numbered(in string) {
 	p.t.Helper()
 	p.Until("each number stands beside its line in "+in+p.at, fmt.Sprintf(`(() => {
-		const tops = (s) => [...document.querySelectorAll(%q + ' ' + s)].map((n) => n.getBoundingClientRect().top);
+		const tops = (s) => [...document.querySelectorAll(%[1]q + ' ' + s)].map((n) => n.getBoundingClientRect().top);
 		// The first is a hidden one that keeps the width.
 		const numbers = tops('.cm-lineNumbers .cm-gutterElement').slice(1);
 		const lines = tops('.cm-content > .cm-line');
+		// The empty line after the last line break has no number.
+		if ([...document.querySelectorAll(%[1]q + ' .cm-content > .cm-line')].at(-1)?.textContent === '' && lines.length === numbers.length + 1) lines.pop();
 		return numbers.length > 5 && numbers.length === lines.length && numbers.every((top, i) => Math.abs(top - lines[i]) < 2);
 	})()`, in), 5*time.Second)
 }

@@ -4,10 +4,8 @@ partition is a software factory: ready GitHub issues become reviewed, merged cod
 
 ## Checks
 
-- Before a commit, run the tests of what you changed (`go test ./internal/<package>`) and `gofmt`, `go vet` or lint of the changed packages; the Go linter is `go run ./scripts/lint`. Never use `--no-verify`.
-- The gate is `scripts/verify.sh --changed --local`. Leave it, and every wider run of `verify.sh`, to the checks of the pull request. Run it here only when the change is about these checks themselves or a person asks for it, once and never two at the same time.
-- When a check of the pull request fails, run that test or step here before you push the fix.
-- `scripts/ui-review.mjs [<page>...]` measures the pages of the web app; it is no part of the gate ([skill ui-review](.agents/skills/ui-review/SKILL.md)).
+- Before a commit, run the tests, `gofmt` and `go vet` of the changed packages and `go run ./scripts/lint`.
+- The gate is `scripts/verify.sh --changed --local`. Leave it to the checks of the pull request.
 - Build the binary with `go build -o partition ./cmd/partition`. It embeds the web app only when that was built before (`npm ci && npm run build` in `web/`).
 
 A test that lacks what it needs is skipped, so a green run may have tested less than you think:
@@ -24,7 +22,6 @@ A test that lacks what it needs is skipped, so a green run may have tested less 
 - Work on a branch from `release/next`; a pull request targets `release/next`.
 - Write everything in US English.
 - Issue types are `[Objective]`, `[Feature]` and `[PBI]`; there is no Task type.
-- Every code change ships with tests.
 - Standard library first. A new dependency is named and justified in the pull request.
 - The lists of known violations in `scripts/filesize/longer/` (one file per entry) and `scripts/lint-baseline.txt` only shrink: never add a line or raise a number. Split a file by responsibility and a function by steps that have a name, not by lines.
 - Never log or store a token. Key files are written with mode 0600.
@@ -51,4 +48,4 @@ A test that lacks what it needs is skipped, so a green run may have tested less 
 
 ## Adding a rule
 
-A new rule is not obvious from the code, has cost time more than once, names the file, command or condition, and cannot be a test or a lint; one that can becomes that check. An agent does not add it here: it writes a section "Suggested AGENTS.md additions" in the description of the pull request, and a person decides. No map of the code and no state of the work belongs here. A test holds this file and each file of `docs/agents-md-refs/` to 8,000 characters.
+A new rule is not obvious from the code, has cost time more than once, names the file, command or condition, and cannot be a test or a lint; one that can becomes that check. An agent does not add it here: it writes a section "Suggested AGENTS.md additions" in the description of the pull request, and a person decides. No map of the code and no state of the work belongs here.

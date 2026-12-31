@@ -21,16 +21,13 @@ func holds(t *testing.T, what, prompt string, texts ...string) {
 func TestAReviewNamesWhatBlocksOnDesign(t *testing.T) {
 	policy := flow.DefaultPolicy("owner", "main")
 	holds(t, "the prompt of review", startReview(t, flow.Default{}, policy),
-		"\n- `design`: one of two cases only: a limit or boundary the repository states is broken, "+
-			"or a file, type or function got a second responsibility.\n",
-		"What does not block is no finding: it goes into the list `notes` of your result, one entry per note, never into the summary.",
-		"The `summary` says in at most three sentences what came out.")
+		"\n- `design`: only a boundary the repository states that is broken, or a second responsibility for a file, type or function.\n",
+		"What does not block goes into the list `notes`")
 }
 
 func TestTheTextOfAnIssueSaysWhereItsCodeBelongs(t *testing.T) {
 	policy := flow.Policy{PromptsAtJob: true}
 	for _, role := range []string{flow.KindPlan, flow.KindRefine} {
-		holds(t, "the prompt of "+role, policy.Prompt(role), "`Design:`", "where the new code belongs and which boundary holds",
-			"more than a few lines")
+		holds(t, "the prompt of "+role, policy.Prompt(role), "`Design:`", "where the code belongs and which boundary holds")
 	}
 }
