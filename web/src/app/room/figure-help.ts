@@ -81,7 +81,7 @@ export const figureHelp = {
   },
   'Cost per item': {
     sentence:
-      'The known cost of the sessions of the merged items, divided by their number, a lower bound.',
+      'The known cost of the sessions of the merged items, divided by their number, a lower bound where some reported none.',
     section: 'cost-per-item',
   },
   'Handover rate': {
