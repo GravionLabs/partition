@@ -356,7 +356,7 @@ func (b *Browser) WatchPolicy() {
 	b.Call("Page.addScriptToEvaluateOnNewDocument", map[string]any{"source": `
 		window.refused = [];
 		addEventListener('securitypolicyviolation', (e) =>
-			window.refused.push(e.violatedDirective + ' ' + e.blockedURI + ' ' + e.sourceFile + ' on ' + location.pathname));`})
+			window.refused.push(e.violatedDirective + ' ' + e.blockedURI + ' ' + e.sourceFile));`})
 }
 
 // NoPolicyViolation reports what the policy refused on the page as it is now,
