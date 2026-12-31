@@ -15,6 +15,7 @@ import { activityGrid, columnMs, happened, type Column } from './activity';
 import { ActivityLines, type Chosen, type Row } from './activity-lines';
 import { narrowBelow } from './board';
 import { FOLDS_STORAGE } from './folds';
+import { marks } from './marks';
 import { day, exact, timeOfDay } from './time';
 
 /** Where the browser keeps whether the rows per repository are shown. */
@@ -34,7 +35,7 @@ const itemRoute = (repo: string, number: number) => ['/items', ...repo.split('/'
   selector: 'app-activity-grid',
   imports: [ActivityLines, HxButton, HxSkeleton, RouterLink],
   changeDetection: ChangeDetectionStrategy.OnPush,
-  styles: `
+  styles: [marks, `
     :host {
       display: block;
       margin-bottom: var(--h-space-6);
@@ -70,28 +71,16 @@ const itemRoute = (repo: string, number: number) => ['/items', ...repo.split('/'
       align-items: center;
       gap: var(--h-space-1);
     }
+    /* A column of the grid in small: the mark at its place in it. */
     .swatch {
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-end;
       width: 0.75rem;
       height: 0.75rem;
-      forced-color-adjust: none;
     }
-    .merged {
-      background: var(--h-text-color);
-    }
-    .hatched {
-      background: repeating-linear-gradient(
-        45deg,
-        transparent 0 2px,
-        var(--h-text-muted-color) 2px 3px,
-        transparent 3px 5px
-      );
-      border: 1px solid var(--h-content-border-color);
-    }
-    .red {
-      background: var(--h-badge-danger-background);
-    }
-    .person {
-      background: var(--h-badge-warn-background);
+    .swatch > .bar {
+      height: 100%;
     }
     .details {
       margin-top: var(--h-space-3);
@@ -119,7 +108,7 @@ const itemRoute = (repo: string, number: number) => ['/items', ...repo.split('/'
     .failure {
       margin: 0 0 var(--h-space-2);
     }
-  `,
+  `],
   template: `
     <section aria-labelledby="time-grid">
       <h2 id="time-grid" class="sr-only">Time grid</h2>
@@ -139,10 +128,12 @@ const itemRoute = (repo: string, number: number) => ['/items', ...repo.split('/'
             />
             <div class="bottom">
               <ul class="legend" aria-label="Legend">
-                <li><span class="swatch merged" aria-hidden="true"></span>Merged</li>
-                <li><span class="swatch hatched" aria-hidden="true"></span>Idle (hatched)</li>
-                <li><span class="swatch red" aria-hidden="true"></span>Red base</li>
-                <li><span class="swatch person" aria-hidden="true"></span>Needs a person</li>
+                <li><span class="swatch" aria-hidden="true"><span class="bar"></span></span>Merged</li>
+                <li><span class="swatch idle" aria-hidden="true"></span>Idle (hatched)</li>
+                <li><span class="swatch" aria-hidden="true"><span class="strip red"></span></span>Red base</li>
+                <li>
+                  <span class="swatch" aria-hidden="true"><span class="strip person"></span></span>Needs a person
+                </li>
               </ul>
               <button
                 hx-button

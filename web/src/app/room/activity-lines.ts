@@ -11,6 +11,7 @@ import {
 } from '@angular/core';
 import type { Column, Line } from './activity';
 import { dateParts } from './format';
+import { marks } from './marks';
 import { timeOfDay } from './time';
 
 /** A column a person chose, by the repository of its line ("" for every one) and its start. */
@@ -63,7 +64,7 @@ function axisOf(line: Line): { at: number; span: number; label: string }[] {
 @Component({
   selector: 'app-activity-lines',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  styles: `
+  styles: [marks, `
     :host {
       display: block;
     }
@@ -124,34 +125,7 @@ function axisOf(line: Line): { at: number; span: number; label: string }[] {
     .cell:not(.future) .area {
       border-bottom: 1px solid var(--h-content-border-color);
     }
-    .area.idle {
-      background: repeating-linear-gradient(
-        45deg,
-        transparent 0 2px,
-        var(--h-text-muted-color) 2px 3px,
-        transparent 3px 5px
-      );
-    }
-    .bar {
-      background: var(--h-text-color);
-    }
-    .strip {
-      height: 0.375rem;
-      margin-top: 1px;
-    }
-    .red {
-      background: var(--h-badge-danger-background);
-    }
-    .person {
-      background: var(--h-badge-warn-background);
-    }
-    /* The marks are colors alone to the eye, which forced colors would take away. */
-    .bar,
-    .strip,
-    .area {
-      forced-color-adjust: none;
-    }
-  `,
+  `],
   host: { '[class.repos]': 'split()' },
   template: `
     <div role="grid" [attr.aria-label]="label()" [style.--columns]="columns()">

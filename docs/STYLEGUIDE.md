@@ -216,9 +216,11 @@ The time grid of the control room (`web/src/app/room/activity-grid.ts`) has no c
 | Mark | Look |
 | :--- | :--- |
 | Merged | a column of `--h-text-color`, its height the number of merges |
-| Idle | hatched with `--h-text-muted-color`, behind the column |
-| Red base | a strip of `--h-badge-danger-background` |
-| Needs a person | a strip of `--h-badge-warn-background`; a red base lies on top of it |
+| Idle | a sparse hatching of `--h-form-field-border-color` behind the column; a column of merges in it is narrower, so that the hatching shows on both sides |
+| Red base | a high strip (0.5 rem) of `--h-badge-danger-background` |
+| Needs a person | a low strip (0.25 rem), at the lower edge of the place of a strip, of `--h-message-warn-simple-color`; a red base lies on top of it |
+
+The marks are defined once, in `web/src/app/room/marks.ts`, for the columns and the legend. Merged and both strips have a contrast of at least 3 to 1 to the page, light and dark; the hatching stays below them. The two strips differ by height and not by color alone.
 
 ## Figures
 

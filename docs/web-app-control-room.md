@@ -24,9 +24,9 @@ The same page [in the dark theme](https://gravionlabs.github.io/partition/pictur
 
 ### The time grid
 
-The time grid shows without a word to read whether the factory runs, stood still or is stuck: a line for yesterday and one for today, in days and hours of your browser, also on a day of 23 or 25 hours. A column is 15 minutes. Its height is the number of merges, by partition or by hand, on one scale for the whole grid. A quarter hour in which the [instance was idle](watching.md#idle-instance) is hatched. The time that has not come yet is empty.
+The time grid shows without a word to read whether the factory runs, stood still or is stuck: a line for yesterday and one for today, in days and hours of your browser, also on a day of 23 or 25 hours. A column is 15 minutes. Its height is the number of merges, by partition or by hand, on one scale for the whole grid. A quarter hour in which the [instance was idle](watching.md#idle-instance) is faintly hatched; where something was merged in it, the hatching shows beside the merges. The time that has not come yet is empty.
 
-The strip below a line says when trouble began: red for a red base, orange for a handover or a waiting release, each for at most the first 4 hours after it began, so that an old trouble does not hide new ones. Where both apply, it is red. A legend below the grid names the colors and the hatching.
+The strip below a line says when trouble began: a high red one for a red base, a low amber one for a handover or a waiting release, each for at most the first 4 hours after it began, so that an old trouble does not hide new ones. Where both apply, it is red. A legend below the grid shows each mark as the grid draws it.
 
 **Show repositories** adds the lines of each repository: its merges and below them one line for a red base and one for what needs a person, both for their whole length. A repository with no merge and no trouble in the two days is left out, and the one with the most merges comes first. The browser keeps whether they are shown.
 
