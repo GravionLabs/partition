@@ -274,7 +274,7 @@ Source `dispatcher`, events of no item: they wake no flow.
 
 ## The instance, its users and workers
 
-Source `dispatcher`, events of no item.
+Source `dispatcher`, events of no item. An event names a user as they were called when it was written; a [rename](store.md#renames-of-a-user) changes no past event.
 
 | Type | Source | Key | Payload | Written by | Read by |
 | :-- | :-- | :-- | :-- | :-- | :-- |
@@ -287,6 +287,7 @@ Source `dispatcher`, events of no item.
 | `user.enabled` | `dispatcher` | as `user.grant_revoked` | `user`, `by` | [`partition user enable`](running.md#take-a-right-away) | the store, for the key of the next one |
 | `user.github_linked` | `dispatcher` | `github_login/<login>/<position of the event of a GitHub login before>` | `user`, `login`, `by` | [`partition user link-github`](running.md#github-logins-of-a-user) | the store, for the key of the next one |
 | `user.github_unlinked` | `dispatcher` | as `user.github_linked` | as `user.github_linked` | [`partition user unlink-github`](running.md#github-logins-of-a-user) | the store, for the key of the next one |
+| `user.renamed` | `dispatcher` | `user_renamed/<user id>/<position of the rename before>` | `user_id`, `old`, `new`, `by` (by the name after the rename) | [`partition user rename`](running.md#rename-a-user) | the store, to find the user whom an event before it names |
 | `update.requested` | `dispatcher` | `update.requested/<update id>` | `version`, `by`, `via` | [`partition update --workers`](updating.md#update-every-machine-with-one-command) and [`POST /v1/update-workers`](read.md#start-the-update-of-the-workers), unless that update goes on already | nothing, it is only shown; it wakes the reactor |
 | `update.asked` | `dispatcher` | `update.asked/<update id>/<worker id>/<time>` | `version`, `user`, `worker` | the reactor, when a worker gets its turn | nothing, it is only shown |
 | `update.stopped` | `dispatcher` | `update.stopped/<update id>` | `version`, `user`, `worker`, `reason` | the reactor, when a worker does not take the version or does not report it in time | nothing, it is only shown |

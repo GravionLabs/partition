@@ -113,7 +113,8 @@ func promptVersions(ctx context.Context, q interface {
 		name = PromptSetting(role)
 	}
 	rows, err := q.Query(ctx, `
-		SELECT payload->>'name', position, payload->'new', coalesce(payload->>'built_in', ''), payload->>'by', created_at FROM events
+		SELECT payload->>'name', position, payload->'new', coalesce(payload->>'built_in', ''),
+			`+nameSince("events.payload->>'by'", "events.position")+`, created_at FROM events
 		WHERE type = 'setting.changed' AND source = $1
 		  AND coalesce(payload->>'repo', '') = '' AND coalesce(payload->>'worker', '') = ''
 		  AND starts_with(payload->>'name', $2) AND ($3 = '' OR payload->>'name' = $3)

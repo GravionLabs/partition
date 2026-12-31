@@ -829,14 +829,14 @@ func (s *Store) readEvents(ctx context.Context, reader Reader, repoUsers map[str
 			AND (e.item_kind = $12 OR ($10::text IS NULL AND e.item_kind = $13)) AND ($10::text IS NULL OR (e.item_repo = $10 AND e.item_number = $11)) AND ($3
 			OR (e.source = $7 AND e.type = $14 AND $10::text IS NULL
 				-- A removed repository is in no map: the value says whose it was.
-				AND coalesce($6::jsonb ->> lower(e.payload->>'repo'), e.payload->>'user',
-					e.payload->'new'->>'user', e.payload->'old'->>'user') = $4)
+				AND coalesce($6::jsonb ->> lower(e.payload->>'repo'),
+					`+nameSince("coalesce(e.payload->>'user', e.payload->'new'->>'user', e.payload->'old'->>'user')", "e.position")+`) = $4)
 			OR (
 			e.item_repo IS NOT NULL
 			AND coalesce(iu.name, $6::jsonb ->> lower(e.item_repo)) = $4
 			AND (NOT starts_with(e.source, 'worker:') OR coalesce(wu.name = $4, false))
 			AND (e.source <> $7 OR (
-				(e.type <> 'job.leased' OR coalesce(e.payload->>'user' = $4, false))
+				(e.type <> 'job.leased' OR coalesce(`+nameSince("e.payload->>'user'", "e.position")+` = $4, false))
 				AND (e.payload->>'worker_id' IS NULL OR EXISTS (
 					SELECT 1 FROM workers x WHERE x.id::text = e.payload->>'worker_id' AND x.user_id = $5))))))
 		ORDER BY s.position

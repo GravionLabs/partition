@@ -207,6 +207,26 @@ A login belongs to at most one user, compared without case, and is stored in low
 
 It is not the [linked account](../GLOSSARY.md#linked-account) of the identity provider, which signs a person in to the web app.
 
+### Rename a user
+
+```sh
+partition user rename alice alicia --by alice
+```
+
+The tokens, grants, linked accounts, GitHub logins, settings, repositories, items and waiting jobs of the user stay theirs under the new name, at once and with the dispatcher and the workers running. A new name that a user has already, an old one that no user has and an unknown `--by` are refused, and nothing is changed. The rename is one [event](events.md#the-instance-its-users-and-workers).
+
+Events of before keep the old name, and partition still knows whom they mean. Somebody who gets the old name later, by `user create`, is another user and inherits nothing of it.
+
+What is outside the store keeps the old name until you change it. The command names these places:
+
+- **`partition.yaml`**: the `user` of a repository or a worker, only in a file that [`partition config import`](updating.md#take-the-settings-over-into-the-store) has not taken over yet.
+- **Worker configurations**: no key of `worker.yaml` names a user; the path of a token file, a unit or a script that starts a worker may.
+- **Your own scripts** with `--user`, `--by` or the `<user>` of a command.
+
+No worker has to be restarted. One that starts anew after the rename counts as [another worker](worker.md#what-a-session-leaves-behind) for the containers a crashed run of before left: it reports them and does not remove them.
+
+A version of partition from before this command does not know renames: after [the way back](updating.md#update) to it, the settings of a renamed user's workers are missing from `partition settings show` until each is changed again. They still hold.
+
 ### Take a right away
 
 ```sh

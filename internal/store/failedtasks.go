@@ -85,7 +85,7 @@ func readSettledTx(ctx context.Context, tx pgx.Tx, tasks map[int]*TaskState) err
 	}
 
 	err = each("dismissed tasks", func(t *TaskState, by string) { t.DismissedBy = by }, `
-		SELECT item_number, payload->>'by' FROM events
+		SELECT item_number, `+nameSince("events.payload->>'by'", "events.position")+` FROM events
 		WHERE item_kind = 'task' AND item_number = ANY($1) AND source = $2 AND type = 'task.dismissed'`,
 		numbers, SourceDispatcher)
 	if err != nil {

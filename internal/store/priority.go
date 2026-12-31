@@ -252,7 +252,8 @@ func explicitPrioritiesTx(ctx context.Context, q querier) (map[issueKey]IssuePri
 	// The type is a literal, so the partial index serves the query.
 	rows, err := q.Query(ctx, `
 		SELECT DISTINCT ON (lower(payload->>'repo'), (payload->>'number')::integer)
-			payload->>'repo', (payload->>'number')::integer, payload->>'new', payload->>'by'
+			payload->>'repo', (payload->>'number')::integer, payload->>'new',
+			`+nameSince("events.payload->>'by'", "events.position")+`
 		FROM events
 		WHERE type = 'priority.changed' AND source = $1
 		ORDER BY lower(payload->>'repo'), (payload->>'number')::integer, position DESC`, SourceDispatcher)

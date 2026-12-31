@@ -404,7 +404,7 @@ func (s *Store) SettingRevisionTx(ctx context.Context, tx Tx, scope SettingScope
 		SELECT CASE WHEN payload ? 'removed' THEN 0 ELSE position END FROM events
 		WHERE type = 'setting.changed' AND source = $1
 		  AND lower(coalesce(payload->>'repo', '')) = lower($2)
-		  AND coalesce(payload->>'user', '') = $3
+		  AND `+nameSince("coalesce(events.payload->>'user', '')", "events.position")+` = $3
 		  AND coalesce(payload->>'worker', '') = $4
 		  AND payload->>'name' = $5
 		-- The CASE is named position too.
@@ -427,10 +427,10 @@ func (s *Store) ChangedSettings(ctx context.Context) ([]ChangedSetting, error) {
 		SELECT s.repo, s.user_name, s.worker, s.name, s.value, e.by, e.created_at, e.position
 		FROM settings s
 		CROSS JOIN LATERAL (
-			SELECT payload->>'by' AS by, created_at, position FROM events
+			SELECT `+nameSince("events.payload->>'by'", "events.position")+` AS by, created_at, position FROM events
 			WHERE type = 'setting.changed' AND source = $1
 			  AND lower(coalesce(payload->>'repo', '')) = lower(s.repo)
-			  AND coalesce(payload->>'user', '') = s.user_name
+			  AND `+nameSince("coalesce(events.payload->>'user', '')", "events.position")+` = s.user_name
 			  AND coalesce(payload->>'worker', '') = s.worker
 			  AND payload->>'name' = s.name
 			ORDER BY position DESC LIMIT 1) e
@@ -516,7 +516,7 @@ func settingsTx(ctx context.Context, q interface {
 
 // RebuildSettings replaces the table of the settings with what the events say:
 // of each setting the value of its last change, and none of one that was
-// removed last.
+// removed last. A user in them who was renamed since has the name of now.
 func (s *Store) RebuildSettings(ctx context.Context) error {
 	err := s.InTx(ctx, func(ctx context.Context, tx Tx) error {
 		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(`+settingsLock+`)`); err != nil {
@@ -528,15 +528,19 @@ func (s *Store) RebuildSettings(ctx context.Context) error {
 		_, err := tx.Exec(ctx, `
 			INSERT INTO settings (repo, user_name, worker, name, value)
 			SELECT repo, user_name, worker, name, value FROM (
-				SELECT DISTINCT ON (lower(coalesce(payload->>'repo', '')), coalesce(payload->>'user', ''),
-						coalesce(payload->>'worker', ''), payload->>'name')
-					coalesce(payload->>'repo', '') AS repo, coalesce(payload->>'user', '') AS user_name,
-					coalesce(payload->>'worker', '') AS worker, payload->>'name' AS name, payload->'new' AS value,
-					payload ? 'removed' AS removed
-				FROM events
-				WHERE type = 'setting.changed' AND source = $1
-				ORDER BY lower(coalesce(payload->>'repo', '')), coalesce(payload->>'user', ''),
-					coalesce(payload->>'worker', ''), payload->>'name', position DESC) last
+				SELECT DISTINCT ON (lower(repo), user_name, worker, name)
+					repo, user_name, worker, name, removed,
+					CASE WHEN repo <> '' AND name = 'repository' AND value ? 'user'
+						THEN jsonb_set(value, '{user}', to_jsonb(`+nameSince("changes.value->>'user'", "changes.position")+`))
+						ELSE value END AS value
+				FROM (
+					SELECT coalesce(payload->>'repo', '') AS repo,
+						`+nameSince("coalesce(events.payload->>'user', '')", "events.position")+` AS user_name,
+						coalesce(payload->>'worker', '') AS worker, payload->>'name' AS name, payload->'new' AS value,
+						payload ? 'removed' AS removed, position
+					FROM events
+					WHERE type = 'setting.changed' AND source = $1) changes
+				ORDER BY lower(repo), user_name, worker, name, position DESC) last
 			WHERE NOT removed`, SourceDispatcher)
 		return err
 	})

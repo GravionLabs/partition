@@ -45,7 +45,7 @@ func (s *Store) RevokeGrant(ctx context.Context, user, repo, by string) (changed
 			var before bool
 			if err := tx.QueryRow(ctx, `
 				SELECT EXISTS (SELECT 1 FROM events WHERE type = $1 AND source = $2
-					AND payload->>'user' = $3 AND lower(payload->>'repo') = lower($4))`,
+					AND `+nameSince("events.payload->>'user'", "events.position")+` = $3 AND lower(payload->>'repo') = lower($4))`,
 				EventGrantRevoked, SourceDispatcher, user, repo).Scan(&before); err != nil {
 				return err
 			}
