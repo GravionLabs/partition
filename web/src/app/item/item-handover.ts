@@ -21,13 +21,13 @@ import { itemText } from "./item-text";
   styles: [
     itemText,
     `
-      /* Keeps its margins: they would collapse beside the timeline, but not in the column of the flow. */
       :host {
-        display: flow-root;
+        display: block;
       }
+      /* The header leaves the space above. */
       .needs {
         display: block;
-        margin-block: var(--h-space-4);
+        margin-bottom: var(--h-space-4);
       }
       .solve {
         display: flex;

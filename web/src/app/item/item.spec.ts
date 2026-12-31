@@ -628,6 +628,17 @@ describe('ItemPage', () => {
     expect(element.querySelector('app-item')!.textContent).not.toContain('Give back to partition');
   });
 
+  it('adds no space above the message to the one the header leaves', async () => {
+    dispatcher.snapshot = state(16, { items: [{ ...merged(), step: 'handover' }] });
+    await render();
+    const needs = element.querySelector<HTMLElement>('app-item .needs')!;
+    // jsdom has no style guide, and drops a length it cannot resolve.
+    needs.style.setProperty('--h-space-4', '16px');
+
+    expect(getComputedStyle(needs).marginTop).toBe('0px');
+    expect(getComputedStyle(needs).marginBottom).toBe('16px');
+  });
+
   it('shows the sentence of the code of a handover, with the recorded reason behind "more"', async () => {
     dispatcher.snapshot = state(16, {
       items: [
