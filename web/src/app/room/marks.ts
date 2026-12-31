@@ -1,6 +1,6 @@
 /**
  * The look of the four marks of the time grid (docs/STYLEGUIDE.md, "The time grid"), for the
- * columns (ActivityLines) and the legend (ActivityGrid) alike. A red base and what needs a person
+ * columns (ActivityLines) and the legend (ActivityLegend) alike. A red base and what needs a person
  * differ by height and not by color alone.
  */
 export const marks = `

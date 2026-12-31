@@ -75,6 +75,13 @@ export class Trail {
         { label: `${segments[2]}/${segments[3]}` },
       ];
     }
+    // A page of the control room, whose path is not below that of the entry.
+    if (first === 'activity') {
+      return [
+        { label: pages[0].label, routerLink: this.link('/') },
+        { label: 'Activity by repository' },
+      ];
+    }
     const entry = pages.find((page) => page.url === `/${first}`) ?? pages[0];
     const thing =
       first === 'flows'

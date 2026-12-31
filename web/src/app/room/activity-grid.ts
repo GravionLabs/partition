@@ -1,41 +1,22 @@
-import { DOCUMENT } from '@angular/common';
-import {
-  ChangeDetectionStrategy,
-  Component,
-  computed,
-  DestroyRef,
-  inject,
-  input,
-  signal,
-} from '@angular/core';
+import { ChangeDetectionStrategy, Component, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { HxButton, HxSkeleton } from '@gravionlabs/helix-ui';
-import type { ReadActivity, ReadSpan } from '../data/read-activity';
-import { activityGrid, columnMs, happened, type Column } from './activity';
-import { ActivityLines, type Chosen, type Row } from './activity-lines';
-import { narrowBelow } from './board';
-import { FOLDS_STORAGE } from './folds';
-import { marks } from './marks';
-import { day, exact, timeOfDay } from './time';
-
-/** Where the browser keeps whether the rows per repository are shown. */
-export const unfoldedKey = 'partition.control-room.repositories';
-
-const none: ReadActivity = { version: 1, since: '', until: '', read_at: '', merges: [], spans: [] };
-
-/** The route of the page of an item. */
-const itemRoute = (repo: string, number: number) => ['/items', ...repo.split('/'), String(number)];
+import { HxSkeleton } from '@gravionlabs/helix-ui';
+import type { ReadActivity } from '../data/read-activity';
+import { ActivityDetails } from './activity-details';
+import { ActivityLegend } from './activity-legend';
+import { ActivityLines } from './activity-lines';
+import { injectActivityView } from './activity-view';
 
 /**
  * Yesterday and today at a glance (activity.ts): when something was merged, when the instance was
- * idle and when new trouble began; unfolded the same per repository, and below the grid what
- * happened in a chosen column.
+ * idle and when new trouble began; below the grid what happened in a chosen column, and a link to
+ * the page with the lines per repository.
  */
 @Component({
   selector: 'app-activity-grid',
-  imports: [ActivityLines, HxButton, HxSkeleton, RouterLink],
+  imports: [ActivityDetails, ActivityLegend, ActivityLines, HxSkeleton, RouterLink],
   changeDetection: ChangeDetectionStrategy.OnPush,
-  styles: [marks, `
+  styles: `
     :host {
       display: block;
       margin-bottom: var(--h-space-6);
@@ -57,44 +38,8 @@ const itemRoute = (repo: string, number: number) => ['/items', ...repo.split('/'
       justify-content: space-between;
       gap: var(--h-space-2);
     }
-    .legend {
-      display: flex;
-      flex-wrap: wrap;
-      gap: var(--h-space-1) var(--h-space-4);
-      margin: 0;
-      padding: 0;
-      list-style: none;
-      font-size: 0.875rem;
-    }
-    .legend li {
-      display: flex;
-      align-items: center;
-      gap: var(--h-space-1);
-    }
-    /* A column of the grid in small: the mark at its place in it. */
-    .swatch {
-      display: flex;
-      flex-direction: column;
-      justify-content: flex-end;
-      width: 0.75rem;
-      height: 0.75rem;
-    }
-    .swatch > .bar {
-      height: 100%;
-    }
-    .details {
-      margin-top: var(--h-space-3);
-      overflow-wrap: anywhere;
-    }
-    h3 {
-      margin: 0 0 var(--h-space-1);
-      font-size: var(--h-font-size-md);
-    }
-    .details ul {
-      margin: 0;
-      padding-left: 1.25rem;
-    }
-    .details a {
+    .bottom a {
+      color: var(--h-primary-color);
       text-decoration: underline;
     }
     .sr-only {
@@ -108,7 +53,7 @@ const itemRoute = (repo: string, number: number) => ['/items', ...repo.split('/'
     .failure {
       margin: 0 0 var(--h-space-2);
     }
-  `],
+  `,
   template: `
     <section aria-labelledby="time-grid">
       <h2 id="time-grid" class="sr-only">Time grid</h2>
@@ -120,90 +65,21 @@ const itemRoute = (repo: string, number: number) => ['/items', ...repo.split('/'
           <div class="body">
             <app-activity-lines
               label="Yesterday and today in quarter hours"
-              [rows]="rows()"
-              [most]="grid().most"
-              [narrow]="narrow()"
-              [chosen]="chosen()"
-              (picked)="choose($event)"
+              [rows]="view.rows()"
+              [most]="view.grid().most"
+              [narrow]="view.narrow()"
+              [chosen]="view.chosen()"
+              (picked)="view.chosen.set($event)"
             />
             <div class="bottom">
-              <ul class="legend" aria-label="Legend">
-                <li><span class="swatch" aria-hidden="true"><span class="bar"></span></span>Merged</li>
-                <li><span class="swatch idle" aria-hidden="true"></span>Idle (hatched)</li>
-                <li><span class="swatch" aria-hidden="true"><span class="strip red"></span></span>Red base</li>
-                <li>
-                  <span class="swatch" aria-hidden="true"><span class="strip person"></span></span>Needs a person
-                </li>
-              </ul>
-              <button
-                hx-button
-                type="button"
-                severity="secondary"
-                size="small"
-                aria-controls="time-grid-repos"
-                [attr.aria-expanded]="unfolded()"
-                (click)="unfold()"
-              >
-                {{ unfolded() ? 'Hide repositories' : 'Show repositories' }}
-              </button>
+              <app-activity-legend idle />
+              <a routerLink="/activity" queryParamsHandling="preserve">Activity by repository</a>
             </div>
-            <div id="time-grid-repos" [hidden]="!unfolded()">
-              @if (unfolded()) {
-                @if (repoRows().length) {
-                  <app-activity-lines
-                    split
-                    label="Repositories in quarter hours"
-                    [rows]="repoRows()"
-                    [most]="grid().most"
-                    [narrow]="narrow()"
-                    [chosen]="chosen()"
-                    (picked)="choose($event)"
-                  />
-                } @else {
-                  <p>No repository had a merge or a trouble in this time.</p>
-                }
-              }
-            </div>
-            @if (details(); as d) {
-              <div class="details" role="region" aria-labelledby="time-grid-chosen">
-                <h3 id="time-grid-chosen">{{ d.title }}</h3>
-                <ul>
-                  @for (m of d.merges; track m.repo + m.number + m.time) {
-                    <li>
-                      Merged
-                      <a [routerLink]="route(m.repo, m.number)" queryParamsHandling="preserve"
-                        >{{ m.repo }}#{{ m.number }} {{ m.title }}</a
-                      >
-                    </li>
-                  }
-                  @for (s of d.spans; track s.kind + s.repo + s.number + s.from) {
-                    <li>
-                      @switch (s.kind) {
-                        @case ('base_red') {
-                          Red base of {{ s.repo }}
-                        }
-                        @case ('handover') {
-                          Needs a person:
-                          <a [routerLink]="route(s.repo!, s.number!)" queryParamsHandling="preserve"
-                            >{{ s.repo }}#{{ s.number }} {{ s.title }}</a
-                          >
-                        }
-                        @case ('release_waiting') {
-                          Needs a person: release {{ s.number }} of {{ s.repo }} waits
-                        }
-                        @default {
-                          Idle
-                        }
-                      }
-                      since {{ since(s) }}
-                    </li>
-                  }
-                </ul>
-                @if (!d.merges.length && !d.spans.length) {
-                  <p>Nothing happened.</p>
-                }
-              </div>
-            }
+            <app-activity-details
+              [activity]="activity()"
+              [column]="view.column()"
+              [repo]="repo()"
+            />
           </div>
           @if (!activity()) {
             <hx-skeleton height="100%" />
@@ -223,80 +99,10 @@ export class ActivityGrid {
   /** The repository of the filter, "" for every one. */
   readonly repo = input.required<string>();
 
-  private readonly storage = inject(FOLDS_STORAGE);
-  protected readonly unfolded = signal(this.stored());
-  protected readonly narrow = signal(false);
-  protected readonly chosen = signal<Chosen | null>(null);
-  protected readonly route = itemRoute;
-
-  /** The column of now: within it the grid stays as it is. */
-  private readonly quarter = computed(() => Math.floor(this.now() / columnMs) * columnMs);
-  protected readonly grid = computed(() =>
-    activityGrid(this.activity() ?? none, this.quarter(), this.repo(), this.narrow()),
-  );
-  protected readonly rows = computed<Row[]>(() =>
-    this.grid().lines.map((line) => ({ repo: '', line })),
-  );
-  protected readonly repoRows = computed<Row[]>(() =>
-    this.grid().repos.flatMap((r) => r.lines.map((line) => ({ repo: r.repo, line }))),
-  );
-
-  /** The chosen column, none when it left the grid, as with a new day. */
-  private readonly column = computed<Column | undefined>(() => {
-    const at = this.chosen();
-    if (!at) {
-      return undefined;
-    }
-    const rows = at.repo ? (this.unfolded() ? this.repoRows() : []) : this.rows();
-    return rows
-      .filter((r) => r.repo === at.repo)
-      .flatMap((r) => r.line.columns)
-      .find((c) => c.from === at.from);
+  protected readonly view = injectActivityView({
+    activity: this.activity,
+    now: this.now,
+    repo: this.repo,
+    rowsOf: (grid) => grid.lines.map((line) => ({ repo: '', line })),
   });
-
-  protected readonly details = computed(() => {
-    const activity = this.activity();
-    const column = this.column();
-    if (!activity || !column) {
-      return null;
-    }
-    const repo = this.chosen()!.repo;
-    const found = happened(activity, repo || this.repo(), column);
-    const when = `${day(column.from)}, ${timeOfDay(column.from)} to ${timeOfDay(column.to)}`;
-    return { ...found, title: repo ? `${repo}, ${when}` : when };
-  });
-
-  constructor() {
-    const media = inject(DOCUMENT).defaultView!.matchMedia(narrowBelow);
-    const resize = () => this.narrow.set(media.matches);
-    resize();
-    media.addEventListener('change', resize);
-    inject(DestroyRef).onDestroy(() => media.removeEventListener('change', resize));
-  }
-
-  protected since(span: ReadSpan): string {
-    return exact(Date.parse(span.from));
-  }
-
-  protected choose(chosen: Chosen): void {
-    this.chosen.set(chosen);
-  }
-
-  protected unfold(): void {
-    const open = !this.unfolded();
-    this.unfolded.set(open);
-    try {
-      this.storage?.setItem(unfoldedKey, String(open));
-    } catch {
-      // Not kept: the choice holds until the page goes.
-    }
-  }
-
-  private stored(): boolean {
-    try {
-      return this.storage?.getItem(unfoldedKey) === 'true';
-    } catch {
-      return false;
-    }
-  }
 }

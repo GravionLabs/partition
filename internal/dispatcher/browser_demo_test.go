@@ -86,9 +86,7 @@ const roomReady = `document.querySelectorAll('app-rows a:not(.poimen)').length >
 // opens by its address.
 var demoPages = []demoPage{
 	{"", "/", roomReady, false},
-	// The time grid with its repositories; the browser keeps the choice.
-	{"", "/", roomReady + ` && (document.querySelectorAll('app-activity-grid [role="grid"]').length === 2 ||
-		(document.querySelector('app-activity-grid button[aria-expanded="false"]')?.click(), false))`, false},
+	{"activity", "/activity", `document.querySelectorAll('app-activity-page [role="gridcell"]').length > 0`, false},
 	{"first-steps", "/first-steps", `document.querySelectorAll('app-checklist li').length === 6 && document.querySelector('app-checklist [data-mark="reading"]') === null`, false},
 	{"board", "/board", `document.querySelectorAll('app-board a').length > 0`, false},
 	{"board", "/board?group=repo", `document.querySelectorAll('app-board a').length > 0`, false},
@@ -341,6 +339,31 @@ func TestEveryPagePassesTheAccessibilityCheck(t *testing.T) {
 			}
 		}
 	}
+}
+
+// In a narrow window the activity by repository has one line of the last 12
+// hours per repository, nothing scrolls sideways and a column is chosen with
+// the keyboard.
+func TestTheActivityByRepositoryInANarrowWindow(t *testing.T) {
+	t.Parallel()
+	b := newDemoBrowser(t)
+	b.media("light", "reduce")
+	b.viewport(400)
+	b.open(demoPage{"activity", "/activity", `document.querySelectorAll('app-activity-page [role="gridcell"]').length > 0`, false}, "light")
+	b.Expect("one line of 12 hours per repository", `(() => {
+		const rows = [...document.querySelectorAll('app-activity-page [role="row"]')];
+		const names = new Set(rows.map((r) => r.querySelector('[role="rowheader"]').getAttribute('aria-label')));
+		return names.size === rows.length
+			&& rows.every((r) => r.querySelectorAll('[role="gridcell"]').length === 48);
+	})()`)
+	b.Expect("no sideways scrolling at 400 px", `(() => {
+		const main = document.querySelector('.layout-main');
+		return document.documentElement.scrollWidth <= 400 && main.scrollWidth <= main.clientWidth;
+	})()`)
+	b.Eval(`document.querySelector('app-activity-page [role="gridcell"][tabindex="0"]').focus()`)
+	b.Press("ArrowLeft", 37)
+	b.Press("Enter", 13)
+	b.Until("what happened in the column", `document.querySelector('app-activity-page h3') !== null`, 5*time.Second)
 }
 
 // Pause stands in the top bar of every page, left of the theme button, takes no
@@ -808,7 +831,7 @@ const keyboard = `(() => {
 			// What is in an item of a tree is reached with its item.
 			// The time grid is reached by one column, from which the arrows move:
 			// TestTheControlRoomInABrowser moves in it.
-			const inGrid = (n) => n.matches('app-activity-grid [role=gridcell]') &&
+			const inGrid = (n) => n.matches('app-activity-lines [role=gridcell]') &&
 				[...reached].some((r) => n.closest('[role=grid]').contains(r));
 			const missed = wanted.filter((n) => !reached.has(n) && !inGrid(n) &&
 				!reached.has(n.closest('[role=treeitem]')));

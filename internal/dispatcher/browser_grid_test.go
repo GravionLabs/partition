@@ -93,18 +93,14 @@ func TestTheMarksOfTheTimeGridStandOut(t *testing.T) {
 		for _, width := range []int{1280, 400} {
 			b.viewport(width)
 			for _, p := range demoPages {
-				// The page with the repositories unfolded.
+				// The control room has the time grid with its legend.
 				if p.route != "" {
 					continue
 				}
 				path := b.open(p, theme)
 				at := fmt.Sprintf("%s at %d px, %s", path, width, theme)
 				b.Until(at+": the grid", `document.querySelector('app-activity-lines .cell') !== null`, 5*time.Second)
-				unfolded, err := b.Evaluate(`document.querySelectorAll('app-activity-lines').length`)
-				if err != nil {
-					t.Fatal(err)
-				}
-				b.Screenshot(fmt.Sprintf("grid-%d-%s-%v.png", width, theme, unfolded))
+				b.Screenshot(fmt.Sprintf("grid-%d-%s.png", width, theme))
 				got, err := b.Evaluate(gridMarks)
 				if text, ok := got.(string); err != nil || !ok || text != "" {
 					t.Errorf("%s: %v %v", at, got, err)

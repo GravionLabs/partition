@@ -18,8 +18,8 @@ import { GiveBack } from "../item/give-back";
 import { DismissTask } from "../tasks/dismiss";
 import { DayCost } from "./day-cost";
 import { number } from "./format";
-import { activityPeriod } from "./activity";
 import { ActivityGrid } from "./activity-grid";
+import { injectActivity } from "./activity-view";
 import { Ago } from "./ago";
 import { blockedList } from "./blocked";
 import { injectFolds } from "./folds";
@@ -29,10 +29,7 @@ import { needsYou } from "./needs";
 import { injectNow, injectRepoFilter } from "./page";
 import { RepoFilter } from "./repo-filter";
 import { Rows } from "./rows";
-import { readEvery, Today } from "./today";
-import { Api } from "../data/api";
-import { injectPolled } from "../data/poll";
-import type { ReadActivity } from "../data/read-activity";
+import { Today } from "./today";
 import { idleRows, room } from "./view";
 import { Workers } from "./workers";
 
@@ -346,21 +343,8 @@ export class ControlRoom {
   protected readonly filter = injectRepoFilter();
   protected readonly now = injectNow();
   protected readonly folds = injectFolds();
-  private readonly api = inject(Api);
   /** Yesterday and today for the time grid, read as the figures of today are. */
-  protected readonly activity = injectPolled<ReadActivity>(readEvery, () => {
-    const query = new URLSearchParams(activityPeriod(Date.now())).toString();
-    return {
-      key: query,
-      read: async (signal) => {
-        const response = await this.api.get(`/v1/activity?${query}`, signal);
-        if (!response.ok) {
-          throw new Error(`activity: ${response.status}`);
-        }
-        return (await response.json()) as ReadActivity;
-      },
-    };
-  });
+  protected readonly activity = injectActivity();
   /** No item yet, in any repository: the steps to the first one are shown. */
   protected readonly checklist = computed(() => this.store.state()?.items.length === 0);
   protected readonly needs = computed(() => {

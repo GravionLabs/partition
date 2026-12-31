@@ -46,6 +46,11 @@ export const routes: Routes = [
         title: 'Control room',
       },
       {
+        path: 'activity',
+        loadComponent: () => import('./room/activity-page').then((m) => m.ActivityPage),
+        title: 'Activity by repository',
+      },
+      {
         path: 'first-steps',
         loadComponent: () => import('./room/first-steps').then((m) => m.FirstSteps),
         title: 'First steps',
