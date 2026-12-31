@@ -120,7 +120,7 @@ A handover without a code, such as one recorded before there were codes, and one
 
 ### The action of a handover
 
-A handed-over item offers the step that solves it as its main action, chosen by its code: in the header of its [page](web-app-items.md#the-page-of-an-item) and in its row under **Needs you**. The other actions stay beside it. Each is a link or a dialog that exists; the app merges nothing itself.
+A handed-over item offers the step that solves it as its main action, chosen by its code: in the notice **Needs you** of its [page](web-app-items.md#the-page-of-an-item) and in its row under **Needs you**. The other actions stay beside it in the row, and in the header of the page. Each is a link or a dialog that exists; the app merges nothing itself.
 
 | Codes | Main action | Leads to |
 | :-- | :-- | :-- |
