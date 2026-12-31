@@ -374,6 +374,18 @@ func TestTheActivityByRepositoryInANarrowWindow(t *testing.T) {
 	b.Until("what happened in the column", `document.querySelector('app-activity-page h3') !== null`, 5*time.Second)
 }
 
+// barInWindow holds when every shown entry of the status bar lies in the bar and
+// the window, and the bar lies in the window at its bottom.
+const barInWindow = `(() => {
+	const bar = document.querySelector('hx-status-bar').getBoundingClientRect();
+	const entries = [...document.querySelectorAll('hx-status-bar hx-status-item, hx-status-bar button')]
+		.filter((e) => getComputedStyle(e).display !== 'none' && e.getBoundingClientRect().width > 0);
+	return bar.bottom <= innerHeight && entries.length > 1 && entries.every((e) => {
+		const r = e.getBoundingClientRect();
+		return r.left >= 0 && r.right <= innerWidth && r.top >= bar.top && r.bottom <= bar.bottom;
+	});
+})()`
+
 // In a narrow window the status bar has one line: the connection, the slots and
 // the number of warnings. The brand is not in it. Every entry stays in the
 // window, the page ends above the bar, and the number opens the list of all
@@ -385,15 +397,7 @@ func TestTheStatusBarIsOneLineInANarrowWindow(t *testing.T) {
 	for _, theme := range []string{"light", "dark"} {
 		b.media(theme, "reduce")
 		b.open(demoPage{"control room", "/", `document.querySelector('hx-status-bar button.warnings-count') !== null`, false}, theme)
-		b.Expect("every entry of the bar is in the bar and the window, on one line, "+theme, `(() => {
-			const bar = document.querySelector('hx-status-bar').getBoundingClientRect();
-			const entries = [...document.querySelectorAll('hx-status-bar hx-status-item, hx-status-bar button')]
-				.filter((e) => getComputedStyle(e).display !== 'none' && e.getBoundingClientRect().width > 0);
-			return bar.bottom <= innerHeight && entries.length > 1 && entries.every((e) => {
-				const r = e.getBoundingClientRect();
-				return r.left >= 0 && r.right <= innerWidth && r.top >= bar.top && r.bottom <= bar.bottom;
-			});
-		})()`)
+		b.Expect("every entry of the bar is in the bar and the window, on one line, "+theme, barInWindow)
 		b.Expect("the brand is not in the bar, "+theme, `[...document.querySelectorAll('hx-status-bar hx-status-item')]
 			.filter((e) => getComputedStyle(e).display !== 'none' && e.getBoundingClientRect().width > 0)
 			.every((e) => !e.querySelector('strong'))`)
@@ -427,8 +431,10 @@ func TestTheStatusBarWarnsOfEachCauseAlone(t *testing.T) {
 			b.media("light", "reduce")
 			b.viewport(400)
 			b.open(demoPage{"control room", "/", "true", false}, "light")
-			b.Until("the warnings of the state", fmt.Sprintf(`document.querySelectorAll('hx-status-bar hx-status-item.wide[tone="error"]').length === %d
+			b.Until("the warnings of the state", fmt.Sprintf(`document.querySelector('hx-status-bar') !== null
+				&& document.querySelectorAll('hx-status-bar hx-status-item.wide[tone="error"]').length === %d
 				&& document.querySelectorAll('hx-status-bar hx-status-item.wide[tone="warn"]').length === %d`, c.red, c.differing), 10*time.Second)
+			b.Expect("every entry of the bar is in the bar and the window, "+c.name, barInWindow)
 			b.Expect("the number counts both, "+c.name, fmt.Sprintf(`(document.querySelector('hx-status-bar button.warnings-count')?.textContent.trim() ?? '0') === '%d'`, c.red+c.differing))
 		})
 	}
