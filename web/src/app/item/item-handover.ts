@@ -21,8 +21,9 @@ import { itemText } from "./item-text";
   styles: [
     itemText,
     `
+      /* Keeps its margins: they would collapse beside the timeline, but not in the column of the flow. */
       :host {
-        display: block;
+        display: flow-root;
       }
       .needs {
         display: block;
