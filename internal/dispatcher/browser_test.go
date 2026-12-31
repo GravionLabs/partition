@@ -1311,6 +1311,10 @@ func TestTheItemsInABrowser(t *testing.T) {
 	b.Expect("the focus stays", `document.activeElement === window.focused`)
 	b.Expect("the width stays", wide)
 
+	// Before the page of an item opens: it draws the diagram, whose library sets
+	// style attributes the policy refuses (docs/research-log/2026-12-25-the-policy-refuses-style-attributes-of-the-graph-library.md).
+	b.NoPolicyViolation()
+
 	// By the keyboard: the link of the row opens the item; by click: the row does.
 	for _, kind := range []string{"keyDown", "keyUp"} {
 		b.Call("Input.dispatchKeyEvent", map[string]any{"type": kind, "key": "Enter", "windowsVirtualKeyCode": 13, "text": "\r"})
@@ -1323,6 +1327,11 @@ func TestTheItemsInABrowser(t *testing.T) {
 	b.Eval(`history.back()`)
 	b.Until("the grid once more", `document.querySelector('app-items-page [data-item]') !== null`, 10*time.Second)
 
+	// A new document has no refusals of the diagram. They are told late, some only
+	// after the way back, so the path does not tell them from those of the list.
+	b.Eval(`window.before = true`)
+	b.Call("Page.navigate", map[string]any{"url": app.URL + "/items"})
+	b.Until("the grid anew", `window.before === undefined && document.querySelector('app-items-page [data-item]') !== null`, 30*time.Second)
 	b.Call("Emulation.setDeviceMetricsOverride", map[string]any{
 		"width": 400, "height": 800, "deviceScaleFactor": 1, "mobile": false,
 	})
