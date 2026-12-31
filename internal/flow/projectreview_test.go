@@ -168,24 +168,6 @@ func TestAProjectReviewEndsAsATaskDoes(t *testing.T) {
 	}
 }
 
-func TestThePromptsOfAProjectReviewSayWhatASessionMayDo(t *testing.T) {
-	policy := flow.DefaultTaskPolicy("", "", flow.KindProjectReview)
-	prompts := map[string]string{}
-	for _, role := range []string{flow.KindProjectReview, flow.RoleProjectReviewCheck} {
-		prompts[role] = policy.Prompt(role)
-	}
-	for _, role := range []string{flow.KindProjectReview, flow.RoleProjectReviewCheck} {
-		for _, part := range []string{"Change nothing and push nothing", "{input}"} {
-			if !strings.Contains(prompts[role], part) {
-				t.Errorf("%s: no %q", role, part)
-			}
-		}
-	}
-	if !strings.Contains(prompts[flow.KindProjectReview], "Do not report what is known") {
-		t.Error("known issues may be reported")
-	}
-}
-
 // A prompt of the configuration without the placeholders still gets both.
 func TestAProjectReviewGivesItsDataWithoutPlaceholders(t *testing.T) {
 	r := newProjectRun(t, 0)

@@ -16,9 +16,9 @@ func TestEveryReviewIsAskedForTheKinds(t *testing.T) {
 	own.Prompts[flow.RoleReview] = "Look at #{pull}."
 	for name, policy := range map[string]flow.Policy{"default": flow.DefaultPolicy("owner", "main"), "own": own} {
 		prompt := startReview(t, flow.Default{}, policy)
-		for _, want := range []string{"Add the field `kind` to each finding", "the first of these that fits", "Add the field `evidence`"} {
-			if !strings.Contains(prompt, want) {
-				t.Errorf("%s: the prompt lacks %q:\n%s", name, want, prompt)
+		for _, part := range []string{"kind", "evidence"} {
+			if !strings.Contains(prompt, strings.TrimSpace(ownPrompt(t, part))) {
+				t.Errorf("%s: the prompt lacks the text %s:\n%s", name, part, prompt)
 			}
 		}
 		at := 0

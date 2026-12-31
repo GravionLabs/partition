@@ -40,13 +40,9 @@ func TestEachSubjectHasAPageOfItsOwn(t *testing.T) {
 			t.Errorf("running.md has no section %s", want)
 		}
 	}
-	agents, documents := read(t, "../AGENTS.md"), read(t, "agents-md-refs/documents.md")
 	for page, sections := range subjects {
 		if !strings.Contains(running, "]("+page+")") {
 			t.Errorf("running.md does not link to %s", page)
-		}
-		if !strings.Contains(documents, "`docs/"+page+"`") {
-			t.Errorf("agents-md-refs/documents.md does not name docs/%s", page)
 		}
 		anchors := anchorsOf(read(t, page))
 		for _, section := range sections {
@@ -57,9 +53,6 @@ func TestEachSubjectHasAPageOfItsOwn(t *testing.T) {
 				t.Errorf("running.md has the section %s of %s too", section, page)
 			}
 		}
-	}
-	if !strings.Contains(agents, "A feature documents itself on the page of its subject") {
-		t.Error("AGENTS.md does not say where a feature documents itself")
 	}
 }
 

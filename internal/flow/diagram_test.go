@@ -132,14 +132,12 @@ func TestFlowDocDiagrams(t *testing.T) {
 	for _, err := range errs {
 		t.Error(err)
 	}
-	for _, name := range []string{"docs/flow.md", "docs/agents-md-refs/documents.md"} {
-		text, err := os.ReadFile("../../" + name)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if !strings.Contains(string(text), updateCommand) {
-			t.Errorf("%s does not name %q", name, updateCommand)
-		}
+	text, err := os.ReadFile("../../docs/flow.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(text), updateCommand) {
+		t.Errorf("docs/flow.md does not name %q", updateCommand)
 	}
 }
 

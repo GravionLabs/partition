@@ -39,12 +39,27 @@ func (e *proposeEnv) reviews(numbers ...int) []string {
 }
 
 func rule(cause string, ids ...string) protocol.RuleProposal {
-	return protocol.RuleProposal{Cause: cause, Findings: ids, Measure: protocol.MeasureAgents,
+	return protocol.RuleProposal{Cause: cause, Findings: ids, Measure: protocol.MeasureLesson,
 		Wording: "Every change ships with a test.", Helped: "Fewer missing tests."}
 }
 
-// learn runs a learn task whose session returns the proposals.
+// learn runs a learn task whose session returns the proposals, which the
+// dispatcher takes.
 func (e *proposeEnv) learn(rules ...protocol.RuleProposal) store.ItemRef {
+	e.t.Helper()
+	result, err := json.Marshal(protocol.ProposalsResult{Proposals: append([]protocol.RuleProposal{}, rules...)})
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	if err := protocol.ValidateResult(protocol.ResultProposals, result); err != nil {
+		e.t.Fatal(err)
+	}
+	return e.learnStored(rules...)
+}
+
+// learnStored runs a learn task whose result is in the log as it is, also one
+// that is no longer taken.
+func (e *proposeEnv) learnStored(rules ...protocol.RuleProposal) store.ItemRef {
 	e.t.Helper()
 	ref, started, err := StartTask(e.ctx, e.store, flow.Builtin(), TaskRequest{Kind: flow.KindLearn, Repo: repo})
 	if err != nil || !started {
@@ -57,9 +72,6 @@ func (e *proposeEnv) learn(rules ...protocol.RuleProposal) store.ItemRef {
 	}
 	result, err := json.Marshal(protocol.ProposalsResult{Proposals: append([]protocol.RuleProposal{}, rules...)})
 	if err != nil {
-		e.t.Fatal(err)
-	}
-	if err := protocol.ValidateResult(protocol.ResultProposals, result); err != nil {
 		e.t.Fatal(err)
 	}
 	e.finish(job, string(result))
@@ -97,15 +109,32 @@ func TestAProposalOfALearnTaskIsOneIssueThatReleasesNothing(t *testing.T) {
 	if !slices.Equal(p.Labels, []string{"partition:proposal"}) {
 		t.Errorf("labels %v", p.Labels)
 	}
-	if p.Title != "[PBI] proposal: a line for AGENTS.md, test-missing findings of 3 items" {
+	if p.Title != "[PBI] proposal: a lesson, test-missing findings of 3 items" {
 		t.Errorf("title %q", p.Title)
 	}
 	for _, want := range []string{"## Evidence", "finding " + ids[0] + ", `" + repo + "#1`, test-missing",
 		"Finding " + ids[2] + ": a.go:3: no test", "Every change ships with a test.", "## How one sees that it helped",
-		"Fewer missing tests.", "Touches: AGENTS.md\n"} {
+		"Fewer missing tests.", "Touches: .agents/lessons/\n"} {
 		if !strings.Contains(p.Body, want) {
 			t.Errorf("body lacks %q:\n%s", want, p.Body)
 		}
+	}
+	if out := e.show(ref); !strings.Contains(out, "1. lesson: Missing tests") {
+		t.Errorf("show:\n%s", out)
+	}
+}
+
+// A line for AGENTS.md is no measure of a new result. A proposal the log holds
+// with it, from before, is still read: it is written as an issue and shown.
+func TestAProposalStoredWithTheMeasureOfAgentsMdIsStillWrittenAndShown(t *testing.T) {
+	t.Parallel()
+	e := newLearnEnv(t)
+	stored := rule("Missing tests", e.reviews(1, 2, 3)...)
+	stored.Measure = protocol.MeasureAgents
+	ref := e.learnStored(stored)
+	p := e.created(1)[0]
+	if p.Title != "[PBI] proposal: a line for AGENTS.md, test-missing findings of 3 items" || !strings.Contains(p.Body, "Touches: AGENTS.md\n") {
+		t.Errorf("title %q, body:\n%s", p.Title, p.Body)
 	}
 	if out := e.show(ref); !strings.Contains(out, "1. agents: Missing tests") {
 		t.Errorf("show:\n%s", out)

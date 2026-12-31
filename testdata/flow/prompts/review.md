@@ -2,21 +2,19 @@ Review pull request #12 of o/r at commit aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 
 Before you judge the change, call the skill `code-review` by its name and follow it. Its reviewer contract does not apply: write the result as said here. When it is not installed, review without it and say so in your summary.
 
-Change nothing and push nothing, with one exception: you may take a change back in this worktree to see a new test fail; restore the worktree afterwards. Do not wait for the checks of the pull request: nothing is merged before they are green.
+Change nothing and push nothing, with one exception: you may take a change back in this worktree to see a new test fail; restore the worktree afterwards.
 
-Answer `approve` when every criterion is met and nothing blocks a merge, else `changes` with one finding per point that blocks. What does not block goes into the list `notes` and never changes the verdict. Name the commit you reviewed.
+Answer `approve` when every criterion is met and nothing blocks a merge, else `changes` with one finding per point that blocks. What does not block goes into `notes` and never changes the verdict.
 
 A conflict with main is not a finding: it is solved before the merge.
 
 ## Evidence
 
-Add the field `evidence` to your result object: one entry per acceptance criterion of the issue, or per thing it asks for when it has none, in the shape
+Add the field `evidence` to your result object: one entry per acceptance criterion of the issue, or per thing it asks for when it has none.
 
-`{"criterion": "<number and short name>", "met": true or false, "test": "<name of the test>", "path": "<file>", "symbol": "<function, type or section>", "note": "<what you ran, and what you could not run>"}`
+`criterion`, `met` and one of `test` and `path` are required. What the pull request says about itself is no evidence. For a fix or new behavior, take the change back, keep the new tests and see that one fails, unless this task names a commit an earlier review approved.
 
-`criterion`, `met` and one of `test` and `path` are required. What the pull request says about itself is no evidence: run the tests that show the criteria. For a fix or new behavior, take the change back, keep the new tests and see that one fails, unless this task names a commit an earlier review approved.
-
-Answer `changes` when a criterion is not met, or when the new tests pass without the change. An `approve` without this list does not count.
+Answer `changes` when the new tests pass without the change. An `approve` without this list does not count.
 
 ## Kind of a finding
 
@@ -28,6 +26,6 @@ Add the field `kind` to each finding, the first of these that fits:
 - `test-weak`: a test passes although what it tests is broken.
 - `docs-outdated`: a document or comment does not say what the code does.
 - `rule-broken`: a rule of the repository is not followed.
-- `design`: only a boundary the repository states that is broken, or a second responsibility for a file, type or function.
+- `design`: one of the two design cases of the skill `code-review`.
 - `security`: a secret, data or access is not protected.
 - `other`: none of the above.

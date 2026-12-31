@@ -7,7 +7,6 @@ package flow
 import (
 	"errors"
 	"fmt"
-	"io/fs"
 	"regexp"
 	"slices"
 	"strings"
@@ -51,11 +50,11 @@ func PromptNames(r *Registry) []string {
 // Placeholders are those a prompt of the role or part needs: the ones its default
 // holds, without those the flow appends by itself.
 func Placeholders(role string) []string {
-	data, err := fs.ReadFile(prompts, "prompts/"+role+".md")
+	text, err := builtIn(prompts, role)
 	if err != nil {
 		return nil
 	}
-	found := placeholderPattern.FindAllString(string(data), -1)
+	found := placeholderPattern.FindAllString(text, -1)
 	slices.Sort(found)
 	found = slices.Compact(found)
 	return slices.DeleteFunc(found, func(p string) bool { return slices.Contains(appendedPlaceholders[role], p) })

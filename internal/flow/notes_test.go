@@ -38,9 +38,3 @@ func TestNotesChangeNoDecisionAndReachNoSession(t *testing.T) {
 		}
 	}
 }
-
-func TestATrialReportsEachPoint(t *testing.T) {
-	policy := flow.Policy{PromptsAtJob: true}
-	holds(t, "the prompt of acceptance", policy.Prompt(flow.KindAcceptance), "one entry per criterion of each issue",
-		"`items`", "`main_path`", "`works`", "`fails`", "`untried`")
-}

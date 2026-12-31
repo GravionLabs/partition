@@ -1,5 +1,3 @@
-This is {item} of {repo}, a task: it delivers no issue. You are at the head of the base branch {base}.
-
 Plan issue {input} of {repo}: compare its text and its comments with the code of the base and propose a better one in one comment. A person decides what to take over. When no issue is named above, or it is not open, write no comment and answer `changes` with a finding that says so.
 
 Write exactly one comment on that issue and nothing else, neither in the repository nor on GitHub. Its first line is the mark `<!-- partition:plan -->`. When a comment of your own login has it already, replace its text. Mention nobody with `@`.

@@ -6,6 +6,7 @@ package flow
 
 import (
 	"io/fs"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -69,14 +70,35 @@ func partOf(name string) (PromptPart, bool) {
 	return promptParts[i], true
 }
 
+// sharedText is the mark of a text several default prompts share: in a file of
+// prompts/, "{shared:<name>}" stands for prompts/shared/<name>.md. So a sentence
+// has one wording, and a prompt is still whole where a person reads or stores it.
+var sharedText = regexp.MustCompile(`\{shared:([a-z-]+)\}`)
+
+// builtIn reads the default prompt of a name with the texts it shares put in. A
+// shared text holds no mark itself; one that is not there stays a mark.
+func builtIn(files fs.FS, name string) (string, error) {
+	data, err := fs.ReadFile(files, "prompts/"+name+".md")
+	if err != nil {
+		return "", err
+	}
+	return sharedText.ReplaceAllStringFunc(string(data), func(mark string) string {
+		shared, err := fs.ReadFile(files, "prompts/shared/"+sharedText.FindStringSubmatch(mark)[1]+".md")
+		if err != nil {
+			return mark
+		}
+		return strings.TrimSpace(string(shared))
+	}), nil
+}
+
 // BuiltInPrompt is the text of a prompt that comes with the running version, of
 // a role or a part; "" for a name without one.
 func BuiltInPrompt(name string) string {
-	data, err := fs.ReadFile(promptFiles, "prompts/"+name+".md")
+	text, err := builtIn(promptFiles, name)
 	if err != nil {
 		return ""
 	}
-	return string(data)
+	return text
 }
 
 // part is the text of a prompt part: the stored one, else the built-in one. An

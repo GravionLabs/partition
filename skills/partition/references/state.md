@@ -4,7 +4,7 @@ Reading changes nothing.
 
 ## Ask
 
-With the MCP server: `state` for what needs a person, what runs and what waits; `item` with `repo` and `number` for one item; `workers` for slots, limits and heartbeats; `figures` for a period.
+With the MCP server: its [tools](../SKILL.md#mcp-tools); each says what it reads.
 
 Without it ([read the state](https://github.com/GravionLabs/partition/blob/main/docs/watching.md#read-the-state)):
 
@@ -31,22 +31,22 @@ partition report --since <time>
 
 ## Why an item waits
 
-A waiting job names a `reason` ([all of them](https://github.com/GravionLabs/partition/blob/main/docs/read.md#why-a-job-waits)):
+A waiting job names a `reason` ([what each means](https://github.com/GravionLabs/partition/blob/main/docs/read.md#why-a-job-waits)):
 
-| `reason` | Look at | Remedy |
-| :-- | :-- | :-- |
-| `paused` | the pause, with its reason and who asked | [settings.md](settings.md) |
-| `daily_cost_limit` | cost of the day and the limit | wait for the next day, or [settings.md](settings.md) |
-| `no_worker` | is a worker of the user granted the repository? | [repository.md](repository.md) |
-| `user_disabled` | its user was switched off with `partition user disable` | the person runs `partition user enable <user> --by <user>`, if that was not meant |
-| `not_granted` | the repository is not granted to its user | the person runs `partition user grant <user> <owner/repo>`, if that was not meant |
-| `open_items_limit` | the items in work of the repository and its limit; those at `merge` count only while the base is red, and all together are at most twice the limit | wait, or the person raises `partition settings repo set <owner/repo> --open-items-limit <n> --by <user>` |
-| `no_worker_seen` | the workers marked `SILENT` | the person starts the worker on its machine |
-| `no_worker_with_tags` | the tags the job needs and those of the workers | the person changes the worker configuration |
-| `no_free_slot` | what runs | wait |
-| `accounts_at_limit` | the account named at its limit | wait for its reset |
-| `slot_limit` | the limit by hand or by schedule | [settings.md](settings.md) |
-| `queued` | nothing | wait |
+| `reason` | Remedy |
+| :-- | :-- |
+| `paused` | read who paused and why, then [settings.md](settings.md) |
+| `daily_cost_limit` | wait for the next day, or [settings.md](settings.md) |
+| `no_worker` | a worker of the user needs the grant for the repository: [repository.md](repository.md) |
+| `user_disabled` | the person runs `partition user enable <user> --by <user>`, if that was not meant |
+| `not_granted` | the person runs `partition user grant <user> <owner/repo>`, if that was not meant |
+| `open_items_limit` | wait, or the person raises `partition settings repo set <owner/repo> --open-items-limit <n> --by <user>` |
+| `no_worker_seen` | the person starts the worker marked `SILENT` on its machine |
+| `no_worker_with_tags` | the person changes the worker configuration |
+| `no_free_slot` | wait |
+| `accounts_at_limit` | wait for the reset of the account named |
+| `slot_limit` | [settings.md](settings.md) |
+| `queued` | wait |
 
 An item without a waiting job may wait for checks or for a red base; `item` shows its events. An issue that only open blockers hold back is listed apart and is no item yet.
 
