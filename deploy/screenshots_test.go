@@ -237,7 +237,12 @@ func TestTakeScreenshots(t *testing.T) {
 // still ends. Until then the clock is that of the machine: a page signs in anew
 // when it loads, and the sign-in refuses a token of another time.
 func fixClock(b *browsertest.Browser, at time.Time) {
-	source := fmt.Sprintf(`(() => {
+	b.Call("Page.addScriptToEvaluateOnNewDocument", map[string]any{"source": clockSource(at)})
+}
+
+// clockSource is the script of fixClock.
+func clockSource(at time.Time) string {
+	return fmt.Sprintf(`(() => {
 		const Real = Date, start = %d;
 		const now = () => start + Math.floor(performance.now());
 		class Fixed extends Real {
@@ -250,7 +255,6 @@ func fixClock(b *browsertest.Browser, at time.Time) {
 			return fetch.apply(window, args);
 		};
 	})()`, at.UnixMilli())
-	b.Call("Page.addScriptToEvaluateOnNewDocument", map[string]any{"source": source})
 }
 
 // The pictures do not change with the locale and time zone of the machine.

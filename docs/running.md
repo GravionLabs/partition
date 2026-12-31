@@ -61,6 +61,20 @@ The locale is `en-US`, so every picture has the [regional format](web-app.md#web
 
 After a change of the web app (`web/`) or of the data of the demo (`internal/demo/`), name the pages whose look the change altered, look at their pictures and show them in the pull request, but commit none: push them to the branch `partition/pictures` of the repository and link them by the name of that branch, as `https://github.com/GravionLabs/partition/blob/partition/pictures/<issue>/<file>.png?raw=true` ([steps](../.agents/skills/web-page/SKILL.md)).
 
+### Review of the web app
+
+`scripts/ui-review.mjs [<page>...]` measures the pages of the web app for a review of its look. The pages are those of `scripts/screenshots.sh`; `--list` names them.
+
+```sh
+(cd web && npm ci)                       # once
+scripts/ui-review.mjs                    # all pages
+scripts/ui-review.mjs board settings     # these pages only
+```
+
+It starts a demo of its own, as for the pictures, and removes it at the end. Each page is taken light and dark, at 1440 and 400 pixels, as an operator and then as an admin, also with its dialogs open (`scripts/ui-review/dialogs.mjs`). The pictures and `measurements.json` go to a new folder below the temporary folder, or to `PARTITION_UI_REVIEW_DIR`, which must be outside the tree. The measurements are the contrast of text and of the borders of controls, the size of text after zoom, click targets, cut off text, entries outside their bar or the window, and what axe-core finds. With all pages the views take about a minute and a half at most after the demo is up. It is no part of the gate or of CI. When to run it and what to do with the findings is in the skill [ui-review](../.agents/skills/ui-review/SKILL.md).
+
+It needs what the pictures need, and Playwright (`playwright-core`, a development dependency in `web/`) drives the Chrome of the machine.
+
 ### Diagrams of the architecture page
 
 Each diagram of [the design](architecture.md) is a file `docs/diagrams/<name>.uml.yaml`, and no picture of it is committed. To change one, edit its file: the `position` of an element places it by hand, where the automatic layout crosses lines or hides labels. The messages of a sequence diagram are also listed, numbered, on the page, and a test compares the two. Then draw the diagrams and look at the pictures, light and dark:
