@@ -75,9 +75,11 @@ const demoPrompt = flow.RoleImplement
 
 const promptReady = `document.querySelector('app-prompt-text .cm-content .prompt-placeholder') !== null`
 
+// promptVersionsReady opens what one version changed. It opens no second one
+// while that is still drawn, as the contrast baseline counts the editors.
 const promptVersionsReady = promptReady + ` && (document.querySelector('app-prompt-versions details[open] .cm-deletedChunk, app-prompt-versions details[open] .cm-mergeView') !== null ||
 	(document.querySelector('app-prompts [role="tab"][aria-selected="false"]:last-of-type')?.click(),
-	document.querySelector('app-prompt-versions details:not([open]) summary')?.click(), false))`
+	document.querySelector('app-prompt-versions details[open]') || document.querySelector('app-prompt-versions details summary')?.click(), false))`
 
 const roomReady = `document.querySelectorAll('app-rows a:not(.poimen)').length > 0 && document.querySelector('app-today dl') !== null
 	&& document.querySelector('app-activity-grid .frame:not(.reading)') !== null`
