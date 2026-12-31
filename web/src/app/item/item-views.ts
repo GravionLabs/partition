@@ -135,6 +135,10 @@ import { injectWide, roomyFrom } from "./wide";
       .side > button {
         min-height: var(--fold-height);
       }
+      /* The chevrons have the size of those that fold the navigation. */
+      .side > button i {
+        font-size: var(--h-font-size-lg);
+      }
     `,
   ],
   template: `
@@ -203,6 +207,7 @@ import { injectWide, roomyFrom } from "./wide";
           <button
             hx-button
             severity="secondary"
+            variant="text"
             size="small"
             type="button"
             [iconOnly]="true"
@@ -213,7 +218,7 @@ import { injectWide, roomyFrom } from "./wide";
             (click)="panel.change({ open: !panel.choice().open })"
           >
             <i
-              [class]="panel.choice().open ? 'pi pi-angle-right' : 'pi pi-angle-left'"
+              [class]="panel.choice().open ? 'pi pi-angle-double-right' : 'pi pi-angle-double-left'"
               aria-hidden="true"
             ></i>
           </button>
