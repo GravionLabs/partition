@@ -192,12 +192,12 @@ func TestTheNarrowerRunMissesNoTestOfTheApp(t *testing.T) {
 		found += len(want)
 		got := slices.Sorted(slices.Values(named[folder]))
 		if !slices.Equal(got, want) {
-			t.Errorf("apps of %s in scripts/changed-paths.json: %v, but the tests that use the app or a browser are %v", folder, got, want)
+			t.Errorf("apps of %s in scripts/changed-paths.json: %v, but the tests that use the app or a browser are %v: name exactly these under apps there", folder, got, want)
 		}
 		delete(named, folder)
 	}
 	for folder := range named {
-		t.Errorf("apps names %s, which does not embed the app", folder)
+		t.Errorf("apps names %s, which does not embed the app: remove its entry from scripts/changed-paths.json", folder)
 	}
 	if found < 10 {
 		t.Fatalf("only %d tests found", found)
@@ -216,7 +216,7 @@ func TestTheNarrowerRunMissesNoTestOfTheApp(t *testing.T) {
 				}
 				return false
 			}) {
-				t.Errorf("%v: no test %s in %v", rule.Paths, name, rule.Tests)
+				t.Errorf("%v: no test %s in %v: correct or remove the name in run of this rule of scripts/changed-paths.json", rule.Paths, name, rule.Tests)
 			}
 		}
 	}

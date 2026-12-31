@@ -51,12 +51,26 @@ Its version is fixed in `tools/go.mod`, a module of its own, so the module of th
 
 A new vulnerability fails the gate without any change of the repository. Raise the dependency it names, or for the standard library the `go` line of `go.mod`, from which CI and a release take their Go.
 
+### Checks before the tests
+
+`checks` in [`.agents/config.json`](../.agents/config.json) lists checks of about a second for faults that a session would otherwise learn from the review or from CI. A session that follows the skill `implementation` runs the entries with `fast: true` before its tests and again after every fix.
+
+| Check | Command | Fault |
+| :--- | :--- | :--- |
+| file sizes | `go test -count=1 ./scripts/filesize` | a file or function above its limit of lines |
+| rules for the tests of the app | `go test -count=1 ./scripts/select -run '^TestTheNarrowerRunMissesNoTestOfTheApp$'` | a test that uses the app or a browser and is not named under `apps` in `scripts/changed-paths.json` |
+| words of the manual | [`scripts/check-manual.sh`](../scripts/check-manual.sh) | a word in bold of the [manual of the web app](web-app.md) that is no text of the app |
+
+Each names the fault and what to do about it, and ends with an exit code other than 0. `-count=1` keeps Go from answering with an earlier result, which would miss a new file. The check of the words runs its test only when the difference to the merge base with `origin/release/next`, uncommitted and new files included, names `web/src`, a page of the manual or the test, or when there is no such base. It needs the packages of the site (`npm ci` in `site/`) and says so when they are missing. An entry that takes more than 10 seconds is not `fast`.
+
+The checks are not the gate. The [gate](#the-gate) is one script that selects by the change and runs lint, builds and tests, and CI requires it for a merge; `checks` only calls a few of those tests earlier. CI and `scripts/verify.sh` do not read `checks`, so a new check there adds nothing to what a pull request has to pass.
+
 ### Who runs it
 
 | Who | What it runs |
 | :--- | :--- |
 | a person who wants to know before the push | `scripts/verify.sh --changed --local` |
-| a session of a coding agent: `implement`, `fix`, `repair`, `sync`, or one a person leads | the tests that fit the change; a fix for a failed check also that test or step. Not the gate, unless the change is about the gate itself, or the person asks for it; then once, and never two at the same time ([flow.md](flow.md#the-default-flow)) |
+| a session of a coding agent: `implement`, `fix`, `repair`, `sync`, or one a person leads | the [fast checks](#checks-before-the-tests) and the tests that fit the change; a fix for a failed check also that test or step. Not the gate, unless the change is about the gate itself, or the person asks for it; then once, and never two at the same time ([flow.md](flow.md#the-default-flow)) |
 | the checks of a pull request that goes by the merge train (CI) | the light check, and the train the whole gate ([the two steps](#the-two-steps)) |
 | the checks of every other pull request and of a push to `release/next` (CI) | the gate: what the change reaches, or everything, see below; a push may [wait and be dropped](#the-pushes-to-releasenext) for a newer one, and one from a [green train](#the-merges-of-a-green-train) runs nothing |
 
