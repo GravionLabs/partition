@@ -7,6 +7,15 @@
   outline-offset: 1px;
 }
 
+/* A field, a select and their like show the focus by the color of their border alone, which is less
+   than 3 to 1 to the border at rest: they get a ring. */
+:root {
+  --h-form-field-focus-ring-width: 2px;
+  --h-form-field-focus-ring-style: solid;
+  --h-form-field-focus-ring-color: var(--h-primary-color);
+  --h-form-field-focus-ring-offset: 1px;
+}
+
 /* A link within a sentence is told from it by more than its color, which is near that of the text. */
 p a,
 .waiting a,
@@ -17,14 +26,6 @@ td a[target='_blank'] {
 /* The orange of a warning tag of Helix is too light on its own ground: 4.3 to 1, below 4.5. */
 :root:not(.app-dark) {
   --h-tag-warn-color: var(--h-orange-800);
-}
-
-/* In the dark theme a card, a dialog and a popover have the background of a filled secondary
-   button: its border shows it there. */
-hx-card,
-.hx-dialog,
-.hx-popover {
-  --h-button-secondary-border-color: var(--h-content-border-color);
 }
 
 /* A browser that asks for less motion gets none. */

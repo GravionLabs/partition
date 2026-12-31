@@ -245,12 +245,12 @@ Color judges a change or a target, never a value alone. A value keeps the color 
 
 `internal/dispatcher/browser_demo_test.go` holds every route of the app to this, on the data of the demo, and runs in the gate when `web/` changes. It needs Chrome, Postgres, the built app and `npm ci` in `web/`, and is skipped without one of them. A new route gets its page there.
 
-- axe-core finds nothing of the impact serious or critical, light and dark, wide and at 400 px. An exception is in `axeOff` of that test, as narrow as it can be, with its reason. In forced colors the check covers the graphs of a flow, on the pages of a flow and in the tab **Flow** of an item; what is a false report only there is in `axeOffForced`.
+- axe-core finds nothing of the impact serious or critical, light and dark, wide and at 400 px, on every page and with the dialogs Pause, Give back and both Hand over open (`browser_demo_dialogs_test.go`). An exception is in `axeOff` of that test, as narrow as it can be, with its reason. In forced colors the check covers the graphs of a flow, on the pages of a flow and in the tab **Flow** of an item; what is a false report only there is in `axeOffForced`.
 - Tab alone, and the arrows within tabs, a tree, an `hx-list` or a group of radio buttons, reaches every control, and the focus shows on each: something is painted in a color with a contrast of 3 to 1 to what was there without the focus. The filter of the navigation has a ring of 2 px.
 - With `prefers-reduced-motion: reduce` nothing moves.
 - A link within a sentence or in a cell of a table is underlined.
 
-What Helix does not bring for this is in `web/src/app/accessibility.css`. So is the border of a filled `secondary` button on a card, in a dialog and in a popover: in the dark theme they have its background.
+What Helix does not bring for this is in `web/src/app/accessibility.css`, such as the ring of 2 px around a focused field. The colors of the borders of controls are those of Helix: the app sets none, and a filled `secondary` button has at least 3 to 1 on a card, in a dialog and in a popover.
 
 ## Secondary text
 
