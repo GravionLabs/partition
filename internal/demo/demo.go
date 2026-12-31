@@ -69,6 +69,12 @@ type Options struct {
 	SinceMidnight time.Duration
 	// Account is the sub of the account that signs in; empty links none.
 	Account string
+	// NoRedBase leaves the base of the mobile repository green, so that the
+	// status bar warns of nothing but a worker of another version.
+	NoRedBase bool
+	// SameVersions gives the older worker the version of the dispatcher, so
+	// that the status bar warns of nothing but a red base.
+	SameVersions bool
 }
 
 // blocked is the payload of eventBlocked.

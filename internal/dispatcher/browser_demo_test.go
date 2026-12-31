@@ -192,6 +192,13 @@ type demoBrowser struct {
 
 func newDemoBrowser(t *testing.T, change ...func(*dispatcher.Options)) *demoBrowser {
 	t.Helper()
+	return newDemoBrowserOf(t, demo.Options{}, change...)
+}
+
+// newDemoBrowserOf is newDemoBrowser with the demo of variant: what it leaves
+// out, such as a red base or a worker of another version.
+func newDemoBrowserOf(t *testing.T, variant demo.Options, change ...func(*dispatcher.Options)) *demoBrowser {
+	t.Helper()
 	if !web.Built() {
 		t.Skip("the binary holds no web app: npm run build in web/")
 	}
@@ -218,7 +225,8 @@ func newDemoBrowser(t *testing.T, change ...func(*dispatcher.Options)) *demoBrow
 		t.Fatal(err)
 	}
 	const account = "account-of-demo"
-	if err := demo.Load(ctx, pool, settings, demo.Options{Account: account, SinceMidnight: time.Hour}); err != nil {
+	variant.Account, variant.SinceMidnight = account, time.Hour
+	if err := demo.Load(ctx, pool, settings, variant); err != nil {
 		t.Fatal(err)
 	}
 	blocked, err := demo.Blocked(ctx, s)
@@ -400,6 +408,72 @@ func TestTheControlRoomStartsWithNeedsYouAndShowsWhyAnItemWaits(t *testing.T) {
 		return lefts.every((l) => l.size > 0) && new Set(lefts.flatMap((l) => [...l])).size === 1;
 	})`)
 	b.Screenshot("room-1440.png")
+}
+
+// barInWindow holds when every shown entry of the status bar lies in the bar and
+// the window, and the bar lies in the window at its bottom.
+const barInWindow = `(() => {
+	const bar = document.querySelector('hx-status-bar').getBoundingClientRect();
+	const entries = [...document.querySelectorAll('hx-status-bar hx-status-item, hx-status-bar button')]
+		.filter((e) => getComputedStyle(e).display !== 'none' && e.getBoundingClientRect().width > 0);
+	return bar.bottom <= innerHeight && entries.length > 1 && entries.every((e) => {
+		const r = e.getBoundingClientRect();
+		return r.left >= 0 && r.right <= innerWidth && r.top >= bar.top && r.bottom <= bar.bottom;
+	});
+})()`
+
+// In a narrow window the status bar has one line: the connection, the slots and
+// the number of warnings. The brand is not in it. Every entry stays in the
+// window, the page ends above the bar, and the number opens the list of all
+// warnings, also by the keyboard, in light and dark.
+func TestTheStatusBarIsOneLineInANarrowWindow(t *testing.T) {
+	t.Parallel()
+	b := newDemoBrowser(t)
+	b.viewport(400)
+	for _, theme := range []string{"light", "dark"} {
+		b.media(theme, "reduce")
+		b.open(demoPage{"control room", "/", `document.querySelector('hx-status-bar button.warnings-count') !== null`, false}, theme)
+		b.Expect("every entry of the bar is in the bar and the window, on one line, "+theme, barInWindow)
+		b.Expect("the brand is not in the bar, "+theme, `[...document.querySelectorAll('hx-status-bar hx-status-item')]
+			.filter((e) => getComputedStyle(e).display !== 'none' && e.getBoundingClientRect().width > 0)
+			.every((e) => !e.querySelector('strong'))`)
+		b.Expect("the page ends above the bar, "+theme, `document.querySelector('.layout-main').getBoundingClientRect().bottom
+			<= document.querySelector('hx-status-bar').getBoundingClientRect().top`)
+		b.Eval(`document.querySelector('hx-status-bar button.warnings-count').focus()`)
+		b.Press("Enter", 13)
+		b.Until("the list of the warnings opens by the keyboard, "+theme, `document.querySelector('.warnings-list') !== null`, 5*time.Second)
+		b.Press("Escape", 27)
+	}
+}
+
+// The status bar warns of a red base and of a worker of another version: each
+// has its item in a wide window and is counted in a narrow one. Each alone
+// shows alone, and neither shows no warning.
+func TestTheStatusBarWarnsOfEachCauseAlone(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		name           string
+		variant        demo.Options
+		red, differing int
+	}{
+		{"both", demo.Options{}, 1, 1},
+		{"a red base alone", demo.Options{SameVersions: true}, 1, 0},
+		{"a worker of another version alone", demo.Options{NoRedBase: true}, 0, 1},
+		{"neither", demo.Options{NoRedBase: true, SameVersions: true}, 0, 0},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			b := newDemoBrowserOf(t, c.variant)
+			b.media("light", "reduce")
+			b.viewport(400)
+			b.open(demoPage{"control room", "/", "true", false}, "light")
+			b.Until("the warnings of the state", fmt.Sprintf(`document.querySelector('hx-status-bar') !== null
+				&& document.querySelectorAll('hx-status-bar hx-status-item.wide[tone="error"]').length === %d
+				&& document.querySelectorAll('hx-status-bar hx-status-item.wide[tone="warn"]').length === %d`, c.red, c.differing), 10*time.Second)
+			b.Expect("every entry of the bar is in the bar and the window, "+c.name, barInWindow)
+			b.Expect("the number counts both, "+c.name, fmt.Sprintf(`(document.querySelector('hx-status-bar button.warnings-count')?.textContent.trim() ?? '0') === '%d'`, c.red+c.differing))
+		})
+	}
 }
 
 // Pause stands in the top bar of every page, left of the theme button, takes no

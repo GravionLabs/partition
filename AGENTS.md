@@ -7,6 +7,7 @@ partition is a software factory: ready GitHub issues become reviewed, merged cod
 - Before a commit, run the tests of what you changed (`go test ./internal/<package>`) and `gofmt`, `go vet` or lint of the changed packages; the Go linter is `go run ./scripts/lint`. Never use `--no-verify`.
 - The gate is `scripts/verify.sh --changed --local`. Leave it, and every wider run of `verify.sh`, to the checks of the pull request. Run it here only when the change is about these checks themselves or a person asks for it, once and never two at the same time.
 - When a check of the pull request fails, run that test or step here before you push the fix.
+- `scripts/ui-review.mjs [<page>...]` measures the pages of the web app; it is no part of the gate ([skill ui-review](.agents/skills/ui-review/SKILL.md)).
 - Build the binary with `go build -o partition ./cmd/partition`. It embeds the web app only when that was built before (`npm ci && npm run build` in `web/`).
 
 A test that lacks what it needs is skipped, so a green run may have tested less than you think:
