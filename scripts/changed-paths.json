@@ -152,6 +152,8 @@
      "TestTheOpenStreamsOfAPersonAreLimited",
      "TestThePromptsFitANarrowPage",
      "TestTheSignOfRunningStandsStillWithReducedMotion",
+     "TestTheStatusBarIsOneLineInANarrowWindow",
+     "TestTheStatusBarWarnsOfEachCauseAlone",
      "TestTheTimelineStandsBesideTheDiagram",
      "TestTheUpdateOfPartitionInABrowser",
      "TestTheUpdateOfTheWorkersIsStartedAgainByKeyboard",

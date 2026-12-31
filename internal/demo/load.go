@@ -112,8 +112,12 @@ func (d *loader) load(ctx context.Context) error {
 			return err
 		}
 	}
+	cometVersion := olderVersion
+	if d.opts.SameVersions {
+		cometVersion = Version
+	}
 	atlas, comet := worker{name: "atlas", tags: []string{"linux"}, slots: 3, version: Version, kept: 2, keptBytes: 1_400_000_000},
-		worker{name: "comet", tags: []string{"macos"}, slots: 1, version: olderVersion}
+		worker{name: "comet", tags: []string{"macos"}, slots: 1, version: cometVersion}
 	for _, w := range []*worker{&atlas, &comet} {
 		if err := d.register(ctx, w); err != nil {
 			return err
@@ -700,6 +704,9 @@ func (d *loader) idleYesterday(ctx context.Context) error {
 // redBase makes the base of one repository red, so that the demo shows it. It
 // comes last: no merge of the demo waits for it.
 func (d *loader) redBase(ctx context.Context) error {
+	if d.opts.NoRedBase {
+		return nil
+	}
 	d.ago(7 * time.Minute)
 	commit := strings.Repeat("9c4e1f7a", 5)
 	data, err := json.Marshal(events.RedBase{Repo: Mobile, Branch: "main", Commit: commit, GreenUnknown: true,

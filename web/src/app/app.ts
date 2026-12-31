@@ -150,7 +150,7 @@ const CONTROL_ROOM = 'control-room';
         display: inline-flex;
       }
       /* The brand, the environment and the version are not in that line. */
-      :host ::ng-deep .hx-status-bar hx-status-item:has(> strong),
+      :host ::ng-deep .hx-status-bar hx-status-item:has(strong),
       :host ::ng-deep .hx-status-bar hx-environment-badge,
       :host ::ng-deep .hx-status-bar hx-status-version {
         display: none;
