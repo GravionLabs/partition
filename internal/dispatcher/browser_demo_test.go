@@ -48,8 +48,8 @@ var axeOffForced = append(slices.Clip(axeOff), browsertest.Exception{
 	Rule: "color-contrast", Selector: "app-flow-diagram .step hx-badge",
 	Reason: "the passes of a step are painted white",
 }, browsertest.Exception{
-	Rule: "color-contrast", Selector: "app-item-actions a.hx-button:not(.hx-button-secondary)",
-	Reason: "the primary link of the header of an item, there before the diagram, is painted in the color of a link",
+	Rule: "color-contrast", Selector: "app-item a.hx-button:not(.hx-button-secondary)",
+	Reason: "the primary link of an item, there before the diagram, is painted in the color of a link",
 })
 
 // demoPage is one address of the app; ready says when it shows its data, and
