@@ -94,9 +94,10 @@ async function open(name: 'Timeline' | 'Flow'): Promise<void> {
 const selected = () =>
   element.querySelector('app-item [role="tab"][aria-selected="true"]')!.textContent!.trim();
 const button = () =>
-  [...element.querySelectorAll<HTMLButtonElement>('app-item button')].find((b) =>
-    /^(Show|Hide) timeline$/.test(b.textContent!.trim()),
-  );
+  element.querySelector<HTMLButtonElement>('app-item button[aria-label$=" timeline"]') ?? undefined;
+const named = () => button()!.getAttribute('aria-label');
+/** What holds button and panel: its width is the one the person chooses. */
+const side = () => element.querySelector<HTMLElement>('app-item .side')!;
 async function press(): Promise<void> {
   button()!.click();
   await settle();
@@ -183,14 +184,17 @@ describe('the panel of the timeline of an item', () => {
   it('is closed at first, and its button opens and closes it', async () => {
     expect(roomyFrom).toBe('(min-width: 64rem)');
     await render();
-    await open('Flow');
+    expect(named()).toBe('Show timeline');
     expect(button()!.getAttribute('aria-expanded')).toBe('false');
+    expect(button()!.getAttribute('aria-controls')).not.toBeNull();
+    expect(element.querySelector(`#${button()!.getAttribute('aria-controls')}`)).not.toBeNull();
     expect(panel()).toBeNull();
     expect(splitter()).toBeNull();
 
     await press();
-    expect(button()!.textContent!.trim()).toBe('Hide timeline');
+    expect(named()).toBe('Hide timeline');
     expect(button()!.getAttribute('aria-expanded')).toBe('true');
+    expect(panel()!.contains(button()!)).toBe(false);
     expect(panel()!.hidden).toBe(false);
     expect(panel()!.getAttribute('role')).toBe('region');
     expect(element.querySelector(`#${panel()!.getAttribute('aria-labelledby')}`)!.textContent).toBe(
@@ -209,10 +213,28 @@ describe('the panel of the timeline of an item', () => {
     expect(diagram.compareDocumentPosition(splitter()!) & following).toBeTruthy();
     expect(splitter()!.compareDocumentPosition(panel()!) & following).toBeTruthy();
 
+    const kept = button()!;
+    kept.focus();
     await press();
+    expect(button()).toBe(kept);
+    expect(document.activeElement).toBe(kept);
+    expect(named()).toBe('Show timeline');
     expect(button()!.getAttribute('aria-expanded')).toBe('false');
     expect(panel()).toBeNull();
     expect(element.querySelector<HTMLElement>('app-item [data-entry]')!.closest('[hidden]')).not.toBeNull();
+  });
+
+  it('names its button in a tooltip', async () => {
+    await render();
+    button()!.dispatchEvent(new MouseEvent('mouseenter'));
+    await settle(1000);
+    expect(document.querySelector('[role="tooltip"]')!.textContent!.trim()).toBe('Show timeline');
+  });
+
+  it('has no button in the tab Timeline', async () => {
+    await render();
+    await open('Timeline');
+    expect(button()).toBeUndefined();
   });
 
   it.each([
@@ -308,7 +330,7 @@ describe('the panel of the timeline of an item', () => {
     // The panel is right of the edge: to the left it grows.
     await key('ArrowLeft');
     expect(size()).toBe('416');
-    expect(panel()!.style.width).toBe('416px');
+    expect(side().style.width).toBe('416px');
     await key('End');
     expect(size()).toBe('592');
     await key('Home');
@@ -316,10 +338,10 @@ describe('the panel of the timeline of an item', () => {
 
     await key('End');
     await room(800);
-    expect(panel()!.style.width).toBe('392px');
+    expect(side().style.width).toBe('392px');
     // The window is wide again: the width the person chose is there again.
     await room(1000);
-    expect(panel()!.style.width).toBe('592px');
+    expect(side().style.width).toBe('592px');
     expect(JSON.parse(kept.get(panelKey)!)).toEqual({ open: true, width: 592 });
   });
 
@@ -332,13 +354,13 @@ describe('the panel of the timeline of an item', () => {
 
     await reload();
     await open('Flow');
-    expect(panel()!.style.width).toBe('416px');
+    expect(side().style.width).toBe('416px');
 
     await TestBed.inject(Router).navigateByUrl('/items/acme/shop/41');
     await settle(1);
     await open('Flow');
     expect(button()!.getAttribute('aria-expanded')).toBe('true');
-    expect(panel()!.style.width).toBe('416px');
+    expect(side().style.width).toBe('416px');
 
     await press();
     await reload();
@@ -357,7 +379,7 @@ describe('the panel of the timeline of an item', () => {
     await open('Flow');
     expect(panel()).toBeNull();
     await press();
-    expect(panel()!.style.width).toBe('400px');
+    expect(side().style.width).toBe('400px');
   });
 
   const failing = () => {
@@ -373,7 +395,7 @@ describe('the panel of the timeline of an item', () => {
     await open('Flow');
     expect(panel()).toBeNull();
     await press();
-    expect(panel()!.style.width).toBe('400px');
+    expect(side().style.width).toBe('400px');
   });
 
   it('is not there in a window narrower than 1024 px, where a step opens the tab', async () => {
@@ -381,6 +403,7 @@ describe('the panel of the timeline of an item', () => {
     await render();
     await open('Flow');
     expect(button()).toBeUndefined();
+    expect(element.querySelector('app-item .split')).toBeNull();
 
     node('implement').click();
     await settle();
