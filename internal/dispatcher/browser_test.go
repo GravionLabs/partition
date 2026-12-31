@@ -316,13 +316,13 @@ func TestTheControlRoomInABrowser(t *testing.T) {
 	b.Call("Page.navigate", map[string]any{"url": app.URL + "/items/" + repo + "/201"})
 	button := `document.querySelector('app-hand-over button')`
 	b.Until("the button", button+` !== null`, 30*time.Second)
-	// The header has these actions, each inside the window, and neither the page nor
+	// The header and then the notice Needs you have these actions, each inside the window, and neither the page nor
 	// an element of it scrolls sideways: the layout scrolls in an element of its own.
 	reachable := func(actions string) string {
 		return `(() => {
 			const page = document.querySelector('app-item');
 			const main = document.querySelector('.layout-main');
-			const found = [...page.querySelectorAll('.actions :is(a, button)')];
+			const found = [...page.querySelectorAll('.actions :is(a, button), app-item-handover .solve :is(a, button)')];
 			const tags = [...page.querySelectorAll('.facts hx-tag')];
 			return found.map((n) => n.textContent.trim()).join() === '` + actions + `' && tags.length === 5
 				&& document.documentElement.scrollWidth <= innerWidth && main.scrollWidth <= main.clientWidth
@@ -363,7 +363,8 @@ func TestTheControlRoomInABrowser(t *testing.T) {
 	// The flow of the test does not run: the step the take-over leads to is written here.
 	inStep("handover")
 	b.Until("the give-back", `document.querySelector('app-give-back button') !== null`, 10*time.Second)
-	b.Expect("the actions of a handed-over item at 400 px", reachable("Open in poimen,Give back to partition,Open pull request #7,Open issue"))
+	b.Expect("the actions of a handed-over item at 400 px", reachable("Give back to partition,Open pull request #7,Open issue,Open in poimen"))
+	b.Expect("the main action stands with the reason", `document.querySelector('app-item-handover .solve a[href^="poimen:"]') !== null`)
 	b.Screenshot("hand-over-done.png")
 
 	// The priority of an issue that waits for a blocker is set from its row,

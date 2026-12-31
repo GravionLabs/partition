@@ -343,3 +343,21 @@ func TestTheQuestionAtTheLimitNamesTheIssuesThatAreNotInTheCandidate(t *testing.
 		t.Fatalf("%s %+v", item.Step, st)
 	}
 }
+
+func TestTheStateNamesThePullRequestOfAnOpenReleaseUntilItIsMerged(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		name, step, state string
+		want              int
+	}{
+		{"waiting for approval", flow.StepApproval, `{"pull":231}`, 231},
+		{"before there is one", flow.StepBuilding, `{}`, 0},
+		{"merged", flow.StepAsking, `{"pull":231,"merged_at":"2026-12-22T10:00:00Z"}`, 0},
+		{"ended", flow.StepStopped, `{"pull":231}`, 0},
+	} {
+		read := readRelease(store.ReleaseRow{Step: c.step, State: []byte(c.state)})
+		if read.Pull != c.want {
+			t.Errorf("%s: pull = %d, want %d", c.name, read.Pull, c.want)
+		}
+	}
+}
