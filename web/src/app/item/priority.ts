@@ -95,7 +95,7 @@ interface Answer {
     p {
       margin: 0.25rem 0;
       padding: 0;
-      font-size: 0.875rem;
+      font-size: var(--h-font-size-sm);
       overflow-wrap: anywhere;
     }
     p:empty {

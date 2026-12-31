@@ -94,7 +94,7 @@ export function handover(code: string | undefined, reason: string | undefined) {
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: `
     code {
-      font-size: 0.875em;
+      font-size: var(--h-font-size-sm);
     }
   `,
   template: `
@@ -121,7 +121,7 @@ export class Prose {
   styles: `
     :host {
       display: block;
-      font-size: 0.875rem;
+      font-size: var(--h-font-size-sm);
       overflow-wrap: anywhere;
     }
     summary {

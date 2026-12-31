@@ -70,7 +70,7 @@ import { injectWide, roomyFrom } from "./wide";
         margin: 0;
       }
       h2 {
-        font-size: 1.125rem;
+        font-size: var(--h-font-size-lg);
       }
       .reading {
         display: grid;

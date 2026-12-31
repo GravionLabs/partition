@@ -323,12 +323,40 @@ func (b *demoBrowser) open(p demoPage, theme string) string {
 	return path
 }
 
+// demoMenus are menus of the demo, and a list of choices: the page one is on,
+// what opens it and what is there once it is open.
+var demoMenus = []struct {
+	name, path, button, open string
+}{
+	{"your account", "/", `document.querySelector('hx-topbar button.person')`, `.hx-popover`},
+	{"a priority", "/", `document.querySelector('app-priority button[aria-haspopup="menu"]')`, `[role="menu"]`},
+	{"the repositories", "/items", `document.querySelector('app-items-filter .hx-select-trigger')`, `[role="listbox"]`},
+}
+
+// contrastStays reads the baseline of the contrast of the controls.
+func contrastStays(t *testing.T) map[string]browsertest.Stays {
+	t.Helper()
+	data, err := os.ReadFile("testdata/contrast-baseline.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var stays map[string]browsertest.Stays
+	if err := json.Unmarshal(data, &stays); err != nil {
+		t.Fatal(err)
+	}
+	return stays
+}
+
 // No page of the demo has a finding of the levels serious or critical, light
-// and dark, wide and narrow.
+// and dark, wide and narrow. There, and in the open dialogs and menus, every
+// control is seen too: its border or background has 3 to 1 to what is around
+// it, but for what testdata/contrast-baseline.json lists.
 func TestEveryPagePassesTheAccessibilityCheck(t *testing.T) {
 	t.Parallel()
 	axe := browsertest.Axe(t, "../../web")
+	measure := browsertest.Contrast(t, "../../web")
 	b := newDemoBrowser(t)
+	var contrasts browsertest.Contrasts
 	for _, theme := range []string{"light", "dark"} {
 		// Without motion, so that no color is read halfway through a change.
 		b.media(theme, "reduce")
@@ -344,8 +372,25 @@ func TestEveryPagePassesTheAccessibilityCheck(t *testing.T) {
 					text, _ := json.MarshalIndent(f, "", "  ")
 					t.Errorf("%s at %d px, %s: %s", path, width, theme, text)
 				}
+				// The period of the items goes with the day.
+				screen, _, _ := strings.Cut(path, "?since=")
+				contrasts.Add(fmt.Sprintf("%s at %d px", screen, width), theme == "dark", b.MeasureContrast(measure))
+			}
+			for _, d := range demoDialogs {
+				b.openDemoDialog(d.name, d.path, d.button, theme)
+				contrasts.Add(fmt.Sprintf("the dialog %s at %d px", d.name, width), theme == "dark", b.MeasureContrast(measure))
+			}
+			for _, m := range demoMenus {
+				b.open(demoPage{path: m.path, ready: m.button + ` != null`}, theme)
+				b.Eval(m.button + `.click()`)
+				b.Until("the menu of "+m.name, fmt.Sprintf(`document.querySelector(%q) !== null`, m.open), 10*time.Second)
+				b.Screenshot(fmt.Sprintf("menu-%s-%d-%s.png", m.name, width, theme))
+				contrasts.Add(fmt.Sprintf("the menu of %s at %d px", m.name, width), theme == "dark", b.MeasureContrast(measure))
 			}
 		}
+	}
+	for _, difference := range contrasts.Against(contrastStays(t)) {
+		t.Error(difference)
 	}
 }
 

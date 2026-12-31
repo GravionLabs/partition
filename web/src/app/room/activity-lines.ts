@@ -80,7 +80,7 @@ function axisOf(line: Line): { at: number; span: number; label: string }[] {
     .axis,
     .name,
     .repo {
-      font-size: 0.75rem;
+      font-size: var(--h-font-size-xs);
       color: var(--h-text-muted-color);
     }
     .axis span {
