@@ -104,7 +104,7 @@ Each sends [one request](read.md#pause-and-unpause), and nothing is sent again b
 
 ## Open in poimen
 
-An item in `handover` has the link **Open in poimen** in the header of its [page](#the-page-of-an-item) and in its row under **Needs you** of the [control room](web-app-control-room.md#the-control-room). On the page, the tooltip of the link, and a line below it after a click, say that poimen has to be installed. An item in another step, one marked [`inactive`](read.md#what-an-item-is) and one of a repository that is not on GitHub as `owner/name` have none. The link is `poimen://task?repo=<owner/name>&issue=<n>&pr=<n>`, `pr` only when the item has a pull request. It sends nothing to the dispatcher and changes nothing there.
+An item in `handover` has the link **Open in poimen** on its [page](#the-page-of-an-item), in the notice **Needs you** when it is the main action and else in the header, and in its row under **Needs you** of the [control room](web-app-control-room.md#the-control-room). On the page, the tooltip of the link, and a line below it after a click, say that poimen has to be installed. An item in another step, one marked [`inactive`](read.md#what-an-item-is) and one of a repository that is not on GitHub as `owner/name` have none. The link is `poimen://task?repo=<owner/name>&issue=<n>&pr=<n>`, `pr` only when the item has a pull request. It sends nothing to the dispatcher and changes nothing there.
 
 [poimen](https://github.com/GravionLabs/poimen) shows the item and why it was handed over, and [asks before it does anything](https://github.com/GravionLabs/poimen/blob/main/site/guide/github.md#opening-an-item-from-a-link). It needs:
 
@@ -125,7 +125,7 @@ A refusal, for example because a merge has begun, is shown as a sentence, and th
 
 ## Give back to partition
 
-A handed-over item has the button **Give back to partition** in the header of its [page](#the-page-of-an-item) and in its row under **Needs you**. It is the web form of [`partition item resume`](items.md#give-a-handed-over-item-back). It is there when the item can be given back (its flow goes on after a handover, and it is not `inactive`) and your roles allow it: `partition-operator` for your own items, `partition-admin` too for those of other users. Do [what the reason asks for](handover.md) first.
+A handed-over item has the button **Give back to partition** on its [page](#the-page-of-an-item), in the notice **Needs you** when it is the main action and else in the header, and in its row under **Needs you**. It is the web form of [`partition item resume`](items.md#give-a-handed-over-item-back). It is there when the item can be given back (its flow goes on after a handover, and it is not `inactive`) and your roles allow it: `partition-operator` for your own items, `partition-admin` too for those of other users. Do [what the reason asks for](handover.md) first.
 
 It asks first and says what happens next: a review of the pull request, which merges it when the review approves, or a new implementation when there is no open one, each with a new budget. For an item handed over with `workflow_files` or `protected_path` and a pull request it also says that the item will be handed over again while the pull request changes these paths. **Cancel**, which has the focus, and Escape send nothing. **Give back** sends [one request](read.md#pause-slots-and-giving-back), and the button is locked until the answer. The item leaves **Needs you** once the dispatcher has followed, without a reload.
 
