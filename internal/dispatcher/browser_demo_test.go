@@ -311,6 +311,9 @@ func (b *demoBrowser) media(theme, motion string) {
 }
 
 // open loads the page and waits for its data, in the theme that media set.
+// It also waits for the end of the transitions: with reduced motion everything
+// has one of 0.01 ms, and until its first frame a box may have another border,
+// which moves all below it.
 func (b *demoBrowser) open(p demoPage, theme string) string {
 	b.t.Helper()
 	path := p.path
@@ -319,6 +322,7 @@ func (b *demoBrowser) open(p demoPage, theme string) string {
 	b.Until(path, fmt.Sprintf(`window.old === undefined && location.pathname + location.search === %q
 		&& document.documentElement.classList.contains('app-dark') === %t && document.fonts.status === 'loaded'
 		&& !document.body.innerText.includes('Reading what happened') && !document.querySelector('.hx-skeleton, hx-skeleton')
+		&& !document.getAnimations().some((a) => a instanceof CSSTransition && a.playState === 'running')
 		&& (%s)`, path, theme == "dark", p.ready), 30*time.Second)
 	return path
 }
