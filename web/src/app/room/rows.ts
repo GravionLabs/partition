@@ -37,6 +37,7 @@ import type { Row } from './view';
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
     '[class.lines]': 'lines()',
+    '[class.reason-below]': 'reasonBelow()',
     '[class.solving]': 'solving()',
     '[class.repos]': 'repos()',
   },
@@ -366,6 +367,8 @@ export class Rows {
   readonly rows = input.required<Row[]>();
   /** Each entry is one line with columns, where there is room: of Running, Next and Blocked. */
   readonly lines = input(false, { transform: booleanAttribute });
+  /** With `lines`: why the entry waits is a second line of it, and is not cut off: of Next. */
+  readonly reasonBelow = input(false, { transform: booleanAttribute });
   /** The button that solves a row has its column: of "Needs you". */
   readonly solving = input(false, { transform: booleanAttribute });
   /** Names the list for a screen reader. */

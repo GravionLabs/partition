@@ -140,6 +140,7 @@
      "TestTheAccountOfAUserWhoIsSwitchedOffReadsAndChangesNothing",
      "TestTheActivityByRepositoryInANarrowWindow",
      "TestTheControlRoomInABrowser",
+     "TestTheControlRoomStartsWithNeedsYouAndShowsWhyAnItemWaits",
      "TestTheDashboardInABrowser",
      "TestASessionOfTheTimelineOpensItsDetails",
      "TestTheDiagramFillsTheItemPage",
