@@ -148,11 +148,12 @@ describe('ControlRoom', () => {
     vi.unstubAllEnvs();
   });
 
-  it('puts the time grid of yesterday and today above Needs you, and reads it every minute', async () => {
+  // The order of the page is that of the document, at any width.
+  it('puts Needs you above the time grid of yesterday and today, and reads that every minute', async () => {
     await render(full());
     const page = element.querySelector('app-control-room')!;
     const grid = page.querySelector('app-activity-grid')!;
-    expect(grid.compareDocumentPosition(page.querySelector('.needs')!)).toBe(
+    expect(page.querySelector('.needs')!.compareDocumentPosition(grid)).toBe(
       Node.DOCUMENT_POSITION_FOLLOWING,
     );
     const reads = () => dispatcher.requests.filter((r) => r.url.pathname === '/v1/activity');
@@ -342,7 +343,7 @@ describe('ControlRoom', () => {
     const headings = [...element.querySelectorAll('app-control-room h2')].map((h) =>
       h.textContent!.replace(/\s+/g, ' ').trim(),
     );
-    expect(headings).toEqual(['Time grid', 'Needs you 1 1 handover', 'Running 1', 'Next 2', 'Blocked 0', 'Workers 2', 'Today']);
+    expect(headings).toEqual(['Needs you 1 1 handover', 'Time grid', 'Running 1', 'Next 2', 'Blocked 0', 'Workers 2', 'Today']);
     expect(section('needs')).toContain('<b>Checks</b> red');
     expect(section('running')).toContain('Review');
     expect(section('running')).toContain('on mac');
@@ -640,6 +641,12 @@ describe('ControlRoom', () => {
       r.closest('section')!.getAttribute('aria-labelledby'),
     );
     expect(lines).toEqual(['running', 'next', 'blocked']);
+    // Only the reason an item waits has a line of its own.
+    expect(
+      [...element.querySelectorAll('app-rows.reason-below')].map((r) =>
+        r.closest('section')!.getAttribute('aria-labelledby'),
+      ),
+    ).toEqual(['next']);
     expect(row(2).querySelector('strong')!.title).toBe('Runs');
     expect(row(2).querySelector('.line')!.getAttribute('title')).toBe('on mac');
   });

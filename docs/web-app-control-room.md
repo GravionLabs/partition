@@ -8,8 +8,8 @@ It answers **What needs a person?**
 
 While there is no item, the start page is the [checklist of the first steps](web-app.md#first-steps) below [what needs you](#what-needs-you). Otherwise it shows these parts, in this order:
 
-1. The [time grid](#the-time-grid) of yesterday and today, across the width of the page.
-2. [What needs you](#what-needs-you).
+1. [What needs you](#what-needs-you).
+2. The [time grid](#the-time-grid) of yesterday and today, across the width of the page.
 3. What runs: worker, since when.
 4. What is next and why it waits, [in the order it starts](#the-order-under-next).
 5. [What is blocked](#what-is-blocked), each row with [the tag of its step](#the-step-and-the-items-without-a-job).
@@ -38,7 +38,7 @@ In a window narrower than 640 px the grid is one line of the last 12 hours. The 
 
 A row or card of work that waits because new work is [paused](web-app-items.md#pause-and-unpause-in-the-web-app) is tagged **Paused**. A row of what runs or waits opens the [page of the item](web-app-items.md#the-page-of-an-item); an issue that is blocked is no item yet and opens on GitHub in a new tab.
 
-On a wide page an entry under **Running**, **Next** and **Blocked** is one line with the columns number, title, repository, tag of the step, worker or reason, and age; the columns of these lists are aligned, and the repository has its column only while more than one is shown. A title or reason that does not fit is cut off with an ellipsis: the pointer reads it on hover, and the row the keyboard is on shows it whole.
+On a wide page an entry under **Running**, **Next** and **Blocked** is one line with the columns number, title, repository, tag of the step, worker or reason, and age; the columns of these lists are aligned, and the repository has its column only while more than one is shown. Under **Next**, why the item waits is a second line of the row, below the title, and is never cut off. A title, or what stands under **Running** and **Blocked** in the column of the reason, that does not fit is cut off with an ellipsis: the pointer reads it on hover, and the row the keyboard is on shows it whole.
 
 The marks **Paused**, **High priority** and **Low priority** stand beside the title, and the [priority](web-app-items.md#priority-in-the-web-app) of a blocked issue is behind the ⋯ menu at the end of its row. A row under **Needs you** has title and reason below each other, then repository, kind, age and the button that solves it; what else it offers is below. In a narrow window an entry is a block: the title wraps, and the rest follows below it.
 

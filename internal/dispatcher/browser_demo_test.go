@@ -366,6 +366,42 @@ func TestTheActivityByRepositoryInANarrowWindow(t *testing.T) {
 	b.Until("what happened in the column", `document.querySelector('app-activity-page h3') !== null`, 5*time.Second)
 }
 
+// The control room starts with what needs a person, and under Next why an item
+// waits is shown whole, on a line of its own, while the columns of Running, Next
+// and Blocked stay aligned.
+func TestTheControlRoomStartsWithNeedsYouAndShowsWhyAnItemWaits(t *testing.T) {
+	t.Parallel()
+	b := newDemoBrowser(t)
+	b.media("light", "reduce")
+	const needsFirst = `document.querySelector('app-control-room .needs').getBoundingClientRect().bottom
+		<= document.querySelector('app-activity-grid').getBoundingClientRect().top`
+	for _, width := range []int{1440, 400} {
+		b.viewport(width)
+		b.open(demoPages[0], "light")
+		b.Expect(fmt.Sprintf("Needs you above the time grid at %d px", width), needsFirst)
+	}
+	b.viewport(1440)
+	b.open(demoPages[0], "light")
+	b.Expect("every reason under Next is whole, below the title", `(() => {
+		const rows = [...document.querySelectorAll('section[aria-labelledby="next"] li')];
+		return rows.length > 0 && rows.every((li) => {
+			const line = li.querySelector('.line');
+			return line.scrollWidth <= line.clientWidth && line.scrollHeight <= line.clientHeight
+				&& line.getBoundingClientRect().top >= li.querySelector('strong').getBoundingClientRect().bottom;
+		});
+	})()`)
+	// A blocked issue has no age.
+	b.Expect("number, title, tag and age are aligned in Running, Next and Blocked", `['.number', '.main', '.step', 'app-ago'].every((part) => {
+		const lists = part === 'app-ago' ? ['running', 'next'] : ['running', 'next', 'blocked'];
+		const lefts = lists.map((list) => {
+			const found = [...document.querySelectorAll('section[aria-labelledby="' + list + '"] li:not(.nested) ' + part)];
+			return new Set(found.map((e) => Math.round(part === 'app-ago' ? e.getBoundingClientRect().right : e.getBoundingClientRect().left)));
+		});
+		return lefts.every((l) => l.size > 0) && new Set(lefts.flatMap((l) => [...l])).size === 1;
+	})`)
+	b.Screenshot("room-1440.png")
+}
+
 // Pause stands in the top bar of every page, left of the theme button, takes no
 // line above the header of a page, and at 400 px has its icon alone.
 func TestPauseIsAButtonOfTheTopBar(t *testing.T) {
