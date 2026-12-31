@@ -146,7 +146,7 @@ func TestAnAcceptanceTriesWhatWasMergedAndTheNextStartsThere(t *testing.T) {
 		t.Errorf("claimed %+v", job)
 	}
 	prompt := e.scripted(job)
-	for _, part := range []string{`#2 "a button"`, "AGENTS.md", "Caused by: #", "could not be tried", "`bug`"} {
+	for _, part := range []string{`#2 "a button"`, "AGENTS.md", "Caused by: #", "`untried`", "`bug`"} {
 		if !strings.Contains(prompt, part) {
 			t.Errorf("the prompt lacks %q:\n%s", part, prompt)
 		}
