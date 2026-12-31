@@ -105,7 +105,7 @@ func TestTheControlRoomInABrowser(t *testing.T) {
 		[...document.querySelectorAll('app-control-room, app-control-room *:not(.read)')]
 			.every((n) => n.getBoundingClientRect().right <= 400.5)`)
 
-	// Tab reaches the heading that closes the list, then a row.
+	// Tab reaches Needs you, its heading that closes the list first, then the time grid.
 	tab := func() {
 		b.Call("Input.dispatchKeyEvent", map[string]any{"type": "keyDown", "key": "Tab", "code": "Tab", "windowsVirtualKeyCode": 9})
 		b.Call("Input.dispatchKeyEvent", map[string]any{"type": "keyUp", "key": "Tab", "code": "Tab", "windowsVirtualKeyCode": 9})
@@ -119,15 +119,6 @@ func TestTheControlRoomInABrowser(t *testing.T) {
 	})()`)
 	b.Eval(`document.querySelector('#repo').focus()`)
 	tab()
-	b.Expect("the keyboard reaches a column of the time grid", `document.activeElement.matches('app-activity-grid [role=gridcell]')`)
-	b.Eval(`window.column = document.activeElement`)
-	b.Press("ArrowLeft", 37)
-	b.Expect("the arrows move between columns", `document.activeElement === window.column.previousElementSibling`)
-	b.Press("Enter", 13)
-	b.Until("what happened in the column", `document.querySelector('app-activity-grid .details h3') !== null`, 5*time.Second)
-	tab()
-	b.Expect("the keyboard reaches the link to the activity by repository", `document.activeElement.getAttribute('href') === '/activity'`)
-	tab()
 	b.Expect("the keyboard reaches the heading", `document.activeElement === document.querySelector('#needs button')`)
 	tab()
 	b.Expect("the keyboard reaches the first row", `document.activeElement.dataset.key === '`+repo+`#1'`)
@@ -137,6 +128,15 @@ func TestTheControlRoomInABrowser(t *testing.T) {
 	b.Expect("the keyboard reaches the guide of the handover", `document.activeElement.getAttribute('href') === 'https://docs.example/partition/handover'`)
 	tab()
 	b.Expect("the keyboard reaches the link to poimen", `document.activeElement.getAttribute('href') === 'poimen://task?repo=`+repo+`&issue=1'`)
+	tab()
+	b.Expect("the keyboard reaches a column of the time grid", `document.activeElement.matches('app-activity-grid [role=gridcell]')`)
+	b.Eval(`window.column = document.activeElement`)
+	b.Press("ArrowLeft", 37)
+	b.Expect("the arrows move between columns", `document.activeElement === window.column.previousElementSibling`)
+	b.Press("Enter", 13)
+	b.Until("what happened in the column", `document.querySelector('app-activity-grid .details h3') !== null`, 5*time.Second)
+	tab()
+	b.Expect("the keyboard reaches the link to the activity by repository", `document.activeElement.getAttribute('href') === '/activity'`)
 
 	// A person reads far down; then a worker takes a job.
 	b.Eval(`(() => {
@@ -402,17 +402,19 @@ func TestTheControlRoomInABrowser(t *testing.T) {
 	b.Eval(menu + `.scrollIntoView({ block: 'center' })`)
 	b.Screenshot("priority-blocked-narrow.png")
 
-	// Wide, an entry is one line, and the columns of both lists are aligned.
+	// Wide, an entry is one line, under Next with why it waits on a second one, and
+	// the columns of both lists are aligned.
 	b.Call("Emulation.setDeviceMetricsOverride", map[string]any{
 		"width": 1280, "height": 800, "deviceScaleFactor": 1, "mobile": false,
 	})
-	b.Expect("one line", `(() => {
+	b.Expect("one line, and why it waits below", `(() => {
 		const row = [...document.querySelectorAll('#next-list li a')][0];
 		const middle = (n) => { const box = n.getBoundingClientRect(); return (box.top + box.bottom) / 2; };
-		const parts = [...row.querySelectorAll('.number, strong, .step, .line, app-ago')];
-		return parts.length === 5 && parts.every((n) => Math.abs(middle(n) - middle(parts[0])) < 6);
+		const parts = [...row.querySelectorAll('.number, strong, .step, app-ago')];
+		return parts.length === 4 && parts.every((n) => Math.abs(middle(n) - middle(parts[0])) < 6)
+			&& row.querySelector('.line').getBoundingClientRect().top >= row.querySelector('strong').getBoundingClientRect().bottom - 1;
 	})()`)
-	b.Expect("the columns of both lists are aligned", `['.number', 'strong', '.step', '.line'].every((part) => {
+	b.Expect("the columns of both lists are aligned", `['.number', 'strong', '.step'].every((part) => {
 		const left = (list) => document.querySelector('#' + list + '-list li a ' + part).getBoundingClientRect().left;
 		return Math.abs(left('running') - left('next')) < 1;
 	})`)
