@@ -136,6 +136,7 @@
      "TestPauseIsAButtonOfTheTopBar",
      "TestRegionalFormatIsChosenByKeyboardAndKept",
      "TestTheAccountOfAUserWhoIsSwitchedOffReadsAndChangesNothing",
+     "TestTheActivityByRepositoryInANarrowWindow",
      "TestTheControlRoomInABrowser",
      "TestTheDashboardInABrowser",
      "TestASessionOfTheTimelineOpensItsDetails",

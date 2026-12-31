@@ -82,7 +82,7 @@ _Avoid_: incident, outage
 
 ### Time grid
 
-The time grid is the picture of yesterday and today at the top of the control room, which shows the [activity](#activity) in columns of 15 minutes ([web-app-control-room.md](docs/web-app-control-room.md#the-time-grid)). The page [Activity by repository](docs/web-app-control-room.md#activity-by-repository) shows the same columns per repository.
+The time grid is the picture of yesterday and today at the top of the control room, which shows the [activity](#activity) in columns of 15 minutes ([web-app-control-room.md](docs/web-app-control-room.md#the-time-grid)), the same columns that the page [Activity by repository](docs/web-app-control-room.md#activity-by-repository) shows per repository.
 
 Names: command line none; protocol none; labels none; web app **Time grid**.
 
