@@ -18,7 +18,7 @@ import type { summary } from "./summary";
       }
       .summary {
         display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(min(11rem, 100%), 1fr));
+        grid-template-columns: repeat(auto-fit, minmax(min(10rem, 100%), 1fr));
         gap: 1rem;
         margin-bottom: 1rem;
       }
@@ -32,8 +32,13 @@ import type { summary } from "./summary";
           {{ number(totals().sessionsEnded) }} sessions
         </p>
       </hx-stat-card>
+      <hx-stat-card label="Wait time" [value]="length(totals().waitMs)">
+        <p class="more">until the first session</p>
+      </hx-stat-card>
       <hx-stat-card label="Time worked" [value]="length(totals().workedMs)" />
-      <hx-stat-card label="Time waited" [value]="length(totals().waitedMs)" />
+      <hx-stat-card label="Later waits" [value]="length(totals().laterWaitsMs)">
+        <p class="more">after the first session</p>
+      </hx-stat-card>
       <hx-stat-card label="Sessions" [value]="number(totals().sessions)">
         <p class="more">{{ perRole(totals().roles) }}</p>
       </hx-stat-card>

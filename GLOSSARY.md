@@ -728,6 +728,14 @@ Names: command line `report`, "time from start to merged"; protocol `start_to_me
 
 _Avoid_: start to merged as a name in the web app, work time
 
+### Later waits
+
+The later waits are the time partition had an item without a session after its first one, such as for a later worker, the checks or the merge ([where they are shown](docs/web-app-items.md#the-page-of-an-item)).
+
+Names: command line none; protocol none; labels none; web app "Later waits", on the page of an item.
+
+_Avoid_: time waited, idle time
+
 ### First-pass rate
 
 The first-pass rate is the share of the first reviews of an item that approved ([how to read it](docs/figures.md#first-pass-rate)).

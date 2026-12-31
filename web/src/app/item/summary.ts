@@ -10,8 +10,13 @@ export interface Summary {
   sessionsEnded: number;
   /** The time a session ran, while partition had the item. */
   workedMs: number;
-  /** The rest of the time partition had the item. */
-  waitedMs: number;
+  /**
+   * The time from an acceptance to the first session after it, while partition had the item: the
+   * wait time of the glossary, of every acceptance that started the item anew.
+   */
+  waitMs: number;
+  /** The rest of the time partition had the item: without a session, after the first one. */
+  laterWaitsMs: number;
   sessions: number;
   /** In the order in which the roles came first. */
   roles: { role: string; sessions: number }[];
@@ -24,14 +29,18 @@ type Span = [from: number, to: number];
 /**
  * The times partition had the item: from its acceptance to its merge, handover
  * or end, and again from when it got it back. The last one lasts until `now`.
+ * `starts` are the acceptances its time counts from: the first, and each one after
+ * it was withdrawn or closed, or its merge was taken back.
  * As the report counts it (internal/report, buildItem).
  */
-function held(events: ReadEvent[], now: number): Span[] {
+function held(events: ReadEvent[], now: number): { spans: Span[]; starts: number[] } {
   const spans: Span[] = [];
+  const starts: number[] = [];
   let since: number | undefined;
   let step = 'new';
   let accepted = false;
   let reverted = false;
+  let withdrawn = false;
   const stop = (at: number) => {
     if (since !== undefined) {
       // The clock of the page may lag behind the newest event.
@@ -51,13 +60,23 @@ function held(events: ReadEvent[], now: number): Span[] {
         step = 'new';
         reverted = true;
         break;
+      case 'item.withdrawn':
+      case 'item.closed':
+        withdrawn ||= step !== 'merged';
+        break;
       case 'item.accepted':
-        if (reverted) {
-          accepted = reverted = false;
+        if (withdrawn && step !== 'merged') {
+          stop(at);
+          accepted = false;
         }
+        if (reverted) {
+          accepted = false;
+        }
+        withdrawn = reverted = false;
         if (!accepted) {
           accepted = true;
           since = at;
+          starts.push(at);
         }
         break;
       case 'item.step_changed': {
@@ -85,7 +104,17 @@ function held(events: ReadEvent[], now: number): Span[] {
     }
   }
   stop(now);
-  return spans;
+  return { spans, starts };
+}
+
+/** The part of the spans that lies in one of the others. */
+function within(spans: Span[], others: Span[]): Span[] {
+  return spans.flatMap(([from, to]) =>
+    others.map(([a, b]): Span => {
+      const start = Math.max(from, a);
+      return [start, Math.max(start, Math.min(to, b))];
+    }),
+  );
 }
 
 /** The time the spans cover, without counting twice what two of them share. */
@@ -108,14 +137,17 @@ export function summary(events: ReadEvent[], entries: Entry[], now: number): Sum
     .sort((a, b) => a.position - b.position);
   const ended = sessions.filter((s) => s.outcome !== 'running');
   const costs = ended.flatMap((s) => s.costUsd ?? []);
-  const open = held(events, now);
-  const worked = sessions.flatMap((session) =>
-    open.map(([from, to]): Span => {
-      const start = Math.max(from, Date.parse(session.time));
-      return [start, Math.max(start, Math.min(to, session.endedAt ?? now))];
-    }),
-  );
-  const workedMs = union(worked);
+  const { spans: open, starts } = held(events, now);
+  const worked = sessions.map((s): Span => [Date.parse(s.time), s.endedAt ?? now]);
+  // Until the first session after each acceptance; without one yet, or before the next, until then.
+  const first = starts.map((from, i): Span => {
+    const next = starts[i + 1] ?? Infinity;
+    const session = worked.map(([start]) => start).filter((start) => start >= from && start < next);
+    return [from, Math.min(next, ...session)];
+  });
+  const workedMs = union(within(worked, open));
+  // Without a session of an earlier acceptance that still ran.
+  const waitMs = union(within([...worked, ...first], open)) - workedMs;
   const roles = new Map<string, number>();
   for (const { role } of sessions) {
     const name = role || 'session';
@@ -126,7 +158,8 @@ export function summary(events: ReadEvent[], entries: Entry[], now: number): Sum
     sessionsWithCost: costs.length,
     sessionsEnded: ended.length,
     workedMs,
-    waitedMs: Math.max(0, union(open) - workedMs),
+    waitMs,
+    laterWaitsMs: Math.max(0, union(open) - workedMs - waitMs),
     sessions: sessions.length,
     roles: [...roles].map(([role, n]) => ({ role, sessions: n })),
     reviewRounds: sessions.filter((s) => s.role === 'review' && s.outcome === 'succeeded').length,

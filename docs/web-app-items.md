@@ -49,7 +49,7 @@ The texts of the event log are shown in another way, here and in the [control ro
 Once the whole history is read, the page shows the item in short, above the tabs:
 
 - **Known cost**: the sum of the costs the sessions name, a lower bound, and for how many of the ended sessions it is known. Without any it says `unknown`, not 0.
-- **Time worked** and **Time waited**: of the time partition had the item, from its acceptance to its merge, handover or end, and again from when it got it back, the part with a session and the part without. Both grow while partition has it.
+- **Wait time**, **Time worked** and **Later waits**: the time partition had the item, from its acceptance to its merge, handover or end, and again from when it got it back, in three parts. **Wait time** is the part [until the first session](figures.md#wait-time), and grows while the item waits for it; an item that was accepted anew after it was withdrawn or closed, or after its merge was taken back, waits for its first session again. **Time worked** is the part with a session, **Later waits** the rest after the first session, such as the wait for a later worker, for the checks and for the merge. The time with a person is in none of them.
 - **Sessions**: how many, and how many per role, running ones among them.
 - **Review rounds**: the reviews that ended with a verdict.
 
