@@ -1,4 +1,11 @@
-import { ChangeDetectionStrategy, Component, computed, input } from "@angular/core";
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  input,
+  TemplateRef,
+} from "@angular/core";
+import { NgTemplateOutlet } from "@angular/common";
 import { HxMessage } from "@gravionlabs/helix-ui";
 import type { ReadItem } from "../data/read";
 import { HandoverHelp } from "../handover-help";
@@ -9,7 +16,7 @@ import { itemText } from "./item-text";
 /** Why a handed-over item needs a person, and what they can do. */
 @Component({
   selector: "app-item-handover",
-  imports: [Ago, HandoverHelp, HxMessage, More, Prose],
+  imports: [Ago, HandoverHelp, HxMessage, More, NgTemplateOutlet, Prose],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [
     itemText,
@@ -17,9 +24,20 @@ import { itemText } from "./item-text";
       :host {
         display: block;
       }
+      /* The header leaves the space above. */
       .needs {
         display: block;
-        margin-bottom: var(--h-space-3);
+        margin-bottom: var(--h-space-4);
+      }
+      .solve {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: var(--h-space-2);
+        margin-block: var(--h-space-2);
+      }
+      .solve:empty {
+        display: none;
       }
     `,
   ],
@@ -35,16 +53,13 @@ import { itemText } from "./item-text";
       @if (reason().detail; as detail) {
         <app-more [text]="detail" />
       }
+      @if (solving(); as solving) {
+        <div class="solve"><ng-container [ngTemplateOutlet]="solving" /></div>
+      }
       <app-handover-help [code]="item().handover_code" />
     </hx-message>
     @if (byPerson()) {
       <p>A person merged it after the handover.</p>
-    }
-    @if (poimen()) {
-      <p class="more">
-        poimen has to be installed on this computer: a browser does not say
-        when nothing opens.
-      </p>
     }
   `,
 })
@@ -52,8 +67,8 @@ export class ItemHandover {
   readonly item = input.required<ReadItem>();
   readonly now = input.required<number>();
   readonly byPerson = input.required<boolean>();
-  /** The link that opens the item in poimen, when there is one. */
-  readonly poimen = input<string>();
+  /** The button that solves the handover. */
+  readonly solving = input<TemplateRef<unknown>>();
 
   protected readonly reason = computed(() =>
     handover(this.item().handover_code, this.item().handover_reason),
