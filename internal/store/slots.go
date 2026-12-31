@@ -174,7 +174,7 @@ func limitError(format string, args ...any) error {
 func slotLimitsTx(ctx context.Context, tx pgx.Tx, now time.Time) (map[int64]*SlotLimit, error) {
 	// The types are literals, so the partial index serves the query.
 	rows, err := tx.Query(ctx, `
-		SELECT DISTINCT ON (payload->>'worker_id') type, payload FROM events
+		SELECT DISTINCT ON (payload->>'worker_id') type, `+payloadSince("events.payload", "events.position")+` FROM events
 		WHERE type IN ('worker.slots_limited', 'worker.slots_unlimited') AND source = $1
 		ORDER BY payload->>'worker_id', position DESC`, SourceDispatcher)
 	if err != nil {

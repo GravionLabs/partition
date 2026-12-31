@@ -23,7 +23,7 @@ func (s *Store) InstanceSettingHistory(ctx context.Context, name string) ([]Sett
 	ctx, cancel := s.bound(ctx)
 	defer cancel()
 	rows, err := s.pool.Query(ctx, `
-		SELECT payload->'new', payload->>'by', created_at FROM events
+		SELECT payload->'new', `+nameSince("events.payload->>'by'", "events.position")+`, created_at FROM events
 		WHERE type = 'setting.changed' AND source = $1
 		  AND NOT payload ?| array['repo', 'user', 'worker'] AND payload->>'name' = $2
 		ORDER BY position`, SourceDispatcher, name)

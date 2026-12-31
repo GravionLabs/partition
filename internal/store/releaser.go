@@ -28,16 +28,20 @@ const (
 )
 
 // ReleaserTx returns the user of the person by, who released an issue of the
-// repository, in the caller's transaction; kind says what by is. Without a
+// repository, in the caller's transaction; kind says what by is and at is the
+// position of the event that names a user, who may have been renamed since. Without a
 // user who is on and has a grant it returns why. A GitHub login is never taken
 // for the name of a user. The state and the grant hold until the transaction
 // ends, but for a grant given meanwhile.
-func (s *Store) ReleaserTx(ctx context.Context, tx Tx, repo, by, kind string) (user, why string, err error) {
+func (s *Store) ReleaserTx(ctx context.Context, tx Tx, repo, by, kind string, at int64) (user, why string, err error) {
 	ctx, cancel := s.bound(ctx)
 	defer cancel()
 	switch kind {
 	case ReleasedByUser:
-		user = by
+		err = tx.QueryRow(ctx, `SELECT `+nameSince("$1::text", "$2::bigint"), by, at).Scan(&user)
+		if err != nil {
+			return "", "", err
+		}
 	case ReleasedByGitHub:
 		err = tx.QueryRow(ctx, `
 			SELECT u.name FROM user_github_logins g JOIN users u ON u.id = g.user_id WHERE g.login = $1`,
@@ -70,10 +74,10 @@ func (s *Store) ReleaserTx(ctx context.Context, tx Tx, repo, by, kind string) (u
 }
 
 // Releaser is ReleaserTx in a transaction of its own.
-func (s *Store) Releaser(ctx context.Context, repo, by, kind string) (user, why string, err error) {
+func (s *Store) Releaser(ctx context.Context, repo, by, kind string, at int64) (user, why string, err error) {
 	err = s.InTx(ctx, func(ctx context.Context, tx Tx) error {
 		var err error
-		user, why, err = s.ReleaserTx(ctx, tx, repo, by, kind)
+		user, why, err = s.ReleaserTx(ctx, tx, repo, by, kind, at)
 		return err
 	})
 	return user, why, err

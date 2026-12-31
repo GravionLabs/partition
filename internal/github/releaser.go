@@ -14,8 +14,8 @@ import (
 // Releasers says whom an item of a releaser belongs to; *store.Store is one.
 type Releasers interface {
 	// Releaser returns the user of the person by, or why there is none, see
-	// store.Store.ReleaserTx.
-	Releaser(ctx context.Context, repo, by, kind string) (user, why string, err error)
+	// store.Store.ReleaserTx; at is the position of the event that names by.
+	Releaser(ctx context.Context, repo, by, kind string, at int64) (user, why string, err error)
 }
 
 // UseReleasers makes item.accepted name the user of who released the text.
@@ -27,7 +27,7 @@ func (s *Source) UseReleasers(releasers Releasers) { s.releasers = releasers }
 // counting mark is mark, and whom it therefore belongs to. A failed read is an
 // error, never "nobody released it".
 func (s *Source) releaser(ctx context.Context, set Repositories, repo, hash string, mark comment, item *events.Item) error {
-	record, open, err := s.releaseRecord(ctx, repo, item.Number, hash)
+	record, at, open, err := s.releaseRecord(ctx, repo, item.Number, hash)
 	if err != nil {
 		return err
 	}
@@ -49,36 +49,41 @@ func (s *Source) releaser(ctx context.Context, set Repositories, repo, hash stri
 	case partition:
 		item.UserReason = store.WhyPartition
 	default:
-		item.User, item.UserReason, err = s.releasers.Releaser(ctx, repo, item.ReleasedBy, item.ReleasedByKind)
+		item.User, item.UserReason, err = s.releasers.Releaser(ctx, repo, item.ReleasedBy, item.ReleasedByKind, at)
 		if err != nil {
 			return fmt.Errorf("github: the user of %q: %w", item.ReleasedBy, err)
+		}
+		// The event is newer than a rename the record does not know.
+		if item.ReleasedByKind == events.ByUser && item.User != "" {
+			item.ReleasedBy = item.User
 		}
 	}
 	return nil
 }
 
 // releaseRecord returns the newest record of a release of the text that was
-// not ended, nil without one; open says that it is not written yet.
-func (s *Source) releaseRecord(ctx context.Context, repo string, number int, hash string) (newest *events.Release, open bool, err error) {
+// not ended with the position of its event, nil without one; open says that it
+// is not written yet.
+func (s *Source) releaseRecord(ctx context.Context, repo string, number int, hash string) (newest *events.Release, at int64, open bool, err error) {
 	key := events.ReleaseKey(repo, number, hash)
 	for {
 		record, err := s.log.EventByKey(ctx, store.SourceDispatcher, key)
 		if err != nil || record == nil {
-			return newest, false, err
+			return newest, at, false, err
 		}
 		outcome, err := s.log.EventByKey(ctx, store.SourceDispatcher, events.ReleaseOutcomeKey(key))
 		if err != nil {
-			return nil, false, err
+			return nil, 0, false, err
 		}
 		if outcome == nil || outcome.Type != events.IssueReleaseEnded {
 			var release events.Release
 			if err := json.Unmarshal(record.Payload, &release); err != nil {
-				return nil, false, fmt.Errorf("github: event %s: %w", key, err)
+				return nil, 0, false, fmt.Errorf("github: event %s: %w", key, err)
 			}
-			newest = &release
+			newest, at = &release, record.Position
 		}
 		if outcome == nil {
-			return newest, true, nil
+			return newest, at, true, nil
 		}
 		key = events.ReleaseAgainKey(repo, number, hash, outcome.Position)
 	}

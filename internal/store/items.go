@@ -54,8 +54,13 @@ func (s *Store) PutItem(ctx context.Context, tx Tx, item Item) error {
 	defer cancel()
 	var owner *int64
 	if item.Owner != "" {
+		// The caller may have read the name before a rename.
+		name, err := nameNow(ctx, tx, item.Owner)
+		if err != nil {
+			return err
+		}
 		var id int64
-		if err := tx.QueryRow(ctx, `SELECT id FROM users WHERE name = $1`, item.Owner).Scan(&id); err != nil {
+		if err := tx.QueryRow(ctx, `SELECT id FROM users WHERE name = $1`, name).Scan(&id); err != nil {
 			if errors.Is(err, pgx.ErrNoRows) {
 				return fmt.Errorf("user %q: %w", item.Owner, ErrNotFound)
 			}

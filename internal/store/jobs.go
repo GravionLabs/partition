@@ -45,8 +45,17 @@ func (s *Store) EnqueueJob(ctx context.Context, tx Tx, spec JobSpec) (int64, err
 	session.Item = spec.Item.Name()
 	ctx, cancel := s.bound(ctx)
 	defer cancel()
+	// A rename takes this lock alone: it comes before this job, which then gets
+	// the new name, or after it and renames it.
+	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock_shared(`+pauseLock+`)`); err != nil {
+		return 0, fmt.Errorf("store: enqueue: %w", err)
+	}
+	user, err := nameNow(ctx, tx, spec.User)
+	if err != nil {
+		return 0, err
+	}
 	res, err := s.river.InsertTx(ctx, tx, SessionArgs{
-		User: spec.User, Repo: spec.Item.Repo, Number: spec.Item.Number, ItemKind: spec.Item.Kind, Needs: needs, Session: session,
+		User: user, Repo: spec.Item.Repo, Number: spec.Item.Number, ItemKind: spec.Item.Kind, Needs: needs, Session: session,
 		Waiting: spec.Waiting, Paths: spec.Paths, Cause: spec.Cause,
 		PromptVersion: spec.PromptVersion, PartVersions: spec.PartVersions,
 	}, &river.InsertOpts{Priority: spec.Priority})
@@ -577,7 +586,9 @@ type SessionEvent struct {
 // AppendSessionEvents stores the events of a session under a lease that
 // still holds and returns the ids stored, also those stored before. Each
 // event gets the source worker:<user>/<worker> and the key <lease>/<id>, so it
-// is stored once per lease and id; an id twice in one batch is refused.
+// is stored once per lease and id; an id twice in one batch is refused. The
+// user has the name of when the job was leased, also after a rename: events
+// sent again then have the source they had.
 func (s *Store) AppendSessionEvents(ctx context.Context, workerID int64, ref LeaseRef, events []SessionEvent) ([]string, error) {
 	seen := map[string]bool{}
 	for _, e := range events {
@@ -598,8 +609,9 @@ func (s *Store) AppendSessionEvents(ctx context.Context, workerID int64, ref Lea
 		}
 		var user, worker string
 		if err := tx.QueryRow(ctx, `
-			SELECT u.name, w.name FROM workers w JOIN users u ON u.id = w.user_id
-			WHERE w.id = $1`, workerID).Scan(&user, &worker); err != nil {
+			SELECT coalesce((SELECT payload->>'user' FROM events WHERE source = $2 AND key = $3), u.name), w.name
+			FROM workers w JOIN users u ON u.id = w.user_id
+			WHERE w.id = $1`, workerID, SourceDispatcher, "leased/"+strconv.FormatInt(l.id, 10)).Scan(&user, &worker); err != nil {
 			return err
 		}
 		source := WorkerSource(user, worker)

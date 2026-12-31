@@ -16,7 +16,8 @@ func settingsRevision(user, worker string) string {
 	return `(SELECT coalesce(max(r.position), 0) FROM events r
 		WHERE r.type = 'setting.changed' AND r.source = '` + SourceDispatcher + `'
 		  AND (r.payload->>'name' = '` + protocol.SettingWorkerDefaults + `' AND NOT r.payload ? 'user' AND NOT r.payload ? 'repo'
-			OR r.payload->>'name' = '` + protocol.SettingWorker + `' AND r.payload->>'user' = ` + user + ` AND r.payload->>'worker' = ` + worker + `))`
+			OR r.payload->>'name' = '` + protocol.SettingWorker + `' AND r.payload->>'worker' = ` + worker + `
+				AND ` + nameSince("r.payload->>'user'", "r.position") + ` = ` + user + `))`
 }
 
 // WorkerSettings are what the store holds for one worker. A nil value is not
