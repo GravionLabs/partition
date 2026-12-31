@@ -145,8 +145,8 @@ func TestOneOfTwoUsersGetsAGitHubLoginLinkedAtTheSameTime(t *testing.T) {
 	}
 }
 
-// The version before has every migration before this one. It takes the database
-// as compatible, and its changes of the rights keep their keys, also the one
+// The version before has every migration before this one. It takes this one and
+// each later one that is marked so as compatible, and its changes of the rights keep their keys, also the one
 // that follows a link.
 func TestTheVersionBeforeRunsWithTheGitHubLogins(t *testing.T) {
 	e := newEnv(t)
@@ -166,7 +166,7 @@ func TestTheVersionBeforeRunsWithTheGitHubLogins(t *testing.T) {
 		before["migrations/"+entry.Name()] = &fstest.MapFile{Data: data}
 	}
 	got, err := pending(e.ctx, e.pool, before, "0.17.0")
-	if err != nil || len(got.Unknown)+len(got.Missing) != 0 || !slices.Equal(got.Compatible, []string{"store 25", "store 26", "store 27", "store 28", "store 29"}) {
+	if err != nil || !slices.Equal(got.Unknown, []string{"store 30", "store 31"}) || len(got.Missing) != 0 || !slices.Equal(got.Compatible, []string{"store 25", "store 26", "store 27", "store 28", "store 29"}) {
 		t.Errorf("pending %+v, %v", got, err)
 	}
 

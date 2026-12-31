@@ -14,6 +14,7 @@ export const pages = {
   running: 'From nothing to a running instance: install, database, certificate, user, configuration, start, stop and remove.',
   handover: 'What a person does with an item that is handed to them.',
   updating: 'Back up the database, update the dispatcher and the workers, go back and move a worker.',
+  restore: 'Bring the database back from a backup, and what the dispatcher does with leases, merges and items afterwards.',
   items: 'Mark an issue as ready, read the findings of an item, take it over, give it back and take a merge back.',
   queue: 'Pauses, priorities, slots, the items in work and the daily cost limit.',
   watching: 'The state and health of an instance, the coding agent that asks for them, the idle instance and notifications.',
@@ -60,7 +61,7 @@ export const groups = [
   { label: 'Start', items: ['quick-start', 'running', 'github-app', 'web-setup'] },
   {
     label: 'Operation',
-    items: ['handover', 'items', 'queue', 'watching', 'web-app', 'web-app-control-room', 'web-app-items', 'web-app-dashboard', 'web-app-settings', 'tasks', 'refinement', 'releases', 'replay', 'report', 'figures', 'updating', 'services', 'container', 'logs', 'worker', 'worker-account'],
+    items: ['handover', 'items', 'queue', 'watching', 'web-app', 'web-app-control-room', 'web-app-items', 'web-app-dashboard', 'web-app-settings', 'tasks', 'refinement', 'releases', 'replay', 'report', 'figures', 'updating', 'restore', 'services', 'container', 'logs', 'worker', 'worker-account'],
   },
   { label: 'Contributing', items: ['gate', 'protocol', 'read', 'store'] },
   { label: 'Reference', items: ['commands', 'configuration', 'environment', 'ports', 'issues', 'events', 'endpoints', 'mcp-tools'] },

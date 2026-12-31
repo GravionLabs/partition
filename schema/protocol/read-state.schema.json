@@ -931,6 +931,7 @@
             "additionalProperties": false
           },
           "run_url": { "type": "string" },
+          "pull": { "type": "integer", "minimum": 1 },
           "waiting": { "type": "string" },
           "needs_person": { "type": "boolean" },
           "reason": { "type": "string" },

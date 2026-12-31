@@ -198,20 +198,25 @@ func storeCommand(args []string, stdout, stderr io.Writer) int {
 	return 0
 }
 
-// rightsUsage is how the commands that take a right away, or give a user back,
-// are used.
+// rightsUsage is how the commands that take a right away, give a user back or
+// rename one are used.
 var rightsUsage = map[string]string{
 	"user revoke":  "user revoke <user> <owner/repo> --by <user>",
 	"user disable": "user disable <user> --by <user>",
 	"user enable":  "user enable <user> --by <user>",
+	userRename:     "user rename <old> <new> --by <user>",
 
 	"user link-github":   "user link-github <user> <login> --by <user>",
 	"user unlink-github": "user unlink-github <user> <login> --by <user>",
 }
 
 // rightsCommand runs user revoke, disable, enable, link-github and
-// unlink-github. Doing one a second time changes nothing and says so.
+// unlink-github, of which doing one a second time changes nothing and says so,
+// and user rename.
 func rightsCommand(name string, args []string, stdout, stderr io.Writer) int {
+	if name == userRename {
+		return userRenameCommand(args, stdout, stderr)
+	}
 	flags := flag.NewFlagSet(name, flag.ContinueOnError)
 	flags.SetOutput(stderr)
 	by := flags.String("by", "", "the user who makes the change (required)")

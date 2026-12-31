@@ -466,9 +466,10 @@ func (r Release) build(item Item, ev Event, policy Policy, st ReleaseState) Deci
 // ReleaseNeedsPerson reports whether only a person brings a release on from the
 // step: it asks one, for an approval or otherwise, or waits for fault issues
 // that a person releases.
-func ReleaseNeedsPerson(step string) bool {
-	return step == StepAsking || step == StepApproval || step == StepFixing
-}
+func ReleaseNeedsPerson(step string) bool { return slices.Contains(ReleaseWaitSteps(), step) }
+
+// ReleaseWaitSteps are the steps ReleaseNeedsPerson reports.
+func ReleaseWaitSteps() []string { return []string{StepAsking, StepApproval, StepFixing} }
 
 // built follows a candidate: it is tried, unless nothing can be.
 func (r Release) built(item Item, ev Event, policy Policy, st ReleaseState) Decision {

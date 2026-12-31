@@ -10,7 +10,13 @@ import (
 	"github.com/GravionLabs/partition/internal/browsertest"
 )
 
-// With the tab Flow open, the diagram takes what the window leaves of the
+// settled says that the item 44 of the demo is at its final height: the choice
+// of its priority comes with the answer of /v1/me, which may be the last, and
+// moves all below it. It has both tabs, as a wide page does.
+const settled = itemReady + ` && document.querySelectorAll('app-item [role="tab"]').length === 2
+	&& document.querySelector('app-item app-priority hx-select-button') !== null`
+
+// With the tab Flow, which the page opens with, the diagram takes what the window leaves of the
 // content panel of the item page, and the flow is fitted to it anew unless the
 // person moved the view. It needs what browser_demo_test.go needs.
 func TestTheDiagramFillsTheItemPage(t *testing.T) {
@@ -27,15 +33,21 @@ func TestTheDiagramFillsTheItemPage(t *testing.T) {
 		b.Until(what, script, 10*time.Second)
 	}
 	// One that needs a person, with a message above the diagram, and one without.
-	for _, path := range []string{"/items/acme/field-service-mobile-app/44", "/items/acme/shop/103"} {
+	for _, page := range []demoPage{
+		{path: "/items/acme/field-service-mobile-app/44", ready: settled},
+		// A merged one offers no choice of its priority, so nothing comes late.
+		{path: "/items/acme/shop/103", ready: itemReady + ` && document.querySelectorAll('app-item [role="tab"]').length === 2`},
+	} {
+		path := page.path
 		for _, theme := range []string{"light", "dark"} {
 			b.media(theme, "reduce")
 			window(1440, 900)
-			b.open(demoPage{path: path, ready: itemReady + ` && document.querySelectorAll('app-item [role="tab"]').length === 2`}, theme)
+			b.open(page, theme)
 			b.Eval(diagramChecks)
+			b.Eval(`document.querySelectorAll('app-item [role="tab"]')[1].click()`)
 			b.Expect("the timeline scrolls with the page", `scrollsPage() && !document.querySelector('app-item.fills')`)
 			b.Eval(`window.tabsBefore = tabsAt()`)
-			b.Eval(`document.querySelectorAll('app-item [role="tab"]')[1].click()`)
+			b.Eval(`document.querySelectorAll('app-item [role="tab"]')[0].click()`)
 			until("the tabs stay where they were", `Math.abs(tabsAt() - window.tabsBefore) <= 1`)
 			for _, size := range [][2]int{{1440, 900}, {2288, 1247}} {
 				window(size[0], size[1])
@@ -46,9 +58,9 @@ func TestTheDiagramFillsTheItemPage(t *testing.T) {
 			}
 
 			// Opening the tab again fits to the height there is.
-			b.Eval(`document.querySelectorAll('app-item [role="tab"]')[0].click()`)
-			b.Expect("no diagram beside the timeline", `!document.querySelector('app-item hx-flow') && !document.querySelector('app-item.fills')`)
 			b.Eval(`document.querySelectorAll('app-item [role="tab"]')[1].click()`)
+			b.Expect("no diagram beside the timeline", `!document.querySelector('app-item hx-flow') && !document.querySelector('app-item.fills')`)
+			b.Eval(`document.querySelectorAll('app-item [role="tab"]')[0].click()`)
 			until("the flow is fitted when the tab opens", `fillsPanel() && fitted()`)
 		}
 	}
@@ -94,9 +106,9 @@ func TestAStepOfTheDiagramHasATooltip(t *testing.T) {
 	b.media("light", "reduce")
 	b.viewport(1440)
 	b.WatchPolicy()
-	b.open(demoPage{path: "/items/acme/field-service-mobile-app/44", ready: itemReady + ` && document.querySelectorAll('app-item [role="tab"]').length === 2`}, "light")
+	b.open(demoPage{path: "/items/acme/field-service-mobile-app/44", ready: settled}, "light")
 	b.Eval(diagramChecks)
-	b.Eval(`document.querySelectorAll('app-item [role="tab"]')[1].click()`)
+	b.Eval(`document.querySelectorAll('app-item [role="tab"]')[0].click()`)
 	b.Until("the flow is drawn", `fitted() && document.querySelector('app-item [data-node-id="review"] hx-badge') !== null`, 10*time.Second)
 	const tooltip = `document.querySelector('[role="tooltip"]')`
 	shows := tooltip + `?.textContent.trim() === '1 pass, 1 session' && ` + tooltip + `.getClientRects().length > 0`
@@ -147,22 +159,22 @@ func TestTheTimelineStandsBesideTheDiagram(t *testing.T) {
 		t.Helper()
 		b.Until(what, script, 10*time.Second)
 	}
-	const (
-		press = `[...document.querySelectorAll('app-item button')].find((n) => /timeline$/.test(n.textContent.trim()))?.click()`
-		flow  = `document.querySelectorAll('app-item [role="tab"]')[1].click()`
-		page  = `app-item [role="tab"]`
-	)
-	ready := itemReady + ` && document.querySelectorAll('` + page + `').length === 2`
+	const press = `document.querySelector('app-item button[aria-label$=" timeline"]').click()`
 	for _, theme := range []string{"light", "dark"} {
 		b.media(theme, "reduce")
 		window(1440, 900)
-		b.open(demoPage{path: "/items/acme/field-service-mobile-app/44", ready: ready}, theme)
+		b.open(demoPage{path: "/items/acme/field-service-mobile-app/44", ready: settled}, theme)
 		b.Eval(`localStorage.removeItem('partition.item.timeline-panel')`)
-		b.open(demoPage{path: "/items/acme/field-service-mobile-app/44", ready: ready}, theme)
+		b.open(demoPage{path: "/items/acme/field-service-mobile-app/44", ready: settled}, theme)
 		b.Eval(diagramChecks)
 		b.Eval(panelChecks)
-		b.Eval(flow)
 		until("the diagram alone", `fillsPanel() && fitted() && !panel()`)
+		b.Expect("the strip with the button is at the right of the diagram", `strip()`)
+		for _, f := range b.Accessibility(axe, axeOff) {
+			text, _ := json.MarshalIndent(f, "", "  ")
+			t.Errorf("with the strip, %s: %s", theme, text)
+		}
+		b.Screenshot(fmt.Sprintf("item-strip-%s.png", theme))
 		b.Eval(`window.alone = frame().height`)
 		b.Eval(press)
 		until("the panel", `panel() && panelWidth() === 400`)
@@ -170,6 +182,7 @@ func TestTheTimelineStandsBesideTheDiagram(t *testing.T) {
 			`fillsPanel() && Math.abs(frame().height - window.alone) <= 1 && fitted()`)
 		b.Expect("the panel scrolls by itself", `panel().scrollHeight > panel().clientHeight && !scrollsPage()`)
 		b.Expect("the panel is right of the edge, the edge right of the diagram", `inOrder()`)
+		b.Expect("the button is at the top right, in the line of the first day, and covers no text", `buttonInLine()`)
 		if got, _ := b.Evaluate(`twice()`); got != "" {
 			t.Errorf("twice in the page: %v", got)
 		}
@@ -191,6 +204,12 @@ func TestTheTimelineStandsBesideTheDiagram(t *testing.T) {
 			panel().querySelector('[data-entry]').before(added)`)
 		until("the place a person reads at stays", `Math.abs(window.read.getBoundingClientRect().top - window.at) <= 1 && frame().top === window.diagramAt`)
 
+		b.Expect("the button does not scroll with the panel", `(() => {
+			const before = fold().getBoundingClientRect().top;
+			panel().scrollTop += 100;
+			return fold().getBoundingClientRect().top === before;
+		})()`)
+
 		// Choosing a step brings its newest session into view.
 		b.Eval(`panel().scrollTop = panel().scrollHeight; document.querySelector('app-item [data-node-id="implement"]').click()`)
 		until("the marked session is in sight", `(() => {
@@ -211,7 +230,7 @@ func TestTheTimelineStandsBesideTheDiagram(t *testing.T) {
 		}
 		b.Screenshot(fmt.Sprintf("item-panel-1024-%s.png", theme))
 		window(1023, 900)
-		until("no panel in a narrower window", `!panel() && !document.querySelector('app-item hx-splitter') && !document.querySelector('app-item [aria-expanded]')?.textContent.includes('timeline')`)
+		until("no panel and no strip in a narrower window", `!panel() && !document.querySelector('app-item hx-splitter') && !fold()`)
 		window(400, 2400)
 		b.open(demoPage{path: "/items/acme/field-service-mobile-app/44", ready: itemReady}, theme)
 		b.Screenshot(fmt.Sprintf("item-panel-400-%s.png", theme))
@@ -250,6 +269,8 @@ func TestASessionOfTheTimelineOpensItsDetails(t *testing.T) {
 				"width": width, "height": 1600, "deviceScaleFactor": 1, "mobile": false,
 			})
 			b.open(item, theme)
+			// A wide page opens with the diagram; a narrow one has the timeline alone.
+			b.Eval(`document.querySelectorAll('app-item [role="tab"]')[1]?.click()`)
 			b.Expect("every session is closed", `!document.querySelector('app-item [data-entry] details[open]')`)
 			if width == 1440 {
 				b.Expect("an event is one line", `[...document.querySelectorAll('app-item li.event')].some((li) =>
@@ -269,7 +290,7 @@ func TestASessionOfTheTimelineOpensItsDetails(t *testing.T) {
 	b.viewport(1440)
 	b.Eval(`localStorage.setItem('partition.item.timeline-panel', JSON.stringify({open: true, width: 1}))`)
 	b.open(demoPage{path: item.path, ready: itemReady + ` && document.querySelectorAll('app-item [role="tab"]').length === 2`}, "dark")
-	b.Eval(`document.querySelectorAll('app-item [role="tab"]')[1].click()`)
+	b.Eval(`document.querySelectorAll('app-item [role="tab"]')[0].click()`)
 	b.Until("the panel", `document.querySelector('app-item section.panel') !== null`, 10*time.Second)
 	b.Eval(openAll)
 	b.Expect("nothing sideways in the narrowest panel", `(() => {
@@ -289,7 +310,20 @@ func key(b *demoBrowser, name, code, text string, number int) {
 // panelChecks are what the test above asks of the panel.
 const panelChecks = `(() => {
 	window.panel = () => document.querySelector('app-item section.panel');
-	window.panelWidth = () => Math.round(panel().getBoundingClientRect().width);
+	window.fold = () => document.querySelector('app-item button[aria-label$=" timeline"]');
+	// Button and panel, whose width the person chooses.
+	window.panelWidth = () => Math.round(document.querySelector('app-item .side').getBoundingClientRect().width);
+	window.strip = () => {
+		const button = fold().getBoundingClientRect(), side = document.querySelector('app-item .side').getBoundingClientRect();
+		return frame().right <= side.left && side.width <= button.width + 1;
+	};
+	window.buttonInLine = () => {
+		const button = fold().getBoundingClientRect(), day = panel().querySelector('h3').getBoundingClientRect();
+		const around = document.querySelector('app-item .side').getBoundingClientRect();
+		return Math.abs(button.right - around.right) <= 1 && Math.abs(button.top - around.top) <= 1 &&
+			Math.abs((button.top + button.bottom) - (day.top + day.bottom)) / 2 <= 2 &&
+			panel().getBoundingClientRect().right <= button.left + 1;
+	};
 	window.diagramWidth = () => document.querySelector('app-item app-flow-diagram').getBoundingClientRect().width;
 	window.sideways = () => {
 		const main = document.querySelector('.layout-main');

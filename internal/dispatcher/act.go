@@ -314,7 +314,10 @@ func (r *Reactor) actMerges(ctx context.Context, held store.Held, ref store.Item
 			return behind != nil
 		}
 		if m.Train != nil {
-			m.board = func(base string) { boarding = append(boarding, boarder{m: m, base: base}) }
+			m.board = func(base string, workflows bool) {
+				m.Workflows = workflows
+				boarding = append(boarding, boarder{m: m, base: base})
+			}
 			m.refused = func(base, reason string) { refused = append(refused, boarder{m, base, reason}) }
 		}
 		typ, outcome := merging.merge(ctx, ref, m.mergeRequest)

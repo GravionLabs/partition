@@ -5,7 +5,7 @@ import (
 	"time"
 )
 
-const roomData = `document.querySelectorAll('app-rows li > a:not(.poimen)').length > 0 && document.querySelector('app-today dl') !== null`
+const roomData = `document.querySelectorAll('app-rows li > a:not(.poimen)').length > 0 && document.querySelector('app-today dl') !== null && document.querySelector('app-activity-grid .frame:not(.reading)') !== null`
 
 func init() {
 	addPage(demoPage{

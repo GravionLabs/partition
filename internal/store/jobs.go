@@ -45,8 +45,17 @@ func (s *Store) EnqueueJob(ctx context.Context, tx Tx, spec JobSpec) (int64, err
 	session.Item = spec.Item.Name()
 	ctx, cancel := s.bound(ctx)
 	defer cancel()
+	// A rename takes this lock alone: it comes before this job, which then gets
+	// the new name, or after it and renames it.
+	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock_shared(`+pauseLock+`)`); err != nil {
+		return 0, fmt.Errorf("store: enqueue: %w", err)
+	}
+	user, err := nameNow(ctx, tx, spec.User)
+	if err != nil {
+		return 0, err
+	}
 	res, err := s.river.InsertTx(ctx, tx, SessionArgs{
-		User: spec.User, Repo: spec.Item.Repo, Number: spec.Item.Number, ItemKind: spec.Item.Kind, Needs: needs, Session: session,
+		User: user, Repo: spec.Item.Repo, Number: spec.Item.Number, ItemKind: spec.Item.Kind, Needs: needs, Session: session,
 		Waiting: spec.Waiting, Paths: spec.Paths, Cause: spec.Cause,
 		PromptVersion: spec.PromptVersion, PartVersions: spec.PartVersions,
 	}, &river.InsertOpts{Priority: spec.Priority})
@@ -439,37 +448,6 @@ func pulledTx(ctx context.Context, tx pgx.Tx, workerID int64, accounts []protoco
 	return err
 }
 
-// liveLease is a lease row locked for an update.
-type liveLease struct {
-	id     int64
-	jobID  int64
-	item   ItemRef
-	expiry time.Time
-}
-
-// lockLive locks a lease of a worker and checks that it still holds: the
-// token is the lease's, it is not released and not expired. Anything else is
-// ErrLeaseLost, also a lease of another worker.
-func lockLive(ctx context.Context, tx pgx.Tx, workerID int64, ref LeaseRef, now time.Time) (liveLease, error) {
-	var l liveLease
-	var owner, token int64
-	var released bool
-	err := tx.QueryRow(ctx, `
-		SELECT id, job_id, worker_id, item_repo, item_number, item_kind, fencing_token, expires_at, released_at IS NOT NULL
-		FROM leases WHERE id = $1 FOR UPDATE`, ref.LeaseID).
-		Scan(&l.id, &l.jobID, &owner, &l.item.Repo, &l.item.Number, &l.item.Kind, &token, &l.expiry, &released)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return liveLease{}, ErrLeaseLost
-	}
-	if err != nil {
-		return liveLease{}, err
-	}
-	if owner != workerID || token != ref.FencingToken || released || !now.Before(l.expiry) {
-		return liveLease{}, ErrLeaseLost
-	}
-	return l, nil
-}
-
 // Heartbeat extends a lease that still holds and returns its new expiry.
 func (s *Store) Heartbeat(ctx context.Context, workerID int64, ref LeaseRef) (time.Time, error) {
 	now := utc(s.now())
@@ -608,7 +586,9 @@ type SessionEvent struct {
 // AppendSessionEvents stores the events of a session under a lease that
 // still holds and returns the ids stored, also those stored before. Each
 // event gets the source worker:<user>/<worker> and the key <lease>/<id>, so it
-// is stored once per lease and id; an id twice in one batch is refused.
+// is stored once per lease and id; an id twice in one batch is refused. The
+// user has the name of when the job was leased, also after a rename: events
+// sent again then have the source they had.
 func (s *Store) AppendSessionEvents(ctx context.Context, workerID int64, ref LeaseRef, events []SessionEvent) ([]string, error) {
 	seen := map[string]bool{}
 	for _, e := range events {
@@ -629,8 +609,9 @@ func (s *Store) AppendSessionEvents(ctx context.Context, workerID int64, ref Lea
 		}
 		var user, worker string
 		if err := tx.QueryRow(ctx, `
-			SELECT u.name, w.name FROM workers w JOIN users u ON u.id = w.user_id
-			WHERE w.id = $1`, workerID).Scan(&user, &worker); err != nil {
+			SELECT coalesce((SELECT payload->>'user' FROM events WHERE source = $2 AND key = $3), u.name), w.name
+			FROM workers w JOIN users u ON u.id = w.user_id
+			WHERE w.id = $1`, workerID, SourceDispatcher, "leased/"+strconv.FormatInt(l.id, 10)).Scan(&user, &worker); err != nil {
 			return err
 		}
 		source := WorkerSource(user, worker)
@@ -723,7 +704,8 @@ func (s *Store) ExpireLeases(ctx context.Context, now time.Time) ([]int64, error
 // while it was down, so no other worker can have a job whose lease was live
 // when ExpireLeases last ran. Such a lease holds for at least SparingTime from
 // now, and its worker can go on under it. It returns how many were extended;
-// before the first run of ExpireLeases there is none.
+// before the first run of ExpireLeases there is none. A lease from before a
+// restore of the database is not spared: it no longer holds.
 func (s *Store) SpareLeases(ctx context.Context, now time.Time) (int64, error) {
 	now = utc(now)
 	var spared int64
@@ -731,6 +713,7 @@ func (s *Store) SpareLeases(ctx context.Context, now time.Time) (int64, error) {
 		tag, err := tx.Exec(ctx, `
 			UPDATE leases SET expires_at = $1
 			WHERE released_at IS NULL AND expires_at < $1
+			  AND database_id = (SELECT current_database_id())
 			  AND expires_at > (SELECT ran_at FROM expiry_runs)`, now.Add(SparingTime))
 		spared = tag.RowsAffected()
 		return err
@@ -781,9 +764,10 @@ type LeaseInfo struct {
 }
 
 // Lease returns the job of a lease of the worker, whether the lease still
-// holds or not; the fencing token is not checked. A lease that does not exist
-// or belongs to another worker is ErrLeaseLost.
-func (s *Store) Lease(ctx context.Context, workerID, leaseID int64) (LeaseInfo, error) {
+// holds or not. A lease that does not exist, belongs to another worker or has
+// another fencing token is ErrLeaseLost: after a restore of the database its
+// number may stand for another job.
+func (s *Store) Lease(ctx context.Context, workerID int64, ref LeaseRef) (LeaseInfo, error) {
 	ctx, cancel := s.bound(ctx)
 	defer cancel()
 	var info LeaseInfo
@@ -791,7 +775,7 @@ func (s *Store) Lease(ctx context.Context, workerID, leaseID int64) (LeaseInfo, 
 	err := s.pool.QueryRow(ctx, `
 		SELECT l.job_id, l.item_repo, l.item_number, l.item_kind, j.args
 		FROM leases l JOIN river_job j ON j.id = l.job_id
-		WHERE l.id = $1 AND l.worker_id = $2`, leaseID, workerID).
+		WHERE l.id = $1 AND l.worker_id = $2 AND l.fencing_token = $3`, ref.LeaseID, workerID, ref.FencingToken).
 		Scan(&info.JobID, &info.Item.Repo, &info.Item.Number, &info.Item.Kind, &rawArgs)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return LeaseInfo{}, ErrLeaseLost

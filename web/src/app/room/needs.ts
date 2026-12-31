@@ -1,4 +1,5 @@
 import type {
+  ReadRelease,
   ReadState,
   ReadTask,
   ReadWaitingJob,
@@ -6,7 +7,9 @@ import type {
 } from "../data/read";
 import { asksForPerson } from "../tasks/tasks";
 import { dollars, fullDay, number } from "./format";
+import { githubAction, type RowAction } from "./handover-action";
 import { handover } from "./reason";
+import { releaseLine } from "./release-line";
 import { unreadableKey, unreadableWords } from "./unreadable";
 import { itemRow, needsPerson, poimenLink, type Row, silent } from "./view";
 
@@ -21,8 +24,12 @@ interface Kind {
   /** Names the kind in each of its rows. */
   tag: string;
   /** What waits of this kind. A row of the instance has the repository "". */
-  rows(source: Source): Omit<Row, "tag">[];
+  rows(source: Source): KindRow[];
 }
+
+/** No kind is without a button: that of a handover follows from its item (rows.ts). */
+type KindRow = Omit<Row, "tag"> &
+  ({ action: RowAction } | { handedOver: NonNullable<Row["handedOver"]> });
 
 /** A job no worker can take, whether it is silent or not, whatever brings it back. */
 const takenByNone = ["paused", "daily_cost_limit", "no_worker"];
@@ -55,6 +62,44 @@ export const workerPage = (w: ReadWorker) => [
   w.name,
   "schedule",
 ];
+
+/** A row that leaves the app: the row and its button lead to the same place. */
+const toGitHub = (label: string, of: string, href: string) => ({
+  href,
+  action: githubAction(label, of, href),
+});
+
+/** A row with a page in the app. */
+const toPage = (label: string, of: string, route: string[]) => ({
+  route,
+  action: { kind: "entry" as const, label, name: `${label}: ${of}`, route },
+});
+
+/**
+ * Where a release is brought on: its pull request, merging which approves it,
+ * or the fault issues it waits for; else its run or its candidate says most.
+ */
+function releasePlace(r: ReadRelease) {
+  const repo = `https://github.com/${r.repo}`;
+  if (r.pull) {
+    // Whole texts, so that the test of the manual finds them.
+    const label =
+      r.step === "approval"
+        ? `Review pull request #${r.pull}`
+        : `Open pull request #${r.pull}`;
+    return toGitHub(label, r.repo, `${repo}/pull/${r.pull}`);
+  }
+  if (r.step === "fixing") {
+    return toGitHub("Open the fault issues", r.repo, `${repo}/issues`);
+  }
+  if (r.run_url) {
+    return toGitHub("Open the run", r.repo, r.run_url);
+  }
+  if (r.candidate?.url) {
+    return toGitHub("Open the candidate", r.repo, r.candidate.url);
+  }
+  return toGitHub("Open the repository", r.repo, repo);
+}
 
 /** The page of the tasks, opened at one of them. */
 export const taskPage = (t: ReadTask) => [
@@ -109,18 +154,9 @@ const kinds: Kind[] = [
             `release ${r.repo}#${r.number}`,
             r.repo,
             r.candidate?.version ? `Release ${r.candidate.version}` : "Release",
-            r.waiting || "Waits for a person.",
+            releaseLine(r),
           ),
-          // Merging the release pull request approves it; a release in fixing
-          // waits for its fault issues. Else its run or its candidate says most.
-          href:
-            r.step === "approval"
-              ? `https://github.com/${r.repo}/pulls`
-              : r.step === "fixing"
-                ? `https://github.com/${r.repo}/issues`
-                : r.run_url ||
-                  r.candidate?.url ||
-                  `https://github.com/${r.repo}`,
+          ...releasePlace(r),
         })),
   },
   {
@@ -134,7 +170,11 @@ const kinds: Kind[] = [
           `${r.text} No comment says so: ${r.reason}.`,
         ),
         since: r.since,
-        href: `https://github.com/${r.repo}/pull/${r.pull}`,
+        ...toGitHub(
+          `Open pull request #${r.pull}`,
+          r.repo,
+          `https://github.com/${r.repo}/pull/${r.pull}`,
+        ),
       })),
   },
   {
@@ -148,7 +188,11 @@ const kinds: Kind[] = [
           `Its checks failed at ${b.commit.slice(0, 7)}.`,
         ),
         since: b.since,
-        href: b.url || `https://github.com/${b.repo}/commit/${b.commit}`,
+        ...toGitHub(
+          "Open the failed checks",
+          b.repo,
+          b.url || `https://github.com/${b.repo}/commit/${b.commit}`,
+        ),
       })),
   },
   {
@@ -167,10 +211,9 @@ const kinds: Kind[] = [
             `${why} ${todo}`,
           ),
           since: e.since,
-          href:
-            e.code === "base_branch_missing"
-              ? `https://github.com/${e.repo}/branches`
-              : `https://github.com/${e.repo}`,
+          ...(e.code === "base_branch_missing"
+            ? toGitHub("Open the branches", e.repo, `https://github.com/${e.repo}/branches`)
+            : toGitHub("Open the repository", e.repo, `https://github.com/${e.repo}`)),
         };
       }),
   },
@@ -187,7 +230,7 @@ const kinds: Kind[] = [
             `Task ${t.number}: ${t.kind}`,
             t.reason || "No reason was recorded.",
           ),
-          route: taskPage(t),
+          ...toPage("Open the task", `${t.repo} task ${t.number}`, taskPage(t)),
         })),
   },
   {
@@ -211,7 +254,7 @@ const kinds: Kind[] = [
             `${w.last_seen ? "No heartbeat" : "Never seen"}, while ${what} that it could take.`,
           ),
           since: w.last_seen,
-          route: workerPage(w),
+          ...toPage("Open the worker", workerName(w), workerPage(w)),
         };
       });
     },
@@ -231,7 +274,7 @@ const kinds: Kind[] = [
             "The cost limit of the day is reached",
             `At least ${dollars(limit.spent_usd)} of ${dollars(limit.limit_usd)} on ${fullDay(limit.day)} (${limit.time_zone}). No new session starts.`,
           ),
-          route: ["/settings", "cost-limit"],
+          ...toPage("Open the cost limit", "settings", ["/settings", "cost-limit"]),
         },
       ];
     },
@@ -250,7 +293,7 @@ const kinds: Kind[] = [
               .refused_settings!.map((s) => `\`${s.key}\`: ${s.reason}`)
               .join("; "),
           ),
-          route: workerPage(w),
+          ...toPage("Open the settings", workerName(w), workerPage(w)),
         })),
   },
 ];

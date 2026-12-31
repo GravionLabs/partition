@@ -18,7 +18,7 @@ import { PriorityChoice } from '../item/priority';
 import { RepoName } from './repo-name';
 import { Ago } from './ago';
 import { runningTag } from './board-view';
-import { handoverAction } from './handover-action';
+import { handoverAction, type HandoverAction, type RowAction } from './handover-action';
 import { PriorityMark } from './priority-mark';
 import { More, Prose } from './reason';
 import { columnStyles } from './rows-columns';
@@ -251,7 +251,7 @@ import type { Row } from './view';
                   [blockers]="row.blockers!"
                 />
               }
-              @let step = row.handedOver ? action(row.handedOver) : undefined;
+              @let step = stepOf(row);
               @let back = row.handedOver && mayGiveBack(row.handedOver, me);
               <!-- The button that solves the row stands in its line; what else it offers, below. -->
               @if (step?.kind === 'link') {
@@ -297,22 +297,8 @@ import type { Row } from './view';
                   <ng-container [ngTemplateOutlet]="giveBackButton" [ngTemplateOutletContext]="{ row, step }" />
                 </div>
               }
-              @if (row.failedTask && mayDismiss(row.failedTask, me)) {
-                <div class="dismiss solve" [attr.data-key]="row.key + ' dismiss'">
-                  <button
-                    hx-button
-                    severity="secondary"
-                    size="small"
-                    type="button"
-                    [attr.aria-label]="'Dismiss task ' + row.failedTask.number + ' of ' + row.repo"
-                    [loading]="dismissing() === row.key"
-                    (click)="dismiss.emit(row.failedTask)"
-                  >
-                    Dismiss
-                  </button>
-                </div>
-              }
-              @if (row.detail || row.handedOver || row.poimen) {
+              @let dismissable = row.failedTask && mayDismiss(row.failedTask, me);
+              @if (row.detail || row.handedOver || row.poimen || dismissable) {
                 <div class="extras">
                   @if (row.detail) {
                     <app-more
@@ -340,6 +326,21 @@ import type { Row } from './view';
                   @if (back && step && step.kind !== 'give_back') {
                     <div class="give-back" [attr.data-key]="row.key + ' give-back'">
                       <ng-container [ngTemplateOutlet]="giveBackButton" [ngTemplateOutletContext]="{ row, step }" />
+                    </div>
+                  }
+                  @if (dismissable) {
+                    <div class="dismiss" [attr.data-key]="row.key + ' dismiss'">
+                      <button
+                        hx-button
+                        severity="secondary"
+                        size="small"
+                        type="button"
+                        [attr.aria-label]="'Dismiss task ' + row.failedTask!.number + ' of ' + row.repo"
+                        [loading]="dismissing() === row.key"
+                        (click)="dismiss.emit(row.failedTask!)"
+                      >
+                        Dismiss
+                      </button>
                     </div>
                   }
                 </div>
@@ -386,8 +387,20 @@ export class Rows {
 
   protected readonly running = runningTag;
 
-  /** The step that solves the handover of a row, from the table the page of the item reads. */
-  protected action(item: ReadItem) {
-    return handoverAction(item, this.me);
+  /**
+   * The button of a row: of a handover the step that solves it, from the table the page of the
+   * item reads. Without a step and without Give back it opens the item, so no row is without one.
+   */
+  protected stepOf(row: Row): HandoverAction | RowAction | undefined {
+    const item = row.handedOver;
+    if (!item) {
+      return row.action;
+    }
+    const step = handoverAction(item, this.me);
+    if (step || mayGiveBack(item, this.me) || !row.route) {
+      return step;
+    }
+    const name = `Open the item: ${row.repo} #${row.number}`;
+    return { kind: 'entry', label: 'Open the item', name, route: row.route };
   }
 }

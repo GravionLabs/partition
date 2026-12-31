@@ -254,7 +254,7 @@ describe('Notifications', () => {
         ],
       },
       'Release: Release',
-      'acme/shop · your approval',
+      'acme/shop · Waits for your approval.',
     ],
     [
       'Failed task',

@@ -48,8 +48,8 @@ var axeOffForced = append(slices.Clip(axeOff), browsertest.Exception{
 	Rule: "color-contrast", Selector: "app-flow-diagram .step hx-badge",
 	Reason: "the passes of a step are painted white",
 }, browsertest.Exception{
-	Rule: "color-contrast", Selector: "app-item-actions a.hx-button:not(.hx-button-secondary)",
-	Reason: "the primary link of the header of an item, there before the diagram, is painted in the color of a link",
+	Rule: "color-contrast", Selector: "app-item a.hx-button:not(.hx-button-secondary)",
+	Reason: "the primary link of an item, there before the diagram, is painted in the color of a link",
 })
 
 // demoPage is one address of the app; ready says when it shows its data, and
@@ -79,10 +79,14 @@ const promptVersionsReady = promptReady + ` && (document.querySelector('app-prom
 	(document.querySelector('app-prompts [role="tab"][aria-selected="false"]:last-of-type')?.click(),
 	document.querySelector('app-prompt-versions details:not([open]) summary')?.click(), false))`
 
+const roomReady = `document.querySelectorAll('app-rows a:not(.poimen)').length > 0 && document.querySelector('app-today dl') !== null
+	&& document.querySelector('app-activity-grid .frame:not(.reading)') !== null`
+
 // demoPages are every route of the app, and the views of one that a person
 // opens by its address.
 var demoPages = []demoPage{
-	{"", "/", `document.querySelectorAll('app-rows a:not(.poimen)').length > 0 && document.querySelector('app-today dl') !== null`, false},
+	{"", "/", roomReady, false},
+	{"activity", "/activity", `document.querySelectorAll('app-activity-page [role="gridcell"]').length > 0`, false},
 	{"first-steps", "/first-steps", `document.querySelectorAll('app-checklist li').length === 6 && document.querySelector('app-checklist [data-mark="reading"]') === null`, false},
 	{"board", "/board", `document.querySelectorAll('app-board a').length > 0`, false},
 	{"board", "/board?group=repo", `document.querySelectorAll('app-board a').length > 0`, false},
@@ -136,10 +140,11 @@ var demoPages = []demoPage{
 	{"settingsPages", "/settings/flows", `document.querySelector('app-limits-page form hx-input-number') !== null`, false},
 	{"settingsPages", "/settings/tasks", `document.querySelector('app-limits-page form hx-input-number') !== null`, false},
 	{"items/:owner/:name/:number", "/items/acme/field-service-mobile-app/44", itemReady + ` && document.querySelector('app-item .needs') !== null`, false},
-	{"items/:owner/:name/:number", "/items/acme/shop/103", itemReady, false},
-	// The diagram is behind a tab, which is opened as soon as it is there.
-	{"items/:owner/:name/:number", "/items/acme/field-service-mobile-app/44", itemReady + ` && (document.querySelector('app-item hx-flow [data-node-id="handover"]') !== null ||
-		(document.querySelector('app-item [role="tab"][aria-selected="false"]')?.click(), false))`, true},
+	// The tab Timeline, which only a wide page has.
+	{"items/:owner/:name/:number", "/items/acme/shop/103", itemReady + ` && (document.querySelector('app-item [role="tab"][aria-selected="true"]')?.textContent.trim() !== 'Flow' ||
+		(document.querySelector('app-item [role="tab"][aria-selected="false"]')?.click(), false))`, false},
+	// The page opens with the diagram.
+	{"items/:owner/:name/:number", "/items/acme/field-service-mobile-app/44", itemReady + ` && document.querySelector('app-item hx-flow [data-node-id="handover"]') !== null`, true},
 }
 
 // demoPeriod is the address of the items of a period that covers the demo: the
@@ -334,6 +339,31 @@ func TestEveryPagePassesTheAccessibilityCheck(t *testing.T) {
 			}
 		}
 	}
+}
+
+// In a narrow window the activity by repository has one line of the last 12
+// hours per repository, nothing scrolls sideways and a column is chosen with
+// the keyboard.
+func TestTheActivityByRepositoryInANarrowWindow(t *testing.T) {
+	t.Parallel()
+	b := newDemoBrowser(t)
+	b.media("light", "reduce")
+	b.viewport(400)
+	b.open(demoPage{"activity", "/activity", `document.querySelectorAll('app-activity-page [role="gridcell"]').length > 0`, false}, "light")
+	b.Expect("one line of 12 hours per repository", `(() => {
+		const rows = [...document.querySelectorAll('app-activity-page [role="row"]')];
+		const names = new Set(rows.map((r) => r.querySelector('[role="rowheader"]').getAttribute('aria-label')));
+		return names.size === rows.length
+			&& rows.every((r) => r.querySelectorAll('[role="gridcell"]').length === 48);
+	})()`)
+	b.Expect("no sideways scrolling at 400 px", `(() => {
+		const main = document.querySelector('.layout-main');
+		return document.documentElement.scrollWidth <= 400 && main.scrollWidth <= main.clientWidth;
+	})()`)
+	b.Eval(`document.querySelector('app-activity-page [role="gridcell"][tabindex="0"]').focus()`)
+	b.Press("ArrowLeft", 37)
+	b.Press("Enter", 13)
+	b.Until("what happened in the column", `document.querySelector('app-activity-page h3') !== null`, 5*time.Second)
 }
 
 // Pause stands in the top bar of every page, left of the theme button, takes no
@@ -799,7 +829,11 @@ const keyboard = `(() => {
 		},
 		result() {
 			// What is in an item of a tree is reached with its item.
-			const missed = wanted.filter((n) => !reached.has(n) &&
+			// The time grid is reached by one column, from which the arrows move:
+			// TestTheControlRoomInABrowser moves in it.
+			const inGrid = (n) => n.matches('app-activity-lines [role=gridcell]') &&
+				[...reached].some((r) => n.closest('[role=grid]').contains(r));
+			const missed = wanted.filter((n) => !reached.has(n) && !inGrid(n) &&
 				!reached.has(n.closest('[role=treeitem]')));
 			return JSON.stringify({ controls: wanted.length, missed: missed.map(name), invisible });
 		},
@@ -961,7 +995,7 @@ func TestTheSignOfRunningStandsStillWithReducedMotion(t *testing.T) {
 
 // The graphs of a flow have no finding in forced colors either, in which the
 // browser paints with the colors of the person, light or dark: the pages of a
-// flow, and the tab Flow of an item, which no address opens.
+// flow, and the tab Flow of an item.
 func TestTheFlowGraphsPassTheAccessibilityCheckInForcedColors(t *testing.T) {
 	t.Parallel()
 	axe := browsertest.Axe(t, "../../web")

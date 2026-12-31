@@ -25,7 +25,7 @@ func (r *Reactor) giveToReleaser(ctx context.Context, tx store.Tx, f flow.Flow, 
 	}
 	owner := policy.User
 	if accepted.User != "" {
-		user, why, err := r.store.ReleaserTx(ctx, tx, item.Ref.Repo, accepted.User, store.ReleasedByUser)
+		user, why, err := r.store.ReleaserTx(ctx, tx, item.Ref.Repo, accepted.User, store.ReleasedByUser, ev.Position)
 		switch {
 		case err != nil:
 			return err

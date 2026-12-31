@@ -18,6 +18,8 @@ import { GiveBack } from "../item/give-back";
 import { DismissTask } from "../tasks/dismiss";
 import { DayCost } from "./day-cost";
 import { number } from "./format";
+import { ActivityGrid } from "./activity-grid";
+import { injectActivity } from "./activity-view";
 import { Ago } from "./ago";
 import { blockedList } from "./blocked";
 import { injectFolds } from "./folds";
@@ -32,12 +34,13 @@ import { idleRows, room } from "./view";
 import { Workers } from "./workers";
 
 /**
- * The start page: what needs a person (needs.ts), what runs, what is next, what is blocked, the workers, the cost and
+ * The start page: yesterday and today (activity-grid.ts), what needs a person (needs.ts), what runs, what is next, what is blocked, the workers, the cost and
  * today. Without an item it is the checklist of the first steps below what needs a person.
  */
 @Component({
   selector: "app-control-room",
   imports: [
+    ActivityGrid,
     Ago,
     Checklist,
     DayCost,
@@ -226,6 +229,12 @@ import { Workers } from "./workers";
       <app-checklist />
     } @else if (store.state(); as state) {
       @if (lists(); as lists) {
+        <app-activity-grid
+          [activity]="activity.value()"
+          [failed]="activity.failed()"
+          [now]="now()"
+          [repo]="filter.repo()"
+        />
         <div class="columns">
           <div class="lists" appKeepFocus>
             <ng-container [ngTemplateOutlet]="idling" />
@@ -334,6 +343,8 @@ export class ControlRoom {
   protected readonly filter = injectRepoFilter();
   protected readonly now = injectNow();
   protected readonly folds = injectFolds();
+  /** Yesterday and today for the time grid, read as the figures of today are. */
+  protected readonly activity = injectActivity();
   /** No item yet, in any repository: the steps to the first one are shown. */
   protected readonly checklist = computed(() => this.store.state()?.items.length === 0);
   protected readonly needs = computed(() => {

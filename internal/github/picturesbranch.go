@@ -23,7 +23,7 @@ var pictureFiles = []string{".png", ".jpg", ".jpeg", ".gif", ".webp"}
 // branch the base lacks, or it adds or changes a picture whose content is a
 // file of it. A repository without the branch costs one request. More files
 // than GitHub lists are not looked at: such a pull request is left to a person
-// by NeedsPerson.
+// by WorkflowFiles.
 func (c *Client) CarriesPictures(ctx context.Context, repo string, number int, facts events.PullState) (string, error) {
 	tip, err := c.refHead(ctx, repo, flow.PicturesBranch)
 	if errors.Is(err, ErrNotFound) {

@@ -17,7 +17,7 @@ type releaserUsers struct {
 	fail       error
 }
 
-func (r releaserUsers) Releaser(_ context.Context, _, by, kind string) (string, string, error) {
+func (r releaserUsers) Releaser(_ context.Context, _, by, kind string, _ int64) (string, string, error) {
 	if r.fail != nil {
 		return "", "", r.fail
 	}
@@ -124,6 +124,34 @@ func TestAnAcceptanceNamesTheUserOfTheReleaser(t *testing.T) {
 			got := items[0]
 			equal(t, []string{got.ReleasedBy, got.ReleasedByKind, got.User, got.UserReason}, c.by, c.kind, c.user, c.why)
 		})
+	}
+}
+
+// renamedUsers answers as the store does once bert is called berta, for what was
+// written up to the position until.
+type renamedUsers struct{ until int64 }
+
+func (r renamedUsers) Releaser(_ context.Context, _, by, _ string, at int64) (string, string, error) {
+	if by == "bert" && at == r.until {
+		return "berta", "", nil
+	}
+	return "", store.WhyNoLinkedUser, nil
+}
+
+func TestAReleaseFromBeforeARenameNamesTheUserOfNow(t *testing.T) {
+	f := newFake(t)
+	f.ready(body7)
+	f.set("/issues/7/comments?per_page=100", []m{appMarkJSON(body7, 1, "")})
+	s, log := newSource(t, f)
+	key := events.ReleaseKey(repo, 7, bodyHash(body7))
+	at := appendRelease(t, log, key, events.IssueReleased, events.Release{
+		Repo: repo, Issue: 7, BodySHA256: bodyHash(body7), By: "bert", ByKind: events.ByUser,
+	})
+	s.UseReleasers(renamedUsers{until: at})
+	observe7(t, s)
+	items := acceptedItems(t, log)
+	if len(items) != 1 || items[0].User != "berta" || items[0].ReleasedBy != "berta" {
+		t.Errorf("acceptances %+v", items)
 	}
 }
 

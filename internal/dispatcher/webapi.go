@@ -95,6 +95,11 @@ func (s *Server) webHandler(opts *WebOptions) http.Handler {
 				s.writeTrends(w, r, reader)
 			}
 		})
+		mux.HandleFunc("GET "+protocol.PathActivity, func(w http.ResponseWriter, r *http.Request) {
+			if reader, _, ok := s.person(w, r, opts.Verifier); ok {
+				s.writeActivity(w, r, reader)
+			}
+		})
 		mux.HandleFunc("GET "+protocol.PathFlows, func(w http.ResponseWriter, r *http.Request) {
 			if reader, _, ok := s.person(w, r, opts.Verifier); ok {
 				s.writeFlows(w, r, reader)
@@ -142,12 +147,7 @@ func (s *Server) webHandler(opts *WebOptions) http.Handler {
 
 	bounded := http.TimeoutHandler(mux, s.timeout, `{"error":"request timeout"}`)
 	return s.logged(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		// Set for every answer; the app sets it again with the nonce of its
-		// page.
-		h := w.Header()
-		h.Set("Content-Security-Policy", web.Policy("none", connect...))
-		h.Set("X-Content-Type-Options", "nosniff")
-		h.Set("Referrer-Policy", "no-referrer")
+		setWebHeaders(w.Header(), connect)
 		// As on the worker listener, the stream goes around the timeout.
 		if opts != nil && r.Method == http.MethodGet && r.URL.Path == protocol.PathStream {
 			s.personEvents(w, r, opts.Verifier)
@@ -155,6 +155,14 @@ func (s *Server) webHandler(opts *WebOptions) http.Handler {
 		}
 		bounded.ServeHTTP(w, r)
 	}))
+}
+
+// setWebHeaders sets what every answer of the web listener carries; the app
+// sets the policy again with the nonce of its page.
+func setWebHeaders(h http.Header, connect []string) {
+	h.Set("Content-Security-Policy", web.Policy("none", connect...))
+	h.Set("X-Content-Type-Options", "nosniff")
+	h.Set("Referrer-Policy", "no-referrer")
 }
 
 // me answers who the access token of the Authorization header signs in: the

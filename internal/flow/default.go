@@ -376,8 +376,7 @@ type defaultState struct {
 	// found, until a review approves. Only a policy that narrows the review after
 	// a fix sets it.
 	SentBack *sentBack `json:"sent_back,omitempty"`
-	// Touches are the paths of the Touches: line of the accepted text.
-	Touches []string `json:"touches,omitempty"`
+	acceptedTouches
 	// Tier is that of the Tier: line of the accepted text; empty for an item
 	// accepted before the event carried it.
 	Tier string `json:"tier,omitempty"`
@@ -405,8 +404,8 @@ type openedPull struct {
 type (
 	acceptedPayload struct {
 		RequiredTags []string `json:"required_tags"`
-		Paths        []string `json:"paths"`
 		Tier         string   `json:"tier"`
+		touchesPayload
 	}
 	pullPayload struct {
 		Pull       int    `json:"pull"`
@@ -1014,7 +1013,7 @@ func (d *decider) requestMerge() Decision {
 	d.st.Claim, d.st.Read = 0, 0 // the read before the merge looks for a conflict itself
 	return d.to(StepMerge, nil, Action{
 		Kind: ActionMerge, Pull: d.st.Pull, Head: d.st.Approved, Gates: slices.Clone(mergeGates), Method: method,
-		Protected: &ProtectedMerge{Touches: d.st.Touches}, Train: d.policy.train(),
+		Protected: &ProtectedMerge{Touches: d.st.Touches, Released: d.st.Released}, Train: d.policy.train(),
 	})
 }
 

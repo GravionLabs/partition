@@ -38,6 +38,10 @@ func (s Shown) SkipLabels(labels config.Labels) []string {
 	return slices.DeleteFunc(all, func(l string) bool { return !s.hasLabel(l) })
 }
 
+// Touches returns the paths of the Touches: lines of the issue, as its
+// acceptance records them.
+func (s Shown) Touches() []string { return parseTouches(s.Body) }
+
 // Marked says what SetReady wrote.
 type Marked struct {
 	// Comment is "added", "edited", or empty when a mark holds already.

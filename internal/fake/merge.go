@@ -3,6 +3,7 @@ package fake
 import (
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/GravionLabs/partition/internal/events"
@@ -12,8 +13,22 @@ import (
 // Merge merges a pull request when head is its head, records the call and
 // appends pull_request.merged.
 func (h *CodeHost) Merge(ctx context.Context, repo string, number int, head, method string) (string, error) {
+	return h.merge(ctx, Merge{Repo: repo, Pull: number, Head: head, Method: method})
+}
+
+// MergeWorkflows is Merge, recorded as one with the right to write workflow
+// files. Without that right it fails.
+func (h *CodeHost) MergeWorkflows(ctx context.Context, repo string, number int, head, method string) (string, error) {
+	if why, _ := h.MayMergeWorkflows(ctx, repo); why != "" {
+		return "", errors.New(why)
+	}
+	return h.merge(ctx, Merge{Repo: repo, Pull: number, Head: head, Method: method, Workflows: true})
+}
+
+func (h *CodeHost) merge(ctx context.Context, m Merge) (string, error) {
+	repo, number, head := m.Repo, m.Pull, m.Head
 	h.mu.Lock()
-	h.merges = append(h.merges, Merge{Repo: repo, Pull: number, Head: head, Method: method})
+	h.merges = append(h.merges, m)
 	p, ok := h.pulls[pullKey(repo, number)]
 	switch {
 	case !ok:

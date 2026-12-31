@@ -64,9 +64,33 @@ Names: command line none; protocol none, the events are `item.claimed`, `item.cl
 
 _Avoid_: lock, lease, taking a job (which is a lease)
 
+### Activity
+
+The activity is the merges of a period with their time, and its spans ([read.md](docs/read.md#activity-of-a-period)).
+
+Names: command line none; protocol `GET /v1/activity`, `merges` and `spans`; labels none; web app none, the [time grid](#time-grid) and the page **Activity by repository** show it.
+
+_Avoid_: history
+
+### Span
+
+A span is a time of trouble with a start and an end: a red base, a handover, a release that waits for a person or an idle time.
+
+Names: command line none; protocol `spans` with the kinds `base_red`, `handover`, `release_waiting` and `idle`; labels none; web app none.
+
+_Avoid_: incident, outage
+
+### Time grid
+
+The time grid is the picture of yesterday and today at the top of the control room, which shows the [activity](#activity) in columns of 15 minutes ([web-app-control-room.md](docs/web-app-control-room.md#the-time-grid)), the same columns that the page [Activity by repository](docs/web-app-control-room.md#activity-by-repository) shows per repository.
+
+Names: command line none; protocol none; labels none; web app **Time grid**.
+
+_Avoid_: timeline (which is the events of an item), heat map
+
 ### Fencing token
 
-A fencing token is the growing number of a lease, by which the dispatcher refuses a worker whose lease no longer holds.
+A fencing token is the random number of a lease, by which the dispatcher refuses a worker whose lease no longer holds.
 
 Names: command line none; protocol `fencing_token`; labels none; web app none.
 

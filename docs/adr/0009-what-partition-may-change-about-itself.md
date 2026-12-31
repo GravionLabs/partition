@@ -150,6 +150,13 @@ The rule of ADR 0003 stays beside it: an issue that changes what is merged witho
 
 **Note of 2026-12-28** (#1163, [ADR 0019](0019-a-new-product-starts-from-a-template.md)): the template is removed, so `templates/` is no longer in the table or among the paths never merged.
 
+**Amendment of 2026-12-30** (#1279), decided by the owner on 2026-12-29. From 2026-12-28 09:30 to 2026-12-29 03:40 UTC, 26 of 39 handovers were for workflow files; all 47 such pull requests since 2026-12-27 were merged by a person, in the median 15 minutes later.
+
+- **In other repositories** the dispatcher merges a change of files below `.github/workflows/` when a person released it with the issue: the `Touches:` line of the accepted text names each of them, or that folder, and a person released the text. A wider name does not count, and a renamed file needs both names. The review and the checks of the approved head stay as they are.
+- **Nothing changes in this repository:** its workflow files are its gate and its releases, so they stay on the list of what is never merged. An issue the dispatcher released by itself never releases a workflow file.
+- **The app gets the permission Workflows: write.** The dispatcher asks for a token with it only for such a merge and for the branch of a merge train with such a pull request.
+- **The risk:** a workflow runs with the secrets of its repository. A wrong or harmful change the review lets through is merged without a person who read it, and until the preconditions below hold, a session that uses the owner's login could set the ready mark itself. The way back is to take the permission from the app; then each such pull request is handed over again.
+
 **Preconditions for sessions.** The path rule binds what the dispatcher does. Before step 2:
 
 - workers use a login that is not the owner's; a ruleset lets only the app and the owner update the base and `main`, and that login cannot change the ruleset,

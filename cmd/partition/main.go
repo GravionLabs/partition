@@ -134,6 +134,9 @@ Commands:
                                  switch a user off: no new job, nothing read
                                  or changed as them; running sessions go on
   user enable <user> --by <user> switch a user on again
+  user rename <old> <new> --by <user>
+                                 give a user another name; what is theirs stays
+                                 theirs
   token create <user> <worker>   print a new token of a worker once
   token revoke <user> <worker>   stop the token of a worker
   token create-read <user> [--all]

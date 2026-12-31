@@ -214,9 +214,19 @@ func (c *credential) config() [][2]string {
 		entries = append(entries,
 			[2]string{"credential." + url + ".helper", ""},
 			[2]string{"credential." + url + ".helper", c.helper()},
-			[2]string{"http." + url + ".extraHeader", ""})
+			[2]string{"http." + url + ".extraHeader", ""},
+			// The first request has the token already. The curl of macOS would
+			// send the password of ~/.netrc with one that has only the user.
+			[2]string{"http." + url + ".proactiveAuth", "basic"})
 	}
-	return entries
+	// A URL over http that no rewrite matched, as of an unusual spelling of the
+	// host, ends before its first request: neither the token nor a password of
+	// ~/.netrc goes out in the clear.
+	plain := "http://" + c.host
+	return append(entries,
+		[2]string{"credential." + plain + ".helper", ""},
+		[2]string{"credential." + plain + ".helper", "!echo quit=1; :"},
+		[2]string{"http." + plain + ".proactiveAuth", "basic"})
 }
 
 // loginNames are the variables through which git and gh find a login of the

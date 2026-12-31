@@ -90,7 +90,7 @@ func TestATrainIsBuiltBesideItsBranchAndLeavesOutAConflict(t *testing.T) {
 		"POST /repos/o/r/merges {\"base": reply(http.StatusCreated, `{"sha":"`+merged+`","commit":{"tree":{"sha":"`+tree+`"}}}`),
 		"POST /repos/o/r/merges {\"base\":\"partition/train-build/main/1\",\"commit_message\":\"Merge " + b: reply(http.StatusConflict, `{}`),
 	})
-	built, err := c.BuildTrain(context.Background(), "o/r", "partition/train/main/1", base, []string{a, b}, nil)
+	built, err := c.BuildTrain(context.Background(), "o/r", "partition/train/main/1", base, []string{a, b}, nil, false)
 	if err != nil || built.Commit != merged || built.Tree != tree || !slices.Equal(built.Conflicts, []int{1}) {
 		t.Fatalf("%+v %v", built, err)
 	}
@@ -119,7 +119,7 @@ func TestAHeadThatConflictsIsLeftOut(t *testing.T) {
 		"POST /repos/o/r/git/refs":    reply(http.StatusCreated, `{}`),
 		"POST /repos/o/r/merges":      reply(http.StatusConflict, `{"message":"Merge conflict"}`),
 	})
-	built, err := c.BuildTrain(context.Background(), "o/r", "partition/train/main/1", base, []string{a}, nil)
+	built, err := c.BuildTrain(context.Background(), "o/r", "partition/train/main/1", base, []string{a}, nil, false)
 	if err != nil || built.Commit != "" || !slices.Equal(built.Conflicts, []int{0}) {
 		t.Fatalf("%+v %v", built, err)
 	}
@@ -148,7 +148,7 @@ func TestABuildWithAKnownTreeGetsNoBranch(t *testing.T) {
 			"POST /repos/o/r/merges":             c.merge,
 			"GET /repos/o/r/git/commits/" + base: reply(http.StatusOK, `{"tree":{"sha":"`+tree+`"}}`),
 		})
-		built, err := client.BuildTrain(context.Background(), "o/r", "partition/train/main/1", base, []string{a}, c.known)
+		built, err := client.BuildTrain(context.Background(), "o/r", "partition/train/main/1", base, []string{a}, c.known, false)
 		if err != nil || built.Commit != c.commit || built.Tree != tree {
 			t.Errorf("%s: %+v, %v", name, built, err)
 		}
@@ -185,7 +185,7 @@ func TestTheBuildBranchIsDeletedOnEveryWayOut(t *testing.T) {
 	} {
 		answers["DELETE /repos/o/r/git/refs/"] = reply(http.StatusNoContent, "")
 		c, writes := trainServer(t, answers)
-		if _, err := c.BuildTrain(context.Background(), "o/r", "partition/train/main/1", base, []string{a}, nil); err == nil {
+		if _, err := c.BuildTrain(context.Background(), "o/r", "partition/train/main/1", base, []string{a}, nil, false); err == nil {
 			t.Errorf("%s: no error", name)
 		}
 		last := (*writes)[len(*writes)-1]

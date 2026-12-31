@@ -116,7 +116,12 @@ const full = () =>
     waiting_jobs: [job(3), { ...job(4, 'moon_phase'), repo: 'acme/app' }],
   });
 
-const text = () => element.querySelector('app-control-room')!.textContent!.replace(/\s+/g, ' ');
+/** What the page says besides the time grid, whose legend names a red base at any time. */
+const text = () => {
+  const page = element.querySelector('app-control-room')!.cloneNode(true) as HTMLElement;
+  page.querySelector('app-activity-grid')?.remove();
+  return page.textContent!.replace(/\s+/g, ' ');
+};
 const row = (number: number) =>
   element.querySelector<HTMLAnchorElement>(`a[data-key="acme/shop#${number}"]`)!;
 const section = (name: string) =>
@@ -141,6 +146,33 @@ describe('ControlRoom', () => {
     element.remove();
     vi.useRealTimers();
     vi.unstubAllEnvs();
+  });
+
+  it('puts the time grid of yesterday and today above Needs you, and reads it every minute', async () => {
+    await render(full());
+    const page = element.querySelector('app-control-room')!;
+    const grid = page.querySelector('app-activity-grid')!;
+    expect(grid.compareDocumentPosition(page.querySelector('.needs')!)).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+    const reads = () => dispatcher.requests.filter((r) => r.url.pathname === '/v1/activity');
+    const first = reads()[0].url;
+    expect([first.searchParams.get('since'), first.searchParams.get('until')]).toEqual([
+      day(Date.now() - 24 * 3_600_000).since,
+      day(Date.now()).until,
+    ]);
+    const before = reads().length;
+    await settle(readEvery);
+    expect(reads().length).toBe(before + 1);
+  });
+
+  it('keeps the page usable when the time grid cannot be read', async () => {
+    dispatcher.activity.first.push(new Error('no connection'));
+    await render(full());
+    expect(element.querySelector('app-activity-grid')!.textContent).toContain(
+      'The time grid could not be read.',
+    );
+    expect(row(1)).not.toBeNull();
   });
 
   it('shows a reason in plain words, with code between backticks and HTML as text', async () => {
@@ -218,7 +250,7 @@ describe('ControlRoom', () => {
     );
 
     const rows = element.querySelectorAll(
-      'section[aria-labelledby="needs"] a[data-key]:not(.poimen)',
+      'section[aria-labelledby="needs"] li > a[data-key]:not(.poimen)',
     );
     expect([...rows].map((a) => a.getAttribute('data-key'))).toEqual(['acme/shop#2', 'acme/shop#1']);
     const age = row(2).querySelector('app-ago time')!;
@@ -310,7 +342,7 @@ describe('ControlRoom', () => {
     const headings = [...element.querySelectorAll('app-control-room h2')].map((h) =>
       h.textContent!.replace(/\s+/g, ' ').trim(),
     );
-    expect(headings).toEqual(['Needs you 1 1 handover', 'Running 1', 'Next 2', 'Blocked 0', 'Workers 2', 'Today']);
+    expect(headings).toEqual(['Time grid', 'Needs you 1 1 handover', 'Running 1', 'Next 2', 'Blocked 0', 'Workers 2', 'Today']);
     expect(section('needs')).toContain('<b>Checks</b> red');
     expect(section('running')).toContain('Review');
     expect(section('running')).toContain('on mac');
@@ -867,7 +899,7 @@ describe('ControlRoom', () => {
       ]),
     ).toEqual([
       ['Handover', '/items/acme/shop/1'],
-      ['Release', 'https://github.com/acme/shop/pulls'],
+      ['Release', 'https://github.com/acme/shop'],
       ['Failed task', '/tasks/acme/shop/2'],
       ['Silent worker', '/settings/workers/alice/mac/schedule'],
       ['Cost limit', '/settings/cost-limit'],
@@ -876,6 +908,60 @@ describe('ControlRoom', () => {
     expect(section('needs')).toContain('Needs you 6');
     // A row of the instance has neither a number nor a repository.
     expect(needsRows()[4].querySelector('.number')!.textContent).toBe('');
+  });
+
+  it('has a button in the row of every kind under "Needs you"', async () => {
+    const since = '2026-12-22T09:00:00Z';
+    await render(
+      state(10, {
+        ...instance(),
+        // A handover whose code has no step, which only reads.
+        items: [{ ...item(1, 'handover'), handover_code: 'state_unreadable' }],
+        releases: [
+          {
+            repo: 'acme/shop',
+            number: 1,
+            user: 'alice',
+            step: 'approval',
+            open: true,
+            items: [],
+            pull: 5,
+            needs_person: true,
+          },
+        ],
+        untold_releases: [
+          { repo: 'acme/shop', pull: 6, text: 't', code: 'forbidden', reason: 'r', since },
+        ],
+        red_bases: [{ repo: 'acme/shop', branch: 'main', commit: 'abc', since }],
+        unreadable_repos: [{ repo: 'acme/web', code: 'not_reachable', reason: 'r', since }],
+        tasks: [
+          {
+            repo: 'acme/shop',
+            number: 2,
+            kind: 'observe',
+            user: 'alice',
+            step: 'failed',
+            sessions_used: 1,
+            flow: { name: 'observe', version: 1 },
+          },
+        ],
+      }),
+    );
+
+    const found = [...element.querySelectorAll('section[aria-labelledby="needs"] li')];
+    const kinds = found.map((li) => li.querySelector('hx-tag.kind')!.textContent!.trim());
+    expect(kinds).toEqual([
+      'Handover',
+      'Release',
+      'Release pull request',
+      'Red base',
+      'Unreadable repository',
+      'Failed task',
+      'Silent worker',
+      'Cost limit',
+      'Refused setting',
+    ]);
+    expect(found.filter((li) => !li.querySelector('.solve [hx-button]'))).toEqual([]);
   });
 
   it('shows the rows of the instance also when nothing else is there', async () => {

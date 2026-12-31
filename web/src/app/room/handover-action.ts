@@ -56,10 +56,24 @@ export const handoverSteps: Record<string, HandoverStep> = {
 export const lastReview = 'last-review';
 export const lastSession = 'last-session';
 
-/** The main action of a handed-over item: a link or a dialog that exists; the app merges nothing. */
-export type HandoverAction =
+/** A button of a row that leads somewhere; `name` is what a screen reader reads. */
+export type RowAction =
   /** A link that leaves the app. */
   | { kind: 'link'; label: string; name: string; href: string }
+  /** A page of the app, with `fragment` an entry on it. */
+  | { kind: 'entry'; label: string; name: string; route: string[]; fragment?: string };
+
+/** The button of a link that leaves the app; its name begins with what it shows. */
+export const githubAction = (label: string, of: string, href: string) => ({
+  kind: 'link' as const,
+  label,
+  name: `${label}: ${of} on GitHub (opens in a new tab)`,
+  href,
+});
+
+/** The main action of a handed-over item: a link or a dialog that exists; the app merges nothing. */
+export type HandoverAction =
+  | Extract<RowAction, { kind: 'link' }>
   /** An entry of the timeline of the item. */
   | { kind: 'entry'; label: string; name: string; route: string[]; fragment: string }
   | { kind: 'give_back' }
@@ -75,17 +89,10 @@ export function handoverAction(item: ReadItem, me: Me): HandoverAction | undefin
     return undefined;
   }
   const { repo, number, pull } = item;
-  const link = (label: string, of: string, href: string): HandoverAction => ({
-    kind: 'link',
-    label,
-    // Begins with what the link shows, then says of what and that it leaves the app.
-    name: `${label}: ${of} on GitHub (opens in a new tab)`,
-    href,
-  });
-  const toIssue = () => link(`Open issue #${number}`, repo, issue(repo, number));
+  const toIssue = () => githubAction(`Open issue #${number}`, repo, issue(repo, number));
   const toPull = (label: (pull: number) => string, path = '') =>
     pull
-      ? link(label(pull), repo, `https://github.com/${repo}/pull/${pull}${path}`)
+      ? githubAction(label(pull), repo, `https://github.com/${repo}/pull/${pull}${path}`)
       : toIssue();
   const toEntry = (label: string, fragment: string): HandoverAction => ({
     kind: 'entry',
@@ -110,7 +117,7 @@ export function handoverAction(item: ReadItem, me: Me): HandoverAction | undefin
     case 'open_issue':
       return toIssue();
     case 'advisory':
-      return link(
+      return githubAction(
         'Open a security advisory',
         `${repo} #${number}`,
         `https://github.com/${repo}/security/advisories/new`,

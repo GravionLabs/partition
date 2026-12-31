@@ -386,6 +386,8 @@ type Merge struct {
 	Pull   int
 	Head   string
 	Method string
+	// Workflows says that it was called with the right to write workflow files.
+	Workflows bool
 }
 
 // CodeHost holds pull requests and appends their events. It merges like
@@ -409,8 +411,10 @@ type CodeHost struct {
 	merges     []Merge
 	reads      int
 	unknown    int
-	// failFiles, when set, fails NeedsPerson and PullFiles.
+	// failFiles, when set, fails WorkflowFiles and PullFiles.
 	failFiles error
+	// noWorkflows is why the app may not write workflow files.
+	noWorkflows string
 	// commits are those of the base a release may take, by repository;
 	// failCommits, when set, fails their read.
 	commits     map[string][]flow.ReleaseCommit
@@ -606,25 +610,11 @@ func (h *CodeHost) PullFiles(_ context.Context, repo string, number int, _ event
 	return p.files, p.gone, "", nil
 }
 
-// FailFiles makes NeedsPerson and PullFiles fail with err until it is called with nil.
+// FailFiles makes WorkflowFiles and PullFiles fail with err until it is called with nil.
 func (h *CodeHost) FailFiles(err error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	h.failFiles = err
-}
-
-// NeedsPerson returns the reason NeedPerson set.
-func (h *CodeHost) NeedsPerson(_ context.Context, repo string, number int, _ events.PullState) (string, error) {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	if h.failFiles != nil {
-		return "", h.failFiles
-	}
-	p, ok := h.pulls[pullKey(repo, number)]
-	if !ok {
-		return "", fmt.Errorf("fake: no pull request %s#%d", repo, number)
-	}
-	return p.person, nil
 }
 
 // OpenSync opens a pull request of no item, as the session of a sync does, from

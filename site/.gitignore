@@ -10,6 +10,7 @@ dist/
 /src/content/docs/running.md
 /src/content/docs/handover.md
 /src/content/docs/updating.md
+/src/content/docs/restore.md
 /src/content/docs/items.md
 /src/content/docs/queue.md
 /src/content/docs/watching.md

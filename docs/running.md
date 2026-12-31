@@ -13,7 +13,7 @@ For the short way to a first merged issue on one machine, follow the [quick star
 
 Only with `github.reader: pinax` ([configuration.md](configuration.md)), `server` also needs `pinax` 0.13.0 or newer on the `PATH` of the dispatcher; [pinax](https://github.com/GravionLabs/pinax) keeps a local read copy of GitHub issues ([releases](https://github.com/GravionLabs/pinax/releases); check with `pinax --version`). Without it the reader logs a warning and reads with REST.
 
-Install the binary once on each machine, [from a release](#install-from-a-release) or built from the repository (Go 1.26.12 or newer, which an older Go downloads; a binary built without the web app says on its start page that the app is missing):
+Install the binary once on each machine, [from a release](#install-from-a-release) or built from the repository (Go 1.27.5 or newer, which an older Go downloads; a binary built without the web app says on its start page that the app is missing):
 
 ```sh
 go build -o partition ./cmd/partition
@@ -207,6 +207,26 @@ A login belongs to at most one user, compared without case, and is stored in low
 
 It is not the [linked account](../GLOSSARY.md#linked-account) of the identity provider, which signs a person in to the web app.
 
+### Rename a user
+
+```sh
+partition user rename alice alicia --by alice
+```
+
+The tokens, grants, linked accounts, GitHub logins, settings, repositories, items and waiting jobs of the user stay theirs under the new name, at once and with the dispatcher and the workers running. A new name that a user has already, an old one that no user has and an unknown `--by` are refused, and nothing is changed. The rename is one [event](events.md#the-instance-its-users-and-workers).
+
+Events of before keep the old name, and partition still knows whom they mean. Somebody who gets the old name later, by `user create`, is another user and inherits nothing of it.
+
+What is outside the store keeps the old name until you change it. The command names these places:
+
+- **`partition.yaml`**: the `user` of a repository or a worker, only in a file that [`partition config import`](updating.md#take-the-settings-over-into-the-store) has not taken over yet.
+- **Worker configurations**: no key of `worker.yaml` names a user; the path of a token file, a unit or a script that starts a worker may.
+- **Your own scripts** with `--user`, `--by` or the `<user>` of a command.
+
+No worker has to be restarted. One that starts anew after the rename counts as [another worker](worker.md#what-a-session-leaves-behind) for the containers a crashed run of before left: it reports them and does not remove them.
+
+A version of partition from before this command does not know renames: after [the way back](updating.md#update) to it, the settings of a renamed user's workers are missing from `partition settings show` until each is changed again. They still hold.
+
 ### Take a right away
 
 ```sh
@@ -309,6 +329,7 @@ It reads and changes nothing, and lists each line with `yes`, `no` or `unknown`;
 | Advice | |
 | :-- | :-- |
 | the accept label and the labels partition writes exist | those of the switched-on features, and `partition:proposal` always, since learn tasks write it; the old name of a label counts while its [changeover](configuration.md#the-old-names-of-the-labels) has not ended |
+| the app has the permission Workflows: write | without it a person merges each pull request that changes a [workflow file](github-app.md#workflow-files), also one the issue names; no line for the repository of partition |
 | the head of the base has a check run or commit status | a pull request without any check is never merged ([gates](flow.md#gates)) |
 | the base branch is not deleted on merge | `yes` when the base is the default branch or the repository does not delete head branches on merge (`delete_branch_on_merge`), `unknown` when GitHub does not name the setting, as to an app without Contents: write |
 | the app may write commit statuses | only for partition's own repository with `merge: train`; without it the whole gate runs on each pull request before it gets on a train ([the two steps](gate.md#the-two-steps)) |

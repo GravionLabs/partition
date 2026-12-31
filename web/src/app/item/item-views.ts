@@ -13,7 +13,15 @@ import {
   signal,
   viewChild,
 } from "@angular/core";
-import { HxButton, HxSplitter, HxTab, HxTabList, HxTabs } from "@gravionlabs/helix-ui";
+import {
+  HxButton,
+  HxSkeleton,
+  HxSplitter,
+  HxTab,
+  HxTabList,
+  HxTabs,
+  HxTooltip,
+} from "@gravionlabs/helix-ui";
 import type { ReadEvent, ReadFlowVersion } from "../data/read";
 import { number } from "../room/format";
 import { FlowDiagram } from "./flow-diagram";
@@ -24,18 +32,20 @@ import { TimelineEntries } from "./timeline-entries";
 import { injectWide, roomyFrom } from "./wide";
 
 /**
- * The timeline of an item and the diagram of its flow: in two tabs, or, where there is room and the
- * person opened it, the timeline as a panel on the right of the diagram.
+ * The diagram of the flow of an item and its timeline: in two tabs, or, where there is room, the
+ * timeline as a panel on the right of the diagram, which its button folds to a strip and opens.
  */
 @Component({
   selector: "app-item-views",
   imports: [
     FlowDiagram,
     HxButton,
+    HxSkeleton,
     HxSplitter,
     HxTab,
     HxTabList,
     HxTabs,
+    HxTooltip,
     TimelineEntries,
   ],
   host: { "[class.fills]": "view() === 'flow'" },
@@ -62,6 +72,15 @@ import { injectWide, roomyFrom } from "./wide";
       h2 {
         font-size: 1.125rem;
       }
+      .reading {
+        display: grid;
+        gap: var(--h-space-3);
+        margin-top: var(--h-space-4);
+      }
+      /* Around the timeline: without the diagram beside it, it is not there for the layout. */
+      .side {
+        display: contents;
+      }
       /* The diagram, its edge and the panel of the timeline, side by side. */
       :host.fills .views.split {
         flex-direction: row;
@@ -75,22 +94,46 @@ import { injectWide, roomyFrom } from "./wide";
        * of both least widths: the two reach into its padding.
        */
       @media (width < 72rem) {
-        .views.split {
+        .views.paneled {
           margin-inline: calc(-1 * var(--h-space-4));
         }
       }
       .split > hx-splitter {
         margin-top: var(--h-space-4);
       }
-      /* Its content gives the page no height: it scrolls by itself. */
-      :host.fills .split > section.panel:not([hidden]) {
-        display: block;
-        flex: 0 1 auto;
-        min-width: 0;
+      /* The button is beside what scrolls, and is all that is left of a folded panel. */
+      :host.fills .split > .side {
+        display: flex;
+        flex: 0 0 auto;
+        flex-direction: row-reverse;
+        align-items: flex-start;
         margin-top: var(--h-space-4);
+      }
+      .split:not(.paneled) > .side {
+        margin-inline-start: var(--h-space-2);
+      }
+      /* Its content gives the page no height: it scrolls by itself. */
+      :host.fills .side > section.panel:not([hidden]) {
+        display: block;
+        flex: 1;
+        align-self: stretch;
+        min-width: 0;
         padding: 0 var(--h-space-2) 0 var(--h-space-4);
         contain: size;
         overflow: auto;
+      }
+      /* The first day stands in the line of the button. */
+      .panel ::ng-deep app-timeline-entries h3:first-of-type {
+        display: flex;
+        align-items: center;
+        min-height: var(--fold-height);
+        margin: 0;
+      }
+      .side {
+        --fold-height: 2rem;
+      }
+      .side > button {
+        min-height: var(--fold-height);
       }
     `,
   ],
@@ -98,8 +141,8 @@ import { injectWide, roomyFrom } from "./wide";
   <hx-tabs #tabs [value]="view()" (valueChange)="viewChange.emit($event)">
     @if (drawn()) {
       <hx-tab-list aria-label="Views of the item">
-        <hx-tab value="timeline">Timeline</hx-tab>
         <hx-tab value="flow">Flow</hx-tab>
+        <hx-tab value="timeline">Timeline</hx-tab>
       </hx-tab-list>
       <p class="more" role="status">
         @if (chosen(); as step) {
@@ -115,11 +158,19 @@ import { injectWide, roomyFrom } from "./wide";
         }
       </p>
     }
+    @if (pending()) {
+      <div class="reading" role="status">
+        <span class="unseen">Reading what happened …</span>
+        @for (entry of [1, 2, 3]; track entry) {
+          <hx-skeleton height="4rem" />
+        }
+      </div>
+    }
     <!--
       The diagram stands before the timeline in the page, which makes the order of the focus that
       of what is seen: diagram, edge, panel. The timeline is there once, as tab or as panel.
     -->
-    <div #views class="views" [class.split]="paneled()">
+    <div #views class="views" [class.split]="beside()" [class.paneled]="paneled()">
       @if (view() === "flow" && drawn(); as drawn) {
         <section
           [id]="tabs.panelId('flow')"
@@ -133,21 +184,7 @@ import { injectWide, roomyFrom } from "./wide";
             [now]="now()"
             [(all)]="disturbances"
             (chosen)="choose($event)"
-          >
-            @if (roomy()) {
-              <button
-                hx-button
-                severity="secondary"
-                size="small"
-                type="button"
-                [attr.aria-controls]="tabs.panelId('timeline')"
-                [attr.aria-expanded]="panel.choice().open"
-                (click)="panel.change({ open: !panel.choice().open })"
-              >
-                {{ panel.choice().open ? "Hide timeline" : "Show timeline" }}
-              </button>
-            }
-          </app-flow-diagram>
+          />
         </section>
       }
       @if (paneled()) {
@@ -161,30 +198,50 @@ import { injectWide, roomyFrom } from "./wide";
           (valueChange)="panel.change({ width: $event })"
         />
       }
-      <!-- Without the diagram there is one view, and so no tabs. -->
-      <section
-        [id]="tabs.panelId('timeline')"
-        [class.panel]="paneled()"
-        [style.width.px]="paneled() ? panelWidth() : null"
-        [attr.role]="paneled() ? 'region' : drawn() ? 'tabpanel' : null"
-        [attr.aria-labelledby]="
-          drawn() && !paneled() ? tabs.tabId('timeline') : 'timeline'
-        "
-        [hidden]="view() !== 'timeline' && !paneled()"
-      >
-        <!-- The tab shows the name already; the heading stays for a screen reader. -->
-        <h2 id="timeline" [class.unseen]="drawn()">Timeline</h2>
-        <app-timeline-entries
-          [loading]="loading()"
-          [entries]="entries()"
-          [repo]="repo()"
-          [now]="now()"
-          [fragment]="target()"
-          [marked]="marked()"
-          [logViewer]="logViewer()"
-          (show)="show.emit($event)"
-        />
-      </section>
+      <div class="side" [style.width.px]="paneled() ? panelWidth() : null">
+        @if (beside()) {
+          <button
+            hx-button
+            severity="secondary"
+            size="small"
+            type="button"
+            [iconOnly]="true"
+            [hx-tooltip]="foldName()"
+            [attr.aria-label]="foldName()"
+            [attr.aria-controls]="tabs.panelId('timeline')"
+            [attr.aria-expanded]="panel.choice().open"
+            (click)="panel.change({ open: !panel.choice().open })"
+          >
+            <i
+              [class]="panel.choice().open ? 'pi pi-angle-right' : 'pi pi-angle-left'"
+              aria-hidden="true"
+            ></i>
+          </button>
+        }
+        <!-- Without the diagram there is one view, and so no tabs. -->
+        <section
+          [id]="tabs.panelId('timeline')"
+          [class.panel]="paneled()"
+          [attr.role]="paneled() ? 'region' : drawn() ? 'tabpanel' : null"
+          [attr.aria-labelledby]="
+            drawn() && !paneled() ? tabs.tabId('timeline') : 'timeline'
+          "
+          [hidden]="pending() || (view() !== 'timeline' && !paneled())"
+        >
+          <!-- The tab shows the name already; the heading stays for a screen reader. -->
+          <h2 id="timeline" [class.unseen]="drawn()">Timeline</h2>
+          <app-timeline-entries
+            [loading]="loading()"
+            [entries]="entries()"
+            [repo]="repo()"
+            [now]="now()"
+            [fragment]="target()"
+            [marked]="marked()"
+            [logViewer]="logViewer()"
+            (show)="show.emit($event)"
+          />
+        </section>
+      </div>
     </div>
   </hx-tabs>
   `,
@@ -201,6 +258,8 @@ export class ItemViews {
   /** The tab the person, or a link to an entry, asks for. */
   readonly viewChange = output<unknown>();
   readonly loading = input(false);
+  /** Whether it is not yet known if there is a diagram: then neither view is shown. */
+  readonly pending = input(false);
   readonly events = input.required<ReadEvent[]>();
   readonly entries = input.required<Entry[]>();
   readonly now = input.required<number>();
@@ -229,9 +288,14 @@ export class ItemViews {
   /** Whether the window has room for the timeline beside the diagram. */
   protected readonly roomy = injectWide(roomyFrom);
   protected readonly panel = injectPanel();
-  /** Whether the timeline is shown as a panel beside the diagram. */
+  /** Whether the diagram has the panel of the timeline, or its strip, beside it. */
+  protected readonly beside = computed(() => this.view() === "flow" && this.roomy());
+  /** Whether the timeline is shown in that panel. */
   protected readonly paneled = computed(
-    () => this.view() === "flow" && this.roomy() && this.panel.choice().open,
+    () => this.beside() && this.panel.choice().open,
+  );
+  protected readonly foldName = computed(() =>
+    this.panel.choice().open ? "Hide timeline" : "Show timeline",
   );
   private readonly views = viewChild.required<ElementRef<HTMLElement>>("views");
   /** The width that diagram and panel share. */
@@ -285,6 +349,10 @@ export class ItemViews {
       }
     };
     if (!found.closest("[hidden]")) {
+      // Asked for in the tab: it stays when a diagram appears, as in a window that gets wider.
+      if (!this.paneled()) {
+        this.viewChange.emit("timeline");
+      }
       reveal();
     } else {
       // A hidden entry can neither be scrolled to nor take the focus.

@@ -2,7 +2,8 @@ package github
 
 // The writes and reads of a merge train (docs/github-app.md#merge-train): the
 // branches of a train, the runs of its CI and the workflows that start them.
-// The branches are written with the token of the merge; a failed run is started
+// The branches are written with the token of the merge, that of a merge of
+// workflow files when a pull request on the train changes some; a failed run is started
 // again, and one of a dropped train canceled, with the token that may write
 // Actions.
 
@@ -62,11 +63,11 @@ func (c *Client) deleteRef(ctx context.Context, repo, branch string) error {
 	return err
 }
 
-func (c *Client) createRef(ctx context.Context, repo, branch, sha string) error {
+func (c *Client) createRef(ctx context.Context, s scope, repo, branch, sha string) error {
 	if err := c.deleteRef(ctx, repo, branch); err != nil {
 		return err
 	}
-	_, err := c.writeRepo(ctx, scopeMerge, http.MethodPost, repo, "/git/refs", "/git/refs",
+	_, err := c.writeRepo(ctx, s, http.MethodPost, repo, "/git/refs", "/git/refs",
 		map[string]string{"ref": "refs/heads/" + branch, "sha": sha})
 	return err
 }
@@ -74,10 +75,15 @@ func (c *Client) createRef(ctx context.Context, repo, branch, sha string) error 
 // BuildTrain merges the heads one after the other onto the commit base and
 // puts the branch at the result. A head GitHub answers 409 for conflicts and is
 // left out, by its index. A result whose tree is one of known gets no branch, so
-// that no CI starts for it.
-func (c *Client) BuildTrain(ctx context.Context, repo, branch, base string, heads, known []string) (out events.TrainBuild, err error) {
+// that no CI starts for it. With workflows, a head changes workflow files the
+// accepted text releases, and the token may write them.
+func (c *Client) BuildTrain(ctx context.Context, repo, branch, base string, heads, known []string, workflows bool) (out events.TrainBuild, err error) {
+	s := scopeMerge
+	if workflows {
+		s = scopeWorkflows
+	}
 	build := trainBuildPrefix + strings.TrimPrefix(branch, train.BranchPrefix)
-	if err := c.createRef(ctx, repo, build, base); err != nil {
+	if err := c.createRef(ctx, s, repo, build, base); err != nil {
 		return out, err
 	}
 	// Deleted on every way out: a later build may have another number, so
@@ -90,7 +96,7 @@ func (c *Client) BuildTrain(ctx context.Context, repo, branch, base string, head
 	at, tree := base, ""
 	var conflicts []int
 	for i, head := range heads {
-		a, err := c.writeRepo(ctx, scopeMerge, http.MethodPost, repo, "/merges", "/merges",
+		a, err := c.writeRepo(ctx, s, http.MethodPost, repo, "/merges", "/merges",
 			map[string]string{"base": build, "head": head, "commit_message": "Merge " + head + " into " + branch})
 		var refused *statusError
 		switch {
@@ -127,7 +133,7 @@ func (c *Client) BuildTrain(ctx context.Context, repo, branch, base string, head
 		}
 	}
 	if !slices.Contains(known, tree) {
-		if err := c.createRef(ctx, repo, branch, at); err != nil {
+		if err := c.createRef(ctx, s, repo, branch, at); err != nil {
 			return out, err
 		}
 	}
