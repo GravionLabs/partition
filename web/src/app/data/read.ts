@@ -247,6 +247,8 @@ export interface ReadRelease {
   left?: string[];
   candidate?: { commit: string; version?: string; url?: string };
   run_url?: string;
+  /** The pull request of an open release, while it is not merged. */
+  pull?: number;
   /** What an open release waits for, and whether only a person brings it on. */
   waiting?: string;
   needs_person?: boolean;

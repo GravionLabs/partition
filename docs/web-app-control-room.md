@@ -92,14 +92,14 @@ The groups that hold up the most come first, then by repository and number. Belo
 
 ### What needs you
 
-**Needs you** holds everything that waits for a person. Each row names its kind, the reason and, where the state has one, its age, and opens the place that helps. A handover also offers [the step that solves it](#the-action-of-a-handover) in its row, and a failed task **Dismiss** for who [may dismiss it](web-app-items.md#dismiss-a-failed-task). The heading names the kinds with their numbers and since when the oldest of each waits, folded and open, in the words of the [status of the dashboard](web-app-dashboard.md#the-dashboard), such as "1 red base, for 18 minutes · 2 handovers, the oldest for 2 hours".
+**Needs you** holds everything that waits for a person. Each row names its kind, the reason and, where the state has one, its age, and opens the place that helps. Each also has a button that names its step, such as **Open the failed checks** or **Review pull request #n**; it approves nothing. A handover offers [the step that solves it](#the-action-of-a-handover), and a failed task also offers **Dismiss**, below, to who [may dismiss it](web-app-items.md#dismiss-a-failed-task). The heading names the kinds with their numbers and since when the oldest of each waits, folded and open, in the words of the [status of the dashboard](web-app-dashboard.md#the-dashboard), such as "1 red base, for 18 minutes · 2 handovers, the oldest for 2 hours".
 
 A folded **Needs you** opens when a row appears that was not there at the last read of the state; rows that are there when the page loads do not open it, and you can fold it again.
 
 | Kind | Listed | The row opens |
 | :-- | :-- | :-- |
 | **Handover** ([sentence and reason](#a-handover-in-the-web-app)) | an item in `handover`, unless its issue was [closed or taken back](read.md#what-an-item-is) | the [page of the item](web-app-items.md#the-page-of-an-item) |
-| **Release** | an open [release](releases.md#releases) that only a person brings on (`needs_person`), with what it waits for | on GitHub the pull requests while it waits for the approval, the issues while it waits for fault issues, else its run or candidate, or the repository |
+| **Release** | an open [release](releases.md#releases) that only a person brings on (`needs_person`), with what it waits for in a sentence; the commands are on the page [Releases](releases.md#releases) | on GitHub its pull request while that is not merged (merging it approves), else the issues while it waits for fault issues, else its run or candidate, or the repository |
 | **Release pull request** | an open release pull request that needs a person and on which GitHub [refuses the comment](read.md#release-pull-requests-nobody-was-told-about) that says so, with what it would have said, why it is missing and, as its age, since when | the pull request on GitHub |
 | **Red base** | a repository whose base branch is [red](read.md#red-bases), with the branch, the commit and, as its age, since when | on GitHub the first failed check, else the commit |
 | **Unreadable repository** | a repository the dispatcher [cannot read](web-app.md#repositories-that-cannot-be-read), except for `read_failed` and a code the app does not know, with reason, what to do and, as its age, since when | on GitHub the branches for a missing base, else the repository |
@@ -135,7 +135,7 @@ A handed-over item offers the step that solves it as its main action, chosen by 
 | `report_withheld` | **Open a security advisory** | the form for a new advisory of the repository |
 | `taken_over` | **Open in poimen** | [poimen](web-app-items.md#open-in-poimen) |
 
-Where an action needs a pull request and the item has none, **Open issue #n** takes its place. The actions stay as for a handover without a code for `state_unreadable`, `no_prompt`, `unknown_session`, a code the app does not know and no code; so do they where the step cannot be taken: **Give back** without the right or for an item that cannot be given back, and poimen without a link. The page offers no findings or session of an item that had no session. The name of each link that leaves the app holds the repository and number and says that it opens GitHub in a new tab.
+Where an action needs a pull request and the item has none, **Open issue #n** takes its place. The actions stay as for a handover without a code for `state_unreadable`, `no_prompt`, `unknown_session`, a code the app does not know and no code; so do they where the step cannot be taken: **Give back** without the right or for an item that cannot be given back, and poimen without a link. Where such a row under **Needs you** would have no button, it has **Open the item**. The page offers no findings or session of an item that had no session. The name of each link that leaves the app holds the repository and number and says that it opens GitHub in a new tab.
 
 ### Notifications of the browser
 

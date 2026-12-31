@@ -61,6 +61,10 @@ func readRelease(row store.ReleaseRow) protocol.ReadRelease {
 	if st.Deploy != nil {
 		release.RunURL = st.Deploy.URL
 	}
+	// After the merge the pull request has nothing to say anymore.
+	if release.Open && st.MergedAt.IsZero() {
+		release.Pull = st.Pull
+	}
 	switch {
 	case !release.Open:
 		release.Reason = st.Reason

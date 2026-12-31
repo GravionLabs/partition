@@ -725,6 +725,9 @@ type ReadRelease struct {
 	// RunURL links the run that builds or built the candidate and, after the
 	// merge, the release run once one is seen.
 	RunURL string `json:"run_url,omitempty"`
+	// Pull is the pull request of an open release into the default branch,
+	// while there is one that is not merged.
+	Pull int `json:"pull,omitempty"`
 	// Waiting says what an open release waits for; NeedsPerson that only a
 	// person brings it on.
 	Waiting     string `json:"waiting,omitempty"`

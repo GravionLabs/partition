@@ -1,3 +1,4 @@
+import type { RowAction } from './handover-action';
 import type { ReadIdleHolder, ReadItem, ReadState, ReadTask, ReadWaitingJob, ReadWorker } from '../data/read';
 import type { PriorityTarget } from '../item/priority';
 import { waitReason } from './wait-reason';
@@ -36,6 +37,8 @@ export interface Row {
   route?: string[];
   /** For what has no page in the app: its place on GitHub. */
   href?: string;
+  /** The button of a row under Needs you; that of a handover follows from its item. */
+  action?: RowAction;
   /** Opens the handed-over item in poimen. */
   poimen?: string;
   /** The handed-over item, to give it back from its row. */
