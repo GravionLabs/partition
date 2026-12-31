@@ -11,6 +11,7 @@ const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf
  */
 const manual: Record<string, { section: string; pictures: string[] }> = {
   '': { section: 'The control room', pictures: ['control-room'] },
+  activity: { section: 'Activity by repository', pictures: ['activity'] },
   'first-steps': { section: 'First steps', pictures: ['first-steps'] },
   board: { section: 'The board', pictures: ['board'] },
   workers: { section: 'The workers', pictures: ['workers'] },

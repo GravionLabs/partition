@@ -105,7 +105,7 @@ func TestTheControlRoomInABrowser(t *testing.T) {
 		[...document.querySelectorAll('app-control-room, app-control-room *:not(.read)')]
 			.every((n) => n.getBoundingClientRect().right <= 400.5)`)
 
-	// Tab reaches the heading that closes the list, then a row.
+	// Tab reaches Needs you, its heading that closes the list first, then the time grid.
 	tab := func() {
 		b.Call("Input.dispatchKeyEvent", map[string]any{"type": "keyDown", "key": "Tab", "code": "Tab", "windowsVirtualKeyCode": 9})
 		b.Call("Input.dispatchKeyEvent", map[string]any{"type": "keyUp", "key": "Tab", "code": "Tab", "windowsVirtualKeyCode": 9})
@@ -119,15 +119,6 @@ func TestTheControlRoomInABrowser(t *testing.T) {
 	})()`)
 	b.Eval(`document.querySelector('#repo').focus()`)
 	tab()
-	b.Expect("the keyboard reaches a column of the time grid", `document.activeElement.matches('app-activity-grid [role=gridcell]')`)
-	b.Eval(`window.column = document.activeElement`)
-	b.Press("ArrowLeft", 37)
-	b.Expect("the arrows move between columns", `document.activeElement === window.column.previousElementSibling`)
-	b.Press("Enter", 13)
-	b.Until("what happened in the column", `document.querySelector('app-activity-grid .details h3') !== null`, 5*time.Second)
-	tab()
-	b.Expect("the keyboard reaches the button of the repositories", `document.activeElement.textContent.trim() === 'Show repositories'`)
-	tab()
 	b.Expect("the keyboard reaches the heading", `document.activeElement === document.querySelector('#needs button')`)
 	tab()
 	b.Expect("the keyboard reaches the first row", `document.activeElement.dataset.key === '`+repo+`#1'`)
@@ -137,6 +128,15 @@ func TestTheControlRoomInABrowser(t *testing.T) {
 	b.Expect("the keyboard reaches the guide of the handover", `document.activeElement.getAttribute('href') === 'https://docs.example/partition/handover'`)
 	tab()
 	b.Expect("the keyboard reaches the link to poimen", `document.activeElement.getAttribute('href') === 'poimen://task?repo=`+repo+`&issue=1'`)
+	tab()
+	b.Expect("the keyboard reaches a column of the time grid", `document.activeElement.matches('app-activity-grid [role=gridcell]')`)
+	b.Eval(`window.column = document.activeElement`)
+	b.Press("ArrowLeft", 37)
+	b.Expect("the arrows move between columns", `document.activeElement === window.column.previousElementSibling`)
+	b.Press("Enter", 13)
+	b.Until("what happened in the column", `document.querySelector('app-activity-grid .details h3') !== null`, 5*time.Second)
+	tab()
+	b.Expect("the keyboard reaches the link to the activity by repository", `document.activeElement.getAttribute('href') === '/activity'`)
 
 	// A person reads far down; then a worker takes a job.
 	b.Eval(`(() => {
@@ -316,13 +316,13 @@ func TestTheControlRoomInABrowser(t *testing.T) {
 	b.Call("Page.navigate", map[string]any{"url": app.URL + "/items/" + repo + "/201"})
 	button := `document.querySelector('app-hand-over button')`
 	b.Until("the button", button+` !== null`, 30*time.Second)
-	// The header has these actions, each inside the window, and neither the page nor
+	// The header and then the notice Needs you have these actions, each inside the window, and neither the page nor
 	// an element of it scrolls sideways: the layout scrolls in an element of its own.
 	reachable := func(actions string) string {
 		return `(() => {
 			const page = document.querySelector('app-item');
 			const main = document.querySelector('.layout-main');
-			const found = [...page.querySelectorAll('.actions :is(a, button)')];
+			const found = [...page.querySelectorAll('.actions :is(a, button), app-item-handover .solve :is(a, button)')];
 			const tags = [...page.querySelectorAll('.facts hx-tag')];
 			return found.map((n) => n.textContent.trim()).join() === '` + actions + `' && tags.length === 5
 				&& document.documentElement.scrollWidth <= innerWidth && main.scrollWidth <= main.clientWidth
@@ -363,7 +363,8 @@ func TestTheControlRoomInABrowser(t *testing.T) {
 	// The flow of the test does not run: the step the take-over leads to is written here.
 	inStep("handover")
 	b.Until("the give-back", `document.querySelector('app-give-back button') !== null`, 10*time.Second)
-	b.Expect("the actions of a handed-over item at 400 px", reachable("Open in poimen,Give back to partition,Open pull request #7,Open issue"))
+	b.Expect("the actions of a handed-over item at 400 px", reachable("Give back to partition,Open pull request #7,Open issue,Open in poimen"))
+	b.Expect("the main action stands with the reason", `document.querySelector('app-item-handover .solve a[href^="poimen:"]') !== null`)
 	b.Screenshot("hand-over-done.png")
 
 	// The priority of an issue that waits for a blocker is set from its row,
@@ -402,17 +403,19 @@ func TestTheControlRoomInABrowser(t *testing.T) {
 	b.Eval(menu + `.scrollIntoView({ block: 'center' })`)
 	b.Screenshot("priority-blocked-narrow.png")
 
-	// Wide, an entry is one line, and the columns of both lists are aligned.
+	// Wide, an entry is one line, under Next with why it waits on a second one, and
+	// the columns of both lists are aligned.
 	b.Call("Emulation.setDeviceMetricsOverride", map[string]any{
 		"width": 1280, "height": 800, "deviceScaleFactor": 1, "mobile": false,
 	})
-	b.Expect("one line", `(() => {
+	b.Expect("one line, and why it waits below", `(() => {
 		const row = [...document.querySelectorAll('#next-list li a')][0];
 		const middle = (n) => { const box = n.getBoundingClientRect(); return (box.top + box.bottom) / 2; };
-		const parts = [...row.querySelectorAll('.number, strong, .step, .line, app-ago')];
-		return parts.length === 5 && parts.every((n) => Math.abs(middle(n) - middle(parts[0])) < 6);
+		const parts = [...row.querySelectorAll('.number, strong, .step, app-ago')];
+		return parts.length === 4 && parts.every((n) => Math.abs(middle(n) - middle(parts[0])) < 6)
+			&& row.querySelector('.line').getBoundingClientRect().top >= row.querySelector('strong').getBoundingClientRect().bottom - 1;
 	})()`)
-	b.Expect("the columns of both lists are aligned", `['.number', 'strong', '.step', '.line'].every((part) => {
+	b.Expect("the columns of both lists are aligned", `['.number', 'strong', '.step'].every((part) => {
 		const left = (list) => document.querySelector('#' + list + '-list li a ' + part).getBoundingClientRect().left;
 		return Math.abs(left('running') - left('next')) < 1;
 	})`)
@@ -1308,6 +1311,10 @@ func TestTheItemsInABrowser(t *testing.T) {
 	b.Expect("the focus stays", `document.activeElement === window.focused`)
 	b.Expect("the width stays", wide)
 
+	// Before the page of an item opens: it draws the diagram, whose library sets
+	// style attributes the policy refuses (docs/research-log/2026-12-25-the-policy-refuses-style-attributes-of-the-graph-library.md).
+	b.NoPolicyViolation()
+
 	// By the keyboard: the link of the row opens the item; by click: the row does.
 	for _, kind := range []string{"keyDown", "keyUp"} {
 		b.Call("Input.dispatchKeyEvent", map[string]any{"type": kind, "key": "Enter", "windowsVirtualKeyCode": 13, "text": "\r"})
@@ -1320,6 +1327,11 @@ func TestTheItemsInABrowser(t *testing.T) {
 	b.Eval(`history.back()`)
 	b.Until("the grid once more", `document.querySelector('app-items-page [data-item]') !== null`, 10*time.Second)
 
+	// A new document has no refusals of the diagram. They are told late, some only
+	// after the way back, so the path does not tell them from those of the list.
+	b.Eval(`window.before = true`)
+	b.Call("Page.navigate", map[string]any{"url": app.URL + "/items"})
+	b.Until("the grid anew", `window.before === undefined && document.querySelector('app-items-page [data-item]') !== null`, 30*time.Second)
 	b.Call("Emulation.setDeviceMetricsOverride", map[string]any{
 		"width": 400, "height": 800, "deviceScaleFactor": 1, "mobile": false,
 	})

@@ -1,5 +1,5 @@
 /**
- * The rules of the time grid of the control room, without I/O: they turn the answer of
+ * The rules of the time grid of the control room and of the activity by repository, without I/O: they turn the answer of
  * GET /v1/activity, the time and the zone of the browser into lines of columns of 15 minutes.
  */
 import type { ReadActivity, ReadSpan } from '../data/read-activity';
@@ -7,7 +7,7 @@ import type { ReadActivity, ReadSpan } from '../data/read-activity';
 /** How long a column is. */
 export const columnMs = 15 * 60_000;
 
-/** How long after it began a trouble shows on the strip of the folded grid (an assumption). */
+/** How long after it began a trouble shows on the strip of the control room (an assumption). */
 export const freshFor = 4 * 3_600_000;
 
 /** How far back the one line of a narrow window goes. */

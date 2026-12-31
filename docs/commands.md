@@ -32,6 +32,7 @@ The [image of the dispatcher](container.md#the-dispatcher-in-a-container) has th
 | `partition user revoke` | take the grant of a repository away from a user | [take a right away](running.md#take-a-right-away) |
 | `partition user disable` | switch a user off: no new job, nothing read or changed as them | [take a right away](running.md#take-a-right-away) |
 | `partition user enable` | switch a user on again | [take a right away](running.md#take-a-right-away) |
+| `partition user rename` | give a user another name; what is theirs stays theirs | [rename a user](running.md#rename-a-user) |
 | `partition token create` | print a new token of a worker once; it replaces the token of a worker of that name | [move a worker](updating.md#move-a-worker) |
 | `partition token revoke` | stop the token of a worker | [remove](running.md#remove) |
 | `partition token create-read` | print a new read token of a user once | [read token](read.md#read-token) |
@@ -244,7 +245,7 @@ It takes the name of a [replay run](replay.md#stop-a-run).
 | :-- | :-- |
 | `--by <user>` | the user who stops the run; required |
 
-### `partition user revoke`, `partition user disable`, `partition user enable`, `partition user link-github`, `partition user unlink-github`
+### `partition user revoke`, `partition user disable`, `partition user enable`, `partition user link-github`, `partition user unlink-github`, `partition user rename`
 
 | Flag | Meaning |
 | :-- | :-- |

@@ -120,7 +120,7 @@ func pausesTx(ctx context.Context, q interface {
 	rows, err := q.Query(ctx, `
 		SELECT type, payload, created_at FROM (
 			SELECT DISTINCT ON (lower(coalesce(payload->>'repo', ''))) lower(coalesce(payload->>'repo', '')) AS scope,
-				type, payload, created_at
+				type, `+payloadSince("events.payload", "events.position")+` AS payload, created_at
 			FROM events
 			WHERE type IN ('dispatch.paused', 'dispatch.unpaused') AND source = $1
 			ORDER BY lower(coalesce(payload->>'repo', '')), position DESC

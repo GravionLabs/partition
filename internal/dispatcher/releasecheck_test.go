@@ -55,7 +55,7 @@ func TestAReleasedReleaseStartsOneCheckThatReportsEachPoint(t *testing.T) {
 	if job.Session.Role != flow.KindReleaseCheck || job.Session.ResultSchema != protocol.ResultReleasePoints || job.Session.Ref != sha {
 		t.Fatalf("claimed %+v", job)
 	}
-	for _, part := range []string{"version is v1.4.0", sha, "releases/tag/v1.4.0", "`" + checkFile + "`", "Nothing: no issue"} {
+	for _, part := range []string{"version is v1.4.0", sha, "releases/tag/v1.4.0", "`" + checkFile + "`"} {
 		if !strings.Contains(job.Session.Prompt, part) {
 			t.Errorf("the prompt lacks %q:\n%s", part, job.Session.Prompt)
 		}

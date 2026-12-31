@@ -59,7 +59,21 @@ It needs what the demo needs and Go and Chrome (`PARTITION_CHROME` names another
 
 The locale is `en-US`, so every picture has the [regional format](web-app.md#web-app) of the United States, the time zone UTC and the clock of the demo and of its pages is fixed (`PARTITION_DEMO_CLOCK`, [variables](environment.md)), so two runs show the same times. No gate compares pictures.
 
-After a change of the web app (`web/`) or of the data of the demo (`internal/demo/`), name the pages whose look the change altered, look at their pictures and show them in the pull request, but commit none: push them to the branch `partition/pictures` of the repository and link them by the name of that branch, as `https://github.com/GravionLabs/partition/blob/partition/pictures/<issue>/<file>.png?raw=true` ([steps](../.agents/skills/web-page/SKILL.md)).
+After a change of the web app (`web/`) or of the data of the demo (`internal/demo/`), name the pages whose look the change altered and look at their pictures. Commit none: the release takes those of the site.
+
+### Review of the web app
+
+`scripts/ui-review.mjs [<page>...]` measures the pages of the web app for a review of its look. The pages are those of `scripts/screenshots.sh`; `--list` names them.
+
+```sh
+(cd web && npm ci)                       # once
+scripts/ui-review.mjs                    # all pages
+scripts/ui-review.mjs board settings     # these pages only
+```
+
+It starts a demo of its own, as for the pictures, and removes it at the end. Each page is taken light and dark, at 1440 and 400 pixels, as an operator and then as an admin, also with its dialogs open (`scripts/ui-review/dialogs.mjs`). The pictures and `measurements.json` go to a new folder below the temporary folder, or to `PARTITION_UI_REVIEW_DIR`, which must be outside the tree. The measurements are the contrast of text and of the borders of controls, the size of text after zoom, click targets, cut off text, entries outside their bar or the window, and what axe-core finds. With all pages the views take about a minute and a half at most after the demo is up. It is no part of the gate or of CI. When to run it and what to do with the findings is in the skill [ui-review](../.agents/skills/ui-review/SKILL.md).
+
+It needs what the pictures need, and Playwright (`playwright-core`, a development dependency in `web/`) drives the Chrome of the machine.
 
 ### Diagrams of the architecture page
 
@@ -206,6 +220,26 @@ partition user unlink-github alice octocat --by alice   # and no more
 A login belongs to at most one user, compared without case, and is stored in lower case; a second user for it is refused with the name of the first. A user may have several logins. Linking twice, and ending a link the user does not have, change nothing and say so. An unknown user and a text that is no GitHub login are refused; partition does not ask GitHub whether the login exists. Each change writes one [event](events.md#the-instance-its-users-and-workers).
 
 It is not the [linked account](../GLOSSARY.md#linked-account) of the identity provider, which signs a person in to the web app.
+
+### Rename a user
+
+```sh
+partition user rename alice alicia --by alice
+```
+
+The tokens, grants, linked accounts, GitHub logins, settings, repositories, items and waiting jobs of the user stay theirs under the new name, at once and with the dispatcher and the workers running. A new name that a user has already, an old one that no user has and an unknown `--by` are refused, and nothing is changed. The rename is one [event](events.md#the-instance-its-users-and-workers).
+
+Events of before keep the old name, and partition still knows whom they mean. Somebody who gets the old name later, by `user create`, is another user and inherits nothing of it.
+
+What is outside the store keeps the old name until you change it. The command names these places:
+
+- **`partition.yaml`**: the `user` of a repository or a worker, only in a file that [`partition config import`](updating.md#take-the-settings-over-into-the-store) has not taken over yet.
+- **Worker configurations**: no key of `worker.yaml` names a user; the path of a token file, a unit or a script that starts a worker may.
+- **Your own scripts** with `--user`, `--by` or the `<user>` of a command.
+
+No worker has to be restarted. One that starts anew after the rename counts as [another worker](worker.md#what-a-session-leaves-behind) for the containers a crashed run of before left: it reports them and does not remove them.
+
+A version of partition from before this command does not know renames: after [the way back](updating.md#update) to it, the settings of a renamed user's workers are missing from `partition settings show` until each is changed again. They still hold.
 
 ### Take a right away
 

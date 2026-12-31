@@ -438,7 +438,7 @@ const elsewhere = [
   ...['worker.added', 'worker.token_replaced'],
   ...['update.requested', 'update.asked', 'update.stopped'],
   ...['update.started', 'update.ended'],
-  ...['user.grant_revoked', 'user.disabled', 'user.enabled'],
+  ...['user.grant_revoked', 'user.disabled', 'user.enabled', 'user.renamed'],
   ...['user.github_linked', 'user.github_unlinked'],
   // Of the instance.
   ...['instance.idle_started', 'instance.idle_ended', 'job.waiting'],

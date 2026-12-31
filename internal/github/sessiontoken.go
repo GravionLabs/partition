@@ -24,9 +24,10 @@ type sessionGrant struct{ required, optional []string }
 // grantOf is the grant of a session. Implement, fix and repair sessions, and
 // every one that delivers commits or a pull request, write contents and pull
 // requests, and workflow files where the session app may. A repair session
-// also runs checks again and opens issues, a plan session writes one comment,
-// a red-base and an acceptance session open bug issues or comment on open
-// ones. Every other session only reads.
+// also runs checks again; it may still write issues, although its prompt
+// forbids that since the dispatcher writes the issues of its faults. A plan
+// session writes one comment, a red-base and an acceptance session open bug
+// issues or comment on open ones. Every other session only reads.
 func grantOf(role, resultSchema string) sessionGrant {
 	var g sessionGrant
 	switch {

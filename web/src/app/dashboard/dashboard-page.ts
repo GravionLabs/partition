@@ -37,6 +37,7 @@ import { StatusSection } from "./status-section";
 import { TargetSection } from "./target-section";
 import { targetCards } from "./targets";
 import { type ItemsLink, TrendChart } from "./trend-chart";
+import { costNote } from "./cost-note";
 
 /** A period as a request names it. */
 type Range = ReturnType<typeof ranges>["current"];
@@ -88,7 +89,7 @@ type Range = ReturnType<typeof ranges>["current"];
       cursor: pointer;
     }
     h2 {
-      font-size: 1.125rem;
+      font-size: var(--h-font-size-lg);
     }
     .note {
       margin-block: 0 var(--h-space-4);
@@ -97,7 +98,7 @@ type Range = ReturnType<typeof ranges>["current"];
       color: var(--h-primary-color);
     }
     .note {
-      font-size: 0.875rem;
+      font-size: var(--h-font-size-sm);
       color: var(--h-text-muted-color);
     }
     .sr-only {
@@ -383,18 +384,7 @@ export class DashboardPage {
   /** What the figures of the cards can and cannot say. */
   protected readonly note = computed(() => {
     const cost = this.figures()?.totals.cost;
-    if (!cost) {
-      return "";
-    }
-    const only = this.filter.repo()
-      ? ", and counts the sessions of this repository only"
-      : "";
-    return (
-      `The cost is a lower bound: it is known for ${number(cost.sessions_with_cost)} ` +
-      `of ${number(cost.sessions)} sessions. The share of slots in use is an estimate: ` +
-      `it is worked out with the slots of the last registration of each ` +
-      `worker${only}. Today counts up to when the figures were read.`
-    );
+    return cost ? costNote(cost, Boolean(this.filter.repo())) : "";
   });
   /** When the oldest figures on the page were read: the dispatcher may give ones it kept. */
   protected readonly oldest = computed(() => {

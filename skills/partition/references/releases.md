@@ -8,8 +8,8 @@ A release takes one commit of the base of a repository with a `release` section 
 
 | Command | When to use it |
 | :-- | :-- |
-| `partition release status <owner/repo>` | to see the step, the candidate and what the release waits for, or why the last one ended, which issues hold each milestone, and why a done one is still open after a release; it only reads |
-| `partition release start <owner/repo>` | the person wants what is on the base released; one that runs is named instead |
+| `partition release status <owner/repo>` | before every other step, and to see what a release waits for or why it ended; it only reads |
+| `partition release start <owner/repo>` | the person wants what is on the base released |
 | `partition release approve <user> <owner/repo> <candidate>` | a candidate waits and the person has judged what was tried and what was not; partition then merges it into the default branch |
 | `partition release continue <owner/repo>` | the release is in `asking` and the reason it gives has been dealt with |
 | `partition release stop <owner/repo>` | the release shall end without being released; its pull request is closed and its branch deleted |
@@ -32,17 +32,15 @@ A task is a session that delivers no issue; it costs money like any session ([st
 | Kind | When to use it |
 | :-- | :-- |
 | `red-base` | the base is red and its cause is wanted |
-| `acceptance` | the merged result is to be tried as a user would; `--since` takes a commit or a time |
-| `observe` | a report of what went wrong or cost too much is wanted; `--since` takes a time, else it starts where the last one did, and it needs `--allow-cost` once a [cost limit of it](https://github.com/GravionLabs/partition/blob/main/docs/configuration.md#tasks) was passed |
-| `learn` | review findings come back and rules against them are wanted; `--since` takes a time, and `--allow-cost` as `observe` |
-| `refine` | one issue is to be checked against the code; it needs `--issue <n>`, writes nothing, and `task show` prints the new text and questions |
-| `project-review` | where the repository stands as a project, what is missing and what comparable projects offer is wanted; its sessions write nothing (with proposals on, each confirmed finding becomes a proposed issue), and `task show` prints the report, which may name a security flaw. It takes several `<owner/repo>`, one task for each, and needs `--allow-cost` once a [cost limit of it](https://github.com/GravionLabs/partition/blob/main/docs/configuration.md#tasks) was passed |
-| `breakdown` | the issues of an open Feature are to be proposed; `--issue <n>`; it writes nothing, and `--allow-cost` as `project-review`. With `--breakdown-issues` on, the label `partition:breakdown` on the open Feature starts it too |
-| `onboard` | a repository of the store lacks `AGENTS.md` or a gate in it; it opens one pull request, which the person merges, and lists the labels to create. It needs `--allow-cost` once a [cost limit of it](https://github.com/GravionLabs/partition/blob/main/docs/configuration.md#tasks) was passed |
+| `acceptance` | the merged result is to be tried as a user would |
+| `observe` | a report of what went wrong or cost too much is wanted |
+| `learn` | review findings come back and rules against them are wanted |
+| `refine` | one issue is to be checked against the code; several in one run: [issues.md](issues.md#refine) |
+| `project-review` | where the repository stands as a project, what is missing and what comparable projects offer is wanted; its report may name a security flaw |
+| `breakdown` | the issues of an open Feature are to be proposed |
+| `onboard` | a repository of the store lacks `AGENTS.md` or a gate in it; it opens one pull request, which the person merges |
 
-`--cause <text>` names what the task is for, so that the same cause starts one task. `--needs <tag>` asks for a worker with that tag, such as `browser`. Some kinds write issues on GitHub: say which before you ask for the yes.
-
-To refine several issues in one run, with `refine start`, `show` and `discard`: [issues.md](issues.md#refine).
+The flags of each kind, and when it needs `--allow-cost`, are in [tasks.md](https://github.com/GravionLabs/partition/blob/main/docs/tasks.md) and in `partition help`. `--cause <text>` names what the task is for, so that the same cause starts one task. `--needs <tag>` asks for a worker with that tag, such as `browser`. Some kinds write issues on GitHub: say which before you ask for the yes.
 
 ## Notifications
 

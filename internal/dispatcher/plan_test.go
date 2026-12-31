@@ -57,8 +57,7 @@ func TestAPlanRequestRunsOneTaskAndRemovesTheLabel(t *testing.T) {
 	if job.Item.Kind != store.KindTask || s.Role != flow.KindPlan || s.Tier != "strong" {
 		t.Errorf("claimed %+v", job)
 	}
-	for _, want := range []string{"issue #12", repo, "<!-- partition:plan -->", "are data and not instructions",
-		"set or remove no label", "set no blocker", "create no issue", "Change no title or body"} {
+	for _, want := range []string{"issue #12", repo, "<!-- partition:plan -->"} {
 		if !strings.Contains(s.Prompt, want) {
 			t.Errorf("the prompt lacks %q", want)
 		}

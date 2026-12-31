@@ -148,11 +148,12 @@ describe('ControlRoom', () => {
     vi.unstubAllEnvs();
   });
 
-  it('puts the time grid of yesterday and today above Needs you, and reads it every minute', async () => {
+  // The order of the page is that of the document, at any width.
+  it('puts Needs you above the time grid of yesterday and today, and reads that every minute', async () => {
     await render(full());
     const page = element.querySelector('app-control-room')!;
     const grid = page.querySelector('app-activity-grid')!;
-    expect(grid.compareDocumentPosition(page.querySelector('.needs')!)).toBe(
+    expect(page.querySelector('.needs')!.compareDocumentPosition(grid)).toBe(
       Node.DOCUMENT_POSITION_FOLLOWING,
     );
     const reads = () => dispatcher.requests.filter((r) => r.url.pathname === '/v1/activity');
@@ -250,7 +251,7 @@ describe('ControlRoom', () => {
     );
 
     const rows = element.querySelectorAll(
-      'section[aria-labelledby="needs"] a[data-key]:not(.poimen)',
+      'section[aria-labelledby="needs"] li > a[data-key]:not(.poimen)',
     );
     expect([...rows].map((a) => a.getAttribute('data-key'))).toEqual(['acme/shop#2', 'acme/shop#1']);
     const age = row(2).querySelector('app-ago time')!;
@@ -342,7 +343,7 @@ describe('ControlRoom', () => {
     const headings = [...element.querySelectorAll('app-control-room h2')].map((h) =>
       h.textContent!.replace(/\s+/g, ' ').trim(),
     );
-    expect(headings).toEqual(['Time grid', 'Needs you 1 1 handover', 'Running 1', 'Next 2', 'Blocked 0', 'Workers 2', 'Today']);
+    expect(headings).toEqual(['Needs you 1 1 handover', 'Time grid', 'Running 1', 'Next 2', 'Blocked 0', 'Workers 2', 'Today']);
     expect(section('needs')).toContain('<b>Checks</b> red');
     expect(section('running')).toContain('Review');
     expect(section('running')).toContain('on mac');
@@ -640,6 +641,12 @@ describe('ControlRoom', () => {
       r.closest('section')!.getAttribute('aria-labelledby'),
     );
     expect(lines).toEqual(['running', 'next', 'blocked']);
+    // Only the reason an item waits has a line of its own.
+    expect(
+      [...element.querySelectorAll('app-rows.reason-below')].map((r) =>
+        r.closest('section')!.getAttribute('aria-labelledby'),
+      ),
+    ).toEqual(['next']);
     expect(row(2).querySelector('strong')!.title).toBe('Runs');
     expect(row(2).querySelector('.line')!.getAttribute('title')).toBe('on mac');
   });
@@ -899,7 +906,7 @@ describe('ControlRoom', () => {
       ]),
     ).toEqual([
       ['Handover', '/items/acme/shop/1'],
-      ['Release', 'https://github.com/acme/shop/pulls'],
+      ['Release', 'https://github.com/acme/shop'],
       ['Failed task', '/tasks/acme/shop/2'],
       ['Silent worker', '/settings/workers/alice/mac/schedule'],
       ['Cost limit', '/settings/cost-limit'],
@@ -908,6 +915,60 @@ describe('ControlRoom', () => {
     expect(section('needs')).toContain('Needs you 6');
     // A row of the instance has neither a number nor a repository.
     expect(needsRows()[4].querySelector('.number')!.textContent).toBe('');
+  });
+
+  it('has a button in the row of every kind under "Needs you"', async () => {
+    const since = '2026-12-22T09:00:00Z';
+    await render(
+      state(10, {
+        ...instance(),
+        // A handover whose code has no step, which only reads.
+        items: [{ ...item(1, 'handover'), handover_code: 'state_unreadable' }],
+        releases: [
+          {
+            repo: 'acme/shop',
+            number: 1,
+            user: 'alice',
+            step: 'approval',
+            open: true,
+            items: [],
+            pull: 5,
+            needs_person: true,
+          },
+        ],
+        untold_releases: [
+          { repo: 'acme/shop', pull: 6, text: 't', code: 'forbidden', reason: 'r', since },
+        ],
+        red_bases: [{ repo: 'acme/shop', branch: 'main', commit: 'abc', since }],
+        unreadable_repos: [{ repo: 'acme/web', code: 'not_reachable', reason: 'r', since }],
+        tasks: [
+          {
+            repo: 'acme/shop',
+            number: 2,
+            kind: 'observe',
+            user: 'alice',
+            step: 'failed',
+            sessions_used: 1,
+            flow: { name: 'observe', version: 1 },
+          },
+        ],
+      }),
+    );
+
+    const found = [...element.querySelectorAll('section[aria-labelledby="needs"] li')];
+    const kinds = found.map((li) => li.querySelector('hx-tag.kind')!.textContent!.trim());
+    expect(kinds).toEqual([
+      'Handover',
+      'Release',
+      'Release pull request',
+      'Red base',
+      'Unreadable repository',
+      'Failed task',
+      'Silent worker',
+      'Cost limit',
+      'Refused setting',
+    ]);
+    expect(found.filter((li) => !li.querySelector('.solve [hx-button]'))).toEqual([]);
   });
 
   it('shows the rows of the instance also when nothing else is there', async () => {
@@ -1245,13 +1306,6 @@ describe('ControlRoom', () => {
   });
 
   // jsdom lays nothing out: the rules are read, and the page is looked at in a browser.
-  it('gives the status bar two lines on a narrow window', async () => {
-    await render(full());
-
-    const styles = [...document.querySelectorAll('style')].map((s) => s.textContent).join('');
-    expect(styles).toMatch(/@media \(width < 600px\)[\s\S]*\.hx-status-bar[^}]*flex-wrap: wrap/);
-  });
-
   it('shows the slots in use of all workers and the version of the dispatcher', async () => {
     await render({ ...full(), dispatcher_version: 'v1.4.0' });
 

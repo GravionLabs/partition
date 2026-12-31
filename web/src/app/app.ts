@@ -39,6 +39,7 @@ import { Trail } from './trail';
 import { needsYou } from './room/needs';
 import { injectNow, injectRepoFilter } from './room/page';
 import { relative } from './room/time';
+import { differingWarning, redBasesWarning, warningsWords } from './warnings';
 
 /**
  * The path by which the frame knows the entry of the control room. It is no route: the page is at
@@ -120,15 +121,45 @@ const CONTROL_ROOM = 'control-room';
     .search.collapsed hx-kbd {
       display: none;
     }
-    /* One line does not hold the state, the version and a warning on a narrow window: two do. */
+    /* The warnings stand in a wide window; a narrow one has one line for the connection, the slots and
+       the number of warnings, which opens the list of them. */
+    .narrow {
+      display: none;
+    }
+    .warnings-count {
+      padding: 0 var(--h-space-2);
+      color: inherit;
+      font: inherit;
+      background: transparent;
+      border: 0;
+      cursor: pointer;
+    }
+    .warnings-count:focus-visible {
+      outline: 2px solid var(--h-primary-color);
+    }
+    .warnings-list {
+      margin: 0;
+      padding: var(--h-space-3);
+      list-style: none;
+    }
     @media (width < 600px) {
-      :host ::ng-deep .layout-wrapper {
-        --helix-status-bar-height: 3rem;
+      .wide {
+        display: none;
       }
-      :host ::ng-deep .hx-status-bar,
-      :host ::ng-deep .hx-status-bar .hx-status-end {
-        flex-wrap: wrap;
-        align-content: center;
+      .narrow {
+        display: inline-flex;
+      }
+      /* The brand, the environment and the version are not in that line. */
+      :host ::ng-deep .hx-status-bar hx-status-item:has(strong),
+      :host ::ng-deep .hx-status-bar hx-environment-badge,
+      :host ::ng-deep .hx-status-bar hx-status-version {
+        display: none;
+      }
+      :host ::ng-deep .hx-status-bar hx-status-item {
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
       }
     }
     /* The breadcrumb stands at the left of the top bar, in place of a title of the page. */
@@ -229,16 +260,42 @@ const CONTROL_ROOM = 'control-room';
         <ng-container hxStatusBarEnd>
           <hx-status-item>{{ slots() }}</hx-status-item>
           @if (redBases(); as red) {
-            <hx-status-item tone="error" [title]="red.detail">
+            <hx-status-item class="wide" tone="error" [title]="red.detail">
               <i class="pi pi-times-circle" aria-hidden="true"></i>&nbsp;{{ red.words }}
             </hx-status-item>
           }
           @if (differing(); as differing) {
-            <hx-status-item tone="warn" [title]="differing.detail">
+            <hx-status-item class="wide" tone="warn" [title]="differing.detail">
               <i class="pi pi-exclamation-triangle" aria-hidden="true"></i>&nbsp;{{
                 differing.words
               }}
             </hx-status-item>
+          }
+          @if (warnings().length) {
+            <hx-status-item class="narrow" tone="warn">
+              <button
+                type="button"
+                class="warnings-count"
+                aria-haspopup="dialog"
+                [attr.aria-expanded]="warningList.open()"
+                [attr.aria-label]="warningsWords()"
+                (click)="warningList.toggle($event)"
+              >
+                <i class="pi pi-exclamation-triangle" aria-hidden="true"></i>&nbsp;{{
+                  warnings().length
+                }}
+              </button>
+            </hx-status-item>
+            <hx-popover #warningList ariaLabel="Warnings">
+              <ul class="warnings-list">
+                @for (warning of warnings(); track warning.words) {
+                  <li>
+                    <strong>{{ warning.words }}</strong>
+                    <br />{{ warning.detail }}
+                  </li>
+                }
+              </ul>
+            </hx-popover>
           }
         </ng-container>
       </hx-web-layout>
@@ -305,32 +362,18 @@ export class App {
     return version ? [{ label: 'dispatcher', value: version }] : [];
   });
   /** Which bases are red: one by its repository, more by their number; none without one. */
-  protected readonly redBases = computed(() => {
-    const red = this.store.state()?.red_bases ?? [];
-    if (!red.length) {
-      return null;
-    }
-    return {
-      words: red.length === 1 ? `The base of ${red[0].repo} is red` : `${red.length} bases are red`,
-      detail: red.map((b) => `${b.repo}: ${b.branch}`).join(', '),
-    };
-  });
+  protected readonly redBases = computed(() => redBasesWarning(this.store.state()?.red_bases ?? []));
   /** The warning about workers that run another version than the dispatcher; none without one. */
-  protected readonly differing = computed(() => {
-    const workers = this.store.state()?.workers ?? [];
-    const found = workers.filter((w) => w.version_differs);
-    if (!found.length) {
-      return null;
-    }
-    // Two users may give a worker the same name.
-    const names = found.map((w) =>
-      workers.some((o) => o !== w && o.name === w.name) ? `${w.user}/${w.name}` : w.name,
-    );
-    return {
-      words: `${names.join(', ')} ${found.length === 1 ? 'runs' : 'run'} another version`,
-      detail: found.map((w, i) => `${names[i]}: ${w.version ?? 'unknown'}`).join(', '),
-    };
+  protected readonly differing = computed(() =>
+    differingWarning(this.store.state()?.workers ?? []),
+  );
+  /** The warnings of the bar, in the order it shows them: the red bases, then the workers of another version. */
+  protected readonly warnings = computed(() => {
+    const red = this.redBases();
+    const differing = this.differing();
+    return [...(red ? [red] : []), ...(differing ? [differing] : [])];
   });
+  protected readonly warningsWords = computed(() => warningsWords(this.warnings().length));
   /**
    * The pages of the app in their sections, and "Help" with the checklist of the first steps and,
    * unless the links into the documentation are off, the documentation. A group without a section
@@ -441,13 +484,14 @@ export class App {
     const page = inject(PageTitle).page;
     effect(() => title.setTitle(this.waiting() ? `(${this.waiting()}) ${page()}` : page()));
     // The frame marks the entry whose `path` starts the path it has stored, which covers the pages
-    // below an entry. The start page and the page of an item, which belongs to the control room,
-    // are marked as that: `/items` alone is the entry of the list. They have no such
-    // start: they are stored as the control room. An effect runs after the frame stored the URL.
+    // below an entry. The start page, the activity by repository and the page of an item, which
+    // belong to the control room, are marked as that: `/items` alone is the entry of the list.
+    // They have no such start: they are stored as the control room. An effect runs after the frame
+    // stored the URL.
     const navigation = this.navigation;
     effect(() => {
       const path = navigation.activePath();
-      if (path !== null && /^\/?($|[?#;]|items\/)/.test(path)) {
+      if (path !== null && /^\/?($|[?#;]|items\/|activity($|[?#;]))/.test(path)) {
         navigation.setActivePath(CONTROL_ROOM);
       }
     });

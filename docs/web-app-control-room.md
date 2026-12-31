@@ -8,8 +8,8 @@ It answers **What needs a person?**
 
 While there is no item, the start page is the [checklist of the first steps](web-app.md#first-steps) below [what needs you](#what-needs-you). Otherwise it shows these parts, in this order:
 
-1. The [time grid](#the-time-grid) of yesterday and today, across the width of the page.
-2. [What needs you](#what-needs-you).
+1. [What needs you](#what-needs-you).
+2. The [time grid](#the-time-grid) of yesterday and today, across the width of the page.
 3. What runs: worker, since when.
 4. What is next and why it waits, [in the order it starts](#the-order-under-next).
 5. [What is blocked](#what-is-blocked), each row with [the tag of its step](#the-step-and-the-items-without-a-job).
@@ -18,17 +18,19 @@ While there is no item, the start page is the [checklist of the first steps](web
 
 On a wide window the workers and the figures stay in view while the lists scroll.
 
+On a narrow window the [status bar](web-app.md#the-status-bar) is one line: the connection, the slots in use and a number, the count of warnings (a red base, a worker of another version). The number is a button: it opens the list of all of them, with the keyboard too. The brand and the version of the dispatcher are not in that line; a wide window shows them and each warning by its words.
+
 ![The control room of the demo: the rows under Needs you with their actions, the lists of what runs, what is next and what is blocked, and beside them the workers with their slots and the figures of today.](https://gravionlabs.github.io/partition/pictures/control-room-light.png)
 
 The same page [in the dark theme](https://gravionlabs.github.io/partition/pictures/control-room-dark.png), and at 400 px [light](https://gravionlabs.github.io/partition/pictures/control-room-narrow-light.png) and [dark](https://gravionlabs.github.io/partition/pictures/control-room-narrow-dark.png).
 
 ### The time grid
 
-The time grid shows without a word to read whether the factory runs, stood still or is stuck: a line for yesterday and one for today, in days and hours of your browser, also on a day of 23 or 25 hours. A column is 15 minutes. Its height is the number of merges, by partition or by hand, on one scale for the whole grid. A quarter hour in which the [instance was idle](watching.md#idle-instance) is hatched. The time that has not come yet is empty.
+The time grid shows without a word to read whether the factory runs, stood still or is stuck: a line for yesterday and one for today, in days and hours of your browser, also on a day of 23 or 25 hours. A column is 15 minutes. Its height is the number of merges, by partition or by hand, on one scale for the whole grid. A quarter hour in which the [instance was idle](watching.md#idle-instance) is faintly hatched; where something was merged in it, the hatching shows beside the merges. The time that has not come yet is empty.
 
-The strip below a line says when trouble began: red for a red base, orange for a handover or a waiting release, each for at most the first 4 hours after it began, so that an old trouble does not hide new ones. Where both apply, it is red. A legend below the grid names the colors and the hatching.
+The strip below a line says when trouble began: a high red one for a red base, a low amber one for a handover or a waiting release, each for at most the first 4 hours after it began, so that an old trouble does not hide new ones. Where both apply, it is red. A legend below the grid shows each mark as the grid draws it.
 
-**Show repositories** adds the lines of each repository: its merges and below them one line for a red base and one for what needs a person, both for their whole length. A repository with no merge and no trouble in the two days is left out, and the one with the most merges comes first. The browser keeps whether they are shown.
+The link **Activity by repository** below the grid opens the same two days [per repository](#activity-by-repository).
 
 Click a column, or move to it with the arrow keys, **Home** and **End** and press **Enter**, to read below the grid what happened in it: the merged items, and what was red, needed a person or was idle, with since when. An item opens its [page](web-app-items.md#the-page-of-an-item). Tab reaches one column of the grid, and a screen reader reads each column in words.
 
@@ -38,7 +40,7 @@ In a window narrower than 640 px the grid is one line of the last 12 hours. The 
 
 A row or card of work that waits because new work is [paused](web-app-items.md#pause-and-unpause-in-the-web-app) is tagged **Paused**. A row of what runs or waits opens the [page of the item](web-app-items.md#the-page-of-an-item); an issue that is blocked is no item yet and opens on GitHub in a new tab.
 
-On a wide page an entry under **Running**, **Next** and **Blocked** is one line with the columns number, title, repository, tag of the step, worker or reason, and age; the columns of these lists are aligned, and the repository has its column only while more than one is shown. A title or reason that does not fit is cut off with an ellipsis: the pointer reads it on hover, and the row the keyboard is on shows it whole.
+On a wide page an entry under **Running**, **Next** and **Blocked** is one line with the columns number, title, repository, tag of the step, worker or reason, and age; the columns of these lists are aligned, and the repository has its column only while more than one is shown. Under **Next**, why the item waits is a second line of the row, below the title, and is never cut off. A title, or what stands under **Running** and **Blocked** in the column of the reason, that does not fit is cut off with an ellipsis: the pointer reads it on hover, and the row the keyboard is on shows it whole.
 
 The marks **Paused**, **High priority** and **Low priority** stand beside the title, and the [priority](web-app-items.md#priority-in-the-web-app) of a blocked issue is behind the ⋯ menu at the end of its row. A row under **Needs you** has title and reason below each other, then repository, kind, age and the button that solves it; what else it offers is below. In a narrow window an entry is a block: the title wraps, and the rest follows below it.
 
@@ -92,14 +94,14 @@ The groups that hold up the most come first, then by repository and number. Belo
 
 ### What needs you
 
-**Needs you** holds everything that waits for a person. Each row names its kind, the reason and, where the state has one, its age, and opens the place that helps. A handover also offers [the step that solves it](#the-action-of-a-handover) in its row, and a failed task **Dismiss** for who [may dismiss it](web-app-items.md#dismiss-a-failed-task). The heading names the kinds with their numbers and since when the oldest of each waits, folded and open, in the words of the [status of the dashboard](web-app-dashboard.md#the-dashboard), such as "1 red base, for 18 minutes · 2 handovers, the oldest for 2 hours".
+**Needs you** holds everything that waits for a person. Each row names its kind, the reason and, where the state has one, its age, and opens the place that helps. Each also has a button that names its step, such as **Open the failed checks** or **Review pull request #n**; it approves nothing. A handover offers [the step that solves it](#the-action-of-a-handover), and a failed task also offers **Dismiss**, below, to who [may dismiss it](web-app-items.md#dismiss-a-failed-task). The heading names the kinds with their numbers and since when the oldest of each waits, folded and open, in the words of the [status of the dashboard](web-app-dashboard.md#the-dashboard), such as "1 red base, for 18 minutes · 2 handovers, the oldest for 2 hours".
 
 A folded **Needs you** opens when a row appears that was not there at the last read of the state; rows that are there when the page loads do not open it, and you can fold it again.
 
 | Kind | Listed | The row opens |
 | :-- | :-- | :-- |
 | **Handover** ([sentence and reason](#a-handover-in-the-web-app)) | an item in `handover`, unless its issue was [closed or taken back](read.md#what-an-item-is) | the [page of the item](web-app-items.md#the-page-of-an-item) |
-| **Release** | an open [release](releases.md#releases) that only a person brings on (`needs_person`), with what it waits for | on GitHub the pull requests while it waits for the approval, the issues while it waits for fault issues, else its run or candidate, or the repository |
+| **Release** | an open [release](releases.md#releases) that only a person brings on (`needs_person`), with what it waits for in a sentence; the commands are on the page [Releases](releases.md#releases) | on GitHub its pull request while that is not merged (merging it approves), else the issues while it waits for fault issues, else its run or candidate, or the repository |
 | **Release pull request** | an open release pull request that needs a person and on which GitHub [refuses the comment](read.md#release-pull-requests-nobody-was-told-about) that says so, with what it would have said, why it is missing and, as its age, since when | the pull request on GitHub |
 | **Red base** | a repository whose base branch is [red](read.md#red-bases), with the branch, the commit and, as its age, since when | on GitHub the first failed check, else the commit |
 | **Unreadable repository** | a repository the dispatcher [cannot read](web-app.md#repositories-that-cannot-be-read), except for `read_failed` and a code the app does not know, with reason, what to do and, as its age, since when | on GitHub the branches for a missing base, else the repository |
@@ -120,7 +122,7 @@ A handover without a code, such as one recorded before there were codes, and one
 
 ### The action of a handover
 
-A handed-over item offers the step that solves it as its main action, chosen by its code: in the header of its [page](web-app-items.md#the-page-of-an-item) and in its row under **Needs you**. The other actions stay beside it. Each is a link or a dialog that exists; the app merges nothing itself.
+A handed-over item offers the step that solves it as its main action, chosen by its code: in the notice **Needs you** of its [page](web-app-items.md#the-page-of-an-item) and in its row under **Needs you**. The other actions stay beside it in the row, and in the header of the page. Each is a link or a dialog that exists; the app merges nothing itself.
 
 | Codes | Main action | Leads to |
 | :-- | :-- | :-- |
@@ -135,7 +137,9 @@ A handed-over item offers the step that solves it as its main action, chosen by 
 | `report_withheld` | **Open a security advisory** | the form for a new advisory of the repository |
 | `taken_over` | **Open in poimen** | [poimen](web-app-items.md#open-in-poimen) |
 
-Where an action needs a pull request and the item has none, **Open issue #n** takes its place. The actions stay as for a handover without a code for `state_unreadable`, `no_prompt`, `unknown_session`, a code the app does not know and no code; so do they where the step cannot be taken: **Give back** without the right or for an item that cannot be given back, and poimen without a link. The page offers no findings or session of an item that had no session. The name of each link that leaves the app holds the repository and number and says that it opens GitHub in a new tab.
+Where an action needs a pull request and the item has none, **Open issue #n** takes its place. The actions stay as for a handover without a code for `state_unreadable`, `no_prompt`, `unknown_session`, a code the app does not know and no code; so do they where the step cannot be taken: **Give back** without the right or for an item that cannot be given back, and poimen without a link. Where such a row under **Needs you** would have no button, it has **Open the item**.
+
+The page offers no findings or session of an item that had no session. The name of each link that leaves the app holds the repository and number and says that it opens GitHub in a new tab.
 
 ### Notifications of the browser
 
@@ -162,6 +166,20 @@ On the [dashboard](web-app-dashboard.md#the-dashboard), the card of each shows t
 With fewer than 10 items merged today or in the period (those merged by hand count), it says **Too few items to compare**. Without a value today, the large one says **No data**; with a median of 0 for the period, there is no percentage. Figures read before midnight show no value of **Today** after it, until they are read again.
 
 With [**Details**](web-app-dashboard.md#the-dashboard) on, the card also has the change of the period against as many days before, and the 85th percentile of the period: 85 of 100 such items took at most that long. Time behind a blocker is before the acceptance and in none of them. For one item the last two add up to the first; medians do not add up. An item merged without a session of partition counts in the first only. The [help button](web-app.md#help-in-the-web-app) beside each time says what it counts, and [figures.md](figures.md#median-and-85th-percentile) explains the medians. With a dispatcher that does not send the two parts yet, the pages show **Lead time** alone.
+
+## Activity by repository
+
+The page `/activity` shows yesterday and today per repository. It is reached by the link below the [time grid](#the-time-grid) of the control room, not from the navigation. The breadcrumb leads back to the control room, whose entry the navigation marks while the page is open.
+
+Each repository has its merges and below them one line for a red base and one for what needs a person, both for their whole length. The hours are above the lines and a legend below them. A repository with no merge and no trouble in the two days is left out, and the one with the most merges comes first.
+
+A column is chosen as in the control room, with the pointer or with the arrow keys and **Enter**, and what happened in it is below the legend. An item opens its [page](web-app-items.md#the-page-of-an-item). The repository filter in the header is part of the address, and the link and the breadcrumb keep it.
+
+The page reads [`GET /v1/activity`](read.md#activity-of-a-period) every minute while it is visible. It shows a placeholder while it reads for the first time, and says so when the read fails or when no repository had a merge or trouble. In a window narrower than 640 px each line shows the last 12 hours.
+
+![The activity by repository of the demo: for each repository a line of yesterday and one of today, with columns of its merges and strips for a red base and for what needs a person.](https://gravionlabs.github.io/partition/pictures/activity-light.png)
+
+The same page [in the dark theme](https://gravionlabs.github.io/partition/pictures/activity-dark.png), and at 400 px [light](https://gravionlabs.github.io/partition/pictures/activity-narrow-light.png) and [dark](https://gravionlabs.github.io/partition/pictures/activity-narrow-dark.png).
 
 ## The board
 

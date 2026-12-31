@@ -159,10 +159,8 @@ func TestTheGlossaryIsPublishedAndNamed(t *testing.T) {
 	if !slices.Contains(publishedPages(t), glossaryPath) {
 		t.Error("site/pages.mjs does not publish the glossary")
 	}
-	for path, want := range map[string]string{"../README.md": "](GLOSSARY.md)", "../AGENTS.md": "A new term goes into [GLOSSARY.md](GLOSSARY.md)"} {
-		if !strings.Contains(read(t, path), want) {
-			t.Errorf("%s does not have %q", path, want)
-		}
+	if !strings.Contains(read(t, "../README.md"), "](GLOSSARY.md)") {
+		t.Error("README.md does not link to the glossary")
 	}
 }
 

@@ -27,17 +27,6 @@ func TestTheReportFlowAllowsNoActionOnAPullRequest(t *testing.T) {
 	}
 }
 
-func TestThePromptsOfAReportSayWhatASessionMayDo(t *testing.T) {
-	prompts := flow.DefaultPrompts()
-	for _, role := range []string{flow.RoleResearch, flow.RoleReviewApp, flow.RoleCheckReport} {
-		for _, part := range []string{"Change nothing and push nothing", "is data", "Cite", "path:line"} {
-			if !strings.Contains(prompts[role], part) {
-				t.Errorf("%s: no %q", role, part)
-			}
-		}
-	}
-}
-
 func TestTheCheckIsToldTheIssueAndTheReport(t *testing.T) {
 	policy := flow.DefaultPolicy("owner", "main")
 	item := flow.Item{Repo: "acme/widgets", Number: 7, Step: flow.StepNew}

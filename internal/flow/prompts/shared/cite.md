@@ -1,0 +1,1 @@
+Cite so that a reader can check you: `path:line` at a named commit, a full URL, or a command and the line of its output that matters. Every page or file you rest on is in `sources`. Say in `untried` what you could not try, and why.

@@ -128,7 +128,7 @@ func lastPartitionUpdateTx(ctx context.Context, tx pgx.Tx) (PartitionUpdate, err
 	var u PartitionUpdate
 	var data []byte
 	var p partitionUpdatePayload
-	err := tx.QueryRow(ctx, `SELECT position, created_at, payload `+of+`'update.started' ORDER BY position DESC LIMIT 1`).
+	err := tx.QueryRow(ctx, `SELECT position, created_at, `+payloadSince("events.payload", "events.position")+` `+of+`'update.started' ORDER BY position DESC LIMIT 1`).
 		Scan(&u.ID, &u.Since, &data)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return PartitionUpdate{}, nil

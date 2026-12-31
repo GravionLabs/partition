@@ -48,8 +48,8 @@ var axeOffForced = append(slices.Clip(axeOff), browsertest.Exception{
 	Rule: "color-contrast", Selector: "app-flow-diagram .step hx-badge",
 	Reason: "the passes of a step are painted white",
 }, browsertest.Exception{
-	Rule: "color-contrast", Selector: "app-item-actions a.hx-button:not(.hx-button-secondary)",
-	Reason: "the primary link of the header of an item, there before the diagram, is painted in the color of a link",
+	Rule: "color-contrast", Selector: "app-item a.hx-button:not(.hx-button-secondary)",
+	Reason: "the primary link of an item, there before the diagram, is painted in the color of a link",
 })
 
 // demoPage is one address of the app; ready says when it shows its data, and
@@ -75,9 +75,11 @@ const demoPrompt = flow.RoleImplement
 
 const promptReady = `document.querySelector('app-prompt-text .cm-content .prompt-placeholder') !== null`
 
+// promptVersionsReady opens what one version changed. It opens no second one
+// while that is still drawn, as the contrast baseline counts the editors.
 const promptVersionsReady = promptReady + ` && (document.querySelector('app-prompt-versions details[open] .cm-deletedChunk, app-prompt-versions details[open] .cm-mergeView') !== null ||
 	(document.querySelector('app-prompts [role="tab"][aria-selected="false"]:last-of-type')?.click(),
-	document.querySelector('app-prompt-versions details:not([open]) summary')?.click(), false))`
+	document.querySelector('app-prompt-versions details[open]') || document.querySelector('app-prompt-versions details summary')?.click(), false))`
 
 const roomReady = `document.querySelectorAll('app-rows a:not(.poimen)').length > 0 && document.querySelector('app-today dl') !== null
 	&& document.querySelector('app-activity-grid .frame:not(.reading)') !== null`
@@ -86,9 +88,7 @@ const roomReady = `document.querySelectorAll('app-rows a:not(.poimen)').length >
 // opens by its address.
 var demoPages = []demoPage{
 	{"", "/", roomReady, false},
-	// The time grid with its repositories; the browser keeps the choice.
-	{"", "/", roomReady + ` && (document.querySelectorAll('app-activity-grid [role="grid"]').length === 2 ||
-		(document.querySelector('app-activity-grid button[aria-expanded="false"]')?.click(), false))`, false},
+	{"activity", "/activity", `document.querySelectorAll('app-activity-page [role="gridcell"]').length > 0`, false},
 	{"first-steps", "/first-steps", `document.querySelectorAll('app-checklist li').length === 6 && document.querySelector('app-checklist [data-mark="reading"]') === null`, false},
 	{"board", "/board", `document.querySelectorAll('app-board a').length > 0`, false},
 	{"board", "/board?group=repo", `document.querySelectorAll('app-board a').length > 0`, false},
@@ -142,10 +142,11 @@ var demoPages = []demoPage{
 	{"settingsPages", "/settings/flows", `document.querySelector('app-limits-page form hx-input-number') !== null`, false},
 	{"settingsPages", "/settings/tasks", `document.querySelector('app-limits-page form hx-input-number') !== null`, false},
 	{"items/:owner/:name/:number", "/items/acme/field-service-mobile-app/44", itemReady + ` && document.querySelector('app-item .needs') !== null`, false},
-	{"items/:owner/:name/:number", "/items/acme/shop/103", itemReady, false},
-	// The diagram is behind a tab, which is opened as soon as it is there.
-	{"items/:owner/:name/:number", "/items/acme/field-service-mobile-app/44", itemReady + ` && (document.querySelector('app-item hx-flow [data-node-id="handover"]') !== null ||
-		(document.querySelector('app-item [role="tab"][aria-selected="false"]')?.click(), false))`, true},
+	// The tab Timeline, which only a wide page has.
+	{"items/:owner/:name/:number", "/items/acme/shop/103", itemReady + ` && (document.querySelector('app-item [role="tab"][aria-selected="true"]')?.textContent.trim() !== 'Flow' ||
+		(document.querySelector('app-item [role="tab"][aria-selected="false"]')?.click(), false))`, false},
+	// The page opens with the diagram.
+	{"items/:owner/:name/:number", "/items/acme/field-service-mobile-app/44", itemReady + ` && document.querySelector('app-item hx-flow [data-node-id="handover"]') !== null`, true},
 }
 
 // demoPeriod is the address of the items of a period that covers the demo: the
@@ -193,6 +194,13 @@ type demoBrowser struct {
 
 func newDemoBrowser(t *testing.T, change ...func(*dispatcher.Options)) *demoBrowser {
 	t.Helper()
+	return newDemoBrowserOf(t, demo.Options{}, change...)
+}
+
+// newDemoBrowserOf is newDemoBrowser with the demo of variant: what it leaves
+// out, such as a red base or a worker of another version.
+func newDemoBrowserOf(t *testing.T, variant demo.Options, change ...func(*dispatcher.Options)) *demoBrowser {
+	t.Helper()
 	if !web.Built() {
 		t.Skip("the binary holds no web app: npm run build in web/")
 	}
@@ -219,7 +227,8 @@ func newDemoBrowser(t *testing.T, change ...func(*dispatcher.Options)) *demoBrow
 		t.Fatal(err)
 	}
 	const account = "account-of-demo"
-	if err := demo.Load(ctx, pool, settings, demo.Options{Account: account, SinceMidnight: time.Hour}); err != nil {
+	variant.Account, variant.SinceMidnight = account, time.Hour
+	if err := demo.Load(ctx, pool, settings, variant); err != nil {
 		t.Fatal(err)
 	}
 	blocked, err := demo.Blocked(ctx, s)
@@ -304,6 +313,9 @@ func (b *demoBrowser) media(theme, motion string) {
 }
 
 // open loads the page and waits for its data, in the theme that media set.
+// It also waits for the end of the transitions: with reduced motion everything
+// has one of 0.01 ms, and until its first frame a box may have another border,
+// which moves all below it.
 func (b *demoBrowser) open(p demoPage, theme string) string {
 	b.t.Helper()
 	path := p.path
@@ -312,16 +324,45 @@ func (b *demoBrowser) open(p demoPage, theme string) string {
 	b.Until(path, fmt.Sprintf(`window.old === undefined && location.pathname + location.search === %q
 		&& document.documentElement.classList.contains('app-dark') === %t && document.fonts.status === 'loaded'
 		&& !document.body.innerText.includes('Reading what happened') && !document.querySelector('.hx-skeleton, hx-skeleton')
+		&& !document.getAnimations().some((a) => a instanceof CSSTransition && a.playState === 'running')
 		&& (%s)`, path, theme == "dark", p.ready), 30*time.Second)
 	return path
 }
 
+// demoMenus are menus of the demo, and a list of choices: the page one is on,
+// what opens it and what is there once it is open.
+var demoMenus = []struct {
+	name, path, button, open string
+}{
+	{"your account", "/", `document.querySelector('hx-topbar button.person')`, `.hx-popover`},
+	{"a priority", "/", `document.querySelector('app-priority button[aria-haspopup="menu"]')`, `[role="menu"]`},
+	{"the repositories", "/items", `document.querySelector('app-items-filter .hx-select-trigger')`, `[role="listbox"]`},
+}
+
+// contrastStays reads the baseline of the contrast of the controls.
+func contrastStays(t *testing.T) map[string]browsertest.Stays {
+	t.Helper()
+	data, err := os.ReadFile("testdata/contrast-baseline.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var stays map[string]browsertest.Stays
+	if err := json.Unmarshal(data, &stays); err != nil {
+		t.Fatal(err)
+	}
+	return stays
+}
+
 // No page of the demo has a finding of the levels serious or critical, light
-// and dark, wide and narrow.
+// and dark, wide and narrow. There, and in the open dialogs and menus, every
+// control is seen too: its border or background has 3 to 1 to what is around
+// it, but for what testdata/contrast-baseline.json lists.
 func TestEveryPagePassesTheAccessibilityCheck(t *testing.T) {
 	t.Parallel()
 	axe := browsertest.Axe(t, "../../web")
+	measure := browsertest.Contrast(t, "../../web")
 	b := newDemoBrowser(t)
+	var contrasts browsertest.Contrasts
 	for _, theme := range []string{"light", "dark"} {
 		// Without motion, so that no color is read halfway through a change.
 		b.media(theme, "reduce")
@@ -337,8 +378,152 @@ func TestEveryPagePassesTheAccessibilityCheck(t *testing.T) {
 					text, _ := json.MarshalIndent(f, "", "  ")
 					t.Errorf("%s at %d px, %s: %s", path, width, theme, text)
 				}
+				// The period of the items goes with the day.
+				screen, _, _ := strings.Cut(path, "?since=")
+				contrasts.Add(fmt.Sprintf("%s at %d px", screen, width), theme == "dark", b.MeasureContrast(measure))
+			}
+			for _, d := range demoDialogs {
+				b.openDemoDialog(d.name, d.path, d.button, theme)
+				contrasts.Add(fmt.Sprintf("the dialog %s at %d px", d.name, width), theme == "dark", b.MeasureContrast(measure))
+			}
+			for _, m := range demoMenus {
+				b.open(demoPage{path: m.path, ready: m.button + ` != null`}, theme)
+				b.Eval(m.button + `.click()`)
+				b.Until("the menu of "+m.name, fmt.Sprintf(`document.querySelector(%q) !== null`, m.open), 10*time.Second)
+				b.Screenshot(fmt.Sprintf("menu-%s-%d-%s.png", m.name, width, theme))
+				contrasts.Add(fmt.Sprintf("the menu of %s at %d px", m.name, width), theme == "dark", b.MeasureContrast(measure))
 			}
 		}
+	}
+	for _, difference := range contrasts.Against(contrastStays(t)) {
+		t.Error(difference)
+	}
+}
+
+// In a narrow window the activity by repository has one line of the last 12
+// hours per repository, nothing scrolls sideways and a column is chosen with
+// the keyboard.
+func TestTheActivityByRepositoryInANarrowWindow(t *testing.T) {
+	t.Parallel()
+	b := newDemoBrowser(t)
+	b.media("light", "reduce")
+	b.viewport(400)
+	b.open(demoPage{"activity", "/activity", `document.querySelectorAll('app-activity-page [role="gridcell"]').length > 0`, false}, "light")
+	b.Expect("one line of 12 hours per repository", `(() => {
+		const rows = [...document.querySelectorAll('app-activity-page [role="row"]')];
+		const names = new Set(rows.map((r) => r.querySelector('[role="rowheader"]').getAttribute('aria-label')));
+		return names.size === rows.length
+			&& rows.every((r) => r.querySelectorAll('[role="gridcell"]').length === 48);
+	})()`)
+	b.Expect("no sideways scrolling at 400 px", `(() => {
+		const main = document.querySelector('.layout-main');
+		return document.documentElement.scrollWidth <= 400 && main.scrollWidth <= main.clientWidth;
+	})()`)
+	b.Eval(`document.querySelector('app-activity-page [role="gridcell"][tabindex="0"]').focus()`)
+	b.Press("ArrowLeft", 37)
+	b.Press("Enter", 13)
+	b.Until("what happened in the column", `document.querySelector('app-activity-page h3') !== null`, 5*time.Second)
+}
+
+// The control room starts with what needs a person, and under Next why an item
+// waits is shown whole, on a line of its own, while the columns of Running, Next
+// and Blocked stay aligned.
+func TestTheControlRoomStartsWithNeedsYouAndShowsWhyAnItemWaits(t *testing.T) {
+	t.Parallel()
+	b := newDemoBrowser(t)
+	b.media("light", "reduce")
+	const needsFirst = `document.querySelector('app-control-room .needs').getBoundingClientRect().bottom
+		<= document.querySelector('app-activity-grid').getBoundingClientRect().top`
+	for _, width := range []int{1440, 400} {
+		b.viewport(width)
+		b.open(demoPages[0], "light")
+		b.Expect(fmt.Sprintf("Needs you above the time grid at %d px", width), needsFirst)
+	}
+	b.viewport(1440)
+	b.open(demoPages[0], "light")
+	b.Expect("every reason under Next is whole, below the title", `(() => {
+		const rows = [...document.querySelectorAll('section[aria-labelledby="next"] li')];
+		return rows.length > 0 && rows.every((li) => {
+			const line = li.querySelector('.line');
+			return line.scrollWidth <= line.clientWidth && line.scrollHeight <= line.clientHeight
+				&& line.getBoundingClientRect().top >= li.querySelector('strong').getBoundingClientRect().bottom;
+		});
+	})()`)
+	// A blocked issue has no age.
+	b.Expect("number, title, tag and age are aligned in Running, Next and Blocked", `['.number', '.main', '.step', 'app-ago'].every((part) => {
+		const lists = part === 'app-ago' ? ['running', 'next'] : ['running', 'next', 'blocked'];
+		const lefts = lists.map((list) => {
+			const found = [...document.querySelectorAll('section[aria-labelledby="' + list + '"] li:not(.nested) ' + part)];
+			return new Set(found.map((e) => Math.round(part === 'app-ago' ? e.getBoundingClientRect().right : e.getBoundingClientRect().left)));
+		});
+		return lefts.every((l) => l.size > 0) && new Set(lefts.flatMap((l) => [...l])).size === 1;
+	})`)
+	b.Screenshot("room-1440.png")
+}
+
+// barInWindow holds when every shown entry of the status bar lies in the bar and
+// the window, and the bar lies in the window at its bottom.
+const barInWindow = `(() => {
+	const bar = document.querySelector('hx-status-bar').getBoundingClientRect();
+	const entries = [...document.querySelectorAll('hx-status-bar hx-status-item, hx-status-bar button')]
+		.filter((e) => getComputedStyle(e).display !== 'none' && e.getBoundingClientRect().width > 0);
+	return bar.bottom <= innerHeight && entries.length > 1 && entries.every((e) => {
+		const r = e.getBoundingClientRect();
+		return r.left >= 0 && r.right <= innerWidth && r.top >= bar.top && r.bottom <= bar.bottom;
+	});
+})()`
+
+// In a narrow window the status bar has one line: the connection, the slots and
+// the number of warnings. The brand is not in it. Every entry stays in the
+// window, the page ends above the bar, and the number opens the list of all
+// warnings, also by the keyboard, in light and dark.
+func TestTheStatusBarIsOneLineInANarrowWindow(t *testing.T) {
+	t.Parallel()
+	b := newDemoBrowser(t)
+	b.viewport(400)
+	for _, theme := range []string{"light", "dark"} {
+		b.media(theme, "reduce")
+		b.open(demoPage{"control room", "/", `document.querySelector('hx-status-bar button.warnings-count') !== null`, false}, theme)
+		b.Expect("every entry of the bar is in the bar and the window, on one line, "+theme, barInWindow)
+		b.Expect("the brand is not in the bar, "+theme, `[...document.querySelectorAll('hx-status-bar hx-status-item')]
+			.filter((e) => getComputedStyle(e).display !== 'none' && e.getBoundingClientRect().width > 0)
+			.every((e) => !e.querySelector('strong'))`)
+		b.Expect("the page ends above the bar, "+theme, `document.querySelector('.layout-main').getBoundingClientRect().bottom
+			<= document.querySelector('hx-status-bar').getBoundingClientRect().top`)
+		b.Eval(`document.querySelector('hx-status-bar button.warnings-count').focus()`)
+		b.Press("Enter", 13)
+		b.Until("the list of the warnings opens by the keyboard, "+theme, `document.querySelector('.warnings-list') !== null`, 5*time.Second)
+		b.Press("Escape", 27)
+	}
+}
+
+// The status bar warns of a red base and of a worker of another version: each
+// has its item in a wide window and is counted in a narrow one. Each alone
+// shows alone, and neither shows no warning.
+func TestTheStatusBarWarnsOfEachCauseAlone(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		name           string
+		variant        demo.Options
+		red, differing int
+	}{
+		{"both", demo.Options{}, 1, 1},
+		{"a red base alone", demo.Options{SameVersions: true}, 1, 0},
+		{"a worker of another version alone", demo.Options{NoRedBase: true}, 0, 1},
+		{"neither", demo.Options{NoRedBase: true, SameVersions: true}, 0, 0},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			b := newDemoBrowserOf(t, c.variant)
+			b.media("light", "reduce")
+			b.viewport(400)
+			b.open(demoPage{"control room", "/", "true", false}, "light")
+			b.Until("the warnings of the state", fmt.Sprintf(`document.querySelector('hx-status-bar') !== null
+				&& document.querySelectorAll('hx-status-bar hx-status-item.wide[tone="error"]').length === %d
+				&& document.querySelectorAll('hx-status-bar hx-status-item.wide[tone="warn"]').length === %d`, c.red, c.differing), 10*time.Second)
+			b.Expect("every entry of the bar is in the bar and the window, "+c.name, barInWindow)
+			b.Expect("the number counts both, "+c.name, fmt.Sprintf(`(document.querySelector('hx-status-bar button.warnings-count')?.textContent.trim() ?? '0') === '%d'`, c.red+c.differing))
+		})
 	}
 }
 
@@ -807,7 +992,7 @@ const keyboard = `(() => {
 			// What is in an item of a tree is reached with its item.
 			// The time grid is reached by one column, from which the arrows move:
 			// TestTheControlRoomInABrowser moves in it.
-			const inGrid = (n) => n.matches('app-activity-grid [role=gridcell]') &&
+			const inGrid = (n) => n.matches('app-activity-lines [role=gridcell]') &&
 				[...reached].some((r) => n.closest('[role=grid]').contains(r));
 			const missed = wanted.filter((n) => !reached.has(n) && !inGrid(n) &&
 				!reached.has(n.closest('[role=treeitem]')));
@@ -971,7 +1156,7 @@ func TestTheSignOfRunningStandsStillWithReducedMotion(t *testing.T) {
 
 // The graphs of a flow have no finding in forced colors either, in which the
 // browser paints with the colors of the person, light or dark: the pages of a
-// flow, and the tab Flow of an item, which no address opens.
+// flow, and the tab Flow of an item.
 func TestTheFlowGraphsPassTheAccessibilityCheckInForcedColors(t *testing.T) {
 	t.Parallel()
 	axe := browsertest.Axe(t, "../../web")

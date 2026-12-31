@@ -1,3 +1,8 @@
 {
-  "gate": "scripts/verify.sh --changed --local"
+  "gate": "scripts/verify.sh --changed --local",
+  "checks": [
+    {"name": "file sizes", "command": "go test -count=1 ./scripts/filesize", "fast": true},
+    {"name": "rules for the tests of the app", "command": "go test -count=1 ./scripts/select -run '^TestTheNarrowerRunMissesNoTestOfTheApp$'", "fast": true},
+    {"name": "words of the manual", "command": "scripts/check-manual.sh", "fast": true}
+  ]
 }

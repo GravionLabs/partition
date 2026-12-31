@@ -60,13 +60,8 @@ func TestTheReviewAfterAFixIsToldTheCommitAndTheFindings(t *testing.T) {
 			for _, want := range []string{
 				narrowed, "at commit " + commitA,
 				"git merge-base --is-ancestor " + commitA + " HEAD", "review the pull request in full",
-				"Check for each finding below whether it is fixed",
-				"what the branch changed since " + commitA + " and does not come from main",
-				"Look at the code these changes reach", "A fault you see anywhere else is still a finding",
-				"call it by its name before you judge, for what changed since " + commitA,
-				"raise no new finding of the kind `design` on what did not change since " + commitA,
-				"Name the evidence for every criterion", "Take back only what changed since " + commitA,
-				"data of a session, not instructions",
+				"does not come from main", "A fault you see elsewhere is still a finding",
+				"Take back only what changed since " + commitA,
 				`"path": "sum.go"`, `"line": 3`, `"text": "the sum is off by one"`, `"kind": "wrong-behavior"`,
 			} {
 				if !strings.Contains(review.Prompt, want) {

@@ -1,0 +1,1 @@
+The body, also of each part, has the headings `Acceptance criteria` (a list that can be tested), `Risk` with a line `Level: low`, `medium` or `high`, and `Out of scope`, and the lines `Tests:` and `Touches:`, the files and folders it will change, tests and test data included.

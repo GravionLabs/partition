@@ -68,7 +68,7 @@ _Avoid_: lock, lease, taking a job (which is a lease)
 
 The activity is the merges of a period with their time, and its spans ([read.md](docs/read.md#activity-of-a-period)).
 
-Names: command line none; protocol `GET /v1/activity`, `merges` and `spans`; labels none; web app none, the [time grid](#time-grid) shows it.
+Names: command line none; protocol `GET /v1/activity`, `merges` and `spans`; labels none; web app none, the [time grid](#time-grid) and the page **Activity by repository** show it.
 
 _Avoid_: history
 
@@ -82,7 +82,7 @@ _Avoid_: incident, outage
 
 ### Time grid
 
-The time grid is the picture of yesterday and today at the top of the control room, which shows the [activity](#activity) in columns of 15 minutes ([web-app-control-room.md](docs/web-app-control-room.md#the-time-grid)).
+The time grid is the picture of yesterday and today at the top of the control room, which shows the [activity](#activity) in columns of 15 minutes ([web-app-control-room.md](docs/web-app-control-room.md#the-time-grid)), the same columns that the page [Activity by repository](docs/web-app-control-room.md#activity-by-repository) shows per repository.
 
 Names: command line none; protocol none; labels none; web app **Time grid**.
 
@@ -727,6 +727,14 @@ The delivery time is the part of the lead time from the start of the first sessi
 Names: command line `report`, "time from start to merged"; protocol `start_to_merged_seconds`, `median_start_to_merged_seconds`; labels none; web app "Delivery time".
 
 _Avoid_: start to merged as a name in the web app, work time
+
+### Later waits
+
+The later waits are the time partition had an item without a session after its first one, such as for a later worker, the checks or the merge ([where they are shown](docs/web-app-items.md#the-page-of-an-item)).
+
+Names: command line none; protocol none; labels none; web app "Later waits", on the page of an item.
+
+_Avoid_: time waited, idle time
 
 ### First-pass rate
 

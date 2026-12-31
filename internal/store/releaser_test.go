@@ -40,7 +40,7 @@ func TestTheUserOfAReleaserIsOnAndHasTheGrant(t *testing.T) {
 		{"foreign", ReleasedByUser, "", WhyNoGrant},
 		{"bert", "", "", WhyUnknown},
 	} {
-		user, why, err := s.Releaser(ctx, repo, c.by, c.kind)
+		user, why, err := s.Releaser(ctx, repo, c.by, c.kind, 0)
 		if err != nil || user != c.user || why != c.why {
 			t.Errorf("Releaser(%q, %q) = %q, %q, %v; want %q, %q", c.by, c.kind, user, why, err, c.user, c.why)
 		}

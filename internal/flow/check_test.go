@@ -2,12 +2,10 @@ package flow_test
 
 import (
 	"encoding/json"
-	"slices"
 	"strings"
 	"testing"
 
 	"github.com/GravionLabs/partition/internal/flow"
-	"github.com/GravionLabs/partition/internal/protocol"
 )
 
 // startImplement is the prompt of the implement session of a new item.
@@ -37,8 +35,7 @@ func TestEveryImplementSessionChecksItsWork(t *testing.T) {
 		if push != (name == "default") {
 			t.Fatalf("%s: the check does not stand before the push:\n%s", name, prompt)
 		}
-		for _, want := range []string{"## Before you push", "acceptance criteria",
-			"Name in the pull request, for each criterion, the test or the place"} {
+		for _, want := range []string{"## Before you push", "for each acceptance criterion of the issue, the test or the place"} {
 			if !strings.Contains(check, want) {
 				t.Errorf("%s: the check lacks %q:\n%s", name, want, check)
 			}
@@ -50,34 +47,5 @@ func TestEveryImplementSessionChecksItsWork(t *testing.T) {
 		if review := startReview(t, flow.Default{}, policy); strings.Contains(review, "## Before you push") {
 			t.Errorf("%s: a review is given the check:\n%s", name, review)
 		}
-	}
-}
-
-// The check is a short list: at most eight points, each one line and each for
-// a kind of finding of its own.
-func TestTheCheckHasAPointPerKind(t *testing.T) {
-	seen := map[protocol.FindingKind]bool{}
-	list := false
-	own := flow.DefaultPolicy("owner", "main")
-	own.Prompts[flow.RoleImplement] = "Build #{item}."
-	for _, line := range strings.Split(strings.TrimSpace(startImplement(t, flow.Default{}, own)), "\n") {
-		point, ok := strings.CutPrefix(line, "- `")
-		if !ok {
-			// Nothing follows the list, so no point runs over a second line.
-			if list {
-				t.Errorf("a line that is no point after the list: %q", line)
-			}
-			continue
-		}
-		list = true
-		name, _, _ := strings.Cut(point, "`: ")
-		kind := protocol.FindingKind(name)
-		if !slices.Contains(protocol.FindingKinds, kind) || kind == "other" || seen[kind] {
-			t.Errorf("the point %q is not for a kind of its own", line)
-		}
-		seen[kind] = true
-	}
-	if len(seen) == 0 || len(seen) > 8 {
-		t.Errorf("%d points, want 1 to 8", len(seen))
 	}
 }

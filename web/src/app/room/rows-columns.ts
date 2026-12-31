@@ -71,6 +71,15 @@ export const columnStyles = `
       grid-column: c-line;
       grid-row: 1;
     }
+    /* Why it waits has a line of its own, from the title to the end of the row, and wraps. */
+    :host(.lines.reason-below) :is(.number, .main) {
+      grid-row: 1;
+    }
+    :host(.lines.reason-below) .line {
+      grid-column: c-title / -1;
+      grid-row: 2;
+      white-space: normal;
+    }
     :host(.lines) .waits {
       grid-column: c-line;
       grid-row: 1;

@@ -30,6 +30,7 @@ partition db migrate
 | `partition user revoke <user> <owner/repo> --by <user>` | takes the grant away ([running.md](running.md#take-a-right-away)) |
 | `partition user disable <user> --by <user>` | switches the user off ([running.md](running.md#take-a-right-away)) |
 | `partition user enable <user> --by <user>` | switches the user on again |
+| `partition user rename <old> <new> --by <user>` | gives the user another name ([running.md](running.md#rename-a-user)); one that is taken is refused |
 | `partition token create <user> <worker>` | prints a new token of the worker once; only its SHA-256 hash is stored, an older token stops working |
 | `partition token revoke <user> <worker>` | revokes the worker's token |
 | `partition token create-read <user> [--all]` | prints a new read token of the user once ([read.md](read.md)); only its SHA-256 hash is stored, an older one stops working |
@@ -41,7 +42,7 @@ partition db migrate
 | `partition slots <user> <worker> [<n>]` | limits the slots a worker uses ([queue.md](queue.md#limit-the-slots-of-a-worker)) |
 | `partition report --since <time>` | prints the figures of a period, reads only ([report.md](report.md#report)) |
 
-An admin also adds a worker, replaces its token and removes it on the [web listener](read.md#add-and-remove-workers). There the change and its event (`worker.added`, `worker.token_replaced`, `worker.removed`) are one transaction, under the lock of the settings and of the row of the worker, which the claim locks too: no job is leased between the check for running sessions and the revocation. `user revoke`, `disable` and `enable` write one event each, in the transaction of the change; they take the lock of the settings and that of the pauses alone, which a claim shares, so no claim leases a job of the user after they returned. `user link-github` and `unlink-github` write their event and take their locks in the same way, so of two changes of one login at once, one sees what the other did. The other commands above write no event.
+An admin also adds a worker, replaces its token and removes it on the [web listener](read.md#add-and-remove-workers). There the change and its event (`worker.added`, `worker.token_replaced`, `worker.removed`) are one transaction, under the lock of the settings and of the row of the worker, which the claim locks too: no job is leased between the check for running sessions and the revocation. `user revoke`, `disable` and `enable` write one event each, in the transaction of the change; they take the lock of the settings and that of the pauses alone, which a claim shares, so no claim leases a job of the user after they returned. `user link-github` and `unlink-github` write their event and take their locks in the same way, so of two changes of one login at once, one sees what the other did. So does [`user rename`](#renames-of-a-user). The other commands above write no event.
 
 All of them read the database URL from `PARTITION_DATABASE_URL`.
 
@@ -56,6 +57,12 @@ A running dispatcher [exchanges itself](updating.md#exchange-the-running-dispatc
 The priority of an issue ([queue.md](queue.md#priority-of-an-issue)) is in the event log, as `priority.changed` of the dispatcher and of no item, with `repo`, `number`, `old`, `new`, `by`, `via` and, for an end without a person, `reason` (`merged` or `closed`, `by` is then `partition`). The last event of an issue counts; changes hold one advisory lock. `PutItem` ends a priority in the transaction that moves an item to `merged` or `closed`; the reader ends it when it sees the issue closed.
 
 `issue_blockers` (migration `0015`, compatible) holds the open blockers of an issue as last read, and `released`, whether its last read found it marked as ready. The reader writes it for the issues that wait for blockers and for those reached from an issue with a priority. A claim raises the blockers of high issues from it, following only links between repositories of one user, each issue once, so a circle ends. Priorities are applied when a job is claimed and are on no job: they change the order only.
+
+## Renames of a user
+
+Tables name a user by the id, so a rename changes one row of `users`. What holds the name as text is written anew in the same transaction: `settings` (the worker's user, and `user` in the setting `repository`), the jobs that have not ended, the policy and state of the items, and who started a replay or an update. The transaction also appends `user.renamed` with the id of the user and both names. It holds the locks of `user disable`; adding a job shares that of the pauses, so a job is added before the rename and renamed, or after it with the new name.
+
+Past events are not changed. Who reads a user out of one takes the first rename of that name after the event: its user, by the name of now, is the one that was meant. So the settings are rebuilt under the new name, and a user who took a freed name later gets nothing of the history of the one before. The events of a session keep the source of its lease. Migration `0031` indexes the renames, compatible from release 0.20.0: a version before does not read them.
 
 ## Compatible migrations
 

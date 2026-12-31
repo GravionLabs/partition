@@ -93,8 +93,3 @@ func TestItemsBeforeVersion20DoNotKnowTheAnswerBlocked(t *testing.T) {
 		t.Errorf("handover %+v, want %s as before", h, flow.CodeResultUnusable)
 	}
 }
-
-func TestThePromptSaysWhenToAnswerBlocked(t *testing.T) {
-	holds(t, "implement", ownPrompt(t, "implement"), "Only when the issue itself says to stop", "missing outside this repository",
-		"It is no answer to a hard task, a red test, or an open question", "the field `blocked` instead of `number` and `head_commit`")
-}

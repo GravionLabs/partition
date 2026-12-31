@@ -18,8 +18,8 @@ import { GiveBack } from "../item/give-back";
 import { DismissTask } from "../tasks/dismiss";
 import { DayCost } from "./day-cost";
 import { number } from "./format";
-import { activityPeriod } from "./activity";
 import { ActivityGrid } from "./activity-grid";
+import { injectActivity } from "./activity-view";
 import { Ago } from "./ago";
 import { blockedList } from "./blocked";
 import { injectFolds } from "./folds";
@@ -29,15 +29,12 @@ import { needsYou } from "./needs";
 import { injectNow, injectRepoFilter } from "./page";
 import { RepoFilter } from "./repo-filter";
 import { Rows } from "./rows";
-import { readEvery, Today } from "./today";
-import { Api } from "../data/api";
-import { injectPolled } from "../data/poll";
-import type { ReadActivity } from "../data/read-activity";
+import { Today } from "./today";
 import { idleRows, room } from "./view";
 import { Workers } from "./workers";
 
 /**
- * The start page: yesterday and today (activity-grid.ts), what needs a person (needs.ts), what runs, what is next, what is blocked, the workers, the cost and
+ * The start page: what needs a person (needs.ts), yesterday and today (activity-grid.ts), what runs, what is next, what is blocked, the workers, the cost and
  * today. Without an item it is the checklist of the first steps below what needs a person.
  */
 @Component({
@@ -95,7 +92,7 @@ import { Workers } from "./workers";
     }
     h2 {
       margin: 1.5rem 0 0.5rem;
-      font-size: 1.125rem;
+      font-size: var(--h-font-size-lg);
     }
     h2 span {
       margin-left: 0.5rem;
@@ -134,7 +131,7 @@ import { Workers } from "./workers";
     }
     h2 .what {
       margin-left: var(--h-space-4);
-      font-size: 0.875rem;
+      font-size: var(--h-font-size-sm);
     }
     [aria-expanded="false"] i {
       transform: rotate(-90deg);
@@ -149,6 +146,7 @@ import { Workers } from "./workers";
     }
     /* The only colored area, in the colors of a warning of Helix, which follow the theme. */
     .needs {
+      margin-bottom: var(--h-space-6);
       padding: 0.75rem 1rem;
       border: 1px solid var(--h-message-warn-border-color);
       border-radius: var(--h-border-radius-md);
@@ -223,117 +221,121 @@ import { Workers } from "./workers";
     </ng-template>
     @if (checklist()) {
       <div appKeepFocus>
-        <ng-container [ngTemplateOutlet]="idling" />
         @if (needs().length) {
           <ng-container [ngTemplateOutlet]="needing" />
         }
+        <ng-container [ngTemplateOutlet]="idling" />
       </div>
       <p>No item yet. These steps lead to the first delivery.</p>
       <app-checklist />
     } @else if (store.state(); as state) {
       @if (lists(); as lists) {
-        <app-activity-grid
-          [activity]="activity.value()"
-          [failed]="activity.failed()"
-          [now]="now()"
-          [repo]="filter.repo()"
-        />
-        <div class="columns">
-          <div class="lists" appKeepFocus>
-            <ng-container [ngTemplateOutlet]="idling" />
-            <ng-container [ngTemplateOutlet]="needing" />
-            <section aria-labelledby="running">
-              <h2 id="running">
-                <button
-                  type="button"
-                  aria-controls="running-list"
-                  [attr.aria-expanded]="!folds.closed('running')"
-                  (click)="folds.toggle('running')"
-                >
-                  <i class="pi pi-chevron-down" aria-hidden="true"></i>
-                  Running <span>{{ number(lists.running.length) }}</span>
-                </button>
-              </h2>
-              <div id="running-list" [hidden]="folds.closed('running')">
-                <app-rows
-                  lines
-                  [rows]="lists.running"
-                  label="Running"
-                  empty="Nothing is running."
-                  [now]="now()"
-                  [repos]="filter.named()"
-                />
-              </div>
-            </section>
-            <section aria-labelledby="next">
-              <h2 id="next">
-                <button
-                  type="button"
-                  aria-controls="next-list"
-                  [attr.aria-expanded]="!folds.closed('next')"
-                  (click)="folds.toggle('next')"
-                >
-                  <i class="pi pi-chevron-down" aria-hidden="true"></i>
-                  Next <span>{{ number(lists.next.length) }}</span>
-                </button>
-              </h2>
-              <div id="next-list" [hidden]="folds.closed('next')">
-                <app-rows
-                  lines
-                  [rows]="lists.next"
-                  label="Next"
-                  empty="Nothing is next."
-                  [now]="now()"
-                  [repos]="filter.named()"
-                />
-                @if (unread().length) {
-                  <p>
-                    Not read yet, so what waits there is unknown:
-                    {{ unread().join(", ") }}.
-                  </p>
-                }
-              </div>
-            </section>
-            <section aria-labelledby="blocked">
-              <h2 id="blocked">
-                <button
-                  type="button"
-                  aria-controls="blocked-list"
-                  [attr.aria-expanded]="!folds.closed('blocked')"
-                  (click)="folds.toggle('blocked')"
-                >
-                  <i class="pi pi-chevron-down" aria-hidden="true"></i>
-                  Blocked <span>{{ number(blocked().count) }}</span>
-                </button>
-              </h2>
-              <div id="blocked-list" [hidden]="folds.closed('blocked')">
-                <app-rows
-                  lines
-                  [rows]="blocked().rows"
-                  label="Blocked"
-                  empty="Nothing is blocked."
-                  [now]="now()"
-                  [repos]="blockedRepos()"
-                />
-              </div>
-            </section>
+        <!-- One for both: the focus follows an item from "Needs you" into the lists. -->
+        <div appKeepFocus>
+          <ng-container [ngTemplateOutlet]="needing" />
+          <app-activity-grid
+            [activity]="activity.value()"
+            [failed]="activity.failed()"
+            [now]="now()"
+            [repo]="filter.repo()"
+          />
+          <div class="columns">
+            <div class="lists">
+              <ng-container [ngTemplateOutlet]="idling" />
+              <section aria-labelledby="running">
+                <h2 id="running">
+                  <button
+                    type="button"
+                    aria-controls="running-list"
+                    [attr.aria-expanded]="!folds.closed('running')"
+                    (click)="folds.toggle('running')"
+                  >
+                    <i class="pi pi-chevron-down" aria-hidden="true"></i>
+                    Running <span>{{ number(lists.running.length) }}</span>
+                  </button>
+                </h2>
+                <div id="running-list" [hidden]="folds.closed('running')">
+                  <app-rows
+                    lines
+                    [rows]="lists.running"
+                    label="Running"
+                    empty="Nothing is running."
+                    [now]="now()"
+                    [repos]="filter.named()"
+                  />
+                </div>
+              </section>
+              <section aria-labelledby="next">
+                <h2 id="next">
+                  <button
+                    type="button"
+                    aria-controls="next-list"
+                    [attr.aria-expanded]="!folds.closed('next')"
+                    (click)="folds.toggle('next')"
+                  >
+                    <i class="pi pi-chevron-down" aria-hidden="true"></i>
+                    Next <span>{{ number(lists.next.length) }}</span>
+                  </button>
+                </h2>
+                <div id="next-list" [hidden]="folds.closed('next')">
+                  <app-rows
+                    lines
+                    reasonBelow
+                    [rows]="lists.next"
+                    label="Next"
+                    empty="Nothing is next."
+                    [now]="now()"
+                    [repos]="filter.named()"
+                  />
+                  @if (unread().length) {
+                    <p>
+                      Not read yet, so what waits there is unknown:
+                      {{ unread().join(", ") }}.
+                    </p>
+                  }
+                </div>
+              </section>
+              <section aria-labelledby="blocked">
+                <h2 id="blocked">
+                  <button
+                    type="button"
+                    aria-controls="blocked-list"
+                    [attr.aria-expanded]="!folds.closed('blocked')"
+                    (click)="folds.toggle('blocked')"
+                  >
+                    <i class="pi pi-chevron-down" aria-hidden="true"></i>
+                    Blocked <span>{{ number(blocked().count) }}</span>
+                  </button>
+                </h2>
+                <div id="blocked-list" [hidden]="folds.closed('blocked')">
+                  <app-rows
+                    lines
+                    [rows]="blocked().rows"
+                    label="Blocked"
+                    empty="Nothing is blocked."
+                    [now]="now()"
+                    [repos]="blockedRepos()"
+                  />
+                </div>
+              </section>
+            </div>
+            <aside>
+              <section aria-labelledby="workers">
+                <h2 id="workers">
+                  Workers <span>{{ number(state.workers.length) }}</span>
+                </h2>
+                <app-workers [workers]="state.workers" [now]="now()" />
+              </section>
+              @if (state.cost_limit; as limit) {
+                <app-day-cost [limit]="limit" />
+              }
+              <app-today
+                [repo]="filter.repo()"
+                [now]="now()"
+                [limitZone]="state.cost_limit?.time_zone"
+              />
+            </aside>
           </div>
-          <aside>
-            <section aria-labelledby="workers">
-              <h2 id="workers">
-                Workers <span>{{ number(state.workers.length) }}</span>
-              </h2>
-              <app-workers [workers]="state.workers" [now]="now()" />
-            </section>
-            @if (state.cost_limit; as limit) {
-              <app-day-cost [limit]="limit" />
-            }
-            <app-today
-              [repo]="filter.repo()"
-              [now]="now()"
-              [limitZone]="state.cost_limit?.time_zone"
-            />
-          </aside>
         </div>
       }
     }
@@ -346,21 +348,8 @@ export class ControlRoom {
   protected readonly filter = injectRepoFilter();
   protected readonly now = injectNow();
   protected readonly folds = injectFolds();
-  private readonly api = inject(Api);
   /** Yesterday and today for the time grid, read as the figures of today are. */
-  protected readonly activity = injectPolled<ReadActivity>(readEvery, () => {
-    const query = new URLSearchParams(activityPeriod(Date.now())).toString();
-    return {
-      key: query,
-      read: async (signal) => {
-        const response = await this.api.get(`/v1/activity?${query}`, signal);
-        if (!response.ok) {
-          throw new Error(`activity: ${response.status}`);
-        }
-        return (await response.json()) as ReadActivity;
-      },
-    };
-  });
+  protected readonly activity = injectActivity();
   /** No item yet, in any repository: the steps to the first one are shown. */
   protected readonly checklist = computed(() => this.store.state()?.items.length === 0);
   protected readonly needs = computed(() => {

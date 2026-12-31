@@ -628,6 +628,17 @@ describe('ItemPage', () => {
     expect(element.querySelector('app-item')!.textContent).not.toContain('Give back to partition');
   });
 
+  it('adds no space above the message to the one the header leaves', async () => {
+    dispatcher.snapshot = state(16, { items: [{ ...merged(), step: 'handover' }] });
+    await render();
+    const needs = element.querySelector<HTMLElement>('app-item .needs')!;
+    // jsdom has no style guide, and drops a length it cannot resolve.
+    needs.style.setProperty('--h-space-4', '16px');
+
+    expect(getComputedStyle(needs).marginTop).toBe('0px');
+    expect(getComputedStyle(needs).marginBottom).toBe('16px');
+  });
+
   it('shows the sentence of the code of a handover, with the recorded reason behind "more"', async () => {
     dispatcher.snapshot = state(16, {
       items: [
@@ -724,8 +735,9 @@ describe('ItemPage', () => {
 
     expect(cards()).toEqual([
       'Known cost$1.23 known for 1 of 4 sessions',
+      'Wait time1 minuntil the first session',
       'Time worked14 min',
-      'Time waited46 min',
+      'Later waits45 minafter the first session',
       'Sessions41 implement · 2 review · 1 fix',
       'Review rounds1',
     ]);
@@ -779,11 +791,11 @@ describe('ItemPage', () => {
     await render();
     // Leased at 10:01.
     expect(page()).toContain('running for 59 min');
-    expect(cards()[1]).toBe('Time worked59 min');
+    expect(cards()[2]).toBe('Time worked59 min');
 
     await settle(2 * 60_000);
     expect(page()).toContain('running for 1 h');
-    expect(cards()[1]).toBe('Time worked1 h');
+    expect(cards()[2]).toBe('Time worked1 h');
   });
 
   it('says that a cost is unknown, and never shows it as 0', async () => {
@@ -854,9 +866,11 @@ describe('ItemPage', () => {
     expect(entries()).toContain('job-1');
   });
 
-  /** The actions of the header, in their order, and whether each is the main one. */
+  /** The actions by the reason, then those of the header; * marks the main one. */
   const actions = () =>
-    [...element.querySelectorAll('hx-page-header .actions :is(a, button)')].map((a) => {
+    ['.solve', 'hx-page-header .actions']
+      .flatMap((of) => [...element.querySelectorAll(`app-item ${of} :is(a, button)`)])
+      .map((a) => {
       const main = !a.classList.contains('hx-button-secondary');
       return `${main ? '*' : ''}${a.textContent!.trim()}`;
     });
@@ -930,7 +944,7 @@ describe('ItemPage', () => {
     }
     // The pull request stays at hand where the main action leads elsewhere.
     expect(found.includes('Open pull request #57')).toBe(href !== `${github}/pull/57`);
-    const main = [...element.querySelectorAll('hx-page-header .actions a')].find(
+    const main = [...element.querySelectorAll('app-item .solve a')].find(
       (a) => a.textContent!.trim() === label,
     )!;
     expect(main.getAttribute('href')).toBe(href);
@@ -942,7 +956,7 @@ describe('ItemPage', () => {
     expect(name.includes('on GitHub (opens in a new tab)')).toBe(leaves);
     expect(main.getAttribute('target')).toBe(leaves ? '_blank' : null);
     // Each link is on the page once.
-    const hrefs = [...element.querySelectorAll('hx-page-header a')].map((a) => a.getAttribute('href'));
+    const hrefs = [...element.querySelectorAll('app-item :is(hx-page-header, .solve) a')].map((a) => a.getAttribute('href'));
     expect(new Set(hrefs).size).toBe(hrefs.length);
   });
 
@@ -952,8 +966,8 @@ describe('ItemPage', () => {
     await render();
 
     expect(actions()).toEqual([
-      'Open in poimen',
       '*Give back to partition',
+      'Open in poimen',
       'Open pull request #57',
       'Open issue',
     ]);
@@ -989,7 +1003,7 @@ describe('ItemPage', () => {
     dispatcher.snapshot = state(16, { items: [solving(code)] });
     await render();
 
-    element.querySelector<HTMLAnchorElement>('hx-page-header a[href*="#last-"]')!.click();
+    element.querySelector<HTMLAnchorElement>('app-item .solve a[href*="#last-"]')!.click();
     await settle(1);
 
     expect(document.activeElement === entry(id) || entry(id).classList.contains('target')).toBe(true);
@@ -1197,13 +1211,45 @@ describe('ItemPage', () => {
     expect(a.getAttribute('href')).toBe(link);
     expect(a.getAttribute('aria-label')).toBe('Open in poimen: acme/shop #42');
     expect(a.textContent!.trim()).toBe('Open in poimen');
-    expect(page()).toContain('poimen has to be installed on this computer');
     const before = dispatcher.requests.length;
     // jsdom cannot follow the link; the browser would hand it to the system.
     a.addEventListener('click', (e) => e.preventDefault());
     a.click();
     await settle();
     expect(dispatcher.requests.length).toBe(before);
+    expect(page()).toContain('poimen has to be installed on this computer');
+  });
+
+  it.each([
+    ['as the solving button', 'taken_over', '.solve'],
+    ['beside another solving button', 'merge_failed', 'hx-page-header'],
+  ])('says that poimen has to be installed only in the tooltip and after a click, %s', async (_, code, place) => {
+    dispatcher.snapshot = state(16, { items: [{ ...handedOver(), handover_code: code }] });
+    await render();
+
+    const a = element.querySelector<HTMLAnchorElement>(`app-item ${place} a[href^="poimen:"]`)!;
+    expect(page()).not.toContain('has to be installed');
+    a.dispatchEvent(new MouseEvent('mouseenter'));
+    a.dispatchEvent(new FocusEvent('focus'));
+    await settle(1000);
+    expect(document.body.querySelector('[role="tooltip"]')!.textContent).toContain('has to be installed');
+    a.addEventListener('click', (e) => e.preventDefault());
+    a.click();
+    await settle();
+    expect(page()).toContain('poimen has to be installed on this computer');
+  });
+
+  it('says first below the header that the item needs a person, with the button that solves it', async () => {
+    dispatcher.snapshot = state(16, { items: [{ ...handedOver(), handover_code: 'merge_failed' }] });
+    await render();
+
+    const header = element.querySelector('app-item > hx-page-header')!;
+    const needs = header.nextElementSibling!;
+    expect(needs.tagName).toBe('APP-ITEM-HANDOVER');
+    expect(needs.querySelector('hx-message .solve a')!.textContent!.trim()).toBe('Open pull request #57');
+    // Before tags, cards and priority.
+    expect(needs.nextElementSibling!.tagName).toBe('APP-ITEM-FACTS');
+    expect(header.querySelector('.actions')!.textContent).not.toContain('Open pull request');
   });
 
   it.each([

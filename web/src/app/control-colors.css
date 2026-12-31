@@ -1,0 +1,19 @@
+/* The colors the app gives a control itself (docs/STYLEGUIDE.md, "Accessibility"). Each covers one of
+   Helix, so a fix of Helix does not reach it: stylelint.config.mjs allows them in this file alone. */
+
+/* A field, a select and their like show the focus by the color of their border alone, which is less
+   than 3 to 1 to the border at rest: they get a ring. */
+:root {
+  --h-form-field-focus-ring-width: 2px;
+  --h-form-field-focus-ring-style: solid;
+  --h-form-field-focus-ring-color: var(--h-primary-color);
+  --h-form-field-focus-ring-offset: 1px;
+}
+
+/* The danger red of Helix has too little contrast as the text of an outlined button on a light page:
+   3.6 to 1, below 4.5. */
+app-worker-page,
+app-prompt-text .actions,
+app-repository-settings button[name='remove'] {
+  --h-button-outlined-danger-color: var(--h-tag-danger-color);
+}

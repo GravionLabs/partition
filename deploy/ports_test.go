@@ -5,7 +5,7 @@ import (
 	"regexp"
 	"testing"
 
-	"go.yaml.in/yaml/v3"
+	"go.yaml.in/yaml/v4"
 )
 
 // defaultOfVariable replaces ${NAME:-value} and ${NAME-value} by value.

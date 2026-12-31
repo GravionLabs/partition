@@ -2,6 +2,9 @@ package docs_test
 
 import (
 	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -9,66 +12,82 @@ import (
 )
 
 const (
-	agentsFile = "../AGENTS.md"
-	agentsRefs = "agents-md-refs"
-	// agentsLimit is the most characters of a file every session, or every
-	// session with its kind of change, reads. It is not raised.
+	// agentsLimit is the most characters of the AGENTS.md of the root, which
+	// every session reads, nestedLimit that of one in a folder, which a session
+	// reads that works there. Neither is raised.
 	agentsLimit = 8000
+	nestedLimit = 2000
+	// agentsRefs held files a line of AGENTS.md sent a session to. Few sessions
+	// read them, so there are none: what holds for a folder is in its AGENTS.md.
+	agentsRefs = "agents-md-refs"
 )
 
-// agentsFaults returns what is wrong with AGENTS.md and its reference files,
-// which are given by their path from the root of the repository.
-func agentsFaults(agents string, refs map[string]string) []string {
+// agentsFaults returns what is wrong with the AGENTS.md files, which are given
+// by their path from the root of the repository, and with reference files.
+func agentsFaults(files map[string]string, references bool) []string {
 	var out []string
-	size := func(path, text, fix string) {
-		if n := utf8.RuneCountInString(text); n > agentsLimit {
-			out = append(out, fmt.Sprintf("%s has %d characters, at most %d: %s", path, n, agentsLimit, fix))
+	for path, text := range files {
+		limit := nestedLimit
+		if path == "AGENTS.md" {
+			limit = agentsLimit
+		}
+		if n := utf8.RuneCountInString(text); n > limit {
+			out = append(out, fmt.Sprintf("%s has %d characters, at most %d: remove what the code or a check says", path, n, limit))
 		}
 	}
-	size("AGENTS.md", agents, "remove what the code or a check says, or move what only some tasks need to docs/"+agentsRefs+"/<topic>.md")
-	for path, text := range refs {
-		size(path, text, "split it by topic")
-		if !slices.ContainsFunc(strings.Split(agents, "\n"), func(line string) bool {
-			return strings.HasPrefix(line, "- Before ") && strings.Contains(line, "]("+path+")")
-		}) {
-			out = append(out, fmt.Sprintf(`AGENTS.md does not say when to read %s: add a line "- Before <change>, read [...](%s)."`, path, path))
-		}
+	if references {
+		out = append(out, "docs/"+agentsRefs+" exists: put what holds for a folder into the AGENTS.md of that folder and remove the rest")
 	}
 	slices.Sort(out)
 	return out
 }
 
-func TestAgentsFileStaysSmallAndNamesItsReferences(t *testing.T) {
+func TestEveryAgentsFileStaysSmall(t *testing.T) {
 	t.Parallel()
-	refs := map[string]string{}
-	for _, path := range filesBelow(t, agentsRefs) {
-		refs["docs/"+path] = read(t, path)
+	files := map[string]string{}
+	err := filepath.WalkDir("..", func(path string, entry fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if entry.IsDir() && slices.Contains([]string{".git", ".claude", "node_modules", "testdata"}, entry.Name()) {
+			return filepath.SkipDir
+		}
+		if entry.IsDir() || entry.Name() != "AGENTS.md" {
+			return nil
+		}
+		text := read(t, path)
+		name := filepath.ToSlash(strings.TrimPrefix(path, ".."+string(filepath.Separator)))
+		files[name] = text
+		for _, link := range deadLinks(t, path, text) {
+			t.Errorf("%s: the link %s leads nowhere", name, link)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
 	}
-	agents := read(t, agentsFile)
-	for _, fault := range agentsFaults(agents, refs) {
+	if _, ok := files["AGENTS.md"]; !ok {
+		t.Fatal("no AGENTS.md at the root")
+	}
+	_, err = os.Stat(agentsRefs)
+	for _, fault := range agentsFaults(files, err == nil) {
 		t.Error(fault)
-	}
-	for _, link := range deadLinks(t, agentsFile, agents) {
-		t.Errorf("AGENTS.md: the link %s leads nowhere", link)
 	}
 }
 
 func TestAgentsFaults(t *testing.T) {
 	t.Parallel()
-	const ref = "docs/agents-md-refs/a.md"
-	named := "- Before changing a, read [a](" + ref + ").\n"
-	full := named + strings.Repeat("é", agentsLimit-len(named))
 	for name, c := range map[string]struct {
-		agents, ref string
-		want        []string
+		files      map[string]string
+		references bool
+		want       []string
 	}{
-		"at the limit":     {full, "a", nil},
-		"over the limit":   {full + "é", "a", []string{"AGENTS.md has 8001 characters"}},
-		"a long reference": {named, strings.Repeat("a", agentsLimit+1), []string{ref + " has 8001 characters"}},
-		"not named":        {"a\n", "a", []string{"AGENTS.md does not say when to read " + ref}},
-		"no condition":     {"See [a](" + ref + ").\n", "a", []string{"AGENTS.md does not say when to read " + ref}},
+		"at the limits":   {map[string]string{"AGENTS.md": strings.Repeat("é", agentsLimit), "web/AGENTS.md": strings.Repeat("é", nestedLimit)}, false, nil},
+		"the root":        {map[string]string{"AGENTS.md": strings.Repeat("é", agentsLimit+1)}, false, []string{"AGENTS.md has 8001 characters"}},
+		"one in a folder": {map[string]string{"AGENTS.md": "a", "web/AGENTS.md": strings.Repeat("é", nestedLimit+1)}, false, []string{"web/AGENTS.md has 2001 characters"}},
+		"reference files": {map[string]string{"AGENTS.md": "a"}, true, []string{"docs/agents-md-refs exists"}},
 	} {
-		got := agentsFaults(c.agents, map[string]string{ref: c.ref})
+		got := agentsFaults(c.files, c.references)
 		if !slices.EqualFunc(got, c.want, strings.HasPrefix) {
 			t.Errorf("%s: got %q, want %q", name, got, c.want)
 		}

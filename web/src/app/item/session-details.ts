@@ -67,7 +67,7 @@ const tags = {
         font-weight: 600;
       }
       code {
-        font-size: 0.875rem;
+        font-size: var(--h-font-size-sm);
       }
       h4 {
         margin: var(--h-space-2) 0 var(--h-space-1);

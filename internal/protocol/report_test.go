@@ -61,3 +61,16 @@ func TestTheShapeOfACandidateReport(t *testing.T) {
 		}
 	}
 }
+
+// A line for AGENTS.md is no measure of a new result: it is refused as any
+// measure the shape does not name.
+func TestTheMeasuresOfAProposal(t *testing.T) {
+	for measure, ok := range map[string]bool{
+		MeasureGate: true, MeasureLesson: true, MeasureIssueText: true, MeasureAgents: false, "label": false,
+	} {
+		result := `{"proposals":[{"cause":"no test","findings":["3.1"],"measure":"` + measure + `","wording":"A test.","helped":"Fewer."}]}`
+		if err := ValidateResult(ResultProposals, []byte(result)); (err == nil) != ok {
+			t.Errorf("%s: %v, want valid %v", measure, err, ok)
+		}
+	}
+}

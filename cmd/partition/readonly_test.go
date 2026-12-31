@@ -21,7 +21,7 @@ var changingCommands = []string{
 	"settings repo off", "settings repo on", "settings repo remove", "settings repo set", "settings schedule",
 	"settings targets", "settings task", "settings worker", "settings worker-defaults", "slots", "task dismiss",
 	"task start", "token create", "token create-read", "token revoke", "token revoke-read", "unpause", "update",
-	"user create", "user disable", "user enable", "user grant", "user link", "user link-github", "user revoke",
+	"user create", "user disable", "user enable", "user grant", "user link", "user link-github", "user rename", "user revoke",
 	"user unlink", "user unlink-github", "worker", "worker kept remove",
 }
 

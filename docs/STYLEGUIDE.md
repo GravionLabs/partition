@@ -15,7 +15,7 @@ The pages of the settings are the reference: where neither guide says something,
 | `helix/button-look` | an `hx-button` with a `severity` other than `primary`, `secondary` or `danger`, or one that is `text` or `outlined` in the primary color |
 | `helix/one-primary-button` | a second filled primary `hx-button` in one template, `hx-dialog` or `ng-template` |
 
-The two button rules do not read a bound `[variant]` or `[severity]`. An exception is a `helixAllow` with a reason in the ESLint configuration. Of the styles, only an `opacity` and an amber, orange or yellow palette step fail it, in every string of a source file.
+The two button rules do not read a bound `[variant]` or `[severity]`. An exception is a `helixAllow` with a reason in the ESLint configuration. Of the styles, ESLint fails an `opacity` and an amber, orange or yellow palette step, in every string of a source file; Stylelint has the rest, see [Accessibility](#accessibility).
 
 ## Components
 
@@ -43,7 +43,8 @@ The two button rules do not read a bound `[variant]` or `[severity]`. An excepti
 **Running**, **Next** and **Blocked** stay `hx-list` and do not become an `app-grid`, although they are lists of records: they are short, their order has a meaning, and the page **Items** sorts and filters.
 
 - **Blocked** is one list, grouped by what holds issues up: a row below a blocker stands a step to the right with `└`, three steps at most, and has no line above it. The structure is not told by indentation alone: the row has `aria-level`, and a text for screen readers says what it waits for.
-- Where there is room, an entry is one line in columns that these lists share. A title, repository or reason that does not fit ends in an ellipsis; `title` gives it to the pointer, and the focused row shows it whole. A repository is cut off in its owner first: the name after its slash stays, so its column takes 22% of the list, from 11rem to 14rem, and `GravionLabs/delivery-sandbox` is whole at 1920 px. That room comes from the reason, not from the title. Only a name too long for the column is cut off itself, with an ellipsis.
+- **Needs you** is the first section of the page, above the time grid: what waits for a person comes before what only informs.
+- Where there is room, an entry is one line in columns that these lists share. Under **Next**, the reason why it waits is a second line of the row, from the title to the end: it wraps and is never cut off. Elsewhere in these columns, a title, repository or reason that does not fit ends in an ellipsis; `title` gives it to the pointer, and the focused row shows it whole. A repository is cut off in its owner first: the name after its slash stays, so its column takes 22% of the list, from 11rem to 14rem, and `GravionLabs/delivery-sandbox` is whole at 1920 px. That room comes from the reason, not from the title. Only a name too long for the column is cut off itself, with an ellipsis.
 - In a narrow window an entry is a block: the title wraps, and the rest follows below.
 - What is changed seldom, such as the priority, is behind a **⋯** button that opens an `hx-menu`. What it says stays visible as a mark.
 - A row under **Needs you** has title and reason below each other, then repository, kind, age and the button that solves it. The repository has a column of its own only in a list at least 72rem wide; in a narrower one it stands below the reason and wraps, so that the title keeps its width. Its heading says what it holds, also folded.
@@ -211,14 +212,16 @@ The color is that of the kind, so it means the same in every flow. Green, red an
 
 ## The time grid
 
-The time grid of the control room (`web/src/app/room/activity-grid.ts`) has no chart of Helix: `hx-chart` draws no hatching and no strip and gives the keyboard no column, and `hx-timeline` lists events. It is drawn with tokens of Helix. A legend below it names all four marks, and each column says in words what it shows.
+The time grid of the control room and of the page **Activity by repository** (`web/src/app/room/activity-lines.ts`) has no chart of Helix: `hx-chart` draws no hatching and no strip and gives the keyboard no column, and `hx-timeline` lists events. It is drawn with tokens of Helix. A legend below it names the marks it draws, and each column says in words what it shows.
 
 | Mark | Look |
 | :--- | :--- |
 | Merged | a column of `--h-text-color`, its height the number of merges |
-| Idle | hatched with `--h-text-muted-color`, behind the column |
-| Red base | a strip of `--h-badge-danger-background` |
-| Needs a person | a strip of `--h-badge-warn-background`; a red base lies on top of it |
+| Idle | a sparse hatching of `--h-form-field-border-color` at 40 % behind the column; a column of merges in it is narrower, so that the hatching shows on both sides |
+| Red base | a high strip (0.5 rem) of `--h-badge-danger-background` |
+| Needs a person | a low strip (0.25 rem), at the lower edge of the place of a strip, of `--h-message-warn-simple-color`; a red base lies on top of it |
+
+The marks are defined once, in `web/src/app/room/marks.ts`, for the columns and the legend. Merged and both strips have a contrast of at least 3 to 1 to the page, light and dark; the hatching stays below them. The two strips differ by height and not by color alone.
 
 ## Figures
 
@@ -242,12 +245,17 @@ Color judges a change or a target, never a value alone. A value keeps the color 
 
 `internal/dispatcher/browser_demo_test.go` holds every route of the app to this, on the data of the demo, and runs in the gate when `web/` changes. It needs Chrome, Postgres, the built app and `npm ci` in `web/`, and is skipped without one of them. A new route gets its page there.
 
-- axe-core finds nothing of the impact serious or critical, light and dark, wide and at 400 px. An exception is in `axeOff` of that test, as narrow as it can be, with its reason. In forced colors the check covers the graphs of a flow, on the pages of a flow and in the tab **Flow** of an item; what is a false report only there is in `axeOffForced`.
+- axe-core finds nothing of the impact serious or critical, light and dark, wide and at 400 px, on every page and with the dialogs Pause, Give back and both Hand over open (`browser_demo_dialogs_test.go`). An exception is in `axeOff` of that test, as narrow as it can be, with its reason. In forced colors the check covers the graphs of a flow, on the pages of a flow and in the tab **Flow** of an item; what is a false report only there is in `axeOffForced`.
 - Tab alone, and the arrows within tabs, a tree, an `hx-list` or a group of radio buttons, reaches every control, and the focus shows on each: something is painted in a color with a contrast of 3 to 1 to what was there without the focus. The filter of the navigation has a ring of 2 px.
 - With `prefers-reduced-motion: reduce` nothing moves.
 - A link within a sentence or in a cell of a table is underlined.
 
-What Helix does not bring for this is in `web/src/app/accessibility.css`. So is the border of a filled `secondary` button on a card, in a dialog and in a popover: in the dark theme they have its background.
+No control is hardly seen, and the app sets no color of a control. Two checks hold that:
+
+- **The lint.** `npm run lint` runs the Stylelint config of `@gravionlabs/helix-lint` over every style of `web/src/`, the CSS files and the inline styles (`web/scripts/lint-styles.mjs`). Among others it fails a declaration of a color of a control. An exception is a `helixAllow` with a reason in `web/stylelint.config.mjs`.
+- **The browser.** `TestEveryPagePassesTheAccessibilityCheck` runs `measureControlContrast` of `@gravionlabs/helix-lint/contrast` on every page it gives to axe-core, in the dialogs and in the open menus, light and dark, wide and at 400 px. A control whose border or background has less than 3 to 1 to what is around it fails, and so does one that cannot be measured. A finding that stays is in `internal/dispatcher/testdata/contrast-baseline.json` with its reason and how often it is found on each screen; an entry that is found less often fails too.
+
+What Helix does not bring for this section is in `web/src/app/accessibility.css`, and the two colors the app gives a control are in `web/src/app/control-colors.css`: the ring of 2 px around a focused field, and the text of an outlined `danger` button on the pages of a worker, of a prompt and of a repository. The colors of the borders of controls are those of Helix, and a filled `secondary` button has at least 3 to 1 on a card, in a dialog and in a popover.
 
 ## Secondary text
 
@@ -315,7 +323,7 @@ A drawing with properties, such as the page of a flow, has the drawing on the le
 - The panel shows lists (`hx-list`) or the properties of one row. What is open is in the address. The focus goes to the heading of the properties, and back to the row, which is marked.
 - Below 640 px the panel stands below the drawing, with its frame, its button folds it there, and the page scrolls.
 
-A panel can be resized when what it holds is read at length, such as prose, and not only picked from: the edge is then an `hx-splitter` with a name, with a least width for the panel and for the drawing. The tab **Flow** of the page of an item is such a page: its panel is the timeline. It is closed at first, the browser keeps whether it is open and its width, and below 1024 px there is none, as the tab **Timeline** has the same.
+A panel can be resized when what it holds is read at length, such as prose, and not only picked from: the edge is then an `hx-splitter` with a name, with a least width for the panel and for the drawing. The tab **Flow** of the page of an item is such a page: its panel is the timeline, with the same button at its top right, in the line of its first day, named **Hide timeline** or **Show timeline**. It is closed at first, the browser keeps whether it is open and its width, and below 1024 px there is none, as the tab **Timeline** has the same.
 
 ## A list with its text beside it
 

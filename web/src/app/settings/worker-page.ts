@@ -61,10 +61,6 @@ import type { WorkerValues } from './worker-values';
   styles: [
     rowStyles,
     `
-      /* The danger red of the theme has too little contrast as text on a light page. */
-      :host {
-        --h-button-outlined-danger-color: var(--h-tag-danger-color);
-      }
       .health {
         display: flex;
         flex-wrap: wrap;

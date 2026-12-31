@@ -491,7 +491,7 @@ type RuleProposal struct {
 	Cause string `json:"cause"`
 	// Findings are the ids of the findings it rests on.
 	Findings []string `json:"findings"`
-	// Measure is gate, agents, lesson or issue-text.
+	// Measure is gate, lesson or issue-text.
 	Measure string `json:"measure"`
 	Wording string `json:"wording"`
 	Helped  string `json:"helped"`
@@ -500,9 +500,11 @@ type RuleProposal struct {
 // Measures of a RuleProposal, the preferred first.
 const (
 	MeasureGate      = "gate"
-	MeasureAgents    = "agents"
 	MeasureLesson    = "lesson"
 	MeasureIssueText = "issue-text"
+	// MeasureAgents, a line for AGENTS.md, is no measure of a new result: only
+	// a proposal stored before it was removed has it.
+	MeasureAgents = "agents"
 )
 
 // ProposalsResult is the result shape proposals. Its schema refuses unknown

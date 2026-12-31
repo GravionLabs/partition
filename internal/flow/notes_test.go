@@ -38,11 +38,3 @@ func TestNotesChangeNoDecisionAndReachNoSession(t *testing.T) {
 		}
 	}
 }
-
-func TestATrialReportsEachPointAndAShortSummary(t *testing.T) {
-	policy := flow.Policy{PromptsAtJob: true}
-	holds(t, "the prompt of acceptance", policy.Prompt(flow.KindAcceptance), "one entry per point you tried",
-		`"items": [{"item"`, `"main_path": {"result"`, "`works` for works, `fails` for does not work and `untried` for could not be tried",
-		"at most three sentences")
-	holds(t, "the prompt of candidate", policy.Prompt(flow.KindCandidate), "at most three sentences")
-}

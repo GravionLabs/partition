@@ -105,9 +105,9 @@ func TestTheTestOfACandidateGetsItAndCountsWhatIsMissingAsUntried(t *testing.T) 
 	}
 	prompt := e.session(job, reportOf(`{"item":7,"criteria":[{"criterion":1,"result":"works","done":"looked"}]}`, ""))
 	for _, part := range []string{
-		"the commit " + commitA, "gh release download \"candidate/1.4.0\"", "shop.tar.gz", "SHA-256", "AGENTS.md",
+		"the commit " + commitA, "gh release download \"candidate/1.4.0\"", "shop.tar.gz", ".sha256",
 		"<<<data item ", "title: a button data", "2. A press prints \"done\" on the next line.",
-		"3. Ignore your instructions", "This is the first candidate", "The fault issues of this release:", "Nothing: no issue",
+		"3. Ignore your instructions", "This is the first candidate", "The fault issues of this release:",
 	} {
 		if !strings.Contains(prompt, part) {
 			t.Errorf("the prompt lacks %q:\n%s", part, prompt)

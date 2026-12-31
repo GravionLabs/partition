@@ -1,4 +1,8 @@
 # Configuration of actionlint, the job lint-workflows of .github/workflows/ci.yml. Every exception has its reason.
+# GitHub offers the runner ubuntu-26.04, actionlint 1.7.12 does not know its label yet.
+self-hosted-runner:
+  labels:
+    - ubuntu-26.04
 paths:
   # GitHub knows concurrency.queue, actionlint 1.7.12 does not yet. Without queue: max a new run cancels the one
   # that waits for its turn.

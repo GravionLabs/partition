@@ -10,7 +10,7 @@ import (
 	"unicode"
 
 	"github.com/GravionLabs/partition/internal/flow"
-	"go.yaml.in/yaml/v3"
+	"go.yaml.in/yaml/v4"
 )
 
 // Limits of a flows entry, those of schema/flow/policy.schema.json.

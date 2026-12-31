@@ -62,7 +62,7 @@ type Reach = ReadReachable | 'no_github' | 'failed' | null;
     }
     h3 {
       margin: 0 0 var(--h-space-2);
-      font-size: 1rem;
+      font-size: var(--h-font-size-md);
     }
     h3::before {
       content: counter(step) '. ';

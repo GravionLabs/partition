@@ -7,9 +7,11 @@ import {
   inject,
   input,
   signal,
+  TemplateRef,
   untracked,
   viewChild,
 } from '@angular/core';
+import { NgTemplateOutlet } from '@angular/common';
 import { HxButton, HxDialog } from '@gravionlabs/helix-ui';
 import { Api, SessionEnded, TokenNotRenewed } from '../data/api';
 import { StateStore } from '../data/state.store';
@@ -61,7 +63,7 @@ const key = (item: { repo: string; number: number }) => `${item.repo}#${item.num
  */
 @Component({
   selector: 'app-give-back',
-  imports: [HxButton, HxDialog],
+  imports: [HxButton, HxDialog, NgTemplateOutlet],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: `
     :host {
@@ -72,16 +74,21 @@ const key = (item: { repo: string; number: number }) => `${item.repo}#${item.num
     }
   `,
   template: `
-    @if (offered() || (item() && sending())) {
-      <button
-        hx-button
-        type="button"
-        [severity]="main() ? 'primary' : 'secondary'"
-        [loading]="!!sending()"
-        (click)="ask(item()!)"
-      >
-        Give back to partition
-      </button>
+    <ng-template #button>
+      @if (offered() || (item() && sending())) {
+        <button
+          hx-button
+          type="button"
+          [severity]="main() ? 'primary' : 'secondary'"
+          [loading]="!!sending()"
+          (click)="ask(item()!)"
+        >
+          Give back to partition
+        </button>
+      }
+    </ng-template>
+    @if (!elsewhere()) {
+      <ng-container [ngTemplateOutlet]="button" />
     }
     <p #answer role="status" tabindex="-1">{{ message() }}</p>
     <hx-dialog
@@ -131,6 +138,9 @@ export class GiveBack {
   readonly item = input<ReadItem>();
   /** Whether the button of the item is its main action. */
   readonly main = input(false);
+  /** Whether the button of the item stands elsewhere, where `button` is shown. */
+  readonly elsewhere = input(false);
+  readonly button = viewChild<TemplateRef<unknown>>('button');
 
   protected readonly open = signal(false);
   /** The key of the item whose give-back is on its way, else empty. */

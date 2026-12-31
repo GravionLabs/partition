@@ -37,7 +37,7 @@ export function day(now: number): { since: string; until: string } {
     }
     h2 {
       margin: 1.5rem 0 0.5rem;
-      font-size: 1.125rem;
+      font-size: var(--h-font-size-lg);
     }
     dl {
       display: grid;
@@ -62,7 +62,7 @@ export function day(now: number): { since: string; until: string } {
     }
     :host > p {
       margin: 0.5rem 0 0;
-      font-size: 0.875rem;
+      font-size: var(--h-font-size-sm);
       color: var(--h-text-muted-color);
     }
   `,

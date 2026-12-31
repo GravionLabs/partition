@@ -59,7 +59,7 @@ jobs:
       RELEASED: ${{ inputs.full && inputs.ref == '' && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
     steps:
       # Without a base there is nothing to compare, and the job only names every part.
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: env.PULL_BASE != '' || env.PUSHED == 'true' || env.RELEASED == 'true'
         with:
           ref: ${{ inputs.ref }}
@@ -205,7 +205,7 @@ jobs:
       matrix:
         part: ${{ fromJSON(needs.select.outputs.parts) }}
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ inputs.ref }}
           persist-credentials: false
@@ -248,7 +248,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ inputs.ref }}
           persist-credentials: false
@@ -340,14 +340,14 @@ jobs:
           echo "::notice::Not tested by itself: this tree was made inside the merge train of $RUN"
 
   # The two jobs below publish nothing and need no token. Each tool is a release binary at a fixed version,
-  # checked against its hash: raise version and hash together. docs/agents-md-refs/workflows.md says how to run them locally.
+  # checked against its hash: raise version and hash together.
   # A checked commit (inputs.ref) may be older than the configuration of a tool, as the base of a candidate
   # run can be: the tool is then skipped with a notice. Without inputs.ref a missing file fails.
   lint-workflows:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ inputs.ref }}
           persist-credentials: false
@@ -384,7 +384,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ inputs.ref }}
           fetch-depth: 0 # a secret that was committed and removed is still committed
