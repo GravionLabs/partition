@@ -151,7 +151,7 @@
      "TestTheHelpOfAFigureOpensByKeyboard",
      "TestTheItemsInABrowser",
      "TestTheMarksOfTheTimeGridStandOut",
-     "TestTheNameOfARepositoryStaysWholeInTheRows",
+     "TestASecondaryButtonIsSeenInADialogACardAndAPopover", "TestTheNameOfARepositoryStaysWholeInTheRows", "TestTheOpenDialogsPassTheAccessibilityCheck",
      "TestTheOpenStreamsOfAPersonAreLimited",
      "TestThePromptsFitANarrowPage",
      "TestTheSignOfRunningStandsStillWithReducedMotion",

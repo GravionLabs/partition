@@ -8,7 +8,7 @@ export const marks = `
     background: repeating-linear-gradient(
       45deg,
       transparent 0 4px,
-      var(--h-form-field-border-color) 4px 5px
+      color-mix(in srgb, var(--h-form-field-border-color) 40%, transparent) 4px 5px
     );
   }
   .bar {
