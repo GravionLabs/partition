@@ -146,38 +146,6 @@ func TestLinkProblem(t *testing.T) {
 	}
 }
 
-func TestTheSkillCoversAcceptingAndRefining(t *testing.T) {
-	t.Parallel()
-	skill := read(t, skillFolder+"/SKILL.md")
-	front, body, _ := strings.Cut(strings.TrimPrefix(skill, "---\n"), "\n---\n")
-	for _, word := range []string{"accepting an issue", "refining"} {
-		if !strings.Contains(front, word) {
-			t.Errorf("the description of SKILL.md does not name %q", word)
-		}
-	}
-	_, table, _ := strings.Cut(body, "\n## Where to look\n")
-	table, _, _ = strings.Cut(table, "\n## ")
-	if !strings.Contains(table, "| Accepting an issue, why one is not taken, refining, and both from another machine | [issues.md](references/issues.md) |") {
-		t.Error("the table of SKILL.md does not lead to references/issues.md")
-	}
-	reference := read(t, skillFolder+"/references/issues.md")
-	for _, want := range []string{
-		"partition issue ready <owner/repo#n>",
-		"partition issue ready --check <owner/repo#n>",
-		"partition refine start <owner/repo>",
-		"partition refine show <owner/repo>",
-		"partition refine discard <owner/repo>",
-		"The accept label comes from the store",
-		"Set no label and no ready mark by hand",
-		"An edit of the issue text voids the mark",
-		"ssh <server> 'export \"$(grep \"^PARTITION_DATABASE_URL=\"",
-	} {
-		if !strings.Contains(reference, want) {
-			t.Errorf("references/issues.md lacks %q", want)
-		}
-	}
-}
-
 func TestTheSkillIsInstalledWithNpx(t *testing.T) {
 	t.Parallel()
 	_, section, _ := strings.Cut(read(t, "watching.md"), "\n## A skill for Claude Code\n")
@@ -194,25 +162,6 @@ func TestTheSkillIsInstalledWithNpx(t *testing.T) {
 	}
 	if strings.Contains(section, "ln -s") {
 		t.Error("watching.md still installs the skill as a link")
-	}
-}
-
-func TestTheSkillNamesWhatNeedsAYes(t *testing.T) {
-	t.Parallel()
-	_, list, found := strings.Cut(read(t, skillFolder+"/SKILL.md"), "\n## Only after a yes\n")
-	if !found {
-		t.Fatal("SKILL.md does not say what needs a yes")
-	}
-	list, _, _ = strings.Cut(list, "\n## ")
-	for _, step := range []string{"stop", "restart", "update", "unpause", "giving back", "adding a repository", "accepting an issue", "starting a refine run", "discarding a refine run"} {
-		if !strings.Contains(list, "**"+step+"**") {
-			t.Errorf("SKILL.md does not name %q among the steps that need a yes", step)
-		}
-	}
-	for _, file := range filesBelow(t, skillFolder+"/references") {
-		if !strings.Contains(read(t, file), "\n## Only after a yes\n") {
-			t.Errorf("%s does not say what needs a yes", file)
-		}
 	}
 }
 

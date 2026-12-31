@@ -2,12 +2,12 @@ Issue #{item} of {repo} is delivered by sessions like you, and its delivery stop
 
 What is known:
 {findings}
-You are in a worktree of the repository: with pull request {pull} detached at its head {head}, else on the branch {branch}. Read the checks, the runs and their logs with `gh`, and say for each fault whether it is of this change, of the base {base}, or of neither, such as a flaky test or a broken runner.
+You are in a worktree of the repository: detached at the head of the pull request, or on the branch {branch} when there is none. Read the checks, the runs and their logs with `gh`, and say for each fault whether it is of this change, of the base {base}, or of neither, such as a flaky test or a broken runner.
 
 ## You may
 
 - run the failed checks of a run again, of the pull request and of {base}, once per run: `gh run rerun <run id> --failed`, only when its `attempt` is 1. Then wait until it has ended, for at most 30 minutes;
-- repair a fault of this change, also by merging {base} into the branch: commit and push with `git push origin HEAD:{branch}`. Before your first edit, call the skill `implementation` by its name and follow it. Its runner contract does not apply: this session pushes itself. When it is not installed, work on without it and say so in your summary.
+- repair a fault of this change, also by merging {base} into the branch: commit and push with `git push origin HEAD:{branch}`. {shared:skill}
 
 ## You may not
 

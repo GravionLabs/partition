@@ -48,15 +48,7 @@ partition refine show <owner/repo>
 partition refine discard <owner/repo>
 ```
 
-- `refine start` takes the open PBIs and bugs with the label `partition:refine` (or that of `--refine-label`), or those named with `--issue`, and prints what it took and left out. It needs `PARTITION_DATABASE_URL` and the GitHub login.
-- `refine show` only reads: the open run, the state of each issue and, once its tasks ended, the collecting issue.
-- `refine discard` ends the open run, so that a new one can start.
-
-The person answers the questions in a comment on the collecting issue, and releases issues there with a line `/release all` or `/release #12 #14` ([releasing](https://github.com/GravionLabs/partition/blob/main/docs/flow.md#releasing-the-issues-of-a-run)); closing that issue discards what is left. Releasing is the person's act: do not write that comment for them. For one issue only, without a run: `partition task start refine <owner/repo> --issue <n>`, then `partition task show <owner/repo#task-n>` ([refine an issue](https://github.com/GravionLabs/partition/blob/main/docs/tasks.md#refine-an-issue)).
-
-## Priority
-
-What goes first is set with `partition priority` ([settings.md](settings.md#priority-of-an-issue)).
+The person answers the questions in a comment on the collecting issue and releases issues there ([releasing](https://github.com/GravionLabs/partition/blob/main/docs/flow.md#releasing-the-issues-of-a-run)). Releasing is the person's act: do not write that comment for them. For one issue only, without a run: `partition task start refine <owner/repo> --issue <n>`, then `partition task show <owner/repo#task-n>` ([refine an issue](https://github.com/GravionLabs/partition/blob/main/docs/tasks.md#refine-an-issue)).
 
 ## From another machine
 

@@ -193,7 +193,7 @@ const (
 	BaseRetryDelay = 5 * time.Minute
 )
 
-//go:embed prompts/*.md
+//go:embed prompts/*.md prompts/shared/*.md
 var prompts embed.FS
 
 // promptFiles is where a default prompt is read; a test replaces it.
@@ -214,11 +214,11 @@ func (p Policy) Prompt(role string) string {
 func DefaultPrompts() map[string]string {
 	out := map[string]string{}
 	for _, role := range append((Default{}).Roles(), (Report{}).Roles()...) {
-		data, err := prompts.ReadFile("prompts/" + role + ".md")
+		text, err := builtIn(prompts, role)
 		if err != nil {
 			panic(err)
 		}
-		out[role] = string(data)
+		out[role] = text
 	}
 	return out
 }

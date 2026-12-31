@@ -28,7 +28,7 @@ var shapes = map[string]string{
 		`or {"blocked": "<why you cannot deliver, at most ` + strconv.Itoa(protocol.MaxBlockedReason) + ` characters>"} (only when the task names this answer)`,
 	protocol.ResultVerdict: `{"verdict": "approve" or "changes", "commit": "<full id of the reviewed commit>", ` +
 		`"findings": [{"text": "...", "path": "optional", "line": 1 (optional), "kind": "optional, only when the task asks for it"}], ` +
-		`"evidence": [{"criterion": "...", "met": true or false, "test": "optional", "path": "optional", "symbol": "optional", "note": "optional"}] ` +
+		`"evidence": [{"criterion": "...", "met": true or false, "test": "...", "path": "..." (one of the two is needed), "symbol": "optional", "note": "optional"}] ` +
 		`(only when the task asks for evidence), ` +
 		`"repair_issue": "#<number>" (only when the task asks for it), ` +
 		`"faults": [{"title": "...", "check": "...", "run": "...", "error": "...", "issue": <number, optional>}] (only when the task asks for it), ` +
@@ -42,7 +42,7 @@ var shapes = map[string]string{
 		`"size": "at most 100 characters", "text": "at most 1000 characters"}]} with at most 3 entries, none is a good result, ` +
 		`and no other field than "summary"`,
 	protocol.ResultProposals: `{"proposals": [{"cause": "at most 100 characters", "findings": ["<id of a finding>"], ` +
-		`"measure": "gate", "agents", "lesson" or "issue-text", "wording": "at most 2000 characters", ` +
+		`"measure": "gate", "lesson" or "issue-text", "wording": "at most 2000 characters", ` +
 		`"helped": "at most 500 characters"}]}, none is a good result, and no other field than "summary"`,
 	protocol.ResultBreakdown: `{"issues": [{"title": "at most 256 characters", "body": "the complete body, at most 60000 characters", ` +
 		`"blockers": ["#12", "owner/repo#12" or "part 1"]}]} with at most 10 issues, none is a good result, and no other field than "summary"`,

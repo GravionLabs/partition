@@ -332,6 +332,8 @@ func (r *Reactor) writeRule(ctx context.Context, repo string, p pendingEntry, ex
 }
 
 // measures are what a measure is called and the path it changes, when known.
+// That of AGENTS.md is no longer proposed; a stored proposal with it is still
+// written and shown.
 var measures = map[string]struct{ name, path string }{
 	protocol.MeasureGate:      {name: "a lint rule or test in the gate"},
 	protocol.MeasureAgents:    {name: "a line for AGENTS.md", path: "AGENTS.md"},

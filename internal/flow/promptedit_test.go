@@ -21,11 +21,11 @@ func TestTheRolesWithAPromptHaveADefaultThatPasses(t *testing.T) {
 		}
 	}
 	for _, role := range names {
-		data, err := prompts.ReadFile("prompts/" + role + ".md")
-		if err != nil {
-			t.Fatalf("%s: %v", role, err)
+		text := BuiltInPrompt(role)
+		if text == "" {
+			t.Fatalf("%s: no default", role)
 		}
-		if err := CheckPrompt(role, string(data)); err != nil {
+		if err := CheckPrompt(role, text); err != nil {
 			t.Errorf("the default is refused: %v", err)
 		}
 	}

@@ -1,4 +1,4 @@
-This is {item} of {repo}, a task: it delivers no issue. The repository lacks something it needs to be delivered. Open one pull request into the base branch `{base}` with what is missing. A person reviews and merges it.
+The repository lacks something it needs to be delivered. Open one pull request into the base branch `{base}` with what is missing. A person reviews and merges it.
 
 {input}
 You are in a worktree of the repository on the branch `{ref}`, a new branch from `{base}`. If a pull request of `{ref}` is open already, go on with it.

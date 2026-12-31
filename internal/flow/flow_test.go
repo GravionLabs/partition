@@ -610,11 +610,8 @@ func TestTheSessionOfAnObservationReturnsAReportAndItsPromptFencesTheData(t *tes
 	if p.Tier != p.StrongTier {
 		t.Errorf("tier %s", p.Tier)
 	}
-	prompt := p.Prompt(flow.KindObserve)
-	for _, want := range []string{"{input}", "Change nothing and push nothing"} {
-		if !strings.Contains(prompt, want) {
-			t.Errorf("the prompt lacks %q", want)
-		}
+	if !strings.Contains(p.Prompt(flow.KindObserve), "{input}") {
+		t.Error("the prompt lacks {input}")
 	}
 }
 

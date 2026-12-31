@@ -1,4 +1,4 @@
-This is {item} of {repo}, a task: it delivers no issue. A release was made. Check what was published, and report for each point of the instructions of the repository whether it holds.
+A release was made. Check what was published, and report for each point of the instructions of the repository whether it holds.
 
 {input}
 

@@ -7,7 +7,7 @@ Fix pull request #12 of o/r on its branch agent/7-delivery for issue #7. This is
 
 ## Work
 
-Before your first edit, call the skill `implementation` by its name and follow it with the role `fix`. Its runner contract does not apply: this session pushes itself. When it is not installed, work on without it and say so in your summary.
+Before your first edit, call the skill `implementation` by its name and follow it. When it is not installed, work on without it and say so in your summary. Your role is `fix`.
 
 ## Push
 

@@ -71,9 +71,8 @@
     {"paths": [".golangci.yml"], "tests": ["scripts/lint"], "why": "a test holds it to leaving no finding out"},
     {"paths": [".golangci.yml", "scripts/lint-baseline.txt"], "why": "read by the linter, which runs for the whole module in every run of the gate"},
     {"paths": ["scripts/check-previous.sh"], "why": "run by hand only, no test uses it"},
-    {"paths": ["docs/agents-md-refs/workflows.md", ".github/zizmor.yml", ".gitleaks.toml"], "tests": ["scripts/select"], "why": "a test compares the tools of CI with their configuration and with how that reference for agents runs them"},
-    {"paths": ["AGENTS.md"], "tests": ["docs"], "why": "tests of docs/ check its size, its links, the names in it and that it names its reference files"},
-    {"paths": ["docs/agents-md-refs/documents.md"], "tests": ["internal/flow"], "why": "a test checks that it names the command that writes the diagrams"},
+    {"paths": [".github/zizmor.yml", ".gitleaks.toml"], "tests": ["scripts/select"], "why": "a test compares the tools of CI with their configuration"},
+    {"paths": ["**/AGENTS.md"], "tests": ["docs"], "why": "tests of docs/ check the size and the links of every AGENTS.md and the names in that of the root"},
     {"paths": [".agents/", "docs/adr/", "deploy/", "internal/store/migrations/", "web/src/app/auth/", "web/package.json", "web/package-lock.json", "site/package.json", "site/package-lock.json", "internal/dispatcher/testdata/"], "tests": ["docs"], "why": "a test looks that each protected file is there, also after a move"},
     {"paths": ["scripts/", ".github/"], "tests": ["docs"], "why": "docs/ compares their environment variables with its reference"}
   ],
@@ -105,7 +104,7 @@
         "internal/worker/sessiontoken.go", "internal/worker/sessiontokengit.go", "internal/worker/environment.go", "internal/worker/guard.go", "internal/worker/sessiongit.go"], "why": "a protected path: access"},
       {"paths": ["deploy/", "internal/update/", "internal/store/migrations/"], "why": "a protected path: it runs on the machines"},
       {"paths": ["**/go.mod", "**/go.sum", "**/package.json", "**/*-lock.json"], "why": "a protected path: the dependencies"},
-      {"paths": ["AGENTS.md", ".agents/", ".claude/"], "why": "a protected path: a decision of the owner"}
+      {"paths": ["**/AGENTS.md", ".agents/", ".claude/"], "why": "a protected path: a decision of the owner"}
     ],
     "leaves": [
       {"file": "cmd/partition/rollout_test.go", "run": [

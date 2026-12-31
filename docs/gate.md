@@ -70,7 +70,7 @@ The checks are not the gate. The [gate](#the-gate) is one script that selects by
 | Who | What it runs |
 | :--- | :--- |
 | a person who wants to know before the push | `scripts/verify.sh --changed --local` |
-| a session of a coding agent: `implement`, `fix`, `repair`, `sync`, or one a person leads | the [fast checks](#checks-before-the-tests) and the tests that fit the change; a fix for a failed check also that test or step. Not the gate, unless the change is about the gate itself, or the person asks for it; then once, and never two at the same time ([flow.md](flow.md#the-default-flow)) |
+| a session of a coding agent: `implement`, `fix`, `repair`, `sync`, or one a person leads | what [`AGENTS.md`](../AGENTS.md) names under "Checks", the [fast checks](#checks-before-the-tests) among them; a fix for a failed check also that test or step. Not the gate, unless the change is about the gate itself, or the person asks for it; then once, and never two at the same time ([flow.md](flow.md#the-default-flow)) |
 | the checks of a pull request that goes by the merge train (CI) | the light check, and the train the whole gate ([the two steps](#the-two-steps)) |
 | the checks of every other pull request and of a push to `release/next` (CI) | the gate: what the change reaches, or everything, see below; a push may [wait and be dropped](#the-pushes-to-releasenext) for a newer one, and one from a [green train](#the-merges-of-a-green-train) runs nothing |
 
@@ -100,7 +100,7 @@ The others wait and say for whom: the test or script, its process and its direct
 
 `--changed` takes the difference to the merge base with `origin/release/next`, or to a commit you name after it, uncommitted files included, and prints what it runs, what it leaves out and why. `go vet`, `gofmt` and [the linter](#the-linter) always cover the whole repository. A changed Go package is tested with every package that depends on it; [`scripts/changed-paths.json`](../scripts/changed-paths.json) holds the rules for what Go does not see, such as `web/`, `deploy/` and documents, each with its reason. In doubt everything runs: for a path no rule knows, a missing base, and every path under `everything` in that file.
 
-The gate of a session is `--changed --local`, as [`.agents/config.json`](../.agents/config.json) names it. It takes the same difference and leaves what a change only reaches indirectly to the checks of the pull request:
+`--changed --local` is the gate [`.agents/config.json`](../.agents/config.json) names, for a person before the push and for a session whose change is about the gate. It takes the same difference and leaves what a change only reaches indirectly to the checks of the pull request:
 
 | A package or test that | With `--local` |
 | :--- | :--- |
@@ -131,7 +131,7 @@ A pull request that goes by the [merge train](flow.md#merge-train) would run the
 - the slow tests that `leaves` of the rule `light` names, see below,
 - the race detector: a race shows in the train.
 
-**The slow tests** it can do without are named in `light.leaves` of [`scripts/changed-paths.json`](../scripts/changed-paths.json), each by its file, with the reason. A test of the list still runs in the light check when its own file changed. Nothing but the light check leaves them out: the selection writes them as a line `skip=` of its plan, and `verify.sh` runs everything when a plan that is not light has one. The list stays as short as the aim of about four minutes allows: today it has only tests that build several versions and are then skipped, as there is no database. With an empty list the light check leaves out no test by its name.
+**The slow tests** it can do without are named in `light.leaves` of [`scripts/changed-paths.json`](../scripts/changed-paths.json), each by its file, with the reason. A test of the list still runs in the light check when its own file changed. Nothing but the light check leaves them out: the selection writes them as a line `skip=` of its plan, and `verify.sh` runs everything when a plan that is not light has one. The list stays as short as the aim of about four minutes allows. With an empty list the light check leaves out no test by its name.
 
 A push to `partition/train/**` selects nothing and leaves nothing out. A test of `scripts/select` holds what each of the two steps runs.
 
@@ -210,7 +210,7 @@ scripts/verify.sh --part rest --changed    # what your change reaches of the par
 
 `scripts/verify.sh --parts <file> --changed` runs nothing: it prints the parts your change starts and writes the selection to `<file>`, which `--part <part> --plan <file>` then runs.
 
-Without `--part` the gate runs everything it selects on one machine, as before. A test of `scripts/select` holds that the parts of `ci.yml` together run what the gate without one runs, each package in exactly one of them, and others that the parts a change starts run what the gate without parts runs for it.
+Without `--part` the gate runs everything it selects on one machine. A test of `scripts/select` holds that the parts of `ci.yml` together run what the gate without one runs, each package in exactly one of them, and others that the parts a change starts run what the gate without parts runs for it.
 
 ### The containers of a pull request
 

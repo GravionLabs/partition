@@ -7,9 +7,9 @@ Solve the conflict of pull request #12 of o/r with main, on its branch agent/7-d
 
 ## Work
 
-Before your first edit, call the skill `implementation` by its name and follow it with the role `fix`. Its runner contract does not apply: this session pushes itself. When it is not installed, work on without it and say so in your summary.
+Before your first edit, call the skill `implementation` by its name and follow it. When it is not installed, work on without it and say so in your summary. Your role is `fix`.
 
-Merge main into agent/7-delivery as it is now. A merge that breaks nothing needs no new test.
+A merge that breaks nothing needs no new test.
 
 ## Push
 

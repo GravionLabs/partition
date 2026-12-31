@@ -21,17 +21,13 @@ func startReview(t *testing.T, f flow.Flow, policy flow.Policy) string {
 }
 
 // A policy with a review prompt of its own cannot leave the evidence out: the
-// flow asks for it, so what the rule judges was always asked for. The request
-// holds the shape, for a worker that does not know the field.
+// flow asks for it, so what the rule judges was always asked for.
 func TestEveryReviewIsAskedForItsEvidence(t *testing.T) {
 	own := flow.DefaultPolicy("owner", "main")
 	own.Prompts[flow.RoleReview] = "Look at #{pull}."
 	for name, policy := range map[string]flow.Policy{"default": flow.DefaultPolicy("owner", "main"), "own": own} {
 		prompt := startReview(t, flow.Default{}, policy)
-		for _, want := range []string{
-			"#12", "Add the field `evidence` to your result object",
-			`"criterion": `, `"met": `, `"test": `, `"path": `, `"symbol": `, `"note": `,
-		} {
+		for _, want := range []string{"#12", strings.TrimSpace(ownPrompt(t, "evidence"))} {
 			if !strings.Contains(prompt, want) {
 				t.Errorf("%s: the prompt lacks %q:\n%s", name, want, prompt)
 			}

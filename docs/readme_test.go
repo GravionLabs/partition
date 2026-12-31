@@ -144,7 +144,6 @@ func TestEveryPlaceSaysSoftwareFactory(t *testing.T) {
 		"../site/astro.config.mjs":                      "description: '" + tagline + "'",
 		"../site/src/content/docs/software-factory.mdx": "\n" + tagline,
 		"../site/src/components/Stations.astro":         ">partition is a software factory</h2>",
-		"../AGENTS.md":                                  "# AGENTS.md\n\n" + tagline,
 	} {
 		if !strings.Contains(read(t, path), want) {
 			t.Errorf("%s does not say %q", path, want)

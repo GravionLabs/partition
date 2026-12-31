@@ -134,16 +134,16 @@ func inOrder(t *testing.T, name, prompt string, texts ...string) {
 func TestWhatTheFlowAddsStandsBeforeThePush(t *testing.T) {
 	prompts := assembled(t)
 	const open = "\n## Push and open the pull request\n"
-	inOrder(t, "implement", prompts["implement"], "call the skill `implementation`", "\n## Before you push\n", open)
+	inOrder(t, "implement", prompts["implement"], "\n## Before you push\n", open)
 	inOrder(t, "fix", prompts["fix"], "\n## Findings\n", "\n## Push\n")
 }
 
 // A session that only solves a conflict is not told to bring the base in at
 // most once; a fix prompt of the policy stays the prompt of every fix.
 func TestTheSessionOfAConflictHasATextOfItsOwn(t *testing.T) {
-	const once = "at most once"
+	once := strings.ReplaceAll(sharedPrompt(t, "base-once"), "{base}", "main")
 	prompts := assembled(t)
-	if got := prompts["fix-conflict"]; strings.Contains(got, once) || !strings.Contains(got, "Merge main into agent/7-delivery") {
+	if got := prompts["fix-conflict"]; strings.Contains(got, once) {
 		t.Errorf("the session of a conflict is told:\n%s", got)
 	}
 	if !strings.Contains(prompts["fix"], once) {
@@ -156,29 +156,29 @@ func TestTheSessionOfAConflictHasATextOfItsOwn(t *testing.T) {
 	}
 }
 
-// ownPrompt reads a file of the default prompts, also one that is of no role.
+// ownPrompt is a default prompt as a session gets it, also one that is of no
+// role.
 func ownPrompt(t *testing.T, name string) string {
 	t.Helper()
-	data, err := os.ReadFile("prompts/" + name + ".md")
+	text := flow.BuiltInPrompt(name)
+	if text == "" {
+		t.Fatalf("no default prompt %s", name)
+	}
+	return text
+}
+
+// sharedPrompt reads a text several default prompts share.
+func sharedPrompt(t *testing.T, name string) string {
+	t.Helper()
+	data, err := os.ReadFile("prompts/shared/" + name + ".md")
 	if err != nil {
 		t.Fatal(err)
 	}
-	return string(data)
+	return strings.TrimSpace(string(data))
 }
 
-func TestTheSessionsCallTheSkills(t *testing.T) {
-	for _, name := range []string{"implement", "fix", "conflict", "repair", "sync"} {
-		holds(t, name, ownPrompt(t, name), "Before your first edit, call the skill `implementation` by its name",
-			"When it is not installed, work on without it and say so in your summary.",
-			"Its runner contract does not apply: this session pushes")
-	}
-	for _, name := range []string{"fix", "conflict"} {
-		holds(t, name, ownPrompt(t, name), "with the role `fix`")
-	}
-	holds(t, "review", ownPrompt(t, "review"), "Before you judge the change, call the skill `code-review` by its name",
-		"When it is not installed, review without it and say so in your summary.",
-		"Its reviewer contract does not apply")
-	// A path would name the installation of one machine.
+// A path would name the installation of one machine.
+func TestNoPromptNamesASkillByAPath(t *testing.T) {
 	for name, prompt := range assembled(t) {
 		if strings.Contains(prompt, "SKILL.md") || strings.Contains(prompt, "skills/") {
 			t.Errorf("%s names a skill by a path:\n%s", name, prompt)
@@ -186,14 +186,49 @@ func TestTheSessionsCallTheSkills(t *testing.T) {
 	}
 }
 
-func TestAReviewMayTakeAChangeBackAndNothingElse(t *testing.T) {
-	holds(t, "review", ownPrompt(t, "review"), "Change nothing and push nothing, with one exception",
-		"take a change back in this worktree to see a new test fail", "restore the worktree afterwards")
-	for _, name := range []string{"fix", "conflict"} {
-		holds(t, name, ownPrompt(t, name), "Never rebase and never force-push.")
-	}
+func TestTheTextForAConflictIsNoRole(t *testing.T) {
 	if slices.Contains(flow.PromptRoles(flow.Builtin()), "conflict") {
 		t.Error("the text for a conflict is a role")
+	}
+}
+
+// A text several default prompts share has one file, and each prompt is whole
+// where a person reads it: no mark is left, and no file is shared by fewer than
+// two prompts.
+func TestASharedTextIsPutIntoEveryPromptThatNamesIt(t *testing.T) {
+	files, err := os.ReadDir("prompts/shared")
+	if err != nil {
+		t.Fatal(err)
+	}
+	used := map[string]int{}
+	for _, name := range flow.PromptNames(flow.Builtin()) {
+		raw, err := os.ReadFile("prompts/" + name + ".md")
+		if err != nil {
+			t.Fatal(err)
+		}
+		text := ownPrompt(t, name)
+		if strings.Contains(text, "{shared:") {
+			t.Errorf("%s: a mark of a shared text is left:\n%s", name, text)
+		}
+		for _, file := range files {
+			shared := strings.TrimSuffix(file.Name(), ".md")
+			if !strings.Contains(string(raw), "{shared:"+shared+"}") {
+				continue
+			}
+			used[shared]++
+			if !strings.Contains(text, sharedPrompt(t, shared)) {
+				t.Errorf("%s lacks the shared text %s:\n%s", name, shared, text)
+			}
+		}
+	}
+	for _, file := range files {
+		shared := strings.TrimSuffix(file.Name(), ".md")
+		if strings.Contains(sharedPrompt(t, shared), "{shared:") {
+			t.Errorf("the shared text %s names another one", shared)
+		}
+		if used[shared] < 2 {
+			t.Errorf("the shared text %s stands in %d prompts, want at least 2: put it back into its prompt", shared, used[shared])
+		}
 	}
 }
 

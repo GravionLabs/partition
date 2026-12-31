@@ -1,0 +1,1 @@
+Write no ready mark (an HTML comment that begins with `ready:`), no mark of partition (one that begins with `partition`) and no line that begins with `/release`, also not as an example: such a result is refused.

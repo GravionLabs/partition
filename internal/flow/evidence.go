@@ -15,8 +15,7 @@ const (
 
 // evidenceScope asks a review for its evidence, and tells the second one why the
 // first did not count. A policy with a review prompt of its own gets it
-// too, so the rule never judges a review that was not asked. The text also holds
-// the shape, for a worker that does not name the field yet.
+// too, so the rule never judges a review that was not asked.
 func (d *decider) evidenceScope(job *Job) string {
 	text := "\n" + d.part(job, partEvidence) + "\n"
 	if d.st.Unproven != "" {

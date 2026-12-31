@@ -399,7 +399,7 @@ func TestTheRulesKnowWhatTheTestsRead(t *testing.T) {
 				}
 				read++
 				if p := decide(r, packages, []string{file}); p.all == "" && p.tests[folder] == "" {
-					t.Errorf("%s reads %s, but a change of %s does not test %s: %v", test, m[1], file, folder, slices.Collect(maps.Keys(p.tests)))
+					t.Errorf("%s reads %s, but a change of %s does not test %s: %v; add a rule to scripts/changed-paths.json", test, m[1], file, folder, slices.Collect(maps.Keys(p.tests)))
 				}
 			}
 		}
