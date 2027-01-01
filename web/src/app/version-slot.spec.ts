@@ -25,7 +25,7 @@ describe('The place of the newer release', () => {
       providers: [
         { provide: Api, useValue: {} },
         { provide: Follower, useValue: {} },
-        { provide: Me, useValue: { me: signal(null) } },
+        { provide: Me, useValue: { me: signal(null), read: async () => undefined } },
         { provide: StateStore, useValue: { connection: signal('live'), skew: signal(0) } },
       ],
     });
@@ -47,5 +47,26 @@ describe('The place of the newer release', () => {
     await fixture.whenStable();
     expect(shown()).toBe('1.2.0 available');
     expect(element.querySelectorAll('app-version-status').length).toBe(1);
+  });
+
+  it('shows an admin the check for updates without a newer release', async () => {
+    const me = signal<{ roles: string[] } | null>(null);
+    const read = vi.fn(async () => me.set({ roles: ['admin'] }));
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: Api, useValue: {} },
+        { provide: Follower, useValue: {} },
+        { provide: Me, useValue: { me, read } },
+        { provide: StateStore, useValue: { connection: signal('live'), skew: signal(0) } },
+      ],
+    });
+    const fixture = TestBed.createComponent(Bar);
+    fixture.componentInstance.state.set(newest('1.0.0', false));
+    await vi.waitFor(async () => {
+      await fixture.whenStable();
+      const button = (fixture.nativeElement as HTMLElement).querySelector('button');
+      expect(button?.getAttribute('aria-label')).toBe('Check for updates');
+    });
+    expect(read).toHaveBeenCalledTimes(1);
   });
 });
