@@ -307,6 +307,64 @@ describe('the questions of refine runs on the page of the intake', () => {
     expect(send().disabled).toBe(false);
   });
 
+  it.each([
+    ['run_over', () => json({ error: 'run_over' }, 409), 'This refine run is closed or discarded.'],
+    [
+      'question_not_open',
+      () => json({ error: 'question_not_open' }, 409),
+      'A question is answered already or not open. Nothing was recorded.',
+    ],
+    [
+      'a lost connection',
+      () => new TypeError('lost'),
+      'No answer came, so it is not known whether the answers were recorded. What you typed stays.',
+    ],
+  ])('keeps words and answers when the run leaves the list after %s', async (_, answer, words) => {
+    await render();
+    await pick(1, 2);
+    await write(2, 'typed');
+    posts = [answer()];
+    runs = [];
+
+    send().click();
+    await settle();
+    await readAgain();
+
+    expect(said()).toBe(words);
+    expect([...card().querySelectorAll('.left .typed')].map(clean)).toEqual([
+      'another way',
+      'typed',
+    ]);
+    expect(clean(card())).toContain('Question 2: Question text 2?');
+    expect(card().querySelector('input, textarea, button.send')).toBeNull();
+  });
+
+  it('keeps the answer to a question that leaves the card after a refusal', async () => {
+    await render();
+    await write(2, 'typed');
+    posts = [json({ error: 'question_not_open' }, 409)];
+    runs = [run({ questions: [question(1)] })];
+
+    send().click();
+    await settle();
+
+    expect(clean(card().querySelector('.left .typed')!)).toBe('typed');
+    expect(asked(1).querySelector('textarea')).not.toBeNull();
+  });
+
+  it('shows what was typed when the run takes no more answers', async () => {
+    await render();
+    await write(2, 'typed');
+    posts = [json({ error: 'no_more_answers' }, 409)];
+    runs = [run({ no_more_answers: true })];
+
+    send().click();
+    await settle();
+
+    expect(said()).toBe('This run takes no more answers.');
+    expect(clean(card().querySelector('.left .typed')!)).toBe('typed');
+  });
+
   it('keeps what was typed over a new read, also one that fails', async () => {
     await render();
     await write(2, 'typed');

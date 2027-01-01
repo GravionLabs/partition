@@ -34,7 +34,8 @@ const questionKey = (run: ReadRefineRun, question: number) => `${runKey(run)}/${
 
 /**
  * A card per refine run with open questions, and the answers of a person to them. What was typed
- * is kept here by run and number of the question, so that no read of the list takes it away.
+ * is kept here by run and number of the question, so that no read of the list takes it away. A run
+ * whose answers failed is kept too: what was typed and has no field anymore stays on its card.
  */
 @Component({
   selector: 'app-refine-questions',
@@ -102,6 +103,10 @@ const questionKey = (run: ReadRefineRun, question: number) => `${runKey(run)}/${
       }
       label span {
         min-width: 0;
+      }
+      .left ul {
+        margin: 0;
+        padding-left: var(--h-space-4);
       }
       .own {
         box-sizing: border-box;
@@ -245,8 +250,23 @@ const questionKey = (run: ReadRefineRun, question: number) => `${runKey(run)}/${
             }
           </section>
         }
+        @if (left(run); as typed) {
+          @if (typed.length) {
+            <div class="left">
+              <p>What you typed and has no field anymore:</p>
+              <ul>
+                @for (l of typed; track l.number) {
+                  <li>
+                    <p class="text muted">Question {{ l.number }}: {{ show(l.question) }}</p>
+                    <p class="text typed">{{ show(l.answer) }}</p>
+                  </li>
+                }
+              </ul>
+            </div>
+          }
+        }
         <p class="said" role="status">{{ said()[key(run)] }}</p>
-        @if (mayAnswer() && !run.no_more_answers) {
+        @if (run.questions.length && mayAnswer() && !run.no_more_answers) {
           @if (answers(run).length > max) {
             <p>At most {{ max }} answers can be sent at once.</p>
           }
@@ -280,6 +300,8 @@ export class RefineQuestions {
   private readonly sentAt = signal<Record<string, unknown>>({});
   protected readonly said = signal<Record<string, string>>({});
   protected readonly sending = signal<ReadonlySet<string>>(new Set());
+  /** The runs as they were shown when their answers failed, by run. */
+  private readonly failed = signal<Record<string, ReadRefineRun>>({});
 
   /** Null for a dispatcher without the endpoint, which has nothing to answer. */
   protected readonly polled = injectPolled<ReadRefineQuestions | null>(refineQuestionsEvery, () => {
@@ -299,11 +321,17 @@ export class RefineQuestions {
     };
   });
 
-  protected readonly runs = computed(() =>
-    (this.polled.value()?.runs ?? []).filter(
-      (r) => r.questions.length && (!this.repo() || r.repo === this.repo()),
-    ),
-  );
+  /** The listed runs, and the failed ones that left the list with something typed. */
+  protected readonly runs = computed(() => {
+    const listed = (this.polled.value()?.runs ?? []).filter((r) => r.questions.length);
+    const keys = new Set(listed.map(runKey));
+    const gone = Object.values(this.failed())
+      .filter((r) => !keys.has(runKey(r)))
+      // What it said of itself is old.
+      .map((r) => ({ ...r, questions: [], comment_pending: false, no_more_answers: false }))
+      .filter((r) => this.left(r).length);
+    return [...listed, ...gone].filter((r) => !this.repo() || r.repo === this.repo());
+  });
 
   /** As the handover: the list holds only repositories the person may read. */
   protected readonly mayAnswer = computed(() => this.me.changes(this.me.me()?.user));
@@ -337,6 +365,19 @@ export class RefineQuestions {
   protected marked(run: ReadRefineRun, question: ReadRefineQuestion): boolean {
     const key = questionKey(run, question.number);
     return question.pending || this.sentAt()[key] === this.polled.value();
+  }
+
+  /** What was typed for a question of a failed run that has no field now. */
+  protected left(run: ReadRefineRun): { number: number; question: string; answer: string }[] {
+    const fields = this.mayAnswer() && !run.no_more_answers;
+    const open = new Set(fields ? run.questions.map((q) => q.number) : []);
+    return (this.failed()[runKey(run)]?.questions ?? [])
+      .filter((q) => !open.has(q.number))
+      .flatMap((q) => {
+        const draft = this.draft(run, q.number);
+        const answer = draft?.option ? q.options[draft.option - 1] : draft?.text?.trim();
+        return answer ? [{ number: q.number, question: q.question, answer }] : [];
+      });
   }
 
   protected answers(run: ReadRefineRun): Answer[] {
@@ -400,10 +441,12 @@ export class RefineQuestions {
           this.me.forget();
           void this.me.read();
         }
+        this.keep(run);
         this.say(id, answerRefusedWords(response.status, body.error ?? ''));
       }
       this.sends.update((n) => n + 1);
     } catch (error) {
+      this.keep(run);
       if (error instanceof TokenNotRenewed) {
         this.say(id, signedOut);
       } else if (!(error instanceof SessionEnded)) {
@@ -413,6 +456,17 @@ export class RefineQuestions {
       clearTimeout(lost);
       this.sending.update((s) => new Set([...s].filter((k) => k !== id)));
     }
+  }
+
+  /** Holds a run with its questions, also those an earlier failure held. */
+  private keep(run: ReadRefineRun): void {
+    this.failed.update((f) => {
+      const id = runKey(run);
+      const now = new Set(run.questions.map((q) => q.number));
+      const earlier = (f[id]?.questions ?? []).filter((q) => !now.has(q.number));
+      const questions = [...earlier, ...run.questions].sort((a, b) => a.number - b.number);
+      return { ...f, [id]: { ...run, questions } };
+    });
   }
 
   private say(run: string, words: string): void {
