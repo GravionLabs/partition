@@ -73,11 +73,14 @@ func TestASettingChangeIsReadStrictly(t *testing.T) {
 func TestTheSettingOfARepositorySaysWhenRefineRunsStart(t *testing.T) {
 	for keys, valid := range map[string]bool{
 		`"refine_at":"07:00 Europe/Berlin","refine_on_label":true`: true,
-		`"refine_at":null`:              true,
-		`"refine_at":"07:00"`:           false,
-		`"refine_at":"24:00 UTC"`:       false,
-		`"refine_on_label":"yes"`:       false,
-		`"refine_at":"07:00 Etc/GMT+1"`: true,
+		`"refine_at":null`:                         true,
+		`"refine_at":"07:00"`:                      false,
+		`"refine_at":"24:00 UTC"`:                  false,
+		`"refine_on_label":"yes"`:                  false,
+		`"refine_write":false,"refine_split":null`: true,
+		`"refine_write":"off"`:                     false,
+		`"refine_split":1`:                         false,
+		`"refine_at":"07:00 Etc/GMT+1"`:            true,
 	} {
 		value := strings.TrimSuffix(repositoryValue, "}") + "," + keys + "}"
 		body := `{"version":1,"settings":[{"name":"repository","repo":"o/r","revision":2,"value":` + value + `}]}`

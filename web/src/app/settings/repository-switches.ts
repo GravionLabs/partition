@@ -56,6 +56,16 @@ export const switches = [
     says: 'partition starts a session that refines the issues with the refine label.',
   },
   {
+    key: 'refine_write',
+    label: 'Write clear refinements without a person',
+    says: 'partition writes a refined text without an open question into its issue. A person still accepts the issue.',
+  },
+  {
+    key: 'refine_split',
+    label: 'Split issues without a person',
+    says: 'partition also creates the parts of a split without an open question. A person still accepts each part.',
+  },
+  {
     key: 'refine_proposals',
     label: 'Refine proposals of project reviews',
     says: 'partition gives the proposals of a project review the refine label, so a refine run takes them.',

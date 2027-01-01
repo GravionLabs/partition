@@ -1050,6 +1050,8 @@ describe('the repositories on the page', () => {
         'refine_limit',
         'refine_at',
         'refine_clears',
+        'refine_write',
+        'refine_split',
         'refine_on_label',
         'refine_proposals',
       ],
@@ -1267,6 +1269,37 @@ describe('the repositories on the page', () => {
       value: { refine_issues: true, refine_label: 'refine-me', refine_limit: 25 },
     });
     expect(text(sheet())).toContain('Overridden, instead of partition:refine (default)');
+  });
+
+  it('has the direct writes of refine runs on until a person switches them off', async () => {
+    dispatcher.settings = [shop({ refine_issues: true })];
+    await openShop('planning');
+    expect([box('refine_write').checked, box('refine_split').checked]).toEqual([true, true]);
+
+    box('refine_split').click();
+    await change();
+    expect(posts()[0].value).toMatchObject({ refine_split: false });
+    expect(posts()[0].value).not.toHaveProperty('refine_write');
+
+    // Without direct writing there is no direct split.
+    box('refine_write').click();
+    await change();
+    expect(posts()[1].value).toMatchObject({ refine_write: false, refine_split: false });
+    expect(box('refine_split')).toBeNull();
+  });
+
+  it('keeps the direct writes as they are when another setting is saved', async () => {
+    dispatcher.settings = [shop({ refine_issues: true, refine_write: false, refine_split: true })];
+    await openShop('planning');
+
+    await type(box('refine_limit'), '5');
+    await change();
+
+    expect(posts()[0].value).toMatchObject({
+      refine_limit: 5,
+      refine_write: false,
+      refine_split: true,
+    });
   });
 
   it('saves the limit and the refinement of the proposals of project reviews', async () => {
@@ -2152,6 +2185,14 @@ describe('the repositories on the page', () => {
 });
 
 describe('the values of a repository', () => {
+  it('names the direct writes as switched on only with refine runs', () => {
+    const shown = (own: Partial<Repository>) =>
+      describeRepository({ ...newRepository('main', 'alice'), ...own }).join('\n');
+    expect(shown({})).toContain('Switched on for it: Delete the branch of a merged item');
+    expect(shown({ refine_issues: true })).toContain('Split issues without a person');
+    expect(shown({ refine_issues: true, refine_write: false })).not.toContain('without a person');
+  });
+
   it('has each key of the setting in exactly one group', () => {
     // Every key, so that a new one does not compile without a place here.
     const all: Required<Repository> = {
@@ -2172,6 +2213,8 @@ describe('the values of a repository', () => {
       refine_at: null,
       refine_on_label: false,
       refine_clears: null,
+      refine_write: true,
+      refine_split: true,
       old_labels_ended: false,
       sandbox: false,
       rhythms: null,

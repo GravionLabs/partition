@@ -176,7 +176,7 @@ At the start the dispatcher reads the issue and its sub-issues with the app. Onc
 
 ## The refine label
 
-With `--refine-issues` on for a repository, the label `partition:refine` (or that of `--refine-label`) collects the open issues of a [refine run](flow.md#refine-runs). Setting it starts nothing, unless the repository has [`--refine-on-label`](flow.md#runs-that-start-by-themselves): then the reader and the webhook record each setting of the label, and the dispatcher starts a run 10 minutes after the last one. Such a run, and one at the time of `--refine-at`, reads the issues with the app. `partition refine start` lists the open issues with the label with the login of the person who runs it, `GH_TOKEN` or that of `gh`, as `issue ready` does, and reads the issues named with `--issue` one by one. No run writes to GitHub, and the label stays.
+With `--refine-issues` on for a repository, the label `partition:refine` (or that of `--refine-label`) collects the open issues of a [refine run](flow.md#refine-runs). Setting it starts nothing, unless the repository has [`--refine-on-label`](flow.md#runs-that-start-by-themselves): then the reader and the webhook record each setting of the label, and the dispatcher starts a run 10 minutes after the last one. Such a run, and one at the time of `--refine-at`, reads the issues with the app. `partition refine start` lists the open issues with the label with the login of the person who runs it, `GH_TOKEN` or that of `gh`, as `issue ready` does, and reads the issues named with `--issue` one by one. Starting a run writes nothing to GitHub. The label comes off when the dispatcher [writes the issue](flow.md#writing-clear-versions) or a person releases it.
 
 ## The collecting issue
 
@@ -353,7 +353,7 @@ Another tool may write the mark too: every comment of that form by such a person
 
 ### A mark of the app
 
-The dispatcher can mark an issue for a person who released its text ([ADR 0009](adr/0009-what-partition-may-change-about-itself.md)). A [release in a refine run](flow.md#releasing-the-issues-of-a-run) does, and so does `POST /v1/ready` of the web listener, with which a signed-in person [marks an issue as ready](read.md#hand-an-issue-over) ([ADR 0014](adr/0014-what-a-person-may-do-in-the-web-app.md)); its reason says that the web app was used. No command releases an issue with the app.
+The dispatcher can mark an issue for a person who released its text ([ADR 0009](adr/0009-what-partition-may-change-about-itself.md)). A [release in a refine run](flow.md#releasing-the-issues-of-a-run) does, an issue a refine run [writes without a person](flow.md#writing-clear-versions) gets no mark, and so does `POST /v1/ready` of the web listener, with which a signed-in person [marks an issue as ready](read.md#hand-an-issue-over) ([ADR 0014](adr/0014-what-a-person-may-do-in-the-web-app.md)); its reason says that the web app was used. No command releases an issue with the app.
 
 A comment of a bot counts only when all of this holds, else it counts for nothing and an earlier mark still decides:
 

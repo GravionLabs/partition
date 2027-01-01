@@ -19,11 +19,12 @@ import (
 
 var blockerName = regexp.MustCompile(`^([^#\s]+/[^#\s]+)?#([1-9][0-9]*)$`)
 
-// WriteRefined adds the blockers that are missing, after it has written title
-// and text, and removes none. Title and text are written only over the ones
-// the version was made from, which is checked right before the write; an issue
-// that has the new ones already is not written. events.ErrRefineRefused says
-// that it can never be written.
+// WriteRefined adds the blockers that are missing and removes none, and then
+// writes title and text, so that a blocker GitHub refuses leaves the text
+// unwritten. Title and text are written only over the ones the version was made
+// from, which is checked before the first and right before the last write; an
+// issue that has the new ones already is not written. events.ErrRefineRefused
+// says that it can never be written.
 func (c *Client) WriteRefined(ctx context.Context, repo string, number int, w events.RefinedWrite) error {
 	// The blockers are read first: one that cannot be found must not leave
 	// the text written without it.
@@ -34,35 +35,55 @@ func (c *Client) WriteRefined(ctx context.Context, repo string, number int, w ev
 			return err
 		}
 	}
-	i, err := c.issue(ctx, repo, number)
-	switch {
-	case errors.Is(err, ErrNotFound):
-		return events.Refused("the issue is gone")
-	case err != nil:
+	w.Title = strings.TrimSpace(w.Title)
+	written, err := c.checkRefined(ctx, repo, number, w)
+	if err != nil {
 		return err
-	case i.PullRequest != nil:
-		return events.Refused("it is a pull request")
-	case i.repo() != "" && !strings.EqualFold(i.repo(), repo):
-		return events.Refused("the issue moved")
-	case i.State != "open":
-		return events.Refused("it is closed")
 	}
-	title := strings.TrimSpace(w.Title)
-	switch now := protocol.TextSHA256(i.Title, i.Body); {
-	case now == protocol.TextSHA256(title, w.Body):
-	case now != w.FromSHA256:
-		return events.Refused("its title or text is not the one its version was made from")
-	default:
-		err := c.write(ctx, http.MethodPatch, repo, "/issues/{n}", "/issues/"+strconv.Itoa(number),
-			map[string]any{"title": title, "body": w.Body})
-		if invalid(err) {
-			return events.Refused("GitHub refuses its title or text")
+	if len(missing) > 0 {
+		if err := c.addBlockedBy(ctx, repo, number, missing); err != nil || written {
+			return err
 		}
-		if err != nil {
+		// The blockers took their time.
+		if written, err = c.checkRefined(ctx, repo, number, w); err != nil {
 			return err
 		}
 	}
-	return c.addBlockedBy(ctx, repo, number, missing)
+	if written {
+		return nil
+	}
+	err = c.write(ctx, http.MethodPatch, repo, "/issues/{n}", "/issues/"+strconv.Itoa(number),
+		map[string]any{"title": w.Title, "body": w.Body})
+	if invalid(err) {
+		return events.Refused("GitHub refuses its title or text")
+	}
+	return err
+}
+
+// checkRefined reads the issue and refuses one that is not open or has another
+// title or text than the write is made for. written says that it has the new
+// ones already.
+func (c *Client) checkRefined(ctx context.Context, repo string, number int, w events.RefinedWrite) (written bool, err error) {
+	i, err := c.issue(ctx, repo, number)
+	switch {
+	case errors.Is(err, ErrNotFound):
+		return false, events.Refused("the issue is gone")
+	case err != nil:
+		return false, err
+	case i.PullRequest != nil:
+		return false, events.Refused("it is a pull request")
+	case i.repo() != "" && !strings.EqualFold(i.repo(), repo):
+		return false, events.Refused("the issue moved")
+	case i.State != "open":
+		return false, events.Refused("it is closed")
+	}
+	switch protocol.TextSHA256(i.Title, i.Body) {
+	case protocol.TextSHA256(w.Title, w.Body):
+		return true, nil
+	case w.FromSHA256:
+		return false, nil
+	}
+	return false, events.Refused("its title or text is not the one its version was made from")
 }
 
 // AddBlockers adds those of the named blockers that do not block the issue yet

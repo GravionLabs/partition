@@ -557,13 +557,13 @@ func ShowRefine(ctx context.Context, s *store.Store, file *config.File, repo str
 	if err != nil {
 		return err
 	}
+	log, err := readRefineShown(ctx, s, run.repo, run.number)
+	if err != nil {
+		return err
+	}
 	state := "running"
 	if run.ready {
 		state = "ready to be shown"
-		log, err := readRefineShown(ctx, s, run.repo, run.number)
-		if err != nil {
-			return err
-		}
 		if log.last != nil {
 			state = "shown in #" + strconv.Itoa(log.last.Collecting)
 		}
@@ -576,7 +576,7 @@ func ShowRefine(ctx context.Context, s *store.Store, file *config.File, repo str
 		end, ended := run.ended[issue.Number]
 		switch {
 		case ended && end.Step == flow.StepDone:
-			fmt.Fprintf(&b, "done: %s (%s)\n", oneLine(end.Verdict), end.Task)
+			fmt.Fprintf(&b, "done: %s (%s)%s\n", oneLine(end.Verdict), end.Task, log.writing[issue.Number].describe())
 		case ended && end.Reason == "":
 			fmt.Fprintf(&b, "%s (%s)\n", end.Step, end.Task)
 		case ended:

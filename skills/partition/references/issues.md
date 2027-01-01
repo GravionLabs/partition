@@ -36,7 +36,7 @@ Without the database, name the label with `--label <label>`: the person says whi
 
 ## Refine
 
-A refine run checks several issues against the code and proposes new texts and questions ([refine runs](https://github.com/GravionLabs/partition/blob/main/docs/flow.md#refine-runs), [the commands](https://github.com/GravionLabs/partition/blob/main/docs/tasks.md#refine-several-issues)). Its sessions cost money. It changes no issue text and accepts nothing.
+A refine run checks several issues against the code and proposes new texts and questions ([refine runs](https://github.com/GravionLabs/partition/blob/main/docs/flow.md#refine-runs), [the commands](https://github.com/GravionLabs/partition/blob/main/docs/tasks.md#refine-several-issues)). Its sessions cost money. It accepts nothing. A version without an open question is [written into its issue](https://github.com/GravionLabs/partition/blob/main/docs/flow.md#writing-clear-versions) without a person, and a split creates issues; say so before you start a run. `settings repo set --refine-write=false` switches that off, `--refine-split=false` only for splits, each a change that needs its own yes.
 
 The repository needs `settings repo set --refine-issues` first, a change that needs its own yes:
 
@@ -48,7 +48,7 @@ partition refine show <owner/repo>
 partition refine discard <owner/repo>
 ```
 
-The person answers the questions in a comment on the collecting issue and releases issues there ([releasing](https://github.com/GravionLabs/partition/blob/main/docs/flow.md#releasing-the-issues-of-a-run)). Releasing is the person's act: do not write that comment for them. For one issue only, without a run: `partition task start refine <owner/repo> --issue <n>`, then `partition task show <owner/repo#task-n>` ([refine an issue](https://github.com/GravionLabs/partition/blob/main/docs/tasks.md#refine-an-issue)).
+The person answers the questions in a comment on the collecting issue and releases issues there, also those that say `written`, which a release only accepts ([releasing](https://github.com/GravionLabs/partition/blob/main/docs/flow.md#releasing-the-issues-of-a-run)). Releasing is the person's act: do not write that comment for them. For one issue only, without a run: `partition task start refine <owner/repo> --issue <n>`, then `partition task show <owner/repo#task-n>` ([refine an issue](https://github.com/GravionLabs/partition/blob/main/docs/tasks.md#refine-an-issue)).
 
 ## From another machine
 
