@@ -79,7 +79,7 @@ As long as they differ, what the worker applies stands beside what is set: the n
 
 Before anything is saved the app shows the current and the new value and asks. Before a default changes it names, key by key, the workers it holds for. A value the dispatcher refuses is said at its field, and a change by someone else is shown before you confirm again, as in the other forms. The tab **Settings** and the page **Defaults** name the keys that are in [`worker.yaml`](worker.md#configuration).
 
-![The page Defaults of the demo: the fields of the defaults for all workers and of their models, and the keys that are in worker.yaml.](https://gravionlabs.github.io/partition/pictures/settings-workers-light.png)
+![The page Defaults of the demo, whose account is not an admin: the note that only an admin is shown the defaults for all workers, the comparison of the figures for lean sessions, and the keys that are in worker.yaml.](https://gravionlabs.github.io/partition/pictures/settings-workers-light.png)
 
 The same page [in the dark theme](https://gravionlabs.github.io/partition/pictures/settings-workers-dark.png), and at 400 px [light](https://gravionlabs.github.io/partition/pictures/settings-workers-narrow-light.png) and [dark](https://gravionlabs.github.io/partition/pictures/settings-workers-narrow-dark.png).
 
