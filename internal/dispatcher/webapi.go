@@ -103,6 +103,7 @@ func (s *Server) webHandler(opts *WebOptions) http.Handler {
 		})
 		mux.HandleFunc("GET "+protocol.PathSettings, s.settingsHandler(opts.Verifier))
 		mux.HandleFunc("GET "+protocol.PathLimits, s.limitsHandler(opts.Verifier))
+		mux.HandleFunc("GET "+protocol.PathSettingFigures, s.settingFiguresHandler(opts.Verifier))
 		mux.HandleFunc("GET "+protocol.PathRepositories, s.repositoriesHandler(opts.Verifier))
 		mux.HandleFunc("GET "+protocol.PathRepositoryCheck, s.repositoryCheckHandler(opts.Verifier))
 		mux.HandleFunc("GET "+protocol.PathPrompts, s.promptsHandler(opts))
@@ -126,6 +127,12 @@ func (s *Server) webHandler(opts *WebOptions) http.Handler {
 	mux.Handle("/v1/", http.NotFoundHandler())
 	mux.Handle("/", web.Handler(connect...))
 
+	return s.serveWeb(mux, connect, opts)
+}
+
+// serveWeb puts around the routes of the web listener what holds for every
+// request: the log, the headers and the timeout, which the stream goes around.
+func (s *Server) serveWeb(mux *http.ServeMux, connect []string, opts *WebOptions) http.Handler {
 	bounded := http.TimeoutHandler(mux, s.timeout, `{"error":"request timeout"}`)
 	return s.logged(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		setWebHeaders(w.Header(), connect)

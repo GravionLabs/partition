@@ -84,8 +84,8 @@ type Setting struct {
 
 // Settings is the answer of GET /v1/settings.
 type Settings struct {
-	Version  int       `json:"version"`
-	Settings []Setting `json:"settings"`
+	Version  int             `json:"version"`
+	Settings []ListedSetting `json:"settings"`
 }
 
 // SettingChange asks to change a setting from the state Revision names. User
