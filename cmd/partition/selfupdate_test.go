@@ -21,6 +21,7 @@ import (
 	"github.com/GravionLabs/partition/internal/logs"
 	"github.com/GravionLabs/partition/internal/protocol"
 	"github.com/GravionLabs/partition/internal/restart"
+	"github.com/GravionLabs/partition/internal/store"
 	"github.com/GravionLabs/partition/internal/webauth/webauthtest"
 )
 
@@ -124,9 +125,15 @@ type webDispatcher struct {
 // admin.
 func startWebDispatcher(t *testing.T, site string) *webDispatcher {
 	t.Helper()
+	return startWebDispatcherWith(t, site, "web: true")
+}
+
+// startWebDispatcherWith is startWebDispatcher with the section update given.
+func startWebDispatcherWith(t *testing.T, site, updating string) *webDispatcher {
+	t.Helper()
 	issuer := webauthtest.New(t)
-	sections := fmt.Sprintf("update: {web: true}\nbackup: {command: 'echo dumped >> backups'}\nweb: {issuer: %q, audience: %s, client_id: app, keys_url: %q, "+
-		"ca_file: %q, roles_claim: roles, admin_role: boss, operator_role: hand}\n", issuer.URL, webauthtest.Audience, issuer.KeysURL, issuer.CAFile())
+	sections := fmt.Sprintf("update: {%s}\nbackup: {command: 'echo dumped >> backups'}\nweb: {issuer: %q, audience: %s, client_id: app, keys_url: %q, "+
+		"ca_file: %q, roles_claim: roles, admin_role: boss, operator_role: hand}\n", updating, issuer.URL, webauthtest.Audience, issuer.KeysURL, issuer.CAFile())
 	d := &webDispatcher{issuer: issuer, startedDispatcher: prepareDispatcher(t, sections,
 		func(path string) { buildFollowing(t, path, "1.0.0", followLimitOfTests) },
 		[]string{"user", "link", "owner", "a-owner"})}
@@ -251,6 +258,34 @@ func TestTheWebAppUpdatesTheDispatcherAndTheWorker(t *testing.T) {
 	d.waitFor("the exchange of the worker", func() bool { return pidFileVersion(t, workerPID) == "1.1.0" })
 	if n := d.count(`SELECT count(*) FROM leases`); n != 1 {
 		t.Errorf("%d leases, want the one of the session:\n%s", n, workerOut)
+	}
+	d.stop()
+}
+
+// With update.auto nobody starts it: the dispatcher does, as the web app would,
+// is exchanged, and then the workers are asked.
+func TestADispatcherUpdatesItself(t *testing.T) {
+	t.Parallel()
+	site := signedReleaseOf(t, "1.1.0", func(path string) { buildFollowing(t, path, "1.1.0", followLimitOfTests) })
+	d := startWebDispatcherWith(t, site, "auto: true")
+	var last *protocol.ReadPartitionUpdateRun
+	d.waitFor("the update by itself", func() bool {
+		s := d.state()
+		if s.DispatcherVersion != "1.1.0" || s.PartitionUpdate == nil || s.PartitionUpdate.Last == nil {
+			return false
+		}
+		last = s.PartitionUpdate.Last
+		return last.State != protocol.UpdateGoesOn
+	})
+	if last.State != protocol.UpdateDone || last.By != store.ByDispatcher {
+		t.Errorf("ended as %+v\n%s", last, d.out)
+	}
+	d.wantPIDFile("1.1.0")
+	if n := d.count(`SELECT count(*) FROM events WHERE type IN ('update.started', 'update.ended') AND payload->>'via' = 'dispatcher'`); n != 2 {
+		t.Errorf("%d events of the dispatcher", n)
+	}
+	if n := d.count(`SELECT count(*) FROM events WHERE type = 'update.requested' AND payload->>'via' = 'dispatcher'`); n != 1 {
+		t.Errorf("%d requests of the workers", n)
 	}
 	d.stop()
 }

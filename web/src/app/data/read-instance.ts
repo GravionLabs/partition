@@ -29,7 +29,9 @@ export interface ReadPartitionUpdate {
   /** Why the web app starts none, and what a person runs on `server` then; for who sees all. */
   refused?: string;
   command?: string;
-  /** Absent before the first one that was started in the web app. */
+  /** Why the dispatcher does not update itself although `update.auto` asks for it; for who sees all. */
+  auto_refused?: string;
+  /** Absent before the first one that was started. */
   last?: ReadPartitionUpdateRun;
 }
 

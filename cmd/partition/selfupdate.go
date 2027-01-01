@@ -38,15 +38,17 @@ type installation struct {
 }
 
 // newSelfUpdate returns how the dispatcher updates itself, nil without the web
-// app.
+// app and without update.auto.
 func newSelfUpdate(flags *dispatchFlags, files *dispatchFiles, demoed bool, exchange *dispatcherExchange) *dispatcher.SelfUpdate {
-	if files.web == nil {
+	if files.web == nil && !autoUpdateAllowed(files.settings) {
 		return nil
 	}
 	service, err := restart.OwnService()
 	in := installation{path: exchange.path, pidFile: flags.pidFile, service: service}
 	u := &dispatcher.SelfUpdate{
-		Allowed: webUpdateAllowed(files.settings), Command: in.command, Exchanging: exchange.asked.Load,
+		Allowed: webUpdateAllowed(files.settings), Auto: autoUpdateAllowed(files.settings),
+		Versions: func(ctx context.Context) (string, string, error) { return update.Versions(ctx, in.path) },
+		Command:  in.command, Exchanging: exchange.asked.Load,
 		Running: func() (bool, error) {
 			if in.path == "" {
 				return false, nil
@@ -64,6 +66,10 @@ func newSelfUpdate(flags *dispatchFlags, files *dispatchFiles, demoed bool, exch
 		u.Unsafe = in.unsafe(os.Getenv, os.Getpid(), os.Getppid(), runtime.GOOS, exec.LookPath)
 	}
 	return u
+}
+
+func autoUpdateAllowed(settings *config.File) bool {
+	return settings.Update != nil && settings.Update.Auto
 }
 
 func webUpdateAllowed(settings *config.File) bool {

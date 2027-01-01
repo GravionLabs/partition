@@ -79,6 +79,9 @@ type Update struct {
 	// Web allows an admin to start the update of partition in the web app, the
 	// dispatcher with it. Whoever can edit the file decides that.
 	Web bool `yaml:"web"`
+	// Auto has the dispatcher start that update by itself when there is a
+	// newer release. It does not need Web.
+	Auto bool `yaml:"auto"`
 }
 
 // Backup is backup of partition.yaml. Only Command stays there: WarnAfter, At

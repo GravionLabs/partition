@@ -23,6 +23,12 @@ request_timeout: 30s
 # needs --pid-file. See docs/updating.md#update-partition-in-the-web-app.
 # update:
 #   web: true
+#
+# With this the dispatcher updates partition itself, and the workers that
+# follow it, when there is a newer release. A release of main then reaches every
+# machine without a further step. It needs --pid-file and not web. See
+# docs/updating.md#update-partition-by-itself.
+#   auto: true
 
 # The limit for the cost of a day is not in this file but in the store, changed
 # without a restart:

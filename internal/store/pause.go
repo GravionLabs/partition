@@ -89,6 +89,10 @@ type Via string
 // ViaWeb is the Via of a change through the web listener.
 const ViaWeb Via = "web"
 
+// ViaDispatcher is the Via of what the dispatcher started by itself, not a
+// person; ByDispatcher is who it names then.
+const ViaDispatcher Via = "dispatcher"
+
 func viaOf(via []Via) Via {
 	if len(via) == 0 {
 		return ""

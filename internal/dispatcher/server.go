@@ -496,7 +496,7 @@ func (s *Server) RunExpiry(ctx context.Context) {
 	var waits sync.WaitGroup
 	waits.Go(func() { s.runWaits(ctx) })
 	waits.Go(func() { s.runReleases(ctx) })
-	waits.Go(func() { s.runSettle(ctx) })
+	waits.Go(func() { s.runPartitionUpdates(ctx) })
 	defer waits.Wait()
 	s.logCost(ctx)
 	for {

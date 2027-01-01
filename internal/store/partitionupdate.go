@@ -1,5 +1,5 @@
-// An update of partition itself that a person started in the web app
-// (docs/updating.md): its start and its end are events and there is no table.
+// An update of partition itself that a person started in the web app, or the
+// dispatcher by itself (docs/updating.md): its start and its end are events and there is no table.
 // The process that updates outlives the dispatcher and writes the end; for one
 // that ended without a word the dispatcher does.
 
@@ -42,7 +42,9 @@ type PartitionUpdate struct {
 	ID int64
 	// Version is the one to install, From the one the dispatcher had.
 	Version, From, By string
-	Since             time.Time
+	// Via is where the start came from.
+	Via   Via
+	Since time.Time
 	// Result is empty while it goes on, else protocol.UpdateDone or
 	// protocol.UpdateFailed, with the Reason.
 	Result, Reason string
@@ -74,7 +76,7 @@ func (s *Store) StartPartitionUpdate(ctx context.Context, version, from, by stri
 		if err != nil {
 			return err
 		}
-		u, started = PartitionUpdate{ID: position, Version: version, From: from, By: by, Since: now}, true
+		u, started = PartitionUpdate{ID: position, Version: version, From: from, By: by, Via: via, Since: now}, true
 		return nil
 	})
 	if err != nil {
@@ -99,6 +101,10 @@ func (s *Store) EndPartitionUpdate(ctx context.Context, id int64, failure string
 		if failure != "" {
 			end.Result = protocol.UpdateFailed
 		}
+		// The end of one a person started names them in its start only.
+		if u.Via == ViaDispatcher {
+			end.By, end.Via = u.By, u.Via
+		}
 		ended = true
 		_, err = s.appendPartitionUpdate(ctx, tx, EventUpdateEnded, fmt.Sprintf("%s/%d", EventUpdateEnded, id), end)
 		return err
@@ -107,6 +113,20 @@ func (s *Store) EndPartitionUpdate(ctx context.Context, id int64, failure string
 		return false, fmt.Errorf("store: end an update of partition: %w", err)
 	}
 	return ended, nil
+}
+
+// PartitionUpdateStarted reports whether an update to the version was ever
+// started, whoever did and however it ended.
+func (s *Store) PartitionUpdateStarted(ctx context.Context, version string) (started bool, err error) {
+	err = s.InTx(ctx, func(ctx context.Context, tx Tx) error {
+		// With both types, so that the index of them serves it.
+		return tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM events WHERE type IN ('update.started', 'update.ended')
+			AND source = 'dispatcher' AND type = 'update.started' AND payload->>'version' = $1)`, version).Scan(&started)
+	})
+	if err != nil {
+		return false, fmt.Errorf("store: updates of partition to %s: %w", version, err)
+	}
+	return started, nil
 }
 
 // PartitionUpdate reads the update that was started last.
@@ -139,7 +159,7 @@ func lastPartitionUpdateTx(ctx context.Context, tx pgx.Tx) (PartitionUpdate, err
 	if err := json.Unmarshal(data, &p); err != nil {
 		return PartitionUpdate{}, err
 	}
-	u.Version, u.From, u.By, u.Since = p.Version, p.From, p.By, u.Since.UTC()
+	u.Version, u.From, u.By, u.Via, u.Since = p.Version, p.From, p.By, p.Via, u.Since.UTC()
 	err = tx.QueryRow(ctx, `SELECT created_at, payload `+of+`'update.ended' AND position > $1 ORDER BY position LIMIT 1`, u.ID).
 		Scan(&u.Ended, &data)
 	if errors.Is(err, pgx.ErrNoRows) {
