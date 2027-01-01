@@ -317,8 +317,12 @@ const branches: Record<string, (app: string) => string> = {
   running_sessions: () => "error === 'running_sessions'",
 };
 
-/** Files that refuse requests no page makes yet; the page brings their sentences. */
-const notRead = ["repocheckweb.go"];
+/**
+ * Files that refuse what no page gets: repocheckweb.go refuses requests no
+ * page makes yet (the page brings their sentences), autoupdate.go refuses the
+ * update the dispatcher starts itself, which only its log tells.
+ */
+const notRead = ["repocheckweb.go", "autoupdate.go"];
 
 describe("the codes of the dispatcher", () => {
   const waits = constants("internal/protocol", "Wait[A-Z]\\w*");
