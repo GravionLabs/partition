@@ -48,7 +48,7 @@ partition refine show <owner/repo>
 partition refine discard <owner/repo>
 ```
 
-The person answers the questions in a comment on the collecting issue and releases issues there, also those that say `written`, which a release only accepts ([releasing](https://github.com/GravionLabs/partition/blob/main/docs/flow.md#releasing-the-issues-of-a-run)). Releasing is the person's act: do not write that comment for them. For one issue only, without a run: `partition task start refine <owner/repo> --issue <n>`, then `partition task show <owner/repo#task-n>` ([refine an issue](https://github.com/GravionLabs/partition/blob/main/docs/tasks.md#refine-an-issue)).
+A collecting issue is written only when an issue waits for a person: its version has an open question, or the settings do not let it be written. It lists those issues, and the run ends, closing it, once none of them waits; a run without one ends by itself, and `refine show` then prints it as the last run, with the reason of each failed task ([how a run ends](https://github.com/GravionLabs/partition/blob/main/docs/flow.md#refine-runs)). The person answers the questions in a comment there and releases listed issues, also those that say `written`, which a release only accepts ([releasing](https://github.com/GravionLabs/partition/blob/main/docs/flow.md#releasing-the-issues-of-a-run)). Releasing is the person's act: do not write that comment for them. For one issue only, without a run: `partition task start refine <owner/repo> --issue <n>`, then `partition task show <owner/repo#task-n>` ([refine an issue](https://github.com/GravionLabs/partition/blob/main/docs/tasks.md#refine-an-issue)).
 
 ## From another machine
 

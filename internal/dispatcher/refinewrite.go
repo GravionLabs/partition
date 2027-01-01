@@ -9,6 +9,7 @@
 package dispatcher
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -150,7 +151,8 @@ func (r *Reactor) writeRun(ctx context.Context, run *refineRun) error {
 	}
 	settled = true
 	for _, t := range run.issues {
-		if run.ended[t.Number].Step != flow.StepDone || log.writing[t.Number].done != nil || log.released[t.Number] {
+		done := run.ended[t.Number].Step == flow.StepDone
+		if !done && log.versions[t.Number].Text == nil || log.writing[t.Number].done != nil || log.released[t.Number] {
 			continue
 		}
 		name := writingName(run, t.Number)
@@ -162,11 +164,11 @@ func (r *Reactor) writeRun(ctx context.Context, run *refineRun) error {
 			settled = false
 			continue
 		}
-		first, err := refineResult(ctx, r.store, tasks[run.cause(t.Number)].Ref)
+		version, questions, err := r.latestVersion(ctx, run, log, tasks, t.Number)
 		if err != nil {
 			return err
 		}
-		done, err := r.writeClear(ctx, set, run, log, t.Number, *first)
+		done, err = r.writeClear(ctx, set, run, log, t.Number, *version, questions)
 		var tracker *refineTrackerError
 		if errors.As(err, &tracker) {
 			r.log.Warn("writing a refined issue failed", "repo", run.repo, "run", run.number, "issue", t.Number, "error", err)
@@ -187,13 +189,43 @@ func (r *Reactor) writeRun(ctx context.Context, run *refineRun) error {
 	return nil
 }
 
-// refinedVersion is the first version of an issue as the decision about its
-// direct write sees it, without the state of the issue.
-func refinedVersion(set ReactorRepositories, repo string, log refineShown, number int, first protocol.Refinement) flow.RefinedVersion {
-	v := flow.RefinedVersion{Verdict: first.Verdict, Questions: len(first.Questions), Parts: len(first.Parts)}
+// latestVersion returns the latest version of an issue, the result of its task
+// or what answers made of it, and the number of its open questions.
+func (r *Reactor) latestVersion(ctx context.Context, run *refineRun, log refineShown, tasks map[string]store.CauseTask,
+	number int) (*protocol.Refinement, int, error) {
+	var version *protocol.Refinement
+	var asked []refineEntry
+	// The questions are numbered through the listed issues, which matters only
+	// once answers spoke of them.
+	for _, t := range run.issues {
+		if t.Number != number && (len(log.answered) == 0 || !log.lists(t.Number)) {
+			continue
+		}
+		e := refineEntry{number: t.Number}
+		if run.ended[t.Number].Step == flow.StepDone {
+			var err error
+			if e.first, err = refineResult(ctx, r.store, tasks[run.cause(t.Number)].Ref); err != nil {
+				return nil, 0, err
+			}
+		}
+		if t.Number == number {
+			version = cmp.Or(log.versions[number].Text, e.first)
+		}
+		asked = append(asked, e)
+	}
+	return version, openQuestions(asked, log.answered)[number], nil
+}
+
+// refinedVersion is a version of an issue as the decision about its direct
+// write sees it, without the state of the issue.
+func refinedVersion(set ReactorRepositories, repo string, log refineShown, number int, version protocol.Refinement,
+	questions int) flow.RefinedVersion {
+	v := flow.RefinedVersion{Verdict: version.Verdict, Questions: questions, Parts: len(version.Parts)}
 	v.Write, v.Split = set.RefineWrites(repo)
 	if shown, ok := log.versions[number]; ok {
-		v.Shown = !shown.Direct
+		// A first version with a question waited for its answer, not for its
+		// release.
+		v.Shown = !shown.Direct && (shown.Text != nil || len(version.Questions) == 0)
 	}
 	return v
 }
@@ -207,8 +239,8 @@ func clearVersion(v flow.RefinedVersion) bool {
 // writeClear writes one issue if nothing keeps it from that. done says that
 // nothing is left to do for it, whatever changes.
 func (r *Reactor) writeClear(ctx context.Context, set ReactorRepositories, run *refineRun, log refineShown, number int,
-	first protocol.Refinement) (done bool, err error) {
-	v, w := refinedVersion(set, run.repo, log, number, first), log.writing[number]
+	first protocol.Refinement, questions int) (done bool, err error) {
+	v, w := refinedVersion(set, run.repo, log, number, first, questions), log.writing[number]
 	// What a change of the settings does not change.
 	final := v.Shown || v.Questions > 0 || first.Verdict == protocol.RefinementClosed
 	if w.plan == nil && !clearVersion(v) {
@@ -221,7 +253,8 @@ func (r *Reactor) writeClear(ctx context.Context, set ReactorRepositories, run *
 	if err != nil {
 		return false, &refineTrackerError{err}
 	}
-	out := refineWriteRecord{Repo: run.repo, Run: run.number, Issue: number, Version: 1}
+	out := refineWriteRecord{Repo: run.repo, Run: run.number, Issue: number,
+		Version: cmp.Or(log.versions[number].Version, 1)}
 	if err := r.issueState(ctx, set, run.repo, number, now, first.TextSHA256, &v); err != nil {
 		return false, err
 	}
@@ -239,16 +272,14 @@ func (r *Reactor) writeClear(ctx context.Context, set ReactorRepositories, run *
 	if w.plan == nil {
 		plan := out
 		plan.Split, plan.Before = len(first.Parts) > 0, &refineText{now.Title, now.Body}
-		plan.After = &refineText{strings.TrimSpace(first.Title), first.Body}
-		if plan.Split {
-			plan.After = &refineText{strings.TrimSpace(first.Parts[0].Title), first.Parts[0].Body}
-		}
+		after := writtenText(first)
+		plan.After = &after
 		plan.AfterSHA256 = plan.After.sum()
 		if err := r.appendWriting(ctx, run, EventRefineWritePlanned, plan); err != nil {
 			return false, err
 		}
 	}
-	wrote, parts, err := r.writeVersion(ctx, set, run, refineReleaseIssue{Number: number, Version: 1, Text: first}, out)
+	wrote, parts, err := r.writeVersion(ctx, set, run, refineReleaseIssue{Number: number, Version: out.Version, Text: first}, out)
 	switch {
 	case errors.Is(err, events.ErrRefineRefused):
 		out.Reason, out.Started = events.RefusedReason(err), v.Started || wrote
@@ -258,6 +289,14 @@ func (r *Reactor) writeClear(ctx context.Context, set ReactorRepositories, run *
 	}
 	out.Parts = parts
 	return true, r.recordWritten(ctx, run, out)
+}
+
+// writtenText is the title and text a write of the version puts into its issue.
+func writtenText(v protocol.Refinement) refineText {
+	if len(v.Parts) > 0 {
+		return refineText{strings.TrimSpace(v.Parts[0].Title), v.Parts[0].Body}
+	}
+	return refineText{strings.TrimSpace(v.Title), v.Body}
 }
 
 // started says that a write before this pass reached the title and text. The
@@ -397,7 +436,8 @@ const maxRefineState = 200
 
 // longestState is the longest the row of the issue can ever say.
 func (e refineEntry) longestState() int {
-	if e.direct {
+	// Answers can have every version written or left out.
+	if e.direct || e.result != nil {
 		return maxRefineState
 	}
 	return length(refineLongestState)

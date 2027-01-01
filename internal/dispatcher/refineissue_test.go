@@ -153,13 +153,16 @@ func TestOneCollectingIssueShowsARunAndRestartsAddNone(t *testing.T) {
 		"<!-- partition:refinement run=1 of=",
 		"| #1 | questions | S | 1 | 2 |  |",
 		"| #2 | questions | S | 1 | 1 |  |",
-		"| #3 | failed | | | |  |",
-		"#3, failed:", "the harness broke",
 		"**Question 1**, about #1:", "Which port?", "**Question 2**, about #1:",
 		"**Question 3**, about #2:", "Which file?",
 		"A) one way", "B) another way", "Recommended: B. it is shorter",
 		"`/release all`", "Answer in a comment", "lost and not read")
+	// A failed task is named by partition refine show, not here.
+	contains(t, e.show(), "#3  failed: ", "the harness broke")
 	created := e.to.Created[0]
+	if strings.Contains(body, "#3") || created.Title != "Refinement run 1: 2 issues" {
+		t.Errorf("%q lists a failed issue:\n%s", created.Title, body)
+	}
 	if !slices.Equal(created.Labels, []string{"partition:refinement"}) || strings.Contains(body, "ready: sha256") {
 		t.Errorf("labels %q", created.Labels)
 	}
@@ -368,10 +371,10 @@ func TestTextsOfSessionsCannotEndTheirBlockMentionOrHaveAnEffect(t *testing.T) {
 
 func TestTheCollectingIssueFollowsIssuesThatAreClosedOrChanged(t *testing.T) {
 	t.Parallel()
-	e := newShownEnv(t, 1, 2, 3)
-	e.finishNext(nil)
-	e.finishNext(nil)
-	e.finishNext(nil)
+	e := newShownEnv(t, 1, 2, 3, 4)
+	for range 4 {
+		e.finishNext(nil)
+	}
 	e.to.Created[0].Body += "\na text of a person"
 	e.to.Issues[1] = events.RefinedIssue{Title: "t1", Body: "b", Open: false}
 	e.to.Issues[2] = events.RefinedIssue{Title: "t2", Body: "edited", Open: true}
@@ -383,9 +386,10 @@ func TestTheCollectingIssueFollowsIssuesThatAreClosedOrChanged(t *testing.T) {
 	}
 	e.clock.Advance(refineStates)
 	e.react()
-	contains(t, e.body(), "| #1 | changed | S | 1 | 0 | closed |", "| #2 | changed | S | 1 | 0 | text changed |",
+	contains(t, e.body(), "| #1 | changed | S | 1 | 0 | closed |", "| #2 | changed | S | 1 | 0 | not written: "+refineChanged+" |",
 		"| #3 | changed | S | 1 | 0 | gone |")
-	if strings.Contains(e.body(), "a text of a person") || e.to.Writes != writes+1 || len(e.to.Created) != 1 {
+	// The body and the comment that names the one left out.
+	if strings.Contains(e.body(), "a text of a person") || e.to.Writes != writes+2 || len(e.to.Created) != 1 {
 		t.Errorf("%d writes after %d", e.to.Writes, writes)
 	}
 	// And back again: the same state as at the start is written too.
@@ -401,7 +405,7 @@ func TestATextThatChangedBeforeTheCommentIsNamedThere(t *testing.T) {
 	e.to.Issues[1] = events.RefinedIssue{Title: "t1", Body: "edited", Open: true}
 	e.finishNext(nil)
 	contains(t, e.to.Comments[900][0], "changed after this version was made", "-edited")
-	contains(t, e.body(), "text changed")
+	contains(t, e.body(), "not written: "+refineChanged)
 }
 
 func TestADiscardedRunSaysSoOnceInItsCollectingIssue(t *testing.T) {
