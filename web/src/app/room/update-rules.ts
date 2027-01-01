@@ -41,6 +41,13 @@ export const updateRefusals: Record<string, string> = {
   update_runs: 'An update of partition goes on. It asks the workers itself.',
 };
 
+/** What each refusal of POST /v1/check-update says to the person (docs/read.md). */
+export const checkRefusals: Record<string, string> = {
+  no_right: 'You may not check for updates. It needs the admin role.',
+  account_not_linked: 'Your account is not linked to a user, so it may not check for updates.',
+  no_release: 'The dispatcher is a build of its own without a release version.',
+};
+
 /** What each refusal of POST /v1/update-partition says to the person (docs/read.md). */
 export const partitionRefusals: Record<string, string> = {
   no_right: 'You may not start the update. It needs the admin role.',

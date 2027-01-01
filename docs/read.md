@@ -102,7 +102,7 @@ The event log has them too, so figures can be read against versions: `dispatcher
 
 ### The newest release
 
-`newest_release` has the `version` of the newest release of partition, `newer`, whether it is newer than the dispatcher, and `read_at`. The dispatcher asks GitHub for it without a token, at most once an hour, and keeps the version number only. `unread` is true when the last read failed; `version` is then that of the read before, or absent. A withdrawn release is not named. The field is absent until the first read, and for a dispatcher without the web app or without a release version, which asks for none.
+`newest_release` has the `version` of the newest release of partition, `newer`, whether it is newer than the dispatcher, and `read_at`. The dispatcher asks GitHub for it without a token, at most once an hour, and when a person [checks for updates](#check-for-updates), and keeps the version number only. `unread` is true when the last read failed; `version` is then that of the read before, or absent. A withdrawn release is not named. The field is absent until the first read, and for a dispatcher without the web app or without a release version, which asks for none.
 
 ## Settings of the workers
 
@@ -513,6 +513,17 @@ The answer is `{"version":1,"user":"alice","worker":"laptop","max":2,"used":0,"l
 | :-- | :-- | :-- |
 | 404 | `no_task` | there is no such task, or the person may not see it |
 | 409 | `not_failed` | the task did not fail |
+
+### Check for updates
+
+`POST /v1/check-update` with `{}` has the dispatcher read [the newest release](#the-newest-release) at once. Anything in the body is 400 `invalid`. Only `partition-admin` may ask. It starts no update and does not need `update.web`.
+
+The answer is `{"version":1,"newest_release":{...}}`, with the fields of [the newest release](#the-newest-release). A read that failed is answered so too, with `unread` true. When the last read is less than a minute old, whoever asked for it and also one that failed, the dispatcher does not ask GitHub again and answers with that read.
+
+| Status | `error` | Means |
+| :-- | :-- | :-- |
+| 403 | `no_right` | the person is no `partition-admin` |
+| 409 | `no_release` | the dispatcher is a build of its own; `message` says so |
 
 ### Start the update of the workers
 

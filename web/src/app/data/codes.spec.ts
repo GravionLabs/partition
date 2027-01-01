@@ -19,7 +19,11 @@ import { kindSentences } from "../tasks/tasks";
 import { limitRefusals } from "../settings/limit-form";
 import { notListed } from "../settings/repository-add-form";
 import { promptRefusals } from "../settings/prompt-change";
-import { partitionRefusals, updateRefusals } from "../room/update-rules";
+import {
+  checkRefusals,
+  partitionRefusals,
+  updateRefusals,
+} from "../room/update-rules";
 import { refusals as settingRefusals } from "../settings/setting-save";
 import { keptRefusals } from "../room/kept-removal";
 import { workerRefusals } from "../settings/workers";
@@ -266,6 +270,15 @@ const writes: Record<string, Write> = {
     ],
     app: "room/update-panel.ts",
     sentences: updateRefusals,
+  },
+  "/v1/check-update": {
+    from: [
+      "checkupdate.go",
+      "webwrites.go:decodeBody",
+      "webwrites.go:decodeBodyUpTo",
+    ],
+    app: "version-status.ts",
+    sentences: checkRefusals,
   },
   "/v1/update-partition": {
     from: [

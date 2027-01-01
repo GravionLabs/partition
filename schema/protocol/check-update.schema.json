@@ -1,0 +1,8 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://gravionlabs.github.io/partition/schema/protocol/check-update.schema.json",
+  "title": "check-update request",
+  "description": "It holds nothing.",
+  "type": "object",
+  "additionalProperties": false
+}

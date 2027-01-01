@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://gravionlabs.github.io/partition/schema/protocol/check-update-response.schema.json",
+  "title": "check-update response",
+  "type": "object",
+  "required": [
+    "version",
+    "newest_release"
+  ],
+  "properties": {
+    "version": {
+      "const": 1
+    },
+    "newest_release": {
+      "$ref": "read-state.schema.json#/properties/newest_release"
+    }
+  },
+  "additionalProperties": false
+}

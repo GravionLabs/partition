@@ -102,6 +102,31 @@ type ReadBehind struct {
 	Asked bool `json:"asked"`
 }
 
+// PathCheckUpdate is the write that has the newest release read at once, a POST
+// on the web listener only (docs/read.md). Its body is an empty object.
+const PathCheckUpdate = "/v1/check-update"
+
+// CheckUpdateRequest asks to read the newest release.
+type CheckUpdateRequest struct{}
+
+// CheckUpdateResponse is the answer of a check: what the read found, which may
+// be one of less than a minute ago.
+type CheckUpdateResponse struct {
+	Version       int               `json:"version"`
+	NewestRelease ReadNewestRelease `json:"newest_release"`
+}
+
+// DecodeCheckUpdate reads the body of a check. Anything in it is refused.
+func DecodeCheckUpdate(data []byte) (CheckUpdateRequest, error) {
+	return decodeWrite[CheckUpdateRequest]("check-update.schema.json", data)
+}
+
+// ValidateCheckUpdateResponse checks the answer of a check.
+func ValidateCheckUpdateResponse(data []byte) error {
+	_, err := check("check-update-response.schema.json", data)
+	return err
+}
+
 // PathUpdateWorkers is the write that starts the update of the workers, a POST
 // on the web listener only (docs/read.md). Its body is an empty object: the
 // version is that of the dispatcher.
