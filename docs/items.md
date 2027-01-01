@@ -10,13 +10,15 @@ The dispatcher takes an issue only with the accept label of its repository and a
 partition issue ready <owner/repo#n>
 ```
 
+Or set the label `partition:accepted` on the issue on GitHub, with write access to the repository: the dispatcher accepts the title and text of that moment and takes the label off ([the accepted label](github-app.md#the-accepted-label)). A comment says why when it accepts nothing.
+
 With `PARTITION_DATABASE_URL` set the accept label is that of the repository in the store. Without it, name the label: `partition issue ready --label ready <owner/repo#n>`. `--check` instead says whether the issue would be accepted and why not, and names the open blockers with repository and number. Both also [warn](github-app.md#the-ready-mark) of what the text lacks for a session that delivers code, such as acceptance criteria, and hint at [tests that `Touches:` leaves out](issues.md#why-the-tests-belong-into-touches); neither refuses anything. Neither needs the dispatcher.
 
 ## Whom an item belongs to
 
 An item belongs to the person who released its issue: only their workers take its jobs, on their machines and their subscriptions. A release is one of three:
 
-- a [ready mark](github-app.md#the-ready-mark) of a GitHub login: the person is the user the login is [linked](running.md#github-logins-of-a-user) to;
+- a [ready mark](github-app.md#the-ready-mark) or [accepted label](github-app.md#the-accepted-label) of a GitHub login: the person is the user the login is [linked](running.md#github-logins-of-a-user) to;
 - [handing the issue over](read.md#hand-an-issue-over) in the web app: the person is the signed-in user;
 - a [release in a refine run](flow.md#releasing-the-issues-of-a-run): the person is the user the GitHub login of the comment is linked to.
 

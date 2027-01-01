@@ -92,6 +92,7 @@ const (
 	lineFile      = "AGENTS.md is at the root of the base"
 	lineGate      = "AGENTS.md names a gate"
 	lineLabel     = "the accept label ready exists"
+	lineAccepted  = "the accepted label partition:accepted exists"
 	lineWritten   = "the labels partition writes exist"
 )
 
@@ -512,5 +513,23 @@ func TestTheCheckSaysWhenCIDoesNotRunForTrains(t *testing.T) {
 	}
 	if slices.ContainsFunc(newRepoFake().list(checkedRepo), func(l RepositoryLine) bool { return l.Name == name }) {
 		t.Error("a repository without a train is checked for its CI")
+	}
+}
+
+func TestTheAcceptedLabelIsNamedWhileItIsMissing(t *testing.T) {
+	t.Parallel()
+	repo := checkedRepo
+	f := newRepoFake()
+	const line = lineAccepted
+	if l := state(t, f.list(repo), line); l.State != CheckNo || l.Required || l.Do != "create the label partition:accepted" {
+		t.Errorf("%+v", l)
+	}
+	f.labels = []string{"Partition:Accepted"}
+	if l := state(t, f.list(repo), line); l.State != CheckYes {
+		t.Errorf("%+v", l)
+	}
+	repo.AcceptByLabel = new(false)
+	if slices.ContainsFunc(f.list(repo), func(l RepositoryLine) bool { return l.Name == line }) {
+		t.Error("named with the switch off")
 	}
 }

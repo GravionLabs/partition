@@ -56,6 +56,9 @@ type Source struct {
 	// notFeatures are, by repository in lower case, the open issues with the
 	// breakdown label that are no Feature.
 	notFeatures map[string]map[int]bool
+	// unknownSettings is since when GitHub has named no event of an accepted
+	// label that is set, by the key of its setting.
+	unknownSettings map[string]time.Time
 
 	// lastRead is when Reconcile last ended without an error.
 	lastRead atomic.Pointer[time.Time]
@@ -128,7 +131,7 @@ func NewSource(client *Client, log events.Log, repositories []string, logger *sl
 		unreadable:  map[string]store.UnreadableRepo{},
 		labels:      func(string) config.Labels { return config.DefaultLabels() },
 		planLabel:   func(string) string { return "" },
-		notFeatures: map[string]map[int]bool{},
+		notFeatures: map[string]map[int]bool{}, unknownSettings: map[string]time.Time{},
 	}
 	s.current = func() Repositories { return fixed{s} }
 	return s, nil
@@ -300,10 +303,11 @@ func (s *Source) released(ctx context.Context, repo string, number int) releases
 }
 
 // observeAsked appends what an issue asks for beside its delivery: the answers
-// of a collecting issue, a plan, a breakdown and a refine run.
+// of a collecting issue, a plan, a breakdown, a refine run and its acceptance
+// by the accepted label.
 func (s *Source) observeAsked(ctx context.Context, via Via, repo string, number int, i issue) error {
 	for _, observe := range []func(context.Context, Via, string, int, issue) error{
-		s.observeAnswers, s.observePlan, s.observeBreakdown, s.observeRefine,
+		s.observeAnswers, s.observePlan, s.observeBreakdown, s.observeRefine, s.observeAcceptedLabel,
 	} {
 		if err := observe(ctx, via, repo, number, i); err != nil {
 			return err

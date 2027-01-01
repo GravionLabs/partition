@@ -1,4 +1,5 @@
 import type { ReadItem } from '../data/read';
+import type { ReadItemFigure } from '../data/read-item-figures';
 import type { Choice } from './choice';
 
 /** One item in the grid. A column sorts by the property of its name. */
@@ -18,6 +19,18 @@ export interface ItemEntry {
   raisedBy?: string;
   sessions: number;
   pull?: number;
+  /** Whether the figures of the item are read; without them those below are null. */
+  figures: boolean;
+  /** Times in ms and durations in seconds, as they sort; null sorts last. */
+  started: number | null;
+  finished: number | null;
+  wait: number | null;
+  worked: number | null;
+  later: number | null;
+  rounds: number | null;
+  cost: number | null;
+  /** The sessions whose cost is not known. */
+  unpriced: number;
 }
 
 const levels = { high: 0, normal: 1, low: 2 };
@@ -28,7 +41,9 @@ const notes: Record<string, string> = {
   replay_run: 'Handed over in a replay run',
 };
 
-export function entry(item: ReadItem): ItemEntry {
+const time = (at: string | null | undefined) => (at ? Date.parse(at) : null);
+
+export function entry(item: ReadItem, figure?: ReadItemFigure): ItemEntry {
   const priority = item.priority ?? 'normal';
   return {
     key: `${item.repo}#${item.number}`,
@@ -43,6 +58,15 @@ export function entry(item: ReadItem): ItemEntry {
     raisedBy: item.raised_by,
     sessions: item.sessions_used,
     pull: item.pull,
+    figures: !!figure,
+    started: time(figure?.started_at),
+    finished: time(figure?.finished_at),
+    wait: figure?.wait_seconds ?? null,
+    worked: figure?.worked_seconds ?? null,
+    later: figure?.later_waits_seconds ?? null,
+    rounds: figure?.review_rounds ?? null,
+    cost: figure?.cost_usd ?? null,
+    unpriced: figure?.sessions_without_cost ?? 0,
   };
 }
 

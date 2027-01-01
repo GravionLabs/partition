@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"math"
 	"net/http"
+	"slices"
 	"strings"
 
 	"github.com/GravionLabs/partition/internal/config"
@@ -95,20 +96,24 @@ func (r *Reactor) writableIssue(ctx context.Context, set ReactorRepositories, re
 	case issue.State != "open":
 		return item, issue, refuseIssue(http.StatusConflict, protocol.RefusedIssueClosed)
 	}
-	if hasName(issue.Labels, config.RefinementLabel) {
-		return item, issue, refuseIssue(http.StatusConflict, protocol.RefusedCollecting)
-	}
-	// A collecting issue whose label a person removed is one all the same.
-	collecting, err := CollectingIssues(ctx, r.store, name)
+	collecting, err := r.isCollecting(ctx, item, issue)
 	if err != nil {
 		return item, issue, err
 	}
-	for _, n := range collecting {
-		if n == number {
-			return item, issue, refuseIssue(http.StatusConflict, protocol.RefusedCollecting)
-		}
+	if collecting {
+		return item, issue, refuseIssue(http.StatusConflict, protocol.RefusedCollecting)
 	}
 	return item, issue, nil
+}
+
+// isCollecting reports whether the issue is the collecting issue of a refine
+// run, also one whose label a person removed.
+func (r *Reactor) isCollecting(ctx context.Context, item store.ItemRef, issue github.RefineIssue) (bool, error) {
+	if hasName(issue.Labels, config.RefinementLabel) {
+		return true, nil
+	}
+	collecting, err := CollectingIssues(ctx, r.store, item.Repo)
+	return slices.Contains(collecting, item.Number), err
 }
 
 // ReadyIssue releases the text of an issue that the person by saw: it records
@@ -161,10 +166,7 @@ func (r *Reactor) ReadyIssue(ctx context.Context, request protocol.ReadyRequest,
 		return out, err
 	}
 	if !open && labeled {
-		stands, err := r.writes.MarkStands(ctx, item, sum, func(hash string) (bool, error) {
-			record, err := r.store.EventByKey(ctx, store.SourceDispatcher, events.ReleaseKey(item.Repo, item.Number, hash))
-			return record != nil, err
-		})
+		stands, err := r.writes.MarkStands(ctx, item, sum, r.recordedRelease(ctx, item))
 		if err != nil {
 			return out, githubFailed(protocol.RefusedGitHubRead, err)
 		}
@@ -186,6 +188,15 @@ func (r *Reactor) ReadyIssue(ctx context.Context, request protocol.ReadyRequest,
 		out.Mark = protocol.MarkPending
 	}
 	return out, nil
+}
+
+// recordedRelease says whether the log holds a release of a text of the issue,
+// so that a mark of the app counts.
+func (r *Reactor) recordedRelease(ctx context.Context, item store.ItemRef) func(bodySHA256 string) (bool, error) {
+	return func(hash string) (bool, error) {
+		record, err := r.store.EventByKey(ctx, store.SourceDispatcher, events.ReleaseKey(item.Repo, item.Number, hash))
+		return record != nil, err
+	}
 }
 
 // GiveToRefinement adds the refine label of the repository to the issue, which

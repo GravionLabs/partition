@@ -42,6 +42,8 @@ type ReactorRepositories interface {
 	BreakdownIssues(repo string) bool
 	// BreakdownLabel is that of *config.File.
 	BreakdownLabel(repo string) string
+	// AcceptedLabel is that of *config.File.
+	AcceptedLabel(repo string) string
 	// PatternRepositories is that of *config.File.
 	PatternRepositories() []string
 	// Labels are the accept and skip labels of a repository.
@@ -165,6 +167,7 @@ func (f fixedReactor) RedBaseRepairs(repo string) bool {
 }
 func (f fixedReactor) ProposalRepositories() []string { return f.r.proposalRepos }
 func (f fixedReactor) BreakdownLabel(string) string   { return "" }
+func (f fixedReactor) AcceptedLabel(string) string    { return "" }
 
 func (f fixedReactor) BreakdownIssues(repo string) bool {
 	return slices.ContainsFunc(f.r.breakdownRepos, func(on string) bool { return strings.EqualFold(on, repo) })
