@@ -180,6 +180,8 @@
         "refine_at": { "anyOf": [{ "type": "null" }, { "type": "string", "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9] [A-Za-z0-9_+/-]+$" }] },
         "refine_on_label": { "type": "boolean" },
         "refine_clears": { "$ref": "#/$defs/labels" },
+        "refine_write": { "type": ["boolean", "null"] },
+        "refine_split": { "type": ["boolean", "null"] },
         "old_labels_ended": { "type": "boolean" },
         "proposals": { "type": "boolean" },
         "breakdown_issues": { "type": "boolean" },

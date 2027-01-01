@@ -153,7 +153,7 @@ func TestAReleaseWritesTextBlockersReleaseAndLabelsInOrder(t *testing.T) {
 	e := releaseShown(t, func(_ int, r *protocol.Refinement) { r.Blockers = []string{"#7", "#8"} }, 1, 2)
 	e.to.Blockers = map[int][]string{1: {"#7", "#9"}}
 	e.answer(1, "/release #1")
-	want := []string{"text #1", "blocker #1 #8", "accept #1", "mark #1", "unlabel #1 partition:refine"}
+	want := []string{"blocker #1 #8", "text #1", "accept #1", "mark #1", "unlabel #1 partition:refine"}
 	if !slices.Equal(e.to.Log, want) {
 		t.Errorf("writes %q", e.to.Log)
 	}

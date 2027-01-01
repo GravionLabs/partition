@@ -100,6 +100,19 @@ func (f *File) RefineLabels(repo string) (label string, clears []string) {
 	return f.Repos[i].refineLabel(), slices.Clone(f.Repos[i].RefineClears)
 }
 
+// RefineWrites returns whether a refinement without an open question is written
+// into its issue without a person, and whether one that splits the issue is;
+// neither for a repository that is not listed.
+func (f *File) RefineWrites(repo string) (write, split bool) {
+	i := slices.IndexFunc(f.Repos, func(r Repo) bool { return strings.EqualFold(r.Repo, repo) })
+	if i < 0 {
+		return false, false
+	}
+	on := func(set *bool) bool { return set == nil || *set }
+	r := f.Repos[i]
+	return on(r.RefineWrite), on(r.RefineWrite) && on(r.RefineSplit)
+}
+
 // refinedProposalLabel is the label beside the refine label with which a
 // refine run takes a proposal.
 const refinedProposalLabel = "pbi"

@@ -59,6 +59,9 @@ export interface Repository {
   refine_on_label?: boolean;
   /** Labels a release of a refine run takes off; absent without one. */
   refine_clears?: string[] | null;
+  /** Whether a clear refinement is written without a person, and a split too; absent or null is on. */
+  refine_write?: boolean | null;
+  refine_split?: boolean | null;
   /** Absent unless the old label names agent:<action> no longer count. */
   old_labels_ended?: boolean;
   release: Release | null;
@@ -164,6 +167,8 @@ export const repositoryDraft = (r: Repository): RepositoryDraft => ({
   refineTime: r.refine_at?.split(' ')[0] ?? '',
   refineZone: r.refine_at?.split(' ')[1] ?? browserZone(),
   refine_on_label: r.refine_on_label ?? false,
+  refine_write: r.refine_write ?? true,
+  refine_split: r.refine_split ?? true,
   sandbox: r.sandbox ?? false,
   refineClears: r.refine_clears ?? [],
   releases: r.release !== null,
@@ -212,6 +217,8 @@ function draftValue(d: RepositoryDraft): Repository {
     refine_limit: d.refine_issues && d.refineLimit.trim() ? Number(d.refineLimit) : null,
     refine_at: d.refineTime ? `${d.refineTime} ${d.refineZone}` : null,
     refine_on_label: d.refine_on_label,
+    refine_write: d.refine_write,
+    refine_split: d.refine_split,
     sandbox: d.sandbox,
     refine_clears: d.refine_issues ? d.refineClears : [],
     release: d.releases
@@ -387,6 +394,9 @@ export function rhythmStatus(status: ReadRhythm | undefined): string[] {
 export function switchedOn(r: Repository): string[] {
   // The draft knows which switches are on also where the value leaves a key out.
   const draft = repositoryDraft(r);
+  // These are on by default and do nothing without what they depend on.
+  draft.refine_write &&= draft.refine_issues;
+  draft.refine_split &&= draft.refine_write;
   const on: string[] = switches.filter((s) => draft[s.key]).map((s) => s.label);
   return r.release ? [...on, 'Releases'] : on;
 }

@@ -706,11 +706,19 @@ _Avoid_: reply, feedback
 
 ### Split
 
-A split is the parts, 2 to 6, that a [refinement](#refinement) proposes in place of one issue; a release writes the first into the issue and creates the others beside it.
+A split is the parts, 2 to 6, that a [refinement](#refinement) proposes in place of one issue; a [direct write](#direct-write) or a release writes the first into the issue and creates the others beside it.
 
 Names: command line none; protocol `parts`, `refine.split_planned` and `refine.part_created`; labels none; web app none.
 
 _Avoid_: breakdown (which is that of a Feature)
+
+### Direct write
+
+A direct write puts a [refinement](#refinement) of a [refine run](#refine-run) without an open question into its issue, with a split also into new issues, without a person and without accepting any of them.
+
+Names: command line `settings repo set --refine-write` and `--refine-split`; protocol `refine.write_planned`, `refine.written` and the settings `refine_write` and `refine_split`; labels none; web app the switches "Write clear refinements without a person" and "Split issues without a person", and `written` in the collecting issue.
+
+_Avoid_: release (which accepts the issue), automatic release
 
 ### Refine run
 

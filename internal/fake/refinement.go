@@ -140,19 +140,21 @@ func (r *Refinements) WriteRefined(_ context.Context, _ string, number int, w ev
 	case !i.Open:
 		return events.Refused("it is closed")
 	}
-	switch now := protocol.TextSHA256(i.Title, i.Body); {
-	case now == protocol.TextSHA256(w.Title, w.Body):
-	case now != w.FromSHA256:
+	now := protocol.TextSHA256(i.Title, i.Body)
+	written := now == protocol.TextSHA256(w.Title, w.Body)
+	if !written && now != w.FromSHA256 {
 		return events.Refused("its title or text is not the one its version was made from")
-	default:
-		if err := r.write(); err != nil {
-			return err
-		}
-		i.Title, i.Body = w.Title, w.Body
-		r.Issues[number] = i
-		r.Log = append(r.Log, fmt.Sprintf("text #%d", number))
 	}
-	return r.addBlockers(number, w.Blockers)
+	if err := r.addBlockers(number, w.Blockers); err != nil || written {
+		return err
+	}
+	if err := r.write(); err != nil {
+		return err
+	}
+	i.Title, i.Body = w.Title, w.Body
+	r.Issues[number] = i
+	r.Log = append(r.Log, fmt.Sprintf("text #%d", number))
+	return nil
 }
 
 func (r *Refinements) addBlockers(number int, blockers []string) error {

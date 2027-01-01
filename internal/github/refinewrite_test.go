@@ -57,8 +57,38 @@ func TestARefinedTextIsWrittenAndOnlyTheMissingBlockers(t *testing.T) {
 	if err := client.WriteRefined(context.Background(), repo, 12, toWrite); err != nil {
 		t.Fatal(err)
 	}
-	equal(t, *sent, `PATCH /issues/12 {"body":"text","title":"new"}`,
-		`POST /issues/12/dependencies/blocked_by {"issue_id":1006}`)
+	equal(t, *sent, `POST /issues/12/dependencies/blocked_by {"issue_id":1006}`,
+		`PATCH /issues/12 {"body":"text","title":"new"}`)
+}
+
+func TestABlockerThatGitHubRefusesLeavesTheTextUnwritten(t *testing.T) {
+	f, client := refined(t)
+	sent := writesTo(f, func(r *http.Request) int {
+		if r.Method == http.MethodPost {
+			return http.StatusUnprocessableEntity
+		}
+		return http.StatusOK
+	})
+	err := client.WriteRefined(context.Background(), repo, 12, toWrite)
+	if !errors.Is(err, events.ErrRefineRefused) || events.RefusedReason(err) != "GitHub refuses #6 as its blocker" {
+		t.Errorf("%v", err)
+	}
+	equal(t, *sent, `POST /issues/12/dependencies/blocked_by {"issue_id":1006}`)
+}
+
+// A person edits the issue while its blockers are written.
+func TestATextThatChangesWhileTheBlockersAreWrittenIsNotOverwritten(t *testing.T) {
+	f, client := refined(t)
+	sent := writesTo(f, nil)
+	f.hold = func(r *http.Request) {
+		if r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/blocked_by") {
+			f.set("/issues/12", issueJSON(12, "open", "mine"))
+		}
+	}
+	if err := client.WriteRefined(context.Background(), repo, 12, toWrite); !errors.Is(err, events.ErrRefineRefused) {
+		t.Errorf("%v", err)
+	}
+	equal(t, *sent, `POST /issues/12/dependencies/blocked_by {"issue_id":1006}`)
 }
 
 func TestATextThatIsWrittenAlreadyIsNotWrittenAgain(t *testing.T) {

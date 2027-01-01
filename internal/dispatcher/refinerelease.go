@@ -65,6 +65,9 @@ type refineReleaseRecord struct {
 	// Parts are the issues of the other parts of a split, also of one that was
 	// not released after all.
 	Parts []int `json:"parts,omitempty"`
+	// Left are the issues of parts of an earlier version that this one does not
+	// have: they stay open and are not released.
+	Left []int `json:"left,omitempty"`
 }
 
 // refineReleaseIssue is an issue a comment releases, with the version that was
@@ -406,6 +409,10 @@ func (r *Reactor) releaseByComment(ctx context.Context, set ReactorRepositories,
 				out.Reason = err.Error()
 			case err != nil:
 				return err
+			default:
+				if out.Left, err = r.leftParts(ctx, run, i.Number, out.Parts); err != nil {
+					return err
+				}
 			}
 			out.Skip = skip
 			if _, err := r.appendRelease(ctx, EventRefineReleased, key, out); err != nil {
@@ -413,27 +420,7 @@ func (r *Reactor) releaseByComment(ctx context.Context, set ReactorRepositories,
 			}
 			r.log.Info("release of a refined issue", "repo", run.repo, "run", run.number, "issue", i.Number, "left_out", out.Reason)
 		}
-		var parts []string
-		for _, n := range out.Parts {
-			parts = append(parts, "#"+strconv.Itoa(n))
-		}
-		switch {
-		case out.Reason != "" && len(parts) > 0:
-			say = append(say, plain(fmt.Sprintf("#%d is not released: %s. The issues of its other parts stay open: %s.",
-				i.Number, out.Reason, strings.Join(parts, ", "))))
-		case out.Reason != "":
-			say = append(say, plain(fmt.Sprintf("#%d is not released: %s.", i.Number, out.Reason)))
-		case len(parts) > 0:
-			held := ""
-			if len(out.Skip) > 0 {
-				held = fmt.Sprintf(" None of them starts while it has the label `%s`.", strings.Join(out.Skip, "`, `"))
-			}
-			say = append(say, plain(fmt.Sprintf("#%d is released as part 1 of its split, with the other parts %s.%s",
-				i.Number, strings.Join(parts, ", "), held)))
-		case len(out.Skip) > 0:
-			say = append(say, plain(fmt.Sprintf("#%d is released and will not start while it has the label `%s`.",
-				i.Number, strings.Join(out.Skip, "`, `"))))
-		}
+		say = append(say, releaseSays(out)...)
 	}
 	for _, x := range record.Refused {
 		say = append(say, plain(fmt.Sprintf("#%d is not released: %s.", x.Number, x.Reason)))
@@ -451,6 +438,34 @@ func (r *Reactor) releaseByComment(ctx context.Context, set ReactorRepositories,
 	}
 	r.lookAgain(run)
 	return nil
+}
+
+// releaseSays is what the answer to a comment says about one issue; nothing for
+// a release that went as usual.
+func releaseSays(out refineReleaseRecord) []block {
+	parts, skip := issueList(out.Parts), strings.Join(out.Skip, "`, `")
+	var say []block
+	switch {
+	case out.Reason != "" && parts != "":
+		say = append(say, plain(fmt.Sprintf("#%d is not released: %s. The issues of its other parts stay open: %s.",
+			out.Issue, out.Reason, parts)))
+	case out.Reason != "":
+		say = append(say, plain(fmt.Sprintf("#%d is not released: %s.", out.Issue, out.Reason)))
+	case parts != "":
+		held := ""
+		if skip != "" {
+			held = fmt.Sprintf(" None of them starts while it has the label `%s`.", skip)
+		}
+		say = append(say, plain(fmt.Sprintf("#%d is released as part 1 of its split, with the other parts %s.%s",
+			out.Issue, parts, held)))
+	case skip != "":
+		say = append(say, plain(fmt.Sprintf("#%d is released and will not start while it has the label `%s`.", out.Issue, skip)))
+	}
+	if len(out.Left) > 0 {
+		say = append(say, plain(fmt.Sprintf("An earlier version of #%d had more parts. Their issues stay open and are not released: %s.",
+			out.Issue, issueList(out.Left))))
+	}
+	return say
 }
 
 // lookAgain has the collecting issue of a run written and read at once.
@@ -597,9 +612,16 @@ func (r *Reactor) releaseVersion(ctx context.Context, set ReactorRepositories, r
 	if !marked {
 		// An open record says that text and blockers are written.
 		if !open {
-			err := r.refinements.WriteRefined(ctx, run.repo, i.Number, events.RefinedWrite{
-				FromSHA256: i.Text.TextSHA256, Title: title, Body: i.Text.Body, Blockers: i.Text.Blockers,
-			})
+			from, same, err := r.writtenOver(ctx, run, i)
+			if err != nil {
+				return nil, err
+			}
+			w := events.RefinedWrite{FromSHA256: from, Title: title, Body: i.Text.Body, Blockers: i.Text.Blockers}
+			// A version that is written is only accepted.
+			if same {
+				w.Blockers = nil
+			}
+			err = r.refinements.WriteRefined(ctx, run.repo, i.Number, w)
 			if errors.Is(err, events.ErrRefineRefused) {
 				return nil, err
 			}
@@ -700,6 +722,9 @@ func (r *Reactor) endRefine(ctx context.Context, run *refineRun, outcome string)
 	r.mu.Lock()
 	delete(r.refineRetries, run.name())
 	delete(r.refineRetries, "releases of "+run.name())
+	for _, t := range run.issues {
+		delete(r.refineRetries, writingName(run, t.Number))
+	}
 	delete(r.refineRead, run.name())
 	r.mu.Unlock()
 	return nil
