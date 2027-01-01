@@ -17,6 +17,8 @@ const (
 	WhyCollecting = "collecting_issue"
 	// WhyUnknownSetting: GitHub names no event that set the label.
 	WhyUnknownSetting = "unknown_setting"
+	// WhySetBefore: it was set before the repository had this accepted label.
+	WhySetBefore = "set_before"
 	// WhyNotPerson: an app or a bot set it.
 	WhyNotPerson = "not_a_person"
 	WhyNoAccess  = "no_write_access"
@@ -30,6 +32,9 @@ type LabelSetting struct {
 	Kind string
 	// At is when the label was set, zero when GitHub names no event of it.
 	At time.Time
+	// Since is when the accepted label was switched on or got its name, the
+	// later of both, zero when that is not known.
+	Since time.Time
 	// Person says that a person set it, and no app or bot; WriteAccess that
 	// they may write to the repository.
 	Person, WriteAccess bool
@@ -40,7 +45,7 @@ type LabelSetting struct {
 
 // JudgeLabel says why the setting accepts nothing; empty when it accepts. GitHub
 // gives times in whole seconds, so a change in the second of the label may have
-// come after it.
+// come after it, and so may the switch.
 func JudgeLabel(s LabelSetting) string {
 	switch {
 	case s.Kind == LabeledPull:
@@ -49,6 +54,8 @@ func JudgeLabel(s LabelSetting) string {
 		return WhyCollecting
 	case s.At.IsZero():
 		return WhyUnknownSetting
+	case !s.At.After(s.Since):
+		return WhySetBefore
 	case !s.Person:
 		return WhyNotPerson
 	case !s.WriteAccess:

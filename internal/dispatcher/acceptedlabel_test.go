@@ -199,14 +199,15 @@ type acceptEnv struct {
 	hub    *issueHub
 	source *github.Source
 	client *github.Client
-	live   *config.Live
 	react  *Reactor
+	// current are the repositories, those of a file until useStored.
+	current func() *config.File
 }
 
 func newAcceptEnv(t *testing.T) *acceptEnv {
 	t.Helper()
 	le := newLiveEnv(t)
-	e := &acceptEnv{env: le.env, live: le.live, hub: &issueHub{title: shownTitle, body: shownBody, permission: "write", labels: []string{}}}
+	e := &acceptEnv{env: le.env, current: le.live.Current, hub: &issueHub{title: shownTitle, body: shownBody, permission: "write", labels: []string{}}}
 	api := httptest.NewServer(e.hub)
 	t.Cleanup(api.Close)
 	var err error
@@ -216,7 +217,7 @@ func newAcceptEnv(t *testing.T) *acceptEnv {
 	if e.source, err = github.NewSource(e.client, e.store, []string{repo}, nil); err != nil {
 		t.Fatal(err)
 	}
-	e.source.UseRepositories(func() github.Repositories { return e.live.Current() })
+	e.source.UseRepositories(func() github.Repositories { return e.current() })
 	e.source.UseReleasers(e.store)
 	if _, err := e.store.LinkGitHubLogin(e.ctx, "owner", "alice", "owner"); err != nil {
 		t.Fatal(err)
@@ -230,7 +231,31 @@ func (e *acceptEnv) restart() {
 	e.t.Helper()
 	var err error
 	if e.react, err = NewReactor(ReactorOptions{Store: e.store, Now: e.clock.Now, Marks: e.client, Writes: e.client, AcceptedLabels: e.client,
-		Repositories: func() ReactorRepositories { return e.live.Current() }}); err != nil {
+		Repositories: func() ReactorRepositories { return e.current() }}); err != nil {
+		e.t.Fatal(err)
+	}
+}
+
+// useStored takes the repositories from the store, which holds none yet.
+func (e *acceptEnv) useStored() {
+	e.t.Helper()
+	repos, err := NewStoredRepositories(e.ctx, e.store, e.current(), nil)
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	e.current = repos.Current
+}
+
+// change stores the repository as edit makes it from mine.
+func (e *acceptEnv) change(edit func(*config.Repo)) {
+	e.t.Helper()
+	r := mine
+	edit(&r)
+	set, err := RepositorySetting(r)
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	if _, err := e.store.SetSetting(e.ctx, set.Scope, set.Name, set.Value, "owner", nil); err != nil {
 		e.t.Fatal(err)
 	}
 }
@@ -549,36 +574,27 @@ func TestAnAcceptedLabelTakenOffBeforeItIsWorkedAcceptsNothing(t *testing.T) {
 
 func TestTheAcceptedLabelOfARepositoryThatIsOffOrPaused(t *testing.T) {
 	t.Parallel()
-	for name, off := range map[string]func(*config.Repo){
-		"repository": func(r *config.Repo) { r.Off = true },
-		"switch":     func(r *config.Repo) { r.AcceptByLabel = new(false) },
-	} {
-		// Switched off before the label is read, and before it is worked.
-		for _, read := range []bool{false, true} {
-			e := newAcceptEnv(t)
-			change := func(change func(*config.Repo)) {
-				r := mine
-				change(&r)
-				if err := e.live.SetRepos([]config.Repo{r}); err != nil {
-					t.Fatal(err)
-				}
-			}
-			e.hub.set(acceptedName, "alice", "User", start)
-			if read {
-				e.see()
-			}
-			change(off)
+	// Switched off before the label is read, and before it is worked.
+	for _, read := range []bool{false, true} {
+		e := newAcceptEnv(t)
+		e.useStored()
+		e.change(func(*config.Repo) {})
+		e.clock.Advance(time.Hour)
+		e.hub.set(acceptedName, "alice", "User", e.clock.Now())
+		if read {
 			e.see()
-			e.work()
-			if len(e.hub.writes) != 0 || !e.hub.has(acceptedName) || e.logged(events.IssueReleased) != 0 {
-				t.Errorf("%s off, read before %t: writes %q", name, read, e.hub.writes)
-			}
-			change(func(*config.Repo) {})
-			e.see()
-			e.work()
-			if e.logged(events.ItemAccepted) != 1 || e.hub.has(acceptedName) {
-				t.Errorf("%s on again, read before %t: labels %q", name, read, e.hub.labels)
-			}
+		}
+		e.change(func(r *config.Repo) { r.Off = true })
+		e.see()
+		e.work()
+		if len(e.hub.writes) != 0 || !e.hub.has(acceptedName) || e.logged(events.IssueReleased) != 0 {
+			t.Errorf("off, read before %t: writes %q", read, e.hub.writes)
+		}
+		e.change(func(*config.Repo) {})
+		e.see()
+		e.work()
+		if e.logged(events.ItemAccepted) != 1 || e.hub.has(acceptedName) {
+			t.Errorf("on again, read before %t: labels %q", read, e.hub.labels)
 		}
 	}
 
@@ -596,4 +612,71 @@ func TestTheAcceptedLabelOfARepositoryThatIsOffOrPaused(t *testing.T) {
 	if job := e.pull(token, 1); job != nil {
 		t.Errorf("a session starts during a pause: %+v", job)
 	}
+}
+
+// The label was on the issue before it was the accepted label of the repository.
+func TestALabelFromBeforeItWasTheAcceptedLabelAcceptsNothing(t *testing.T) {
+	t.Parallel()
+	off := func(r *config.Repo) { r.AcceptByLabel = new(false) }
+	on := func(*config.Repo) {}
+	named := func(r *config.Repo) { r.AcceptedLabel = new("team:go") }
+	for name, c := range map[string]struct {
+		label         string
+		before, after func(*config.Repo)
+	}{
+		"the switch": {acceptedName, off, on},
+		"the name":   {"team:go", on, named},
+		"another use": {acceptedName, func(r *config.Repo) {
+			r.SkipLabels = []string{acceptedName}
+		}, on},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			e := newAcceptEnv(t)
+			e.useStored()
+			e.change(c.before)
+			e.clock.Advance(time.Hour)
+			e.hub.set(c.label, "alice", "User", e.clock.Now())
+			e.see()
+			e.work()
+			if len(e.hub.writes) != 0 {
+				t.Fatalf("writes %q before the change", e.hub.writes)
+			}
+			e.clock.Advance(30 * 24 * time.Hour)
+			e.change(c.after)
+			e.see()
+			e.work()
+			said, marks := e.hub.said()
+			if len(marks) != 0 || len(e.hub.labels) != 0 || e.logged(events.IssueReleased) != 0 || e.judged() != "refused "+flow.WhySetBefore ||
+				len(said) != 1 || !strings.Contains(said[0], "set the label again") {
+				t.Fatalf("marks %q, labels %q, comments %q, judged %q", marks, e.hub.labels, said, e.judged())
+			}
+
+			// A change of something else leaves the time of the label as it is.
+			e.hub.set(c.label, "alice", "User", e.clock.Now())
+			e.clock.Advance(time.Hour)
+			e.change(func(r *config.Repo) { c.after(r); r.CloseIssues = true })
+			e.see()
+			e.work()
+			if e.logged(events.ItemAccepted) != 1 || e.hub.has(c.label) {
+				t.Errorf("set again: judged %q, labels %q", e.judged(), e.hub.labels)
+			}
+		})
+	}
+}
+
+// The label was read and not yet worked when the switch went off and on.
+func TestASwitchBetweenTheLabelAndItsWorkEndsTheRequest(t *testing.T) {
+	t.Parallel()
+	e := newAcceptEnv(t)
+	e.useStored()
+	e.change(func(*config.Repo) {})
+	e.clock.Advance(time.Hour)
+	e.hub.set(acceptedName, "alice", "User", e.clock.Now())
+	e.see()
+	e.change(func(r *config.Repo) { r.AcceptByLabel = new(false) })
+	e.clock.Advance(time.Hour)
+	e.change(func(*config.Repo) {})
+	e.work()
+	e.wantNothing(flow.WhySetBefore, "set the label again")
 }

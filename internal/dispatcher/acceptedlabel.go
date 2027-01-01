@@ -169,7 +169,7 @@ func (r *Reactor) acceptLabel(ctx context.Context, set ReactorRepositories, requ
 
 // judgeLabel decides what a setting of the label does and releases the text
 // when it accepts. It is nil while a release of the text is still to be
-// written, which finishReleases does.
+// written, which finishReleases does, and when the label is another one by now.
 func (r *Reactor) judgeLabel(ctx context.Context, set ReactorRepositories, item store.ItemRef, p events.AcceptedLabel, newest bool) (*acceptedJudged, error) {
 	// Held from the read of the issue to the end of the write, as by ReadyIssue.
 	r.releaseMu.Lock()
@@ -207,8 +207,16 @@ func (r *Reactor) judgeLabel(ctx context.Context, set ReactorRepositories, item 
 		return &acceptedJudged{Outcome: labelRefused, Reason: labelClosed}, nil
 	}
 
+	label, since, known, err := acceptedSince(ctx, r.store, item.Repo)
+	if err != nil {
+		return nil, err
+	}
+	if known && !strings.EqualFold(label, p.Label) {
+		// Changed since the pass began: the next one knows the new label.
+		return nil, nil
+	}
 	setting := flow.LabelSetting{
-		At: p.At, Person: p.ByKind == events.SetByPerson, WriteAccess: p.WriteAccess, EditedAt: p.EditedAt, RenamedAt: p.RenamedAt,
+		At: p.At, Since: since, Person: p.ByKind == events.SetByPerson, WriteAccess: p.WriteAccess, EditedAt: p.EditedAt, RenamedAt: p.RenamedAt,
 	}
 	collecting, err := r.isCollecting(ctx, item, issue)
 	if err != nil {
@@ -324,6 +332,8 @@ func labelComment(p events.AcceptedLabel, j acceptedJudged) string {
 		why = "this is the collecting issue of a refine run. Release its issues with a comment that has the line `/release all`, or `/release` and their numbers"
 	case flow.WhyUnknownSetting:
 		why = "GitHub does not say who set it and when, as after a rename of the label. Set it again"
+	case flow.WhySetBefore:
+		why = "it was set before partition accepted issues by this label here, or in the same second. Read the issue and set the label again"
 	case flow.WhyNotPerson:
 		why = "an app or a bot set it, and only a person accepts an issue"
 	case flow.WhyNoAccess:
