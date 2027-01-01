@@ -80,7 +80,7 @@ describe('ActivityGrid', () => {
     document.body.replaceChildren();
   });
 
-  it('draws a line per day, with idle hatched and red on top of a person', async () => {
+  it('draws a line per day, with idle marked and red on top of a person', async () => {
     const { element } = await render();
     const rows = grids(element)[0].querySelectorAll('[role="rowheader"]');
     expect([...rows].map((r) => r.textContent!.trim())).toEqual(['Mon', 'Tue']);
