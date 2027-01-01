@@ -20,6 +20,7 @@ const messages: Record<string, string> = {
   'read-prompts.schema.json': 'ReadPrompts',
   'read-open-issue.schema.json': 'ReadOpenIssue',
   'read-open-issues.schema.json': 'ReadOpenIssues',
+  'read-refine-questions.schema.json': 'ReadRefineQuestions',
   'read-report.schema.json': 'ReadReport',
   'read-repositories.schema.json': 'ReadReachable',
   'read-repository-check.schema.json': 'ReadRepositoryCheck',
@@ -82,10 +83,14 @@ function parts(node: Node, from: Load): Node[] {
   return found;
 }
 
-// The answers of GET /v1/limits and GET /v1/prompts have files of their own.
-const files = ['read.ts', 'read-item-figures.ts', 'read-limits.ts', 'read-prompts.ts'].map((file) =>
-  resolve(process.cwd(), 'src/app/data', file),
-);
+// Some answers, such as those of GET /v1/limits, have files of their own.
+const files = [
+  'read.ts',
+  'read-item-figures.ts',
+  'read-limits.ts',
+  'read-prompts.ts',
+  'read-refine.ts',
+].map((file) => resolve(process.cwd(), 'src/app/data', file));
 const program = ts.createProgram(files, {
   strict: true,
   noEmit: true,
