@@ -169,6 +169,26 @@ func TestTheDocumentedReportIsValid(t *testing.T) {
 	}
 }
 
+func TestTheDocumentedSettingFiguresAreValid(t *testing.T) {
+	doc, err := os.ReadFile("../../docs/read.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, section, _ := strings.Cut(string(doc), "\n## Figures by a setting\n")
+	found := regexp.MustCompile("(?ms)^```js\n(.*?)^```$").FindStringSubmatch(section)
+	if found == nil {
+		t.Fatal("no example of the figures by a setting")
+	}
+	if err := ValidateReadSettingFigures([]byte(found[1])); err != nil {
+		t.Error(err)
+	}
+	// A figure that is not known is null and not left out.
+	body := strings.Replace(found[1], `"mean_cache_write_tokens": null,`, "", 1)
+	if err := ValidateReadSettingFigures([]byte(body)); err == nil {
+		t.Error("a figure that is left out is taken")
+	}
+}
+
 func TestInvalidReadMessagesAreRefused(t *testing.T) {
 	const event = `{"version":1,"position":1,"time":"2026-12-19T10:00:00Z","type":"t","item":null,"data":{}}`
 	if err := ValidateReadEvent([]byte(event)); err != nil {

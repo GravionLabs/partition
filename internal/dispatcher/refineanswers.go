@@ -97,22 +97,33 @@ func runQuestions(entries []refineEntry, answered []refineAnswered) []runQuestio
 	return out
 }
 
-// answerComments returns the comments of the collecting issue that are
-// answers, in the order they were recorded, and the position of the last.
-func answerComments(ctx context.Context, s *store.Store, repo string, collecting int) ([]events.RefineComment, error) {
+// answerComments returns the answers of a run, the comments of the collecting
+// issue and those of the web app, in the order they were recorded.
+func answerComments(ctx context.Context, s *store.Store, repo string, run, collecting int) ([]refineReply, error) {
 	all, err := s.RepoEventsSince(ctx, events.SourceGitHub, events.RefineCommented, time.Time{})
 	if err != nil {
 		return nil, err
 	}
-	var out []events.RefineComment
+	given, err := givenAnswers(ctx, s, repo, run)
+	if err != nil {
+		return nil, err
+	}
+	var out []refineReply
 	for _, ev := range all {
 		var c events.RefineComment
 		if err := json.Unmarshal(ev.Payload, &c); err != nil {
 			return nil, fmt.Errorf("event %d: %w", ev.Position, err)
 		}
-		if strings.EqualFold(c.Repo, repo) && c.Issue == collecting && isAnswer(c.Text) {
-			out = append(out, c)
+		if !strings.EqualFold(c.Repo, repo) || c.Issue != collecting || !isAnswer(c.Text) {
+			continue
 		}
+		for len(given) > 0 && given[0].position < ev.Position {
+			out, given = append(out, given[0].replies()...), given[1:]
+		}
+		out = append(out, refineReply{RefineComment: c, typed: c.Text})
+	}
+	for _, g := range given {
+		out = append(out, g.replies()...)
 	}
 	return out, nil
 }
@@ -133,10 +144,10 @@ func isAnswer(text string) bool {
 var namedIssue = regexp.MustCompile(`(?:^|[^\w/#])#([1-9][0-9]{0,9})\b`)
 
 // namedIssues are the issues of the run an answer names as #<n>.
-func namedIssues(run *refineRun, answers []events.RefineComment) []int {
+func namedIssues(run *refineRun, answers []refineReply) []int {
 	named := map[int]bool{}
 	for _, a := range answers {
-		for _, m := range namedIssue.FindAllStringSubmatch(a.Text, -1) {
+		for _, m := range namedIssue.FindAllStringSubmatch(a.typed, -1) {
 			if n, err := strconv.Atoi(m[1]); err == nil {
 				named[n] = true
 			}
@@ -200,31 +211,45 @@ func (r *Reactor) advanceAnswers(ctx context.Context) error {
 		if !run.ready || run.closed || run.discarded {
 			continue
 		}
-		name := "answers of " + run.name()
-		r.mu.Lock()
-		wait := r.refineRetries[name]
-		r.mu.Unlock()
-		if r.now().Before(wait.at) {
-			continue
-		}
-		err := r.advanceAnswer(ctx, run)
-		var tracker *refineTrackerError
-		switch {
-		case errors.As(err, &tracker):
-			r.log.Warn("working in the answers failed", "repo", run.repo, "run", run.number, "error", err)
-			r.mu.Lock()
-			next := min(max(2*wait.wait, closeRetry), closeRetryMax)
-			r.refineRetries[name] = retry{at: r.now().Add(next), wait: next}
-			r.mu.Unlock()
-		case err != nil:
-			failed = errors.Join(failed, fmt.Errorf("the %s: %w", name, err))
-		default:
-			r.mu.Lock()
-			delete(r.refineRetries, name)
-			r.mu.Unlock()
+		// A comment that fails does not hold up the session.
+		for _, step := range []struct {
+			name string
+			do   func(context.Context, *refineRun) error
+		}{{"web answers of ", r.noteGivenAnswers}, {"answers of ", r.advanceAnswer}} {
+			if err := r.tryAnswers(ctx, step.name+run.name(), run, step.do); err != nil {
+				failed = errors.Join(failed, err)
+			}
 		}
 	}
 	return failed
+}
+
+// tryAnswers runs one step of a run unless its last failure on GitHub is too
+// young.
+func (r *Reactor) tryAnswers(ctx context.Context, name string, run *refineRun, do func(context.Context, *refineRun) error) error {
+	r.mu.Lock()
+	wait := r.refineRetries[name]
+	r.mu.Unlock()
+	if r.now().Before(wait.at) {
+		return nil
+	}
+	err := do(ctx, run)
+	var tracker *refineTrackerError
+	switch {
+	case errors.As(err, &tracker):
+		r.log.Warn("working in the answers failed", "repo", run.repo, "run", run.number, "error", err)
+		r.mu.Lock()
+		next := min(max(2*wait.wait, closeRetry), closeRetryMax)
+		r.refineRetries[name] = retry{at: r.now().Add(next), wait: next}
+		r.mu.Unlock()
+	case err != nil:
+		return fmt.Errorf("the %s: %w", name, err)
+	default:
+		r.mu.Lock()
+		delete(r.refineRetries, name)
+		r.mu.Unlock()
+	}
+	return nil
 }
 
 func (r *Reactor) advanceAnswer(ctx context.Context, run *refineRun) error {
@@ -237,7 +262,7 @@ func (r *Reactor) advanceAnswer(ctx context.Context, run *refineRun) error {
 	if err := json.Unmarshal(listed[0].Payload, &at); err != nil {
 		return fmt.Errorf("event %d: %w", listed[0].Position, err)
 	}
-	answers, err := answerComments(ctx, r.store, run.repo, at.Collecting)
+	answers, err := answerComments(ctx, r.store, run.repo, run.number, at.Collecting)
 	if err != nil {
 		return err
 	}
@@ -280,7 +305,7 @@ func (r *Reactor) advanceAnswer(ctx context.Context, run *refineRun) error {
 		return r.recordAnswered(ctx, run, log, round, task)
 	}
 
-	var pending []events.RefineComment
+	var pending []refineReply
 	fresh, last := false, time.Time{}
 	for _, a := range answers {
 		if worked[a.ID] {
@@ -327,7 +352,7 @@ func (r *Reactor) advanceAnswer(ctx context.Context, run *refineRun) error {
 // answerInput is what the session is given, as JSON, in which a text cannot
 // hold the marks around it since < and > are escaped, and what its result is
 // held to.
-func answerInput(run *refineRun, entries []refineEntry, log refineShown, pending []events.RefineComment) (string, protocol.AnswerScope, error) {
+func answerInput(run *refineRun, entries []refineEntry, log refineShown, pending []refineReply) (string, protocol.AnswerScope, error) {
 	type question struct {
 		Number int `json:"number"`
 		Issue  int `json:"issue"`
@@ -501,7 +526,7 @@ func (r *Reactor) answeredVersions(ctx context.Context, run *refineRun, log refi
 		return err
 	}
 	entries = listedEntries(entries)
-	answers, err := answerComments(ctx, r.store, run.repo, log.collecting)
+	answers, err := answerComments(ctx, r.store, run.repo, run.number, log.collecting)
 	if err != nil {
 		return err
 	}

@@ -1,6 +1,6 @@
 # Read side
 
-A display, for example [poimen](https://github.com/GravionLabs/poimen) (a desktop app that runs terminals and coding agents), reads the state of the dispatcher and follows the events that change it, without access to Postgres. It only reads: the read side changes no table and appends no event. The [web listener](#a-signed-in-person) has, beside it, writes for a signed-in person: to [take an item over](#take-an-item-over), to [change a setting](#read-and-change-settings), to [pause and unpause](#pause-and-unpause), to [set the priority of an issue](#priority-of-an-issue), to [limit the slots of a worker](#limit-the-slots-of-a-worker), to [give an item back](#give-an-item-back), to [dismiss a failed task](#dismiss-a-failed-task), to [start the update of the workers](#start-the-update-of-the-workers), to [start the update of partition](#start-the-update-of-partition) and to [hand an issue over](#hand-an-issue-over). The decision is the amendment [Read side of ADR 0004](adr/0004-events-dispatcher-workers-and-jobs.md#amendment-read-side); the shapes of the messages are in [protocol.md](protocol.md#read-side). Terms: [read side](../GLOSSARY.md#read-side), [item](../GLOSSARY.md#item).
+A display, for example [poimen](https://github.com/GravionLabs/poimen) (a desktop app that runs terminals and coding agents), reads the state of the dispatcher and follows the events that change it, without access to Postgres. It only reads: the read side changes no table and appends no event. The [web listener](#a-signed-in-person) has, beside it, writes for a signed-in person: to [take an item over](#take-an-item-over), to [change a setting](#read-and-change-settings), to [pause and unpause](#pause-and-unpause), to [set the priority of an issue](#priority-of-an-issue), to [limit the slots of a worker](#limit-the-slots-of-a-worker), to [give an item back](#give-an-item-back), to [dismiss a failed task](#dismiss-a-failed-task), to [start the update of the workers](#start-the-update-of-the-workers), to [start the update of partition](#start-the-update-of-partition) to [hand an issue over](#hand-an-issue-over) and to [answer the questions of refine runs](#questions-of-refine-runs). The decision is the amendment [Read side of ADR 0004](adr/0004-events-dispatcher-workers-and-jobs.md#amendment-read-side); the shapes of the messages are in [protocol.md](protocol.md#read-side). Terms: [read side](../GLOSSARY.md#read-side), [item](../GLOSSARY.md#item).
 
 ## Read token
 
@@ -264,6 +264,31 @@ The report has the quality and disturbance figures of [`partition report`](repor
 - The answer has no text of a finding and no reason of a handover: handovers are counted by their [code](handover.md#reasons-by-code), and one from before there were codes counts as `unknown`.
 - **Targets.** `targets` are those of the [report](report.md#targets): per figure with a target `figure`, `target`, `value` (not rounded, `null` without data), `result` (`met`, `missed`, `no_data` or `too_few_items`) and for the success rate `releases`. Without a target, and from a dispatcher of an older version of partition, the field is absent. A kept answer is not given once the targets changed.
 - **Releases.** `release_figures` are those of the [report](report.md#report) for the releases that ended in the period, and `releases` lists these, the newest first: `repo`, `number`, `step` (`released`, `failed`, `stopped` or `empty`), `version` where the release run published one, `requested_at`, `ended_at`, `duration_seconds` and, for a release with a version, `url`, its release on GitHub. A reader gets those of the repositories whose [releases](#releases) they see in the state, and `repo` narrows them. A dispatcher of an older version of partition sends neither field.
+
+## Figures by a setting
+
+`GET /v1/setting-figures?setting=<key>&since=<time>&until=<time>`, with an optional `repo=<owner/repo>`, is on the [web listener](web-setup.md#web-listener) only. It answers, to a [signed-in person](#a-signed-in-person), with the groups of [`partition report --by <key>`](report.md#by-the-value-of-a-setting) for the same period: `items`, the figures of the items by the value of the setting, and `sessions`, the means of their ended sessions by value and role. `<key>` is a setting that `--by` takes. The groups are of the items the person sees in the state only. The period, `repo` and [how old an answer can be](#figures-of-a-period) are those of the totals. Another `setting`, and a period the report refuses, are answered with 400. The shape is [`read-setting-figures.schema.json`](../schema/protocol/read-setting-figures.schema.json).
+
+```js
+{
+  "version": 1, "setting": "lean_sessions",
+  "since": "2030-03-01T00:00:00Z", "until": "2030-03-08T00:00:00Z", "read_at": "2030-03-08T09:00:00Z",
+  "items": [{
+    "value": "on", "items": 3, "merged_items": 2, "review_rounds_per_item": 1.5, "handover_rate": 0,
+    "cost_usd_per_merged_item": 0.75, "cost_per_merged_item_coverage": {"known_sessions": 3, "sessions": 4},
+    "says_little": true
+  }],
+  "sessions": [{
+    "value": "on", "role": "implement", "sessions": 3, "mean_cost_usd": 0.5, "mean_input_tokens": 1200,
+    "mean_output_tokens": 300, "mean_cache_read_tokens": 5000, "mean_cache_write_tokens": null,
+    "mean_start_tokens": 14000, "sessions_without_cost": 0, "sessions_without_input_tokens": 0,
+    "sessions_without_output_tokens": 0, "sessions_without_cache_read_tokens": 0,
+    "sessions_without_cache_write_tokens": 3, "sessions_without_start_tokens": 1
+  }]
+}
+```
+
+A figure that is not known is `null`, never 0. `says_little` marks a value with fewer than 10 merged items. The means are of the sessions the figure is known for; `sessions_without_<figure>` counts the others.
 
 ## Figures of the items
 
@@ -562,6 +587,35 @@ A refusal writes nothing, but for `release_ended`:
 | 409 | `release_ended` | ready: the issue was closed, moved or edited between the check and the write; the release is recorded and nothing is written |
 | 502 | `github_read_failed`, `github_write_failed` | GitHub did not answer the read, or refused the label of the refinement |
 
+## Questions of refine runs
+
+`GET /v1/refine-questions` and `POST /v1/refine-answers` of the web listener let a signed-in person answer the questions of a [refine run](flow.md#refine-runs) without a comment on GitHub. A comment in the collecting issue keeps working.
+
+**List.** The answer holds each open run that has a collecting issue and an open question, of the repositories whose [open issues](#open-issues) the person may read. It is read from the store alone, without a request to GitHub, and no cache may keep it:
+
+```json
+{"version":1,"runs":[{"repo":"owner/name","run":1,"collecting":20,"no_more_answers":false,"comment_pending":false,
+  "issues":[{"issue":12,"title":"...","body":"..."}],
+  "questions":[{"number":1,"issue":12,"question":"...","options":["...","..."],"recommendation":1,"reason":"...","pending":false}]}]}
+```
+
+- `issues` are those with an open question, each with its latest proposed `title`, `body` and, with a split, `parts`.
+- A question has `unclear`, what an answer left unclear, and `pending`: an answer of the web app is not worked in yet.
+- `comment_pending`: a comment of the collecting issue is not worked in yet. A comment names no question for the dispatcher, so it is said of the run and not of a question.
+- `no_more_answers`: the run has had its 10 sessions on answers.
+
+**Answer.** `{"repo":"owner/name","run":1,"answers":[{"question":1,"option":2},{"question":2,"text":"..."}]}` answers 1 to 50 questions, each once, with the number of an option or a text of 1 to 2000 characters, in a body of at most 640 KiB. Who may: as [to hand an issue over](#hand-an-issue-over). All answers are recorded as one [event](events.md) with the user and the time, and the answer is `{"version":1,"repo":"owner/name","run":1,"questions":[1,2]}`. They are [worked in like a comment](flow.md#answers-in-the-collecting-issue). A refusal records nothing, also when only one answer is wrong:
+
+| Status | Code | Why |
+| :-- | :-- | :-- |
+| 400 | `invalid` | the body does not fit its schema, a question is there twice or has no such option |
+| 403 | `no_right` | the role or the grant is missing |
+| 404 | `no_run` | the repository has no run of this number |
+| 404 | `no_github` | the instance has no GitHub App |
+| 409 | `run_over` | the run is closed or discarded |
+| 409 | `question_not_open` | a question does not exist or is answered, or the run has no collecting issue |
+| 409 | `no_more_answers` | the run has had its 10 sessions on answers |
+
 ## Read and change settings
 
 `GET /v1/settings` and `POST /v1/settings` on the [web listener](web-setup.md#web-listener) read and change, for the signed-in person, the [cost limit of the day](configuration.md#daily-cost-limit), the [schedules of the slots](configuration.md#schedule-of-the-slots), the [settings of the workers](configuration.md#settings-of-the-workers), the [repositories and labels of the instance](configuration.md#settings-in-the-store), the [limits of the policies of flows](configuration.md#limits-of-a-flow), the [limits of the kinds of task](configuration.md#tasks) and the [times of the backup](configuration.md#backup), as [`partition settings`](commands.md) does on `server`. The access token is read from the header `Authorization` only; a read token and a worker token are refused with 401, and the listener of the workers has neither exchange.
@@ -574,7 +628,7 @@ A refusal writes nothing, but for `release_ended`:
 
 A repository is a person's own when its `user` is the user of their account. An account without a link to a user reads and changes nothing (403 `account_not_linked`).
 
-The answer of `GET` is `{"version":1,"settings":[...]}` with the settings the person may see that the store holds. Each has `name` (`daily_cost_limit`, `schedule`, `repository`, `accept_label`, `skip_labels`, `worker_defaults`, `worker`, `flow:<policy>`, `task:<kind>` or `backup`), for a schedule and for `worker` `user` and `worker`, for a repository `repo`, then `value`, `revision`, `by` and `at` of its last change. `value` is `null` for a limit or schedule that was removed, else `{"usd":10,"time_zone":"UTC"}` or `{"time_zone":"Europe/Berlin","schedule":[{"days":["mon"],"from":"22:00","to":"06:00","slots":1}]}`. The value of `worker_defaults` and of `worker` is an object with any of the [keys of the settings of workers](configuration.md#settings-of-the-workers), `shares` in `worker` only, such as `{"slots":2,"time_limit":"2h"}`, and `null` after a removal. The value of `flow:<policy>` is an object with any of the [limits of a flow](configuration.md#limits-of-a-flow), the tiers below `roles`, such as `{"budget":8,"repeat_review":"changes","roles":{"review":{"tier":"strong"}}}`; a key that is left out has its default. A change replaces the whole object, `null` sets every key back, and it applies to the items accepted after it. The dispatcher checks it against its `partition.yaml`, so what the flow of a policy it names does not know is refused. The value of `task:<kind>` is an object with any of `tier`, `budget`, `run_cost_usd` and `week_cost_usd` ([tasks](configuration.md#tasks)), that of `backup` one with any of `at`, `time_zone` and `warn_after` ([backup](configuration.md#backup)); both are replaced whole by a change. A setting that was never set is not listed; its revision is 0. The workers are in the [state](#exchanges).
+The answer of `GET` is `{"version":1,"settings":[...]}` with the settings the person may see that the store holds. Each has `name` (`daily_cost_limit`, `schedule`, `repository`, `accept_label`, `skip_labels`, `worker_defaults`, `worker`, `flow:<policy>`, `task:<kind>` or `backup`), for a schedule and for `worker` `user` and `worker`, for a repository `repo`, then `value`, `revision`, `by` and `at` of its last change. `worker` and `worker_defaults` also have `lean_sessions_set`, with `by` and `at` of the change that set the value `lean_sessions` has, not of a later change of another key; it is absent when the key is not set. `value` is `null` for a limit or schedule that was removed, else `{"usd":10,"time_zone":"UTC"}` or `{"time_zone":"Europe/Berlin","schedule":[{"days":["mon"],"from":"22:00","to":"06:00","slots":1}]}`. The value of `worker_defaults` and of `worker` is an object with any of the [keys of the settings of workers](configuration.md#settings-of-the-workers), `shares` in `worker` only, such as `{"slots":2,"time_limit":"2h"}`, and `null` after a removal. The value of `flow:<policy>` is an object with any of the [limits of a flow](configuration.md#limits-of-a-flow), the tiers below `roles`, such as `{"budget":8,"repeat_review":"changes","roles":{"review":{"tier":"strong"}}}`; a key that is left out has its default. A change replaces the whole object, `null` sets every key back, and it applies to the items accepted after it. The dispatcher checks it against its `partition.yaml`, so what the flow of a policy it names does not know is refused. The value of `task:<kind>` is an object with any of `tier`, `budget`, `run_cost_usd` and `week_cost_usd` ([tasks](configuration.md#tasks)), that of `backup` one with any of `at`, `time_zone` and `warn_after` ([backup](configuration.md#backup)); both are replaced whole by a change. A setting that was never set is not listed; its revision is 0. The workers are in the [state](#exchanges).
 
 `accept_label` and `skip_labels` are the labels of the instance: a string and a list, `null` for the default, and an empty list skips nothing. The `value` of a `repository` is everything the store holds of it, and a change sends all of these keys:
 

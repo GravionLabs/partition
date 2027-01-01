@@ -45,7 +45,13 @@ type reportWorld struct {
 
 func newReportWorld(t *testing.T) *reportWorld {
 	t.Helper()
-	w := &reportWorld{env: newEnv(t, readOptions()), workers: map[string]int64{}}
+	return reportWorldOn(newEnv(t, readOptions()))
+}
+
+// reportWorldOn gives the users of the report world and their workers to e.
+func reportWorldOn(e *env) *reportWorld {
+	e.t.Helper()
+	w := &reportWorld{env: e, workers: map[string]int64{}}
 	for user, name := range map[string]string{"owner": repo, "guest": otherRepo} {
 		w.must(w.store.CreateUser(w.ctx, user))
 		w.must(w.store.GrantRepo(w.ctx, user, name))

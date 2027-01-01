@@ -107,3 +107,27 @@ type RefinedIssue struct {
 	// Gone says that it was deleted or moved to another repository.
 	Gone bool
 }
+
+// RefineAnswerGiven is the event of the dispatcher of the answers a person
+// gave in the web app, one per request.
+const RefineAnswerGiven = "refine.answer_given"
+
+// RefineAnswersGiven is the payload of RefineAnswerGiven.
+type RefineAnswersGiven struct {
+	Repo string `json:"repo"`
+	Run  int    `json:"run"`
+	// By is the user who answered.
+	By      string              `json:"by"`
+	At      time.Time           `json:"at"`
+	Answers []RefineGivenAnswer `json:"answers"`
+}
+
+// RefineGivenAnswer is the answer of one question: a text, or an option with
+// its text at that time in Chosen.
+type RefineGivenAnswer struct {
+	Question int    `json:"question"`
+	Issue    int    `json:"issue"`
+	Option   int    `json:"option,omitempty"`
+	Chosen   string `json:"chosen,omitempty"`
+	Text     string `json:"text,omitempty"`
+}

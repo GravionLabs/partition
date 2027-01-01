@@ -35,7 +35,7 @@ Text and events come from GitHub into partition, and partition writes there with
 
 ### Not enforced
 
-- The [accepted label](github-app.md#the-accepted-label) releases a text with one click of a person with write access, and is easier to set than a ready mark, also by mistake. A label set by a session or another program with the login of a person counts as that of the person. `accepted.labeled` and `accepted.judged` in the log say who set it and what it did; `--accept-by-label=false` switches it off for a repository.
+- The [accepted label](github-app.md#the-accepted-label) releases a text with one click of a person with write access, and is easier to set than a ready mark, also by mistake. A label set by a session or another program with the login of a person counts as that of the person. On a [collecting issue](github-app.md#the-collecting-issue) that click releases every version shown there, read or not, as the line `/release all` does; a version with an open question and one that changed since are left out. `accepted.labeled` and `accepted.judged` in the log say who set it and what it did; `--accept-by-label=false` switches it off for a repository.
 - The ready mark covers the body only. The title and the comments of an issue are not hashed, can change after the mark, and a session may read them.
 - Who may set the ready mark is what GitHub says about write access, not a list of partition users.
 - The [plan label](github-app.md#the-plan-label) asks for a session without a ready mark, as the [breakdown label](github-app.md#the-breakdown-label) does.
@@ -72,6 +72,7 @@ Workers, readers and people reach the dispatcher over the network.
 - Every lease has a **fencing token**. A heartbeat, event or result with an old token, of another worker or after the lease ended is refused ([guarantees of the store](store.md#guarantees)).
 - Read tokens and worker tokens are refused where the other belongs ([read token](read.md#read-token)).
 - A person signs in to the web app with an access token of the identity provider that is checked for signature, issuer, audience and expiry ([web app](configuration.md#web-app)). Writes need a role ([take an item over](read.md#take-an-item-over)).
+- A person with the role `partition-operator` or `partition-admin` can [answer the questions of a refine run](read.md#questions-of-refine-runs) without write access to the repository on GitHub, and so steers the text of an issue: once no question is left, that text is written into the issue without a further step where the settings allow it. It is not accepted by that. The text of an answer is data for the session, as a comment is, and it releases nothing.
 - The database of the compose file listens on loopback only ([database](running.md#1-database-on-server)).
 - The [health](read.md#health), the one route of the dispatcher's state that takes **no token**, names only its parts and `ok` or `failing`, and its answer is held for some seconds, so requests cost little.
 

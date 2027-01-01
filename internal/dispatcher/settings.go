@@ -17,6 +17,7 @@ import (
 	"mime"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/GravionLabs/partition/internal/config"
@@ -122,7 +123,7 @@ func (s *Server) settingsHandler(verifier *webauth.Verifier) http.HandlerFunc {
 			s.internal(w, r, err)
 			return
 		}
-		out := protocol.Settings{Version: protocol.ReadVersion, Settings: []protocol.Setting{}}
+		out := protocol.Settings{Version: protocol.ReadVersion, Settings: []protocol.ListedSetting{}}
 		for _, set := range all {
 			owner, err := ownerOf(set.Setting)
 			if err != nil {
@@ -130,12 +131,52 @@ func (s *Server) settingsHandler(verifier *webauth.Verifier) http.HandlerFunc {
 				return
 			}
 			if maySee(account, reader.User, owner, set.Scope, set.Name) {
-				out.Settings = append(out.Settings, asSetting(set))
+				listed := protocol.ListedSetting{Setting: asSetting(set)}
+				if listed.LeanSessionsSet, err = s.leanSessionsSet(r.Context(), set); err != nil {
+					s.internal(w, r, err)
+					return
+				}
+				out.Settings = append(out.Settings, listed)
 			}
 		}
 		recordOf(r.Context()).set(func(r *record) { r.outcome = "ok" })
 		writeJSON(w, http.StatusOK, out)
 	}
+}
+
+// leanSessionsSet is who set lean_sessions of the settings of a worker or of
+// the defaults, nil for another setting and when the key is not set.
+func (s *Server) leanSessionsSet(ctx context.Context, set store.ChangedSetting) (*protocol.KeySet, error) {
+	if set.Name != protocol.SettingWorkerDefaults && set.Name != protocol.SettingWorker {
+		return nil, nil
+	}
+	values, err := workerKeyValuesOf(set.Value)
+	if err != nil {
+		return nil, fmt.Errorf("setting %s: %w", set.Name, err)
+	}
+	if _, ok := values[protocol.SettingLeanSessions]; !ok {
+		return nil, nil
+	}
+	history, err := s.store.SettingHistory(ctx, set.Scope, set.Name)
+	if err != nil {
+		return nil, err
+	}
+	_, setBy, err := keySettersOf(set.Name, history, workerKeyValuesOf)
+	if err != nil {
+		return nil, err
+	}
+	by := setBy[protocol.SettingLeanSessions]
+	return &protocol.KeySet{By: by.By, At: by.At}, nil
+}
+
+// workerKeyValuesOf are the values of the keys of a value of the settings of
+// workers that say who set them: lean_sessions only.
+func workerKeyValuesOf(value json.RawMessage) (map[string]string, error) {
+	var v *protocol.WorkerValues
+	if err := json.Unmarshal(value, &v); err != nil || v == nil || v.LeanSessions == nil {
+		return map[string]string{}, err
+	}
+	return map[string]string{protocol.SettingLeanSessions: strconv.FormatBool(*v.LeanSessions)}, nil
 }
 
 // currentSetting is a setting as it is now; one the store never held has

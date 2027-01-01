@@ -1,0 +1,247 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://gravionlabs.github.io/partition/schema/protocol/read-setting-figures.schema.json",
+  "title": "read setting figures",
+  "type": "object",
+  "required": [
+    "version",
+    "setting",
+    "since",
+    "until",
+    "read_at",
+    "items",
+    "sessions"
+  ],
+  "properties": {
+    "version": {
+      "const": 1
+    },
+    "setting": {
+      "type": "string",
+      "minLength": 1
+    },
+    "since": {
+      "$ref": "common.schema.json#/$defs/timestamp"
+    },
+    "until": {
+      "$ref": "common.schema.json#/$defs/timestamp"
+    },
+    "repo": {
+      "$ref": "common.schema.json#/$defs/name"
+    },
+    "read_at": {
+      "$ref": "common.schema.json#/$defs/timestamp"
+    },
+    "items": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "value",
+          "items",
+          "merged_items",
+          "review_rounds_per_item",
+          "handover_rate",
+          "cost_usd_per_merged_item",
+          "cost_per_merged_item_coverage",
+          "says_little"
+        ],
+        "properties": {
+          "value": {
+            "type": "string"
+          },
+          "items": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "merged_items": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "review_rounds_per_item": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "handover_rate": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "cost_usd_per_merged_item": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "cost_per_merged_item_coverage": {
+            "type": "object",
+            "required": [
+              "known_sessions",
+              "sessions"
+            ],
+            "properties": {
+              "known_sessions": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "sessions": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "additionalProperties": false
+          },
+          "says_little": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "sessions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "value",
+          "role",
+          "sessions",
+          "mean_cost_usd",
+          "mean_input_tokens",
+          "mean_output_tokens",
+          "mean_cache_read_tokens",
+          "mean_cache_write_tokens",
+          "mean_start_tokens",
+          "sessions_without_cost",
+          "sessions_without_input_tokens",
+          "sessions_without_output_tokens",
+          "sessions_without_cache_read_tokens",
+          "sessions_without_cache_write_tokens",
+          "sessions_without_start_tokens"
+        ],
+        "properties": {
+          "value": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string"
+          },
+          "sessions": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "mean_cost_usd": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "mean_input_tokens": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "mean_output_tokens": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "mean_cache_read_tokens": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "mean_cache_write_tokens": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "mean_start_tokens": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "sessions_without_cost": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "sessions_without_input_tokens": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "sessions_without_output_tokens": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "sessions_without_cache_read_tokens": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "sessions_without_cache_write_tokens": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "sessions_without_start_tokens": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "additionalProperties": false
+      }
+    }
+  },
+  "additionalProperties": false
+}

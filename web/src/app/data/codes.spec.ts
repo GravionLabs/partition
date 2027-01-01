@@ -173,7 +173,12 @@ interface Write {
 }
 
 const issueWrite = {
-  from: ["webissue.go", "webwrites.go:decodeBody", "take.go:userOn"],
+  from: [
+    "webissue.go",
+    "webwrites.go:decodeBody",
+    "webwrites.go:decodeBodyUpTo",
+    "take.go:userOn",
+  ],
   app: "intake/handover.ts",
   sentences: handoverRefusals,
 };
@@ -203,6 +208,7 @@ const writes: Record<string, Write> = {
     from: [
       "webwrites.go:giveBackHandler",
       "webwrites.go:decodeBody",
+      "webwrites.go:decodeBodyUpTo",
       "resume.go",
       "take.go:userOn",
     ],
@@ -213,6 +219,7 @@ const writes: Record<string, Write> = {
     from: [
       "webwrites.go:dismissTaskHandler",
       "webwrites.go:decodeBody",
+      "webwrites.go:decodeBodyUpTo",
       "dismiss.go",
       "take.go:userOn",
     ],
@@ -221,12 +228,20 @@ const writes: Record<string, Write> = {
   },
   // /v1/unpause is the same handler.
   "/v1/pause": {
-    from: ["webwrites.go:pauseHandler", "webwrites.go:decodeBody"],
+    from: [
+      "webwrites.go:pauseHandler",
+      "webwrites.go:decodeBody",
+      "webwrites.go:decodeBodyUpTo",
+    ],
     app: "pause/pause.ts",
     sentences: pauseRefusals,
   },
   "/v1/priority": {
-    from: ["webwrites.go:priorityHandler", "webwrites.go:decodeBody"],
+    from: [
+      "webwrites.go:priorityHandler",
+      "webwrites.go:decodeBody",
+      "webwrites.go:decodeBodyUpTo",
+    ],
     app: "item/priority.ts",
     sentences: priorityRefusals,
   },
@@ -234,13 +249,18 @@ const writes: Record<string, Write> = {
     from: [
       "webupdate.go",
       "webwrites.go:decodeBody",
+      "webwrites.go:decodeBodyUpTo",
       "selfupdate.go:refuseDuringUpdate",
     ],
     app: "room/update-panel.ts",
     sentences: updateRefusals,
   },
   "/v1/update-partition": {
-    from: ["selfupdate.go", "webwrites.go:decodeBody"],
+    from: [
+      "selfupdate.go",
+      "webwrites.go:decodeBody",
+      "webwrites.go:decodeBodyUpTo",
+    ],
     app: "room/partition-update.ts",
     sentences: partitionRefusals,
   },
@@ -248,6 +268,7 @@ const writes: Record<string, Write> = {
     from: [
       "webwrites.go:slotsHandler",
       "webwrites.go:decodeBody",
+      "webwrites.go:decodeBodyUpTo",
       "webwrites.go:refuseValue",
     ],
     app: "settings/limit-form.ts",
@@ -271,6 +292,7 @@ const writes: Record<string, Write> = {
     from: [
       "webworkers.go:workerHandler",
       "webwrites.go:decodeBody",
+      "webwrites.go:decodeBodyUpTo",
       "webwrites.go:refuseValue",
     ],
     app: "settings/workers.ts",
@@ -318,11 +340,17 @@ const branches: Record<string, (app: string) => string> = {
 };
 
 /**
- * Files that refuse what no page gets: repocheckweb.go refuses requests no
- * page makes yet (the page brings their sentences), autoupdate.go refuses the
- * update the dispatcher starts itself, which only its log tells.
+ * Files that refuse what no page gets: repocheckweb.go, refineweb.go and
+ * readsettingfigures.go refuse requests no page makes yet (the page brings their
+ * sentences), autoupdate.go refuses the update the dispatcher starts itself,
+ * which only its log tells.
  */
-const notRead = ["repocheckweb.go", "autoupdate.go"];
+const notRead = [
+  "repocheckweb.go",
+  "refineweb.go",
+  "readsettingfigures.go",
+  "autoupdate.go",
+];
 
 describe("the codes of the dispatcher", () => {
   const waits = constants("internal/protocol", "Wait[A-Z]\\w*");
@@ -390,7 +418,10 @@ describe("the codes of the dispatcher", () => {
     expect(merges).toContain("gates");
     const listed = Object.values(writes).flatMap((w) => w.from);
     const sent = new Set(listed.flatMap(codesOf));
-    expect([...protocolCodes.values()].filter((c) => !sent.has(c))).toEqual([]);
+    const unread = new Set(notRead.flatMap(codesOf));
+    expect(
+      [...protocolCodes.values()].filter((c) => !sent.has(c) && !unread.has(c)),
+    ).toEqual([]);
     const files = new Set(listed.map((where) => where.split(":")[0]));
     const refusing = goFiles("internal/dispatcher")
       .filter((file) => read(file).includes("protocol.Refused"))

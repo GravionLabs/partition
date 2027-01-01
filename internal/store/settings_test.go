@@ -256,3 +256,30 @@ func TestAnImportWritesAllSettingsOrNone(t *testing.T) {
 		t.Fatalf("settings %+v, %v", got, err)
 	}
 }
+
+// The history of the settings of a worker is of that worker only, and names the
+// people as they are named now.
+func TestTheHistoryOfASettingOfAWorker(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	e.users("alice", "bob")
+	box := SettingScope{User: "alice", Worker: "box"}
+	e.set(box, "worker", `{"slots":1}`, "bob")
+	e.set(SettingScope{User: "alice", Worker: "other"}, "worker", `{"slots":7}`, "alice")
+	e.set(SettingScope{User: "bob", Worker: "box"}, "worker", `{"slots":8}`, "bob")
+	e.set(SettingScope{}, "worker", `{"slots":9}`, "bob")
+	e.set(box, "worker", `{"slots":2}`, "alice")
+	e.rename("alice", "alicia", "bob")
+
+	history, err := e.store.SettingHistory(e.ctx, SettingScope{User: "alicia", Worker: "box"}, "worker")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, c := range history {
+		got = append(got, c.By+" "+string(c.Value))
+	}
+	if want := []string{`bob {"slots": 1}`, `alicia {"slots": 2}`}; !slices.Equal(got, want) {
+		t.Errorf("%q, want %q", got, want)
+	}
+}

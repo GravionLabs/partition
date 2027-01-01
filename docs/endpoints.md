@@ -51,6 +51,7 @@ A person sends the access token of their sign-in as `Authorization: Bearer <toke
 | `GET /v1/trends` | a linked person | — | [`read-trends`](../schema/protocol/read-trends.schema.json) |
 | `GET /v1/activity` | a linked person | — | [`read-activity`](../schema/protocol/read-activity.schema.json) |
 | `GET /v1/report` | a linked person | — | [`read-report`](../schema/protocol/read-report.schema.json) |
+| `GET /v1/setting-figures` | a linked person | — | [`read-setting-figures`](../schema/protocol/read-setting-figures.schema.json) |
 | `GET /v1/item-figures` | a linked person | — | [`read-item-figures`](../schema/protocol/read-item-figures.schema.json) |
 | `GET /v1/flows` | a linked person | — | [`read-flows`](../schema/protocol/read-flows.schema.json) |
 | `GET /v1/intake` | a linked person | — | [`read-intake`](../schema/protocol/read-intake.schema.json) |
@@ -73,6 +74,8 @@ A person sends the access token of their sign-in as `Authorization: Bearer <toke
 | `POST /v1/priority` | as `POST /v1/pause` | [`priority`](../schema/protocol/priority.schema.json) | [`priority-response`](../schema/protocol/priority-response.schema.json) |
 | `POST /v1/ready` | as `POST /v1/pause` of a repository, [to mark an issue as ready](read.md#hand-an-issue-over) | [`ready`](../schema/protocol/ready.schema.json) | [`ready-response`](../schema/protocol/ready-response.schema.json) |
 | `POST /v1/refine` | as `POST /v1/ready` | [`refine`](../schema/protocol/refine.schema.json) | [`refine-response`](../schema/protocol/refine-response.schema.json) |
+| `GET /v1/refine-questions` | a linked person; the repositories as `GET /v1/open-issues`, [the questions of refine runs](read.md#questions-of-refine-runs) | — | [`read-refine-questions`](../schema/protocol/read-refine-questions.schema.json) |
+| `POST /v1/refine-answers` | as `POST /v1/ready` | [`refine-answers`](../schema/protocol/refine-answers.schema.json) | [`refine-answers-response`](../schema/protocol/refine-answers-response.schema.json) |
 | `POST /v1/slots` | `partition-operator`, for their own workers; with `partition-admin` too, for every worker | [`slots`](../schema/protocol/slots.schema.json) | [`slots-response`](../schema/protocol/slots-response.schema.json) |
 | `POST /v1/workers` | `partition-admin` | [`worker-change`](../schema/protocol/worker-change.schema.json) | [`worker-change-response`](../schema/protocol/worker-change-response.schema.json), [`worker-refused`](../schema/protocol/worker-refused.schema.json) with 409 for running sessions |
 | `/v1/` | every other path under it answers 404 | — | — |

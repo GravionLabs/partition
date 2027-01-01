@@ -12,7 +12,6 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/GravionLabs/partition/internal/events"
 	"github.com/GravionLabs/partition/internal/flow"
 	"github.com/GravionLabs/partition/internal/protocol"
 	"github.com/GravionLabs/partition/internal/store"
@@ -162,20 +161,27 @@ func (r *Reactor) settleRun(ctx context.Context, run *refineRun, log refineShown
 	return over, false, nil
 }
 
-// commentsPending says that an answer or a release line of the collecting
-// issue is recorded and not dealt with yet.
+// commentsPending says that an answer, a release line or the accepted label of
+// the collecting issue is recorded and not dealt with yet.
 func (r *Reactor) commentsPending(ctx context.Context, run *refineRun, log refineShown) (bool, error) {
+	if waits, err := r.labelPending(ctx, run, log.collecting); waits || err != nil {
+		return waits, err
+	}
 	releases, err := releaseComments(ctx, r.store, run.repo, log.collecting)
 	if err != nil {
 		return false, err
 	}
 	for _, c := range releases {
-		done, err := r.store.EventByKey(ctx, store.SourceDispatcher, releaseKey(run, EventRefineReleaseAnswered, c.ID))
+		done, err := r.store.EventByKey(ctx, store.SourceDispatcher, releaseKey(run, EventRefineReleaseAnswered, c.source()))
 		if err != nil || done == nil {
 			return err == nil, err
 		}
 	}
-	answers, err := answerComments(ctx, r.store, run.repo, log.collecting)
+	// The comment that names the answers of the web app is still to be written.
+	if open, err := unnoted(ctx, r.store, run); err != nil || len(open) > 0 {
+		return err == nil, err
+	}
+	answers, err := answerComments(ctx, r.store, run.repo, run.number, log.collecting)
 	if err != nil {
 		return false, err
 	}
@@ -193,7 +199,7 @@ func (r *Reactor) commentsPending(ctx context.Context, run *refineRun, log refin
 			tried[id] = true
 		}
 	}
-	return slices.ContainsFunc(answers, func(a events.RefineComment) bool { return !tried[a.ID] }), nil
+	return slices.ContainsFunc(answers, func(a refineReply) bool { return !tried[a.ID] }), nil
 }
 
 // leaveChanged records as left out the listed issues whose title or text was
