@@ -1,3 +1,4 @@
+import type { ReadOffers } from './read-offers';
 /**
  * The messages of the read side (docs/protocol.md, "Read side"). read-types.spec.ts holds these
  * types to the schemas in schema/protocol/: a property of a schema without a field here fails it.
@@ -75,7 +76,7 @@ export interface ReadWorker {
 /** The priority of an issue (docs/queue.md). */
 export type Priority = 'high' | 'normal' | 'low';
 
-export interface ReadItem {
+export interface ReadItem extends ReadOffers {
   repo: string;
   number: number;
   title?: string;
@@ -93,22 +94,18 @@ export interface ReadItem {
   budget?: number;
   pull?: number;
   flow: { name: string; version: number };
-  /** What the flow of the item knows; a dispatcher of an older release sends neither. */
-  can_take_over?: boolean;
-  can_give_back?: boolean;
   /** Absent for a normal one, and from an older dispatcher. */
   priority?: 'high' | 'low';
   /** The high issue that makes this one count as high, as `owner/repo#n`. */
   raised_by?: string;
   /** Its merge waits for the red base of its repository. */
   waits_for_red_base?: boolean;
-  /**
-   * The open blockers of a handed-over item whose issue is released again and
-   * waits only for them; `blocked_issues` lists it too.
-   */
+  /** The open blockers a handed-over item waits for alone; `blocked_issues` lists it too. */
   waits_for_blockers?: string[];
   /** Where it stands with the merge trains; only for an item that merges through one. */
   train?: ReadItemTrain;
+  /** What an item in the step wait waits for, and until when. */
+  wait?: { until: string; cause?: string };
 }
 
 export interface ReadLease {

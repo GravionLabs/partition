@@ -847,6 +847,75 @@ describe('Workers page: cards', () => {
     expect(TestBed.inject(Router).url).toBe('/settings/workers/alice/mac/schedule');
   });
 
+  const keeping = () =>
+    state(1, {
+      workers: [
+        of('mac', {
+          kept_worktrees: 3,
+          kept_bytes: 512,
+          kept: [
+            {
+              job: 'job-1',
+              lease: 'lease-2',
+              repo: 'acme/app',
+              number: 3,
+              ended: 'merged',
+            },
+            { job: 'job-7', lease: 'lease-8', repo: 'acme/app', number: 9 },
+            { job: 'job-4', lease: 'lease-5', ended: 'closed', waiting: true },
+          ],
+        }),
+      ],
+    });
+  const buttons = (within: ParentNode, label: string) =>
+    [...within.querySelectorAll('button')].filter((b) => clean(b) === label);
+  const asked = () =>
+    dispatcher.requests
+      .filter((r) => r.url.pathname === '/v1/kept-remove')
+      .map((r) => JSON.parse(String(r.init.body)));
+  const dialog = () => [...document.querySelectorAll<HTMLElement>('[role="dialog"]')].at(-1)!;
+
+  it('offers an admin to remove kept worktrees and says what is lost', async () => {
+    dispatcher.me = { user: 'alice', roles: ['admin'] };
+    await render(keeping(), '/workers');
+
+    const card = cards()[0];
+    expect(buttons(card, 'Remove')).toHaveLength(2);
+    expect(clean(card)).toContain('Removal waits for the worker');
+
+    buttons(card, 'Remove')[1].click();
+    await settle(1);
+    expect(clean(dialog())).toContain('job-7-lease-8 (acme/app#9)');
+    expect(clean(dialog())).toContain(
+      'commits that no remote has and uncommitted changes are lost',
+    );
+    expect(asked()).toEqual([]);
+    buttons(dialog(), 'Remove')[0].click();
+    await settle(1);
+    expect(asked()).toEqual([{ user: 'alice', worker: 'mac', job: 'job-7', lease: 'lease-8' }]);
+
+    buttons(card, 'Remove all safe')[0].click();
+    await settle(1);
+    expect(clean(dialog())).toContain('job-1-lease-2 (acme/app#3)');
+    expect(clean(dialog())).not.toContain('job-7-lease-8');
+    expect(clean(dialog())).not.toContain('are lost');
+    buttons(dialog(), 'Remove')[0].click();
+    await settle(1);
+    expect(asked()[1]).toEqual({
+      user: 'alice',
+      worker: 'mac',
+      all_safe: true,
+    });
+  });
+
+  it('offers no removal to an operator', async () => {
+    dispatcher.me = { user: 'alice', roles: ['operator'] };
+    await render(keeping(), '/workers');
+
+    expect(buttons(cards()[0], 'Remove')).toHaveLength(0);
+    expect(buttons(cards()[0], 'Remove all safe')).toHaveLength(0);
+  });
+
   it('links to the settings of every worker for an admin', async () => {
     dispatcher.me = { user: 'alice', roles: ['admin'] };
     await render(twoUsers(), '/workers');

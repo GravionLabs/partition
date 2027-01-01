@@ -54,12 +54,12 @@ Exceptions:
 
 ### Items on a version that goes
 
-partition keeps at most two versions of a flow, so an update can drop the version an open item is on ([what happens to it](flow.md#registry-and-versions)). Of `default` only v19 and v20 are left. Before you update, list the open items on a version that goes:
+partition keeps at most two versions of a flow, so an update can drop the version an open item is on ([what happens to it](flow.md#registry-and-versions)). Of `default` only v20 and v21 are left. Before you update, list the open items on a version that goes:
 
 ```sh
 docker compose --file deploy/compose.yaml exec -T postgres psql -U partition partition -c "
   SELECT repo, number, flow_name, flow_version, step FROM items
-  WHERE kind = 'issue' AND flow_name = 'default' AND flow_version < 19
+  WHERE kind = 'issue' AND flow_name = 'default' AND flow_version < 20
     AND step NOT IN ('new', 'merged', 'closed')
   ORDER BY repo, number"
 ```
@@ -318,7 +318,7 @@ Then delete the keys from `worker.yaml`; the worker names them in its log until 
 
 ## Take the settings over into the store
 
-A release that moves a setting from `partition.yaml` into the [store](configuration.md#settings-in-the-store) needs this once, on `server`, with `PARTITION_DATABASE_URL` set. The settings moved so far are `repos`, `github.accept_label`, `github.skip_labels`, `daily_cost_limit`, `workers` and, of each entry of `flows`, `budget`, `conflict_budget`, `checks_timeout_minutes`, `base_timeout_minutes`, `repeat_review` and `roles.<role>.tier` ([limits of a flow](configuration.md#limits-of-a-flow)), of each entry of `tasks` `tier`, `budget`, `run_cost_usd` and `week_cost_usd` ([tasks](configuration.md#tasks)), and `backup.at`, `backup.time_zone` and `backup.warn_after` ([backup](configuration.md#backup)); `backup.command` and the prompt and harness of a kind stay. A file without these keys needs only step 1. A key imported by an earlier release is deleted from the file already. The user of `--by` must exist, and each user of a repository needs its grant (`partition user grant`), since an imported repository is switched on.
+A release that moves a setting from `partition.yaml` into the [store](configuration.md#settings-in-the-store) needs this once, on `server`, with `PARTITION_DATABASE_URL` set. The settings moved so far are `repos`, `github.accept_label`, `github.skip_labels`, `daily_cost_limit`, `workers` and, of each entry of `flows`, `budget`, `conflict_budget`, `checks_timeout_minutes`, `base_timeout_minutes`, `wait_limit_hours`, `repeat_review` and `roles.<role>.tier` ([limits of a flow](configuration.md#limits-of-a-flow)), of each entry of `tasks` `tier`, `budget`, `run_cost_usd` and `week_cost_usd` ([tasks](configuration.md#tasks)), and `backup.at`, `backup.time_zone` and `backup.warn_after` ([backup](configuration.md#backup)); `backup.command` and the prompt and harness of a kind stay. A file without these keys needs only step 1. A key imported by an earlier release is deleted from the file already. The user of `--by` must exist, and each user of a repository needs its grant (`partition user grant`), since an imported repository is switched on.
 
 1. Keep a copy of `partition.yaml`, back up the database, install the new version and run `partition db migrate`. The running dispatcher goes on with what it read at start.
 2. Run `partition config import partition.yaml --by <user>`. It writes the settings that moved, as events of that user, all of them or none, and names the keys to delete. It does not change the file. When the store holds one of the settings already, nothing is imported and the command names the keys of that setting: the store's value holds. Compare it with `partition settings show`, set in the store what you want to keep of the file, delete only the named keys and run the import again for the rest.

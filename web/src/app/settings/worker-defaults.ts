@@ -23,7 +23,12 @@ import { WorkerTiers } from './worker-tiers';
       [mayChange]="true"
       (answered)="answered.emit($event)"
     />
-    <app-worker-tiers [setting]="setting()" [mayChange]="true" (answered)="answered.emit($event)" />
+    <app-worker-tiers
+      [setting]="setting()"
+      [workers]="workers()"
+      [mayChange]="true"
+      (answered)="answered.emit($event)"
+    />
     <app-last-change [setting]="setting()" [now]="now()" />
   `,
 })

@@ -15,8 +15,9 @@ import (
 
 // Limits of a flows entry, those of schema/flow/policy.schema.json.
 const (
-	maxBudget  = 1000
-	maxTimeout = 10080
+	maxBudget    = 1000
+	maxTimeout   = 10080
+	maxWaitHours = 168
 )
 
 // FlowSpec is one named policy of flows.
@@ -44,6 +45,8 @@ type FlowSpec struct {
 	TrainWaitMinutes *int   `yaml:"train_wait_minutes"`
 	// BaseTimeoutMinutes bounds the wait for a red base to turn green.
 	BaseTimeoutMinutes *int `yaml:"base_timeout_minutes"`
+	// WaitLimitHours bounds the wait for a cause that ends by itself.
+	WaitLimitHours *int `yaml:"wait_limit_hours"`
 	// RepeatReview is "changes" when the review after a fix looks at the
 	// findings and what changed since, for a flow that knows it; nil leaves it
 	// a full review.

@@ -21,6 +21,8 @@ type lease struct {
 	// asking takes the settings and the wanted version of an answer, see
 	// Worker.asking.
 	asking func() func(*protocol.SentSettings, string)
+	// ordered takes the orders of an answer about kept worktrees.
+	ordered func(protocol.KeptOrders)
 	// onLost stops the session.
 	onLost func()
 
@@ -70,6 +72,9 @@ func (l *lease) heartbeat(note string) error {
 	// Outside the lock of the sends: a path is checked on the disk.
 	if err == nil || errors.Is(err, errLeaseLost) {
 		answered(resp.Settings, resp.WantedVersion)
+		if l.ordered != nil {
+			l.ordered(resp.KeptOrders)
+		}
 	}
 	return err
 }

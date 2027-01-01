@@ -120,6 +120,8 @@ A worker also says what it keeps of stopped sessions ([worker.md](worker.md#kept
 
 A worker sends both figures or neither: neither before it has counted them after its start and after a count that failed. The dispatcher takes one without the other as neither, and then takes no `kept` either.
 
+The answers of `register`, `pull` and `heartbeat` may name kept worktrees back, each list as `kept` above: `remove_kept`, those a person asked to remove, and `safe_kept`, those that are safe to remove, which the worker removes once they are [old enough](worker.md#remove-kept-worktrees-from-the-web-app). It answers what it did with `POST /v1/kept-removed` ([`kept-removed.schema.json`](../schema/protocol/kept-removed.schema.json)), with `results` of `job`, `lease`, `outcome` (`removed` or `refused`) and an optional `reason`, a fixed sentence without a path; the response has `status` `ok`. A removal stays in `remove_kept` until it is answered. A worker of an older version ignores both lists.
+
 A worker also says in `preconditions` which [preconditions of fenced sessions](worker.md#preconditions-of-fenced-sessions) hold on its machine: at most 16 entries, each with `check`, `result` (`yes`, `no` or `unknown`) and `reason` (at most 300 characters, without control characters). It is left out until the worker made the checks.
 
 A worker may register again while it runs, for example to say that it applies a new revision or that it keeps another worktree. Its leases stay. What a registration leaves out is none. A dispatcher that does not know the fields ignores them.
@@ -589,6 +591,10 @@ The answer is additive, and the protocol version stays 1. A worker of an earlier
   "summary": "Nothing was changed."
 }
 ```
+
+### A cause that ends by itself
+
+A session whose [prompt asks for it](flow.md#a-cause-that-ends-by-itself) names the time, in RFC 3339, at which a cause ends: a review as `until` on each finding that rests on it, a fix session as `"wait": {"until": "<time>", "cause": "<text>"}` in its result of the shape `commits`. Neither is enforced: a result is never refused for it, and another value counts as absent.
 
 ### Files that conflicted
 

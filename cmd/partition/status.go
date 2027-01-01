@@ -307,7 +307,7 @@ func printStatus(w io.Writer, state protocol.ReadState) error {
 		case i.Step == flow.StepMerged:
 			merged++
 		case !busy[name]:
-			why := ""
+			why := waitFor(i.Wait)
 			if len(jobs[name]) > 0 {
 				why = queued(jobs[name][0])
 			}

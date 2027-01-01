@@ -1,3 +1,4 @@
+import { exact } from './time';
 import type { RowAction } from './handover-action';
 import type { ReadIdleHolder, ReadItem, ReadState, ReadTask, ReadWaitingJob, ReadWorker } from '../data/read';
 import type { PriorityTarget } from '../item/priority';
@@ -295,6 +296,9 @@ export function itemWaits(item: ReadItem): string {
   }
   if (item.waits_for_red_base) {
     return redBaseWait(item.repo);
+  }
+  if (item.wait) {
+    return `Waits until ${exact(Date.parse(item.wait.until))} for: ${item.wait.cause ?? 'a cause that ends by itself'}`;
   }
   return Object.hasOwn(stepWaits, item.step)
     ? stepWaits[item.step]

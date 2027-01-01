@@ -21,6 +21,8 @@
         "status": { "$ref": "common.schema.json#/$defs/leaseStatus" },
         "lease_expires_at": { "$ref": "common.schema.json#/$defs/timestamp" },
         "settings": { "$ref": "common.schema.json#/$defs/sentSettings" },
+        "remove_kept": { "$ref": "common.schema.json#/$defs/keptLeases" },
+        "safe_kept": { "$ref": "common.schema.json#/$defs/keptLeases" },
         "wanted_version": { "$ref": "common.schema.json#/$defs/wantedVersion" }
       },
       "if": { "properties": { "status": { "const": "ok" } }, "required": ["status"] },

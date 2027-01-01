@@ -21,4 +21,6 @@ type ReadKept struct {
 	Title  string `json:"title,omitempty"`
 	// Ended is EndedMerged or EndedClosed, absent for every other item.
 	Ended string `json:"ended,omitempty"`
+	// Waiting is set while a removal a person asked for waits for the worker.
+	Waiting bool `json:"waiting,omitempty"`
 }

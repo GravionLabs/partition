@@ -281,7 +281,7 @@ At its start the worker logs the names it holds back (`variables held back from 
 
 ## Settings of the dispatcher
 
-Slots, shares and lending, lean sessions, the time limit, the grace and the model and effort of each tier are [settings in the store](configuration.md#settings-of-the-workers), for all workers and for one. You change them in the [web app](web-app-settings.md#all-workers-and-the-settings-of-a-worker) or with `partition settings`. The dispatcher sends them with its answers to `register`, `pull` and `heartbeat`, and the worker applies them while it runs, without a restart.
+Slots, shares and lending, lean sessions, the time limit, the grace and the model and effort of each tier are [settings in the store](configuration.md#settings-of-the-workers), for all workers and for one. You change them in the [web app](web-app-settings.md#the-defaults-and-the-settings-of-a-worker) or with `partition settings`. The dispatcher sends them with its answers to `register`, `pull` and `heartbeat`, and the worker applies them while it runs, without a restart.
 
 Without a value in the store the worker has the built-in ones:
 
@@ -293,6 +293,7 @@ Without a value in the store the worker has the built-in ones:
 | lean sessions (`lean_sessions`) | off |
 | time limit of a session | 1 hour |
 | grace after SIGINT | 10 minutes |
+| removal of safe [kept worktrees](#remove-kept-worktrees-from-the-web-app) (`remove_kept_after`) | after 168 hours |
 | tier `fast` of `claude` | `haiku` with the effort `low` |
 | tier `standard` of `claude` | `sonnet` |
 | tier `strong` of `claude` | `opus` |
@@ -466,7 +467,7 @@ Beside what the table names, a session also gets yours, else a harmless value, f
 
 ## Kept branches
 
-What a stopped session committed and did not push stays on the machine and does not block the next session of the branch. The commits get the local branch `partition/kept/<job>-<lease>`; nothing is pushed. The worktree stays with its uncommitted changes, detached at the commit it was at, also in the middle of a merge or rebase. The log of the worker names both once, with `unpushed commits kept` and `worktree kept`; the worker never removes them.
+What a stopped session committed and did not push stays on the machine and does not block the next session of the branch. The commits get the local branch `partition/kept/<job>-<lease>`; nothing is pushed. The worktree stays with its uncommitted changes, detached at the commit it was at, also in the middle of a merge or rebase. The log of the worker names both once, with `unpushed commits kept` and `worktree kept`. The worker removes them only when a person asks, or by itself once they are safe to remove and old enough ([below](#remove-kept-worktrees-from-the-web-app)).
 
 - When HEAD and the branch of the session differ, or the name is taken, a further branch ends with `-2` and so on. No kept branch is ever overwritten.
 - Unpushed commits on a local branch without a worktree of partition are kept under the job and lease of the session that needs the branch.
@@ -474,7 +475,7 @@ What a stopped session committed and did not push stays on the machine and does 
 
 The worker tells the dispatcher how many worktrees it keeps, how much disk their files use and the `<job>-<lease>` of each, so that [`partition status`](watching.md#read-the-state) and the web app show it. It counts them after the cleanup at its start, after the cleanup of each session and every 15 minutes, the last so that a worktree a person removed leaves the figures. When one changed it registers again; its leases stay. The count runs beside pulls, heartbeats and the preparation of worktrees and takes no lock of a clone. A worktree that disappears meanwhile is left out; one whose session still runs or whose cleanup is still to come is not counted. A count that fails is logged (`kept worktrees not counted`), and the worker then reports neither figure and no list until a later one succeeds.
 
-The dispatcher knows the item of each `<job>-<lease>`, and names it in the [list of the read side](read.md#kept-worktrees): on the page of the workers in the web app and with `partition status --kept`. A worktree whose item is merged, or ended with its issue closed, is marked **safe to remove**: its kept commits are of no use. The list is that of the worktrees only; a kept branch without a worktree is not in it, and `partition worker kept list` shows it. Removing stays with you. To see and remove them, on the machine of the worker:
+The dispatcher knows the item of each `<job>-<lease>`, and names it in the [list of the read side](read.md#kept-worktrees): on the page of the workers in the web app and with `partition status --kept`. A worktree whose item is merged, or ended with its issue closed, is marked **safe to remove**: its kept commits are of no use. The list is that of the worktrees only; a kept branch without a worktree is not in it, and `partition worker kept list` shows it. [Remove them in the web app](#remove-kept-worktrees-from-the-web-app), let the worker remove the safe ones, or do it on the machine of the worker:
 
 ```sh
 partition worker kept list --config worker.yaml           # --json: one JSON object
@@ -493,6 +494,17 @@ Both commands read `worker.yaml` and the clones; they need neither a token nor a
 - A directory that is no worktree any more, such as one that lost its `.git`, is not removed, and its branches stay; look at it and delete it by hand.
 - A run that stops in between leaves the branches, and the same command finishes.
 - Until the next session of the branch resets it, the local branch of the item can hold the removed commits too. `remove` names it and does not delete it; while it holds them, they are kept again before that session.
+
+### Remove kept worktrees from the web app
+
+On the page of the workers each kept worktree has **Remove**, and a worker with safe ones **Remove all safe**, for `partition-admin` ([web app](web-app-control-room.md)). The dialog names what goes; for one that is not safe it says that commits no remote has and uncommitted changes are lost. The dispatcher names the removal to the worker in its answers to it, and the worker carries it out beside its count by the rules of `remove` above. Until it has answered, the worktree shows **Removal waits for the worker**; a worker that is not there gets it when it registers again.
+
+- A worktree whose session, or the cleanup after it, has not ended is refused, also a session of this worker itself. Only directories and branches with the names partition gives are removed.
+- The outcome is the event `worker.kept_removed` or `worker.kept_refused`, with who asked ([events.md](events.md)). A refused removal waits no longer; ask again.
+- One that is no longer there counts as removed.
+- An outcome the dispatcher did not take is sent again. A worker that ends before that loses it: a removal a person asked for is answered when it is ordered again, one the worker did by itself then has no event.
+
+**By itself.** The setting `remove_kept_after` of the [worker](configuration.md#settings-of-the-workers), by default `168h`, has the worker remove a safe worktree once its last commit is older than that; `off` never does. The dispatcher names the safe ones, those whose item is merged or ended with its issue closed, and the worker checks the age. One that is not safe is never removed without a person, and one without a commit is left. A worker of an older version removes nothing.
 
 ## Events
 

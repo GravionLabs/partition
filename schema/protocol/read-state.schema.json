@@ -357,7 +357,8 @@
                 "number": { "$ref": "common.schema.json#/$defs/count" },
                 "kind": { "enum": ["task", "release"] },
                 "title": { "type": "string" },
-                "ended": { "enum": ["merged", "closed"] }
+                "ended": { "enum": ["merged", "closed"] },
+                "waiting": { "type": "boolean" }
               },
               "dependentRequired": { "repo": ["number"], "number": ["repo"], "ended": ["repo"] },
               "additionalProperties": false
@@ -457,6 +458,14 @@
             "type": "boolean"
           },
           "waits_for_red_base": { "type": "boolean" },
+          "wait": {
+            "type": "object",
+            "required": ["until"],
+            "properties": {
+              "until": { "$ref": "common.schema.json#/$defs/timestamp" },
+              "cause": { "type": "string" }
+            }
+          },
           "train": {
             "type": "object",
             "properties": {
@@ -470,6 +479,9 @@
           },
           "waits_for_blockers": { "type": "array", "minItems": 1, "items": { "type": "string" } },
           "can_give_back": {
+            "type": "boolean"
+          },
+          "can_solve": {
             "type": "boolean"
           },
           "flow": {

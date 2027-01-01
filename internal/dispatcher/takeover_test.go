@@ -270,8 +270,8 @@ func TestTheStateSaysWhatTheFlowOfAnItemAllows(t *testing.T) {
 	}{
 		{"default", 1, false, false},
 		{"default", 16, false, false},
-		{"default", 18, false, false},
-		{"default", 19, true, true},
+		{"default", 19, false, false},
+		{"default", 20, true, true},
 		{"default", latestDefault, true, true},
 		{"draft", 1, false, false},
 	}

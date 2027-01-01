@@ -682,7 +682,7 @@ func (s *Server) register(w http.ResponseWriter, r *http.Request) {
 	}
 	rec.set(func(r *record) { r.outcome = "accepted" })
 	s.reply(w, r, http.StatusOK, &protocol.RegisterResponse{Header: header, Accepted: true, User: id.User, Worker: id.Worker,
-		Settings: s.workerSettings(r, id), WantedVersion: s.wantedVersion(r, id)})
+		Settings: s.workerSettings(r, id), WantedVersion: s.wantedVersion(r, id), KeptOrders: s.keptOrders(r, id)})
 }
 
 // leaseRef parses the lease of a message; an id this server never issued is
@@ -729,7 +729,7 @@ func (s *Server) heartbeat(w http.ResponseWriter, r *http.Request, id store.Iden
 	lost := func() {
 		rec.set(func(r *record) { r.outcome = "lease_lost" })
 		s.reply(w, r, http.StatusOK, &protocol.HeartbeatResponse{Header: header, Status: protocol.StatusLeaseLost,
-			Settings: s.workerSettings(r, id), WantedVersion: s.wantedVersion(r, id)})
+			Settings: s.workerSettings(r, id), WantedVersion: s.wantedVersion(r, id), KeptOrders: s.keptOrders(r, id)})
 	}
 	ref, ok := leaseRef(req.Lease)
 	if !ok {
@@ -748,7 +748,7 @@ func (s *Server) heartbeat(w http.ResponseWriter, r *http.Request, id store.Iden
 	}
 	rec.set(func(r *record) { r.outcome = "ok" })
 	s.reply(w, r, http.StatusOK, &protocol.HeartbeatResponse{Header: header, Status: protocol.StatusOK, LeaseExpiresAt: &expires,
-		Settings: s.workerSettings(r, id), WantedVersion: s.wantedVersion(r, id)})
+		Settings: s.workerSettings(r, id), WantedVersion: s.wantedVersion(r, id), KeptOrders: s.keptOrders(r, id)})
 }
 
 func (s *Server) events(w http.ResponseWriter, r *http.Request, id store.Identity) {

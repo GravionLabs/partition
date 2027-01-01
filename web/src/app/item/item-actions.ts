@@ -15,6 +15,7 @@ import type { ReadItem } from "../data/read";
 import type { HandoverAction } from "../room/handover-action";
 import { GiveBack } from "./give-back";
 import { HandOver } from "./hand-over";
+import { Solve } from "./solve";
 import { logSearch } from "./logs";
 
 /** What a person has to know before they open poimen: a browser does not say when nothing opens. */
@@ -28,7 +29,7 @@ export const poimenHint =
  */
 @Component({
   selector: "app-item-actions",
-  imports: [GiveBack, HandOver, HxButton, HxTooltip, NgTemplateOutlet, RouterLink],
+  imports: [GiveBack, HandOver, HxButton, HxTooltip, NgTemplateOutlet, RouterLink, Solve],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: `
     :host {
@@ -42,7 +43,8 @@ export const poimenHint =
     }
     /* Their buttons stand in the row of actions, and what they answer below it. */
     app-hand-over,
-    app-give-back {
+    app-give-back,
+    app-solve {
       display: contents;
     }
     :host ::ng-deep [role="status"] {
@@ -154,6 +156,7 @@ export const poimenHint =
           <ng-container [ngTemplateOutlet]="issueButton" />
         }
       }
+      <ng-container [ngTemplateOutlet]="trier()?.button() ?? null" />
     </ng-template>
 
     @if (!moved("action")) {
@@ -168,6 +171,7 @@ export const poimenHint =
         [main]="main() === 'give-back'"
         [elsewhere]="moved('give-back')"
       />
+      <app-solve [item]="stored()" [elsewhere]="asks()" />
     }
     @if (itemLogs(); as link) {
       <a
@@ -236,6 +240,7 @@ export class ItemActions {
   /** The link to poimen the person clicked. */
   protected readonly opened = signal("");
   protected readonly giveBack = viewChild(GiveBack);
+  protected readonly trier = viewChild(Solve);
   private readonly solve = viewChild<TemplateRef<unknown>>("solve");
   /** The main action, to stand with the reason; none while the item needs nobody. */
   readonly solving = computed(() =>

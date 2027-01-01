@@ -25,6 +25,7 @@ const (
 	keyLend      = "lend"
 	keyTimeLimit = "time_limit"
 	keyGrace     = "grace"
+	keyKept      = "remove_kept_after"
 	keyTiers     = "tiers"
 	keyLean      = protocol.SettingLeanSessions
 )
@@ -39,6 +40,9 @@ type inForce struct {
 	// lean starts sessions with a smaller start context.
 	lean             bool
 	timeLimit, grace time.Duration
+	// removeKept is the age after which a safe kept worktree is removed; 0
+	// is never.
+	removeKept time.Duration
 	// tiers are the values of the dispatcher it took, by harness and tier.
 	tiers map[string]map[string]protocol.TierValues
 	// sent names the keys whose value is the dispatcher's.
@@ -46,13 +50,16 @@ type inForce struct {
 	refused []protocol.RefusedSetting
 }
 
+// defaultRemoveKept is remove_kept_after without a value of the store.
+const defaultRemoveKept = 7 * 24 * time.Hour
+
 // fromFile is what holds without a value of the store: that of the file, else
 // the built-in one.
 func (c Config) fromFile() inForce {
 	return inForce{
 		slots: c.Slots, shares: c.Shares, lend: c.Lend == nil || *c.Lend,
 		timeLimit: time.Duration(c.TimeLimit), grace: time.Duration(c.Grace),
-		sent: map[string]bool{},
+		removeKept: defaultRemoveKept, sent: map[string]bool{},
 	}
 }
 
@@ -218,6 +225,19 @@ func (w *Worker) decide(sent protocol.SentSettings, before inForce) inForce {
 			*d.target = d.before
 		} else {
 			*d.target, next.sent[d.key] = parsed, true
+		}
+	}
+
+	switch v := sent.RemoveKeptAfter; {
+	case v == nil:
+	case *v == protocol.KeptOff:
+		next.removeKept, next.sent[keyKept] = 0, true
+	default:
+		if parsed, err := time.ParseDuration(*v); err != nil || parsed <= 0 {
+			refuse(keyKept, "not a positive duration or off")
+			next.removeKept = before.removeKept
+		} else {
+			next.removeKept, next.sent[keyKept] = parsed, true
 		}
 	}
 

@@ -31,6 +31,7 @@ func (f *File) FlowLimitFields(policy string) (string, []protocol.ReadLimitKey) 
 		number("conflict_budget", r.policy.ConflictBudget, maxBudget),
 		number("checks_timeout_minutes", r.policy.ChecksTimeoutMinutes, maxTimeout),
 		number("base_timeout_minutes", r.policy.BaseTimeoutMinutes, maxTimeout),
+		number("wait_limit_hours", r.policy.WaitLimitHours, maxWaitHours),
 	}
 	if _, known := r.fl.(flow.PolicyRepeatReview); known {
 		keys = append(keys, protocol.ReadLimitKey{Key: "repeat_review", Kind: protocol.LimitChoice, Choice: flow.RepeatReviewChanges})

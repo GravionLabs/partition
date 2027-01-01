@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/GravionLabs/partition/internal/events"
+	"github.com/GravionLabs/partition/internal/flow"
 	"github.com/GravionLabs/partition/internal/store"
 )
 
@@ -58,7 +59,8 @@ var (
 	dispatcherFields = map[string]fields{
 		"job.leased": jobFields, "job.lease_lost": jobFields, "job.dropped": jobFields,
 		"job.result": resultFields, "job.result_refused": resultFields,
-		"item.step_changed":    named("from to"),
+		"item.step_changed":      named("from to"),
+		flow.EventSolveRequested: named("by note"), flow.EventSolveEnded: named("by outcome step"),
 		"item.merge_requested": mergeFields, "item.merge_done": named("pull head commit reason allowed_paths allowed_by"),
 		"item.merge_refused": mergeFields, "item.merge_failed": mergeFields,
 		"item.merge_held": mergeFields, events.MergeWaits: named("pull head behind"),

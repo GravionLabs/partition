@@ -1,6 +1,6 @@
 // The limits of a flows entry are settings of the store (ADR 0018): budget,
 // conflict_budget, checks_timeout_minutes, base_timeout_minutes,
-// repeat_review and roles.<role>.tier. The file is read with them only for
+// wait_limit_hours, repeat_review and roles.<role>.tier. The file is read with them only for
 // their import.
 
 package config
@@ -23,7 +23,7 @@ import (
 // roles.<role>.tier.
 var flowLimitKeys = []string{
 	"budget", "conflict_budget", "checks_timeout_minutes", "base_timeout_minutes",
-	"repeat_review",
+	"wait_limit_hours", "repeat_review",
 }
 
 // FlowLimitKeys are those keys.
@@ -69,7 +69,8 @@ func limitsOf(spec FlowSpec) protocol.FlowLimits {
 	l := protocol.FlowLimits{
 		Budget: spec.Budget, ConflictBudget: spec.ConflictBudget,
 		ChecksTimeoutMinutes: spec.ChecksTimeoutMinutes, BaseTimeoutMinutes: spec.BaseTimeoutMinutes,
-		RepeatReview: spec.RepeatReview,
+		WaitLimitHours: spec.WaitLimitHours,
+		RepeatReview:   spec.RepeatReview,
 	}
 	for name, role := range spec.Roles {
 		if role.Tier != "" {
@@ -110,6 +111,7 @@ func LimitValues(l protocol.FlowLimits) map[string]string {
 	number("conflict_budget", l.ConflictBudget)
 	number("checks_timeout_minutes", l.ChecksTimeoutMinutes)
 	number("base_timeout_minutes", l.BaseTimeoutMinutes)
+	number("wait_limit_hours", l.WaitLimitHours)
 	text("repeat_review", l.RepeatReview)
 	for name, role := range l.Roles {
 		out[TierKey(name)] = role.Tier
@@ -164,6 +166,7 @@ func limitsFor(l protocol.FlowLimits, fl flow.Flow, named string) []limit {
 	number("conflict_budget", l.ConflictBudget, maxBudget, func(p *flow.Policy) *int { return &p.ConflictBudget })
 	number("checks_timeout_minutes", l.ChecksTimeoutMinutes, maxTimeout, func(p *flow.Policy) *int { return &p.ChecksTimeoutMinutes })
 	number("base_timeout_minutes", l.BaseTimeoutMinutes, maxTimeout, func(p *flow.Policy) *int { return &p.BaseTimeoutMinutes })
+	number("wait_limit_hours", l.WaitLimitHours, maxWaitHours, func(p *flow.Policy) *int { return &p.WaitLimitHours })
 	for _, name := range slices.Sorted(maps.Keys(l.Roles)) {
 		out = append(out, tierLimit(name, l.Roles[name].Tier, fl, named))
 	}

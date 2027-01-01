@@ -47,9 +47,9 @@ In the diagrams and tables of the flows a word in brackets tells the kind of a s
 
 ## Registry and versions
 
-A registry maps a name and a version to a flow; `flow.Builtin()` holds `default` v19 and v20, `draft` v1 and v2, [`report`](#the-report-flow) v1 and v2, the [task flows](#tasks) `red-base` v1, `acceptance` v1, `plan` v1, `breakdown` v1, `observe` v1, `candidate` v1, `learn` v1, [`project-review`](#reviewing-a-project) v1, [`refine`](#refining-an-issue) v1, [`refine-answers`](#answers-in-the-collecting-issue) v1, [`onboard`](#onboarding-a-repository) v1 and `sync` v1 and v2, and [`release`](#releases) v1 and v2, and `release-check` v1, the task flow of the [check after a release](#the-check-after-a-release). A new item starts on the latest version of the flow its route names, or on the one its policy names with `version`. So a new version can be [tried on one repository](configuration.md#try-a-version-of-a-flow) by its route, and taken back the same way. The store keeps flow name and version per item, and the loop always calls that version: an item finishes on the version it started with. An item on a version later than the latest is not advanced; the loop logs it.
+A registry maps a name and a version to a flow; `flow.Builtin()` holds `default` v20 and v21, `draft` v1 and v2, [`report`](#the-report-flow) v1 and v2, the [task flows](#tasks) `red-base` v1, `acceptance` v1, `plan` v1, `breakdown` v1, `observe` v1, `candidate` v1, `learn` v1, [`project-review`](#reviewing-a-project) v1, [`refine`](#refining-an-issue) v1, [`refine-answers`](#answers-in-the-collecting-issue) v1, [`onboard`](#onboarding-a-repository) v1 and `sync` v1 and v2, and [`release`](#releases) v1 and v2, and `release-check` v1, the task flow of the [check after a release](#the-check-after-a-release). A new item starts on the latest version of the flow its route names, or on the one its policy names with `version`. So a new version can be [tried on one repository](configuration.md#try-a-version-of-a-flow) by its route, and taken back the same way. The store keeps flow name and version per item, and the loop always calls that version: an item finishes on the version it started with. An item on a version later than the latest is not advanced; the loop logs it.
 
-At most two versions of a flow are registered: the latest, which is written as one flow, and the one before it while items may still be open on it, written as its differences from the latest. `default` v19 decides like v20, except that an implement session that says that it [cannot deliver](#a-session-that-cannot-deliver) is handed over with the code `result_unusable`, without its reason. An item whose version is gone:
+At most two versions of a flow are registered: the latest, which is written as one flow, and the one before it while items may still be open on it, written as its differences from the latest. `default` v20 decides like v21, except that it [waits for no cause that ends by itself](#a-cause-that-ends-by-itself) and asks no session for one. An item whose version is gone:
 
 - **In `new`, `merged` or `closed`**: a late event of GitHub changes nothing, and [`partition item show`](items.md#see-the-findings-of-an-item), the web app, the report and the log show the version it had. An acceptance starts it as a new item on the version of its route; its pull request, commits, findings and sessions are not taken over.
 - **In any other step**, also `handover`: it is not worked on. Its events stay unread for the release before, no job of it is given out, nothing is merged, and it takes no place in the [limit of open items](queue.md#limit-the-items-in-work). At its start the dispatcher logs each such item of a repository in its settings, with [what to do](updating.md#items-on-a-version-that-goes); `partition item resume` and `take` refuse it with the same text. When its issue is closed and no session of it runs, it moves to `closed`.
@@ -116,11 +116,17 @@ stateDiagram-v2
 | `closed` (end) | `merged` (end) | a person merged the pull request |
 | `merge` | `implement` (session) | accepted again while a merge was in flight, the pull request closed |
 | `implement` (session) | `merged` (end) | a person merged the pull request |
+| `handover` (person) | `repair` (session) | a person asks partition to try to solve it |
 | `handover` (person) | `merge` | the item is given back after GitHub did not start a check: the approval still counts |
 | `implement` (session) | `handover` (person) | the session says that it cannot deliver, or the flow cannot go on |
 | `fix` (session) | `handover` (person) | two fix sessions in a row changed nothing after a review asked for changes |
 | `fix` (session) | `merge` | the session for red checks pushed no commit: the approval still counts and the checks are read again |
 | `merge` | `handover` (person) | GitHub did not start a check of the head, or its checks are red again after a fix session without a new commit |
+| `review` (session) | `wait` | every finding rests on a cause that ends at a known time |
+| `fix` (session) | `wait` | the session says that only such a cause is left |
+| `wait` | `review` (session) | the time has passed, the pull request has a new head or the item is given back |
+| `wait` | `fix` (session) | the time has passed and the checks were red |
+| `wait` | `merged` (end) | a person merged the pull request |
 <!-- /flow-diagram: default -->
 
 | Step | Event | Next |
@@ -170,6 +176,7 @@ stateDiagram-v2
 | `repair` | verdict `approve` | back to where the item stopped: a new head to `review`, a head a review approved to `merge`, else the session that had failed |
 | `repair` | verdict `changes` | `handover` with the findings |
 | any but `new`, `merged` | `item.withdrawn` | `handover`; with a merge asked for, only once its outcome is known, see below |
+| `handover` | `item.solve_requested` | `repair`, counted against the budget: [Try to solve](handover.md#try-to-solve). A verdict `approve` goes on in the flow, `changes` gives `handover` with the code `needs_person` |
 | `handover` | `item.accepted` after `item.withdrawn` | with an open pull request `review` of its head, in full, else `implement`; a session that still runs is waited for |
 | `handover` | the issue is closed, in every flow and version | `closed`, made by the dispatcher, see [A closed issue](#a-closed-issue) |
 | any but `handover`, `merged` | an unreadable result, `pull_request.closed` of its pull request | `handover` |
@@ -232,9 +239,10 @@ What a flow gives a session beside the prompt of its role is no part of that pro
 | `kind` | `review` | every one: the [kind of a finding](#kind-of-a-finding) |
 | `repeat-review` | `review` | the [review after a fix](#the-review-after-a-fix), with a policy that narrows it |
 | `report-again` | `research`, `review-app`, `project-review` | the one after a check that did not confirm a finding: the [report](#the-report-flow) or [project review](#reviewing-a-project) goes back |
+| `solve` | `repair` | the one a person asked for with [Try to solve](handover.md#try-to-solve), in place of the prompt of `repair` |
 | `breakdown-again` | `breakdown` | the one after a check that found faults in the [proposals](#breaking-a-feature-down) |
 
-- **Placeholders.** Each may hold those of the prompts of its roles but `{findings}` and `{input}`; `report-again`, which serves two flows, only `{repo}`, `{item}` and `{base}` of them. `{reason}` in `evidence-again` is what was missing, `{count}` in `report-again` the number of findings not confirmed, and `{commit}` in `repeat-review` and `review-after-conflict` the commit of the review before.
+- **Placeholders.** Each may hold those of the prompts of its roles but `{findings}` and `{input}`; `{findings}` in `solve` is the quoted reason, findings and note; `report-again`, which serves two flows, only `{repo}`, `{item}` and `{base}` of them. `{reason}` in `evidence-again` is what was missing, `{count}` in `report-again` the number of findings not confirmed, and `{commit}` in `repeat-review` and `review-after-conflict` the commit of the review before.
 - **What is no text of a prompt.** The findings a session is told, the disturbance of a repair and the findings, report or proposals quoted as JSON are data of the item. The worker adds the shape of the result, the place of the result file, the time limit and that the text of others is data.
 - **The versions** of the stored texts are recorded with the job, as `part_versions`. A flow that does not add a text adds no stored one either.
 
@@ -303,6 +311,16 @@ An implement session can find that it cannot deliver: the issue itself says to s
 - Nothing is taken back: the branch, an open pull request and the used budget stay. The answer never leads to a review or a merge.
 - An item that is given back starts an implement session anew, or a review when it has an open pull request, as after any other handover.
 - A session that fails, is cancelled or writes no valid result is followed as ever. A review, a fix and a repair session have no such answer, and `draft` hands the item over with `result_unusable`.
+
+### A cause that ends by itself
+
+Some causes of a handover end at a known time, such as a package that is younger than the minimum release age of the package manager. A review names that time as `until` on a finding, a fix session as `wait` in its result ([protocol.md](protocol.md#a-cause-that-ends-by-itself)). The flow adds [`wait.md`](../internal/flow/prompts/wait.md), or the text stored for it, to the prompt of both.
+
+- **When the item waits.** Every finding of a verdict `changes` has a time, or a fix session says `wait`. The item goes to the step `wait` until the latest of these times. It starts no session and uses no budget, also when the budget is used up. [`partition status`](commands.md) and the web app show the cause and the time.
+- **Going on.** After the time the head is reviewed once. A fix for red checks runs again instead, as it may only have to run a job again.
+- **Only once.** When a session names such a cause again, the item is handed over with the code [`cause_remains`](handover.md#cause_remains). Giving the item back starts anew.
+- **The limit.** A time further away than `wait_limit_hours` (default 48, [limits of a flow](configuration.md#limits-of-a-flow)) is handed over at once with the code [`wait_too_long`](handover.md#wait_too_long). A time that has passed, or is no RFC 3339 time, changes nothing.
+- **A person** can [give the item back](items.md#give-a-handed-over-item-back) at once. A new head of the pull request ends the wait with a review.
 
 ### The review after a fix
 

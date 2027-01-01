@@ -28,7 +28,7 @@ func TestTheTierOfTheIssueIsThatOfItsFirstSession(t *testing.T) {
 		// An item accepted before the event carried a tier, and a value no source writes.
 		`{}`: "standard", `{"tier":"huge"}`: "standard",
 	} {
-		for _, f := range []flow.Flow{flow.Default{}, flow.DefaultV19{}, flow.DraftV2{}} {
+		for _, f := range []flow.Flow{flow.Default{}, flow.DefaultV20{}, flow.DraftV2{}} {
 			_, d := acceptedWith(t, f, policy, payload)
 			onTier(t, d, flow.RoleImplement, want)
 		}

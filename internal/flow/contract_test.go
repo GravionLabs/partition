@@ -225,7 +225,7 @@ func everyStep(t *testing.T, f flow.Flow, s suite) {
 
 // leavesHandover are the events that move an item out of a handover in a flow
 // where a person can give it back: the person does, or merged it.
-var leavesHandover = []string{flow.EventItemResumed, flow.EventPullMerged, flow.EventMergeDone}
+var leavesHandover = []string{flow.EventItemResumed, flow.EventSolveRequested, flow.EventPullMerged, flow.EventMergeDone}
 
 // final follows every decision that reaches a final step with every sample
 // event: none of them enqueues a job, merges, hands over or leaves the step. A

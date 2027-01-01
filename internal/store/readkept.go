@@ -26,7 +26,8 @@ func readKeptTx(ctx context.Context, tx pgx.Tx, reader Reader, users []byte, wor
 	}
 	rows, err := tx.Query(ctx, `
 		SELECT w.id, k.job, k.lease, coalesce(x.repo, ''), coalesce(x.number, 0), coalesce(x.kind, 'issue'),
-			coalesce(x.title, ''), coalesce(x.ended, '')
+			coalesce(x.title, ''), coalesce(x.ended, ''),
+			EXISTS (SELECT 1 FROM kept_removals r WHERE r.worker_id = w.id AND r.job_id = k.job AND r.lease_id = k.lease)
 		FROM workers w
 		CROSS JOIN LATERAL ROWS FROM (jsonb_to_recordset(w.kept_leases) AS (job bigint, lease bigint))
 			WITH ORDINALITY k(job, lease, nth)
@@ -62,7 +63,7 @@ func readKeptTx(ctx context.Context, tx pgx.Tx, reader Reader, users []byte, wor
 	var id int64
 	var k KeptWorktree
 	var item ItemRef
-	_, err = pgx.ForEachRow(rows, []any{&id, &k.JobID, &k.LeaseID, &item.Repo, &item.Number, &item.Kind, &k.Title, &k.Ended}, func() error {
+	_, err = pgx.ForEachRow(rows, []any{&id, &k.JobID, &k.LeaseID, &item.Repo, &item.Number, &item.Kind, &k.Title, &k.Ended, &k.Waiting}, func() error {
 		kept := k
 		if item.Repo != "" {
 			ref := item

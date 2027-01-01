@@ -127,12 +127,13 @@ A handed-over item offers the step that solves it as its main action, chosen by 
 | Codes | Main action | Leads to |
 | :-- | :-- | :-- |
 | `person_merges`, `workflow_files`, `protected_path` | **Review and merge #n** | the pull request on GitHub |
-| `merge_refused`, `merge_failed`, `criteria_unproven`, `head_unknown`, `repair_unexpected` | **Open pull request #n** | the pull request |
+| `merge_refused`, `merge_failed`, `criteria_unproven`, `head_unknown`, `repair_unexpected`, `cause_remains` | **Open pull request #n** | the pull request |
 | `conflict_budget_used` | **Solve the conflict in #n** | the pull request |
 | `checks_timeout`, `checks_not_started`, `base_red` | **Open the checks of #n** | the checks of the pull request |
 | `budget_used`, `repair_escalated`, `nothing_fixed` | **Read the last findings** | the last review in the [timeline](web-app-items.md#the-page-of-an-item), the last session when there is no review |
 | `session_failed`, `sessions_cancelled`, `result_unusable`, `no_verdict` | **Open the last session** | the last session in the timeline |
-| `withdrawn`, `cost_limit`, `blocked` | **Open issue #n** | the issue |
+| `withdrawn`, `cost_limit`, `blocked`, `wait_too_long` | **Open issue #n** | the issue |
+| `needs_person` | **Open the last session** | its entry in the timeline |
 | `pull_closed` | **Give back to partition** | the [dialog](web-app-items.md#give-back-to-partition) |
 | `report_withheld` | **Open a security advisory** | the form for a new advisory of the repository |
 | `taken_over` | **Open in poimen** | [poimen](web-app-items.md#open-in-poimen) |
@@ -217,7 +218,7 @@ It answers **Who does the work?**
 - one tag for the health of the worker. The first that applies counts: **Silent** (not heard for two minutes), **At its limit** (an account of it is), **Other version** ([than the dispatcher](read.md#versions)), else **Live**.
 - its user, tags, last heartbeat and version; a worker that names no version has **Version unknown**. Beside it stands whether that is the version of the dispatcher and, if not, why, as [`partition status`](watching.md#read-the-state) says it.
 - its slots as a bar, filled when in use, outlined when free and dashed when held back, with the three numbers. A [limit](queue.md#limit-the-slots-of-a-worker) is named with who decides it, the schedule or a limit set by hand, and until when.
-- how many [worktrees of stopped sessions](worker.md#kept-branches) it keeps and the size of their files, as **2 kept worktrees, 1.4 GB on disk**; only while it keeps any. Below it each of them with its item, which opens the [page of the item](web-app-items.md#the-page-of-an-item), and its `<job>-<lease>`; the item of a task or release is named without a link, and one you may not see or the dispatcher does not know as **Item unknown**. One whose item is merged, or ended with its issue closed, has the tag **Safe to remove: merged** or **Safe to remove: issue closed** ([read.md](read.md#kept-worktrees)). The list is not narrowed by the repository filter.
+- how many [worktrees of stopped sessions](worker.md#kept-branches) it keeps and the size of their files, as **2 kept worktrees, 1.4 GB on disk**; only while it keeps any. Below it each of them with its item, which opens the [page of the item](web-app-items.md#the-page-of-an-item), and its `<job>-<lease>`; the item of a task or release is named without a link, and one you may not see or the dispatcher does not know as **Item unknown**. One whose item is merged, or ended with its issue closed, has the tag **Safe to remove: merged** or **Safe to remove: issue closed** ([read.md](read.md#kept-worktrees)). For `partition-admin` each has **Remove**, and a worker with safe ones **Remove all safe**; the dialog names what goes and, for one that is not safe, that commits and uncommitted changes are lost. One whose [removal](worker.md#remove-kept-worktrees-from-the-web-app) was asked for has the tag **Removal waits for the worker** until the worker answered. The list is not narrowed by the repository filter.
 - each account at its limit, with the time it is free again.
 - its sessions (issue, role, since when; a session opens the [page of its item](web-app-items.md#the-page-of-an-item), the small icon after it the issue on GitHub in a new tab) and the [tasks](flow.md#tasks) that run on it (number, repository, kind, since when).
 - each setting it [refused](worker.md#settings-of-the-dispatcher), with the reason.

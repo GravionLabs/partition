@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/GravionLabs/partition/internal/flow"
 	"github.com/GravionLabs/partition/internal/protocol"
 	"github.com/GravionLabs/partition/internal/store"
 	"github.com/GravionLabs/partition/internal/webauth"
@@ -296,6 +297,52 @@ func (s *Server) giveBackHandler(verifier *webauth.Verifier) http.HandlerFunc {
 			s.internal(w, r, err)
 		default:
 			q.done(ref.String(), protocol.GiveBackResponse{
+				Version: protocol.ReadVersion, Repo: ref.Repo, Number: ref.Number,
+			})
+		}
+	}
+}
+
+// solveHandler serves POST /v1/solve, Try to solve, with the rights of the
+// give-back. The session is told the findings of the latest review.
+func (s *Server) solveHandler(verifier *webauth.Verifier) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		q, ok := s.write(w, r, verifier)
+		if !ok {
+			return
+		}
+		if !q.operator() {
+			q.refuse(http.StatusForbidden, protocol.RefusedNoRight)
+			return
+		}
+		request, ok := decodeBody(q, protocol.DecodeSolve)
+		if !ok {
+			return
+		}
+		ref := store.ItemRef{Repo: request.Repo, Number: request.Number}
+		reviews, err := s.store.ReadReviews(r.Context(), q.reader, s.repositories().Users(), ref, flow.RoleReview)
+		if err == nil {
+			solve := flow.SolveRequested{Note: request.Note}
+			if len(reviews) > 0 {
+				solve.Findings = reviews[len(reviews)-1].Result.Findings
+			}
+			err = moveOn(r.Context(), s.store, s.flows, ref,
+				taker{by: q.reader.User, every: q.reader.All, web: true, repoUser: s.userOf(ref.Repo)}, &solve)
+		}
+		var refusal *takeRefusal
+		switch {
+		case errors.Is(err, store.ErrNotFound):
+			q.refuse(http.StatusNotFound, "no_item")
+		case errors.As(err, &refusal):
+			status := http.StatusConflict
+			if refusal.code == protocol.RefusedNoRight {
+				status = http.StatusForbidden
+			}
+			q.refuse(status, refusal.code)
+		case err != nil:
+			s.internal(w, r, err)
+		default:
+			q.done(ref.String(), protocol.SolveResponse{
 				Version: protocol.ReadVersion, Repo: ref.Repo, Number: ref.Number,
 			})
 		}

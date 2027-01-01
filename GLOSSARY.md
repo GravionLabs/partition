@@ -136,6 +136,14 @@ Names: command line `PARTITION_GATE_TURN_FILE`; protocol none; labels none; web 
 
 _Avoid_: gate lock, queue
 
+### Try to solve
+
+To try to solve is to have a session work on the cause of a handover.
+
+Names: command line none; protocol `/v1/solve` and the events `item.solve_requested` and `item.solve_ended`; labels none, `agent:handover` is removed; web app the button "Try to solve".
+
+_Avoid_: retry, auto fix
+
 ### Give back
 
 To give back is to let partition go on with an item that was handed over.
@@ -300,7 +308,7 @@ _Avoid_: start context size, initial tokens
 
 A kept worktree is the worktree of a stopped session that stays on the machine of its worker because the session left commits no remote has.
 
-Names: command line `partition worker kept` and "kept worktrees" in `partition status`; protocol `kept_worktrees`, `kept_bytes` and `kept`; labels none; web app "kept worktree".
+Names: command line `partition worker kept` and "kept worktrees" in `partition status`; protocol `kept_worktrees`, `kept_bytes` and `kept`; labels none; web app "kept worktree". A **safe** one is of an item that is merged or ended with its issue closed.
 
 _Avoid_: leftover, orphaned worktree
 

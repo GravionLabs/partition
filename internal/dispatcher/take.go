@@ -185,6 +185,8 @@ func goesOn(ref store.ItemRef, item store.Item, all []store.Event) error {
 		switch {
 		case undecided && ev.Source == store.SourceDispatcher && ev.Type == flow.EventItemResumed:
 			why = "was given back"
+		case undecided && ev.Source == store.SourceDispatcher && ev.Type == flow.EventSolveRequested:
+			why = "was asked to be solved"
 		case ev.Source != events.SourceGitHub:
 		case ev.Type == events.ItemWithdrawn || ev.Type == events.ItemClosed:
 			back = true

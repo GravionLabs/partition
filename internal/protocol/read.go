@@ -460,19 +460,6 @@ func ValidateDismissTaskResponse(data []byte) error {
 	return err
 }
 
-// GiveBackRequest asks to give a handed-over item back.
-type GiveBackRequest struct {
-	Repo   string `json:"repo"`
-	Number int    `json:"number"`
-}
-
-// GiveBackResponse is the answer of a GiveBackRequest.
-type GiveBackResponse struct {
-	Version int    `json:"version"`
-	Repo    string `json:"repo"`
-	Number  int    `json:"number"`
-}
-
 func decodeWrite[T any](schema string, data []byte) (T, error) {
 	var request T
 	_, err := check(schema, data)
@@ -575,13 +562,8 @@ func DecodeSlots(data []byte) (SlotsRequest, error) {
 	return decodeWrite[SlotsRequest]("slots.schema.json", data)
 }
 
-// DecodeGiveBack reads the body of a give-back.
-func DecodeGiveBack(data []byte) (GiveBackRequest, error) {
-	return decodeWrite[GiveBackRequest]("give-back.schema.json", data)
-}
-
-// ValidatePauseResponse, ValidateSlotsResponse and ValidateGiveBackResponse
-// check an answer against its schema.
+// ValidatePauseResponse and ValidateSlotsResponse check an answer against its
+// schema.
 func ValidatePauseResponse(data []byte) error {
 	_, err := check("pause-response.schema.json", data)
 	return err
@@ -590,12 +572,6 @@ func ValidatePauseResponse(data []byte) error {
 // ValidateSlotsResponse checks the answer of a limit of slots.
 func ValidateSlotsResponse(data []byte) error {
 	_, err := check("slots-response.schema.json", data)
-	return err
-}
-
-// ValidateGiveBackResponse checks the answer of a give-back.
-func ValidateGiveBackResponse(data []byte) error {
-	_, err := check("give-back-response.schema.json", data)
 	return err
 }
 
@@ -861,15 +837,17 @@ type ReadItem struct {
 	// dispatcher of an older release sends neither.
 	CanTakeOver bool `json:"can_take_over"`
 	CanGiveBack bool `json:"can_give_back"`
+	// CanSolve says that its flow takes Try to solve for a handed-over item.
+	CanSolve bool `json:"can_solve"`
 	// Priority is high or low, absent for normal; a blocker of a high issue
 	// is high and RaisedBy names that issue as owner/repo#n. A dispatcher of
 	// an older release sends neither.
 	Priority string `json:"priority,omitempty"`
 	RaisedBy string `json:"raised_by,omitempty"`
 	// WaitsForRedBase says that the merge of the item waits for the red base of
-	// its repository; absent for every other item. A dispatcher of an older
-	// release does not send it.
-	WaitsForRedBase bool `json:"waits_for_red_base,omitempty"`
+	// its repository; an older dispatcher does not send it.
+	WaitsForRedBase bool          `json:"waits_for_red_base,omitempty"`
+	Wait            *ReadItemWait `json:"wait,omitempty"`
 	// WaitsForBlockers are the open blockers, each as owner/repo#n, of a
 	// handed-over item whose issue is released again and waits only for them:
 	// nobody has to do anything, and blocked_issues lists it too. Absent for

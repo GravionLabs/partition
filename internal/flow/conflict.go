@@ -48,3 +48,32 @@ func (d *decider) solveConflict() Decision {
 	dec.Events = append(dec.Events, NewEvent{Type: EventConflictSession, Key: "conflict_session", Payload: payload})
 	return dec
 }
+
+// reviewScope tells a review what the flow takes care of itself, and
+// what an earlier review approved already.
+func (d *decider) reviewScope(job *Job) string {
+	text := d.part(job, partReviewConflict) + "\n"
+	if d.st.Settled != "" {
+		text += "\n" + d.part(job, partReviewAfterConflict, "{commit}", d.st.Settled) + "\n"
+	}
+	return text
+}
+
+// pullRead follows the answer to the read before a review: a conflict is
+// solved first. A read without an answer does not hold up the review; the
+// read before the merge finds the conflict then.
+func (d *decider) pullRead() Decision {
+	var r PullRead
+	if err := json.Unmarshal(d.ev.Payload, &r); err != nil || d.ev.Source != SourceDispatcher ||
+		d.st.Read == 0 || r.Request != d.st.Read || r.Pull != d.st.Pull {
+		return d.stay()
+	}
+	d.st.Read = 0
+	// Right after a push the read may still find the head before it, and a new
+	// head may have come since: a conflict counts only for the head the review
+	// is meant for. A head the flow does not know yet comes with its event.
+	if r.Conflict && r.Head == d.st.Head {
+		return d.solveConflict()
+	}
+	return d.startReview()
+}

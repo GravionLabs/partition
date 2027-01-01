@@ -114,6 +114,8 @@ Source `dispatcher`.
 
 | Type | Source | Key | Payload | Written by | Read by |
 | :-- | :-- | :-- | :-- | :-- | :-- |
+| `item.solve_requested` | `dispatcher` | `resume/<item>/<processed position>`, shared with `item.resumed` | `by`, `owner`, `via`, `note`, `reason`, `code`, `findings` | `POST /v1/solve` | flow `default` |
+| `item.solve_ended` | `dispatcher` | `flow/<item>/<position of the cause>/solve_ended` | `by`, `outcome`, `step` | flow `default` | the web app |
 | `item.resumed` | `dispatcher` | `resume/<item>/<processed position>`, so once per handover | `by`, `owner`, `via` | [`partition item resume`](items.md#give-a-handed-over-item-back) and `POST /v1/give-back` | flow `default`; take-over |
 | `item.taken_over` | `dispatcher` | `take/<item>/<processed position>` | `by`, `owner`, `via` | [`partition item take`](items.md#take-an-item-over) and `POST /v1/take-over` | flow `default`; the reactor, take-over |
 | `item.reverted` | `dispatcher` | `reverted/<item>/<revert pull request>` | `pull`, `commit`, `revert_pull`, `reason`, `by` | [`partition item revert`](github-app.md#taking-a-merge-back) | the reactor, releases, revert, acceptance tasks, report, web app |
@@ -314,6 +316,9 @@ Source `dispatcher`, events of no item. An event names a user as they were calle
 | `update.stopped` | `dispatcher` | `update.stopped/<update id>` | `version`, `user`, `worker`, `reason` | the reactor, when a worker does not take the version or does not report it in time | nothing, it is only shown |
 | `update.started` | `dispatcher` | `update.started/<number>` | `update`, `version`, `from`, `by`, `via` | [`POST /v1/update-partition`](read.md#start-the-update-of-partition) of the web listener, or the dispatcher with [`update.auto`](updating.md#update-partition-by-itself), then with `by` `partition` and `via` `dispatcher` | the state, which shows the last one, and `update.auto`, which starts no version a second time |
 | `update.ended` | `dispatcher` | `update.ended/<update>` | `update`, `version`, `from`, `result` (`done` or `failed`), `reason`; `by` and `via` for one the dispatcher started | the process of that update, or the dispatcher when that one ended without a word | the state, which shows the last one |
+| `worker.kept_removal_requested` | `dispatcher` | `kept/<request>/requested` | `user`, `worker`, `worker_id`, `job`, `lease`, `by` | [`POST /v1/kept-remove`](read.md#remove-kept-worktrees) of the web listener | nothing, it is only shown |
+| `worker.kept_removed` | `dispatcher` | `kept/<request>/answered`, of one the worker removed by itself `kept/<worker id>/<job>/<lease>/<type>` | as `worker.kept_removal_requested`, without `by` for one the worker removed by itself; `reason` of what stayed | `POST /v1/kept-removed` of a worker | nothing, it is only shown |
+| `worker.kept_refused` | `dispatcher` | as `worker.kept_removed` | as `worker.kept_removed`, with `reason` | as `worker.kept_removed` | nothing, it is only shown |
 | `worker.version` | `dispatcher` | `worker_version/<worker id>/<count>` | `user`, `worker`, `worker_id`, `version` | the store, when a worker registers with another version | nothing, it is only shown |
 | `worker.added` | `dispatcher` | `worker/<worker id>/<position>` | `user`, `worker`, `worker_id`, `by`, `via` | [`POST /v1/workers`](read.md#add-and-remove-workers) of the web listener | the store, for the key of the next one |
 | `worker.token_replaced` | `dispatcher` | as `worker.added` | as `worker.added` | as `worker.added`, for a new token | the store, for the key of the next one |

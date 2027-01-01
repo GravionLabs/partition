@@ -119,7 +119,11 @@ Each worker of the state has `follows_settings`: whether it named, at its last r
 | `merged` | is merged |
 | `closed` | ended with its issue closed: it is in the step `closed` or, a [report](flow.md#the-report-flow), in `done`, or it is handed over or taken back and its issue was closed after its last acceptance and after its merge was last [taken back](flow.md#a-merge-that-is-taken-back), which opens the issue again |
 
-It is absent for every other item, also for a task and a release. An entry has `job` and `lease` alone when the dispatcher does not know the lease, when the lease was not held by a worker of the same user, or when the reader may not see the item. A registration names at most 1000, so `kept_worktrees` can be larger than the list. A worker of an older version names none, and the list is absent. Nothing is removed by the dispatcher: a person removes a worktree with [`partition worker kept remove`](worker.md#kept-branches) on its machine.
+It is absent for every other item, also for a task and a release. An entry has `job` and `lease` alone when the dispatcher does not know the lease, when the lease was not held by a worker of the same user, or when the reader may not see the item. A registration names at most 1000, so `kept_worktrees` can be larger than the list. A worker of an older version names none, and the list is absent. `waiting` is `true` while a removal a person asked for waits for the worker.
+
+### Remove kept worktrees
+
+`POST /v1/kept-remove` on the [web listener](web-setup.md#web-listener) asks a worker to [remove kept worktrees](worker.md#remove-kept-worktrees-from-the-web-app), for `partition-admin` only: `{"user":"alice","worker":"laptop","job":"job-41","lease":"lease-57"}` for one, or `{"user":"alice","worker":"laptop","all_safe":true}` for every one with `ended`. The answer has `version`, `user`, `worker` and `asked`, the number of removals that are new. It is refused with `no_right` (403), and with `no_kept` (404) when the worker is none or its last registration names nothing of what was asked for.
 
 ## Preconditions of fenced sessions
 
@@ -556,6 +560,10 @@ The answer is `{"version":1,"wanted_version":"0.20.0"}`, once the process of the
 | 409 | `session_running` | a session of the item still runs |
 | 409 | `given_back_already` | it was given back, and the dispatcher has not taken that yet |
 
+### Try to solve
+
+`POST /v1/solve` with `{"repo":"owner/name","number":7,"note":"optional"}` is [Try to solve](handover.md#try-to-solve). It has the rights and the refusals of the give-back, and `note` has at most 1000 characters. `can_solve` of an item in `GET /v1/state` says that its flow takes it.
+
 ## Hand an issue over
 
 `POST /v1/ready` and `POST /v1/refine` of the web listener hand an issue that is no item to partition ([ADR 0014](adr/0014-what-a-person-may-do-in-the-web-app.md)): as ready, or to the refinement. `partition-admin` may in every repository, `partition-operator` in their own and in one they have a grant for, nobody else. The released item [belongs to the person](items.md#whom-an-item-belongs-to) who asked. An operator gets 403 `no_right` also for a repository that is not known; an admin gets 404 `no_repo` for it. Whoever has the role can release an issue, also without write access to the repository on GitHub. Each request names one issue, and `partition mcp` has no tool for either.
@@ -746,6 +754,8 @@ An item and an entry of `blocked_issues` whose [priority](queue.md#priority-of-a
 ## Red bases
 
 `red_bases` of the state lists the reader's repositories whose base branch is red: the newest of `base.red` and `base.green` of the repository ([github-app.md](github-app.md)) says it. A reader sees those of the repositories of its user, with `--all` every one. It is an empty list when none is red, and a dispatcher of an older version of partition sends none. Each has `repo`, `branch`, `commit` (the head of the base when it was seen red), `since` (when) and `url`, the link of the first failed check, absent when that has none.
+
+An item that waits for a [cause that ends by itself](flow.md#a-cause-that-ends-by-itself) is in the step `wait` and has `wait` with `until`, the time it goes on, and `cause`, as the session named it. Every other item has no such field.
 
 An item whose merge waits for the red base of its repository has `waits_for_red_base` `true`: it is in the step `merge`, its flow holds the wait, and the base is in `red_bases`. Every other item has no such field, also one in the same step that waits for something else.
 
@@ -999,6 +1009,8 @@ A dot names a field of an object, or of each object of a list. Events of the sou
 | `job.leased`, `job.lease_lost`, `job.dropped` | `job`, `lease`, `worker`, `expires_at`, `tier`; the last only of a lease |
 | `job.result`, `job.result_refused` | `job`, `lease`, `outcome`, `summary`, `result.number`, `result.head_commit`, `result.branch`, `result.commit`, `result.verdict`, `usage.duration_ms`, `usage.turns`, `usage.cost_usd`, `usage.models.model`, `usage.models.input_tokens`, `usage.models.output_tokens`, `usage.models.cache_read_tokens`, `usage.models.cache_write_tokens`, `usage.models.cost_usd` |
 | `item.step_changed` | `from`, `to` |
+| `item.solve_requested` | `by`, `note` |
+| `item.solve_ended` | `by`, `outcome`, `step` |
 | `item.merge_requested`, `item.merge_refused`, `item.merge_failed`, `item.merge_held` | `pull`, `head`, `commit`, `reason` |
 | `item.merge_done` | `pull`, `head`, `commit`, `reason`, `allowed_paths`, `allowed_by` |
 | `item.paths_allowed`, `item.paths_disallowed` | `by` |

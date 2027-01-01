@@ -32,6 +32,9 @@ const (
 	CodeNothingFixed = "nothing_fixed"
 	// CodeRepairEscalated: a repair session says that a person has to decide.
 	CodeRepairEscalated = "repair_escalated"
+	// CodeNeedsPerson: a session asked to solve the handover says that only a
+	// person can, and with which step.
+	CodeNeedsPerson = "needs_person"
 	// CodeChecksTimeout: the checks did not finish in time.
 	CodeChecksTimeout = "checks_timeout"
 	// CodeChecksNotStarted: GitHub did not start a check of the head.
@@ -62,6 +65,10 @@ const (
 	CodeReportWithheld = "report_withheld"
 	// CodeCostLimit: the known cost of the sessions reached the limit of the issue.
 	CodeCostLimit = "cost_limit"
+	// CodeWaitTooLong: a cause ends later than an item waits.
+	CodeWaitTooLong = "wait_too_long"
+	// CodeCauseRemains: a cause that ends by itself is still there after a wait.
+	CodeCauseRemains = "cause_remains"
 )
 
 // HandoverCodes is the closed list of the codes; Check refuses a handover with
@@ -80,6 +87,7 @@ var HandoverCodes = []string{
 	CodeCriteriaUnproven,
 	CodeNothingFixed,
 	CodeRepairEscalated,
+	CodeNeedsPerson,
 	CodeChecksTimeout,
 	CodeChecksNotStarted,
 	CodeBaseRed,
@@ -95,4 +103,6 @@ var HandoverCodes = []string{
 	CodeRepairUnexpected,
 	CodeReportWithheld,
 	CodeCostLimit,
+	CodeWaitTooLong,
+	CodeCauseRemains,
 }

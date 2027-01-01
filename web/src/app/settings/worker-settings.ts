@@ -37,6 +37,7 @@ import {
   heldHint,
   hiddenDefaultHint,
   inheritedOf,
+  ownLine,
   type OwnValues,
   readable,
   refusedKey,
@@ -62,6 +63,8 @@ interface Row {
   inherited: { value: string; source: string };
   /** What the worker says about it, as long as that differs from what is set. */
   applied: string[];
+  /** Of the defaults: the workers the default does not hold for. */
+  own: string;
 }
 
 /**
@@ -99,6 +102,10 @@ interface Row {
       .applied {
         margin: var(--h-space-1) 0 0;
         font-weight: 600;
+        overflow-wrap: anywhere;
+      }
+      .own {
+        margin: var(--h-space-1) 0 0;
         overflow-wrap: anywhere;
       }
       .value {
@@ -191,6 +198,9 @@ interface Row {
             }
             @for (line of row.applied; track $index) {
               <p class="applied">{{ line }}</p>
+            }
+            @if (row.own) {
+              <p class="own">{{ row.own }}</p>
             }
             @if (row.key === 'lean_sessions') {
               @if (leanSet(); as set) {
@@ -305,6 +315,7 @@ export class WorkerSettings {
         hint: this.hint(key, set),
         inherited: inheritedOf(key, this.name(), this.defaults()),
         applied: this.applied(key),
+        own: ownLine(this.workers() ?? [], (values) => values[key]),
       };
     }),
   );

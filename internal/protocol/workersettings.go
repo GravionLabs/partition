@@ -22,9 +22,17 @@ type WorkerValues struct {
 	// TimeLimit and Grace are Go durations, "30m".
 	TimeLimit *string `yaml:"time_limit,omitempty" json:"time_limit,omitempty"`
 	Grace     *string `yaml:"grace,omitempty" json:"grace,omitempty"`
+	// RemoveKeptAfter is the age of its last commit after which the worker
+	// removes a kept worktree that is safe to remove: a Go duration, or
+	// KeptOff for never.
+	RemoveKeptAfter *string `yaml:"remove_kept_after,omitempty" json:"remove_kept_after,omitempty"`
 	// Tiers is the model and effort of a tier, by harness and tier.
 	Tiers map[string]map[string]TierValues `yaml:"tiers,omitempty" json:"tiers,omitempty"`
 }
+
+// KeptOff is the value of RemoveKeptAfter with which a worker removes no kept
+// worktree by itself.
+const KeptOff = "off"
 
 // TierValues are what the store may say about one tier of a harness. An empty
 // value is not set. The arguments and the command of a harness are not among

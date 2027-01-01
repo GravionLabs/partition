@@ -1,0 +1,1260 @@
+[
+  {
+    "name": "a review waits, goes on and is handed over when the cause remains",
+    "item": {
+      "repo": "acme/widgets",
+      "number": 7,
+      "step": "new",
+      "sessions_used": 0
+    },
+    "steps": [
+      {
+        "event": {
+          "position": 1,
+          "source": "dispatcher",
+          "key": "k1",
+          "type": "item.accepted",
+          "time": "2030-01-02T10:01:00Z",
+          "payload": {}
+        },
+        "decision": {
+          "step": "implement",
+          "state": {
+            "branch": "agent/7-delivery",
+            "job": {
+              "role": "implement",
+              "prompt": "Implement acme/widgets#7 on agent/7-delivery.\n## Before you push\n\nName in the pull request, for each acceptance criterion of the issue, the test or the place in the code that meets it.\n",
+              "ref": "agent/7-delivery",
+              "base": "main",
+              "tier": "standard",
+              "harness": "claude",
+              "result_schema": "pull_request",
+              "user": "owner",
+              "counted": true,
+              "priority": 3
+            }
+          },
+          "jobs": [
+            {
+              "role": "implement",
+              "prompt": "Implement acme/widgets#7 on agent/7-delivery.\n## Before you push\n\nName in the pull request, for each acceptance criterion of the issue, the test or the place in the code that meets it.\n",
+              "ref": "agent/7-delivery",
+              "base": "main",
+              "tier": "standard",
+              "harness": "claude",
+              "result_schema": "pull_request",
+              "user": "owner",
+              "counted": true,
+              "priority": 3
+            }
+          ],
+          "events": [
+            {
+              "type": "item.step_changed",
+              "key": "step_changed",
+              "payload": {
+                "at": "2030-01-02T10:01:00Z",
+                "from": "new",
+                "to": "implement"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "event": {
+          "position": 2,
+          "source": "dispatcher",
+          "key": "k2",
+          "type": "job.result",
+          "time": "2030-01-02T10:02:00Z",
+          "payload": {
+            "outcome": "succeeded",
+            "result": {
+              "number": 12,
+              "head_commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            }
+          }
+        },
+        "decision": {
+          "step": "review",
+          "state": {
+            "branch": "agent/7-delivery",
+            "pull": 12,
+            "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "read": 2
+          },
+          "actions": [
+            {
+              "kind": "read_pull",
+              "pull": 12,
+              "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            }
+          ],
+          "events": [
+            {
+              "type": "item.step_changed",
+              "key": "step_changed",
+              "payload": {
+                "at": "2030-01-02T10:02:00Z",
+                "from": "implement",
+                "to": "review"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "event": {
+          "position": 3,
+          "source": "dispatcher",
+          "key": "k3",
+          "type": "item.pull_read",
+          "time": "2030-01-02T10:03:00Z",
+          "payload": {
+            "request": 2,
+            "pull": 12,
+            "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          }
+        },
+        "decision": {
+          "step": "review",
+          "state": {
+            "branch": "agent/7-delivery",
+            "pull": 12,
+            "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "job": {
+              "role": "review",
+              "prompt": "Review #12 at aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.\n\nA conflict with main is not a finding: it is solved before the merge.\n\n## Evidence\n\nAdd the field `evidence` to your result object: one entry per acceptance criterion of the issue, or per thing it asks for when it has none.\n\n`criterion`, `met` and one of `test` and `path` are required. What the pull request says about itself is no evidence. For a fix or new behavior, take the change back, keep the new tests and see that one fails, unless this task names a commit an earlier review approved.\n\nAnswer `changes` when the new tests pass without the change. An `approve` without this list does not count.\n\n## Kind of a finding\n\nAdd the field `kind` to each finding, the first of these that fits:\n\n- `criterion-missed`: an acceptance criterion is not met.\n- `wrong-behavior`: the code does something wrong.\n- `test-missing`: a change of behavior has no test.\n- `test-weak`: a test passes although what it tests is broken.\n- `docs-outdated`: a document or comment does not say what the code does.\n- `rule-broken`: a rule of the repository is not followed.\n- `design`: one of the two design cases of the skill `code-review`.\n- `security`: a secret, data or access is not protected.\n- `other`: none of the above.\n\n\nWhen what stands in the way ends by itself at a known time, say so. An example is a package that is younger than the minimum release age of the package manager. A review adds `until`, that time in RFC 3339, to each finding that rests on such a cause and on nothing else. A fix session whose only open point is such a cause adds `\"wait\": {\"until\": \"\u003ctime in RFC 3339\u003e\", \"cause\": \"\u003cone sentence\u003e\"}` to its result. Say it only when you know the time: the item then waits for it instead of being handed to a person. A fault of the code has no such time.\n",
+              "ref": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "base": "main",
+              "tier": "strong",
+              "harness": "claude",
+              "result_schema": "verdict",
+              "user": "owner",
+              "counted": false,
+              "priority": 2
+            }
+          },
+          "jobs": [
+            {
+              "role": "review",
+              "prompt": "Review #12 at aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.\n\nA conflict with main is not a finding: it is solved before the merge.\n\n## Evidence\n\nAdd the field `evidence` to your result object: one entry per acceptance criterion of the issue, or per thing it asks for when it has none.\n\n`criterion`, `met` and one of `test` and `path` are required. What the pull request says about itself is no evidence. For a fix or new behavior, take the change back, keep the new tests and see that one fails, unless this task names a commit an earlier review approved.\n\nAnswer `changes` when the new tests pass without the change. An `approve` without this list does not count.\n\n## Kind of a finding\n\nAdd the field `kind` to each finding, the first of these that fits:\n\n- `criterion-missed`: an acceptance criterion is not met.\n- `wrong-behavior`: the code does something wrong.\n- `test-missing`: a change of behavior has no test.\n- `test-weak`: a test passes although what it tests is broken.\n- `docs-outdated`: a document or comment does not say what the code does.\n- `rule-broken`: a rule of the repository is not followed.\n- `design`: one of the two design cases of the skill `code-review`.\n- `security`: a secret, data or access is not protected.\n- `other`: none of the above.\n\n\nWhen what stands in the way ends by itself at a known time, say so. An example is a package that is younger than the minimum release age of the package manager. A review adds `until`, that time in RFC 3339, to each finding that rests on such a cause and on nothing else. A fix session whose only open point is such a cause adds `\"wait\": {\"until\": \"\u003ctime in RFC 3339\u003e\", \"cause\": \"\u003cone sentence\u003e\"}` to its result. Say it only when you know the time: the item then waits for it instead of being handed to a person. A fault of the code has no such time.\n",
+              "ref": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "base": "main",
+              "tier": "strong",
+              "harness": "claude",
+              "result_schema": "verdict",
+              "user": "owner",
+              "counted": false,
+              "priority": 2
+            }
+          ]
+        }
+      },
+      {
+        "event": {
+          "position": 4,
+          "source": "dispatcher",
+          "key": "k4",
+          "type": "job.result",
+          "time": "2030-01-02T10:04:00Z",
+          "payload": {
+            "outcome": "succeeded",
+            "result": {
+              "verdict": "changes",
+              "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "findings": [
+                {
+                  "text": "acme-flow 2 is younger than the minimum release age",
+                  "until": "2030-01-02T12:00:00Z"
+                }
+              ]
+            }
+          }
+        },
+        "decision": {
+          "step": "wait",
+          "state": {
+            "branch": "agent/7-delivery",
+            "pull": 12,
+            "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "wait": {
+              "until": "2030-01-02T12:00:00Z",
+              "cause": "acme-flow 2 is younger than the minimum release age"
+            }
+          },
+          "actions": [
+            {
+              "kind": "timer",
+              "name": "wait",
+              "at": "2030-01-02T12:00:00Z"
+            }
+          ],
+          "events": [
+            {
+              "type": "item.step_changed",
+              "key": "step_changed",
+              "payload": {
+                "at": "2030-01-02T10:04:00Z",
+                "from": "review",
+                "to": "wait"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "event": {
+          "position": 5,
+          "source": "dispatcher",
+          "key": "k5",
+          "type": "timer.fired",
+          "time": "2030-01-02T13:00:00Z",
+          "payload": {
+            "name": "wait",
+            "at": "2030-01-02T12:00:00Z"
+          }
+        },
+        "decision": {
+          "step": "review",
+          "state": {
+            "branch": "agent/7-delivery",
+            "pull": 12,
+            "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "read": 5,
+            "waited": true
+          },
+          "actions": [
+            {
+              "kind": "read_pull",
+              "pull": 12,
+              "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            }
+          ],
+          "events": [
+            {
+              "type": "item.step_changed",
+              "key": "step_changed",
+              "payload": {
+                "at": "2030-01-02T13:00:00Z",
+                "from": "wait",
+                "to": "review"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "event": {
+          "position": 6,
+          "source": "dispatcher",
+          "key": "k6",
+          "type": "item.pull_read",
+          "time": "2030-01-02T10:06:00Z",
+          "payload": {
+            "request": 5,
+            "pull": 12,
+            "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          }
+        },
+        "decision": {
+          "step": "review",
+          "state": {
+            "branch": "agent/7-delivery",
+            "pull": 12,
+            "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "job": {
+              "role": "review",
+              "prompt": "Review #12 at aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.\n\nA conflict with main is not a finding: it is solved before the merge.\n\n## Evidence\n\nAdd the field `evidence` to your result object: one entry per acceptance criterion of the issue, or per thing it asks for when it has none.\n\n`criterion`, `met` and one of `test` and `path` are required. What the pull request says about itself is no evidence. For a fix or new behavior, take the change back, keep the new tests and see that one fails, unless this task names a commit an earlier review approved.\n\nAnswer `changes` when the new tests pass without the change. An `approve` without this list does not count.\n\n## Kind of a finding\n\nAdd the field `kind` to each finding, the first of these that fits:\n\n- `criterion-missed`: an acceptance criterion is not met.\n- `wrong-behavior`: the code does something wrong.\n- `test-missing`: a change of behavior has no test.\n- `test-weak`: a test passes although what it tests is broken.\n- `docs-outdated`: a document or comment does not say what the code does.\n- `rule-broken`: a rule of the repository is not followed.\n- `design`: one of the two design cases of the skill `code-review`.\n- `security`: a secret, data or access is not protected.\n- `other`: none of the above.\n\n\nWhen what stands in the way ends by itself at a known time, say so. An example is a package that is younger than the minimum release age of the package manager. A review adds `until`, that time in RFC 3339, to each finding that rests on such a cause and on nothing else. A fix session whose only open point is such a cause adds `\"wait\": {\"until\": \"\u003ctime in RFC 3339\u003e\", \"cause\": \"\u003cone sentence\u003e\"}` to its result. Say it only when you know the time: the item then waits for it instead of being handed to a person. A fault of the code has no such time.\n",
+              "ref": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "base": "main",
+              "tier": "strong",
+              "harness": "claude",
+              "result_schema": "verdict",
+              "user": "owner",
+              "counted": false,
+              "priority": 2
+            },
+            "waited": true
+          },
+          "jobs": [
+            {
+              "role": "review",
+              "prompt": "Review #12 at aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.\n\nA conflict with main is not a finding: it is solved before the merge.\n\n## Evidence\n\nAdd the field `evidence` to your result object: one entry per acceptance criterion of the issue, or per thing it asks for when it has none.\n\n`criterion`, `met` and one of `test` and `path` are required. What the pull request says about itself is no evidence. For a fix or new behavior, take the change back, keep the new tests and see that one fails, unless this task names a commit an earlier review approved.\n\nAnswer `changes` when the new tests pass without the change. An `approve` without this list does not count.\n\n## Kind of a finding\n\nAdd the field `kind` to each finding, the first of these that fits:\n\n- `criterion-missed`: an acceptance criterion is not met.\n- `wrong-behavior`: the code does something wrong.\n- `test-missing`: a change of behavior has no test.\n- `test-weak`: a test passes although what it tests is broken.\n- `docs-outdated`: a document or comment does not say what the code does.\n- `rule-broken`: a rule of the repository is not followed.\n- `design`: one of the two design cases of the skill `code-review`.\n- `security`: a secret, data or access is not protected.\n- `other`: none of the above.\n\n\nWhen what stands in the way ends by itself at a known time, say so. An example is a package that is younger than the minimum release age of the package manager. A review adds `until`, that time in RFC 3339, to each finding that rests on such a cause and on nothing else. A fix session whose only open point is such a cause adds `\"wait\": {\"until\": \"\u003ctime in RFC 3339\u003e\", \"cause\": \"\u003cone sentence\u003e\"}` to its result. Say it only when you know the time: the item then waits for it instead of being handed to a person. A fault of the code has no such time.\n",
+              "ref": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "base": "main",
+              "tier": "strong",
+              "harness": "claude",
+              "result_schema": "verdict",
+              "user": "owner",
+              "counted": false,
+              "priority": 2
+            }
+          ]
+        }
+      },
+      {
+        "event": {
+          "position": 7,
+          "source": "dispatcher",
+          "key": "k7",
+          "type": "job.result",
+          "time": "2030-01-02T10:07:00Z",
+          "payload": {
+            "outcome": "succeeded",
+            "result": {
+              "verdict": "changes",
+              "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "findings": [
+                {
+                  "text": "acme-flow 2 is younger than the minimum release age",
+                  "until": "2030-01-02T14:00:00Z"
+                }
+              ]
+            }
+          }
+        },
+        "decision": {
+          "step": "handover",
+          "state": {
+            "branch": "agent/7-delivery",
+            "pull": 12,
+            "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "waited": true
+          },
+          "actions": [
+            {
+              "kind": "handover",
+              "reason": "the item has waited once for a cause that ends by itself, and a session says again that one is there until 2030-01-02T14:00:00Z: `acme-flow 2 is younger than the minimum release age`",
+              "code": "cause_remains"
+            }
+          ],
+          "events": [
+            {
+              "type": "item.step_changed",
+              "key": "step_changed",
+              "payload": {
+                "at": "2030-01-02T10:07:00Z",
+                "from": "review",
+                "to": "handover"
+              }
+            }
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "name": "a cause that ends too late is a handover",
+    "item": {
+      "repo": "acme/widgets",
+      "number": 7,
+      "step": "new",
+      "sessions_used": 0
+    },
+    "steps": [
+      {
+        "event": {
+          "position": 1,
+          "source": "dispatcher",
+          "key": "k1",
+          "type": "item.accepted",
+          "time": "2030-01-02T10:01:00Z",
+          "payload": {}
+        },
+        "decision": {
+          "step": "implement",
+          "state": {
+            "branch": "agent/7-delivery",
+            "job": {
+              "role": "implement",
+              "prompt": "Implement acme/widgets#7 on agent/7-delivery.\n## Before you push\n\nName in the pull request, for each acceptance criterion of the issue, the test or the place in the code that meets it.\n",
+              "ref": "agent/7-delivery",
+              "base": "main",
+              "tier": "standard",
+              "harness": "claude",
+              "result_schema": "pull_request",
+              "user": "owner",
+              "counted": true,
+              "priority": 3
+            }
+          },
+          "jobs": [
+            {
+              "role": "implement",
+              "prompt": "Implement acme/widgets#7 on agent/7-delivery.\n## Before you push\n\nName in the pull request, for each acceptance criterion of the issue, the test or the place in the code that meets it.\n",
+              "ref": "agent/7-delivery",
+              "base": "main",
+              "tier": "standard",
+              "harness": "claude",
+              "result_schema": "pull_request",
+              "user": "owner",
+              "counted": true,
+              "priority": 3
+            }
+          ],
+          "events": [
+            {
+              "type": "item.step_changed",
+              "key": "step_changed",
+              "payload": {
+                "at": "2030-01-02T10:01:00Z",
+                "from": "new",
+                "to": "implement"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "event": {
+          "position": 2,
+          "source": "dispatcher",
+          "key": "k2",
+          "type": "job.result",
+          "time": "2030-01-02T10:02:00Z",
+          "payload": {
+            "outcome": "succeeded",
+            "result": {
+              "number": 12,
+              "head_commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            }
+          }
+        },
+        "decision": {
+          "step": "review",
+          "state": {
+            "branch": "agent/7-delivery",
+            "pull": 12,
+            "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "read": 2
+          },
+          "actions": [
+            {
+              "kind": "read_pull",
+              "pull": 12,
+              "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            }
+          ],
+          "events": [
+            {
+              "type": "item.step_changed",
+              "key": "step_changed",
+              "payload": {
+                "at": "2030-01-02T10:02:00Z",
+                "from": "implement",
+                "to": "review"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "event": {
+          "position": 3,
+          "source": "dispatcher",
+          "key": "k3",
+          "type": "item.pull_read",
+          "time": "2030-01-02T10:03:00Z",
+          "payload": {
+            "request": 2,
+            "pull": 12,
+            "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          }
+        },
+        "decision": {
+          "step": "review",
+          "state": {
+            "branch": "agent/7-delivery",
+            "pull": 12,
+            "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "job": {
+              "role": "review",
+              "prompt": "Review #12 at aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.\n\nA conflict with main is not a finding: it is solved before the merge.\n\n## Evidence\n\nAdd the field `evidence` to your result object: one entry per acceptance criterion of the issue, or per thing it asks for when it has none.\n\n`criterion`, `met` and one of `test` and `path` are required. What the pull request says about itself is no evidence. For a fix or new behavior, take the change back, keep the new tests and see that one fails, unless this task names a commit an earlier review approved.\n\nAnswer `changes` when the new tests pass without the change. An `approve` without this list does not count.\n\n## Kind of a finding\n\nAdd the field `kind` to each finding, the first of these that fits:\n\n- `criterion-missed`: an acceptance criterion is not met.\n- `wrong-behavior`: the code does something wrong.\n- `test-missing`: a change of behavior has no test.\n- `test-weak`: a test passes although what it tests is broken.\n- `docs-outdated`: a document or comment does not say what the code does.\n- `rule-broken`: a rule of the repository is not followed.\n- `design`: one of the two design cases of the skill `code-review`.\n- `security`: a secret, data or access is not protected.\n- `other`: none of the above.\n\n\nWhen what stands in the way ends by itself at a known time, say so. An example is a package that is younger than the minimum release age of the package manager. A review adds `until`, that time in RFC 3339, to each finding that rests on such a cause and on nothing else. A fix session whose only open point is such a cause adds `\"wait\": {\"until\": \"\u003ctime in RFC 3339\u003e\", \"cause\": \"\u003cone sentence\u003e\"}` to its result. Say it only when you know the time: the item then waits for it instead of being handed to a person. A fault of the code has no such time.\n",
+              "ref": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "base": "main",
+              "tier": "strong",
+              "harness": "claude",
+              "result_schema": "verdict",
+              "user": "owner",
+              "counted": false,
+              "priority": 2
+            }
+          },
+          "jobs": [
+            {
+              "role": "review",
+              "prompt": "Review #12 at aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.\n\nA conflict with main is not a finding: it is solved before the merge.\n\n## Evidence\n\nAdd the field `evidence` to your result object: one entry per acceptance criterion of the issue, or per thing it asks for when it has none.\n\n`criterion`, `met` and one of `test` and `path` are required. What the pull request says about itself is no evidence. For a fix or new behavior, take the change back, keep the new tests and see that one fails, unless this task names a commit an earlier review approved.\n\nAnswer `changes` when the new tests pass without the change. An `approve` without this list does not count.\n\n## Kind of a finding\n\nAdd the field `kind` to each finding, the first of these that fits:\n\n- `criterion-missed`: an acceptance criterion is not met.\n- `wrong-behavior`: the code does something wrong.\n- `test-missing`: a change of behavior has no test.\n- `test-weak`: a test passes although what it tests is broken.\n- `docs-outdated`: a document or comment does not say what the code does.\n- `rule-broken`: a rule of the repository is not followed.\n- `design`: one of the two design cases of the skill `code-review`.\n- `security`: a secret, data or access is not protected.\n- `other`: none of the above.\n\n\nWhen what stands in the way ends by itself at a known time, say so. An example is a package that is younger than the minimum release age of the package manager. A review adds `until`, that time in RFC 3339, to each finding that rests on such a cause and on nothing else. A fix session whose only open point is such a cause adds `\"wait\": {\"until\": \"\u003ctime in RFC 3339\u003e\", \"cause\": \"\u003cone sentence\u003e\"}` to its result. Say it only when you know the time: the item then waits for it instead of being handed to a person. A fault of the code has no such time.\n",
+              "ref": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "base": "main",
+              "tier": "strong",
+              "harness": "claude",
+              "result_schema": "verdict",
+              "user": "owner",
+              "counted": false,
+              "priority": 2
+            }
+          ]
+        }
+      },
+      {
+        "event": {
+          "position": 4,
+          "source": "dispatcher",
+          "key": "k4",
+          "type": "job.result",
+          "time": "2030-01-02T10:04:00Z",
+          "payload": {
+            "outcome": "succeeded",
+            "result": {
+              "verdict": "changes",
+              "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "findings": [
+                {
+                  "text": "acme-flow 2 is younger than the minimum release age",
+                  "until": "2030-01-09T12:00:00Z"
+                }
+              ]
+            }
+          }
+        },
+        "decision": {
+          "step": "handover",
+          "state": {
+            "branch": "agent/7-delivery",
+            "pull": 12,
+            "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          },
+          "actions": [
+            {
+              "kind": "handover",
+              "reason": "the cause ends at 2030-01-09T12:00:00Z, which is later than the 48 hours an item waits: `acme-flow 2 is younger than the minimum release age`",
+              "code": "wait_too_long"
+            }
+          ],
+          "events": [
+            {
+              "type": "item.step_changed",
+              "key": "step_changed",
+              "payload": {
+                "at": "2030-01-02T10:04:00Z",
+                "from": "review",
+                "to": "handover"
+              }
+            }
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "name": "a fix waits and a person merges",
+    "item": {
+      "repo": "acme/widgets",
+      "number": 7,
+      "step": "new",
+      "sessions_used": 0
+    },
+    "steps": [
+      {
+        "event": {
+          "position": 1,
+          "source": "dispatcher",
+          "key": "k1",
+          "type": "item.accepted",
+          "time": "2030-01-02T10:01:00Z",
+          "payload": {}
+        },
+        "decision": {
+          "step": "implement",
+          "state": {
+            "branch": "agent/7-delivery",
+            "job": {
+              "role": "implement",
+              "prompt": "Implement acme/widgets#7 on agent/7-delivery.\n## Before you push\n\nName in the pull request, for each acceptance criterion of the issue, the test or the place in the code that meets it.\n",
+              "ref": "agent/7-delivery",
+              "base": "main",
+              "tier": "standard",
+              "harness": "claude",
+              "result_schema": "pull_request",
+              "user": "owner",
+              "counted": true,
+              "priority": 3
+            }
+          },
+          "jobs": [
+            {
+              "role": "implement",
+              "prompt": "Implement acme/widgets#7 on agent/7-delivery.\n## Before you push\n\nName in the pull request, for each acceptance criterion of the issue, the test or the place in the code that meets it.\n",
+              "ref": "agent/7-delivery",
+              "base": "main",
+              "tier": "standard",
+              "harness": "claude",
+              "result_schema": "pull_request",
+              "user": "owner",
+              "counted": true,
+              "priority": 3
+            }
+          ],
+          "events": [
+            {
+              "type": "item.step_changed",
+              "key": "step_changed",
+              "payload": {
+                "at": "2030-01-02T10:01:00Z",
+                "from": "new",
+                "to": "implement"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "event": {
+          "position": 2,
+          "source": "dispatcher",
+          "key": "k2",
+          "type": "job.result",
+          "time": "2030-01-02T10:02:00Z",
+          "payload": {
+            "outcome": "succeeded",
+            "result": {
+              "number": 12,
+              "head_commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            }
+          }
+        },
+        "decision": {
+          "step": "review",
+          "state": {
+            "branch": "agent/7-delivery",
+            "pull": 12,
+            "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "read": 2
+          },
+          "actions": [
+            {
+              "kind": "read_pull",
+              "pull": 12,
+              "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            }
+          ],
+          "events": [
+            {
+              "type": "item.step_changed",
+              "key": "step_changed",
+              "payload": {
+                "at": "2030-01-02T10:02:00Z",
+                "from": "implement",
+                "to": "review"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "event": {
+          "position": 3,
+          "source": "dispatcher",
+          "key": "k3",
+          "type": "item.pull_read",
+          "time": "2030-01-02T10:03:00Z",
+          "payload": {
+            "request": 2,
+            "pull": 12,
+            "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          }
+        },
+        "decision": {
+          "step": "review",
+          "state": {
+            "branch": "agent/7-delivery",
+            "pull": 12,
+            "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "job": {
+              "role": "review",
+              "prompt": "Review #12 at aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.\n\nA conflict with main is not a finding: it is solved before the merge.\n\n## Evidence\n\nAdd the field `evidence` to your result object: one entry per acceptance criterion of the issue, or per thing it asks for when it has none.\n\n`criterion`, `met` and one of `test` and `path` are required. What the pull request says about itself is no evidence. For a fix or new behavior, take the change back, keep the new tests and see that one fails, unless this task names a commit an earlier review approved.\n\nAnswer `changes` when the new tests pass without the change. An `approve` without this list does not count.\n\n## Kind of a finding\n\nAdd the field `kind` to each finding, the first of these that fits:\n\n- `criterion-missed`: an acceptance criterion is not met.\n- `wrong-behavior`: the code does something wrong.\n- `test-missing`: a change of behavior has no test.\n- `test-weak`: a test passes although what it tests is broken.\n- `docs-outdated`: a document or comment does not say what the code does.\n- `rule-broken`: a rule of the repository is not followed.\n- `design`: one of the two design cases of the skill `code-review`.\n- `security`: a secret, data or access is not protected.\n- `other`: none of the above.\n\n\nWhen what stands in the way ends by itself at a known time, say so. An example is a package that is younger than the minimum release age of the package manager. A review adds `until`, that time in RFC 3339, to each finding that rests on such a cause and on nothing else. A fix session whose only open point is such a cause adds `\"wait\": {\"until\": \"\u003ctime in RFC 3339\u003e\", \"cause\": \"\u003cone sentence\u003e\"}` to its result. Say it only when you know the time: the item then waits for it instead of being handed to a person. A fault of the code has no such time.\n",
+              "ref": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "base": "main",
+              "tier": "strong",
+              "harness": "claude",
+              "result_schema": "verdict",
+              "user": "owner",
+              "counted": false,
+              "priority": 2
+            }
+          },
+          "jobs": [
+            {
+              "role": "review",
+              "prompt": "Review #12 at aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.\n\nA conflict with main is not a finding: it is solved before the merge.\n\n## Evidence\n\nAdd the field `evidence` to your result object: one entry per acceptance criterion of the issue, or per thing it asks for when it has none.\n\n`criterion`, `met` and one of `test` and `path` are required. What the pull request says about itself is no evidence. For a fix or new behavior, take the change back, keep the new tests and see that one fails, unless this task names a commit an earlier review approved.\n\nAnswer `changes` when the new tests pass without the change. An `approve` without this list does not count.\n\n## Kind of a finding\n\nAdd the field `kind` to each finding, the first of these that fits:\n\n- `criterion-missed`: an acceptance criterion is not met.\n- `wrong-behavior`: the code does something wrong.\n- `test-missing`: a change of behavior has no test.\n- `test-weak`: a test passes although what it tests is broken.\n- `docs-outdated`: a document or comment does not say what the code does.\n- `rule-broken`: a rule of the repository is not followed.\n- `design`: one of the two design cases of the skill `code-review`.\n- `security`: a secret, data or access is not protected.\n- `other`: none of the above.\n\n\nWhen what stands in the way ends by itself at a known time, say so. An example is a package that is younger than the minimum release age of the package manager. A review adds `until`, that time in RFC 3339, to each finding that rests on such a cause and on nothing else. A fix session whose only open point is such a cause adds `\"wait\": {\"until\": \"\u003ctime in RFC 3339\u003e\", \"cause\": \"\u003cone sentence\u003e\"}` to its result. Say it only when you know the time: the item then waits for it instead of being handed to a person. A fault of the code has no such time.\n",
+              "ref": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "base": "main",
+              "tier": "strong",
+              "harness": "claude",
+              "result_schema": "verdict",
+              "user": "owner",
+              "counted": false,
+              "priority": 2
+            }
+          ]
+        }
+      },
+      {
+        "event": {
+          "position": 4,
+          "source": "dispatcher",
+          "key": "k4",
+          "type": "job.result",
+          "time": "2030-01-02T10:04:00Z",
+          "payload": {
+            "outcome": "succeeded",
+            "result": {
+              "verdict": "changes",
+              "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "findings": [
+                {
+                  "text": "the owner has to decide"
+                }
+              ]
+            }
+          }
+        },
+        "decision": {
+          "step": "fix",
+          "state": {
+            "branch": "agent/7-delivery",
+            "pull": 12,
+            "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "job": {
+              "role": "fix",
+              "prompt": "Fix #12 on agent/7-delivery:\n- the owner has to decide\n\n\nWhen what stands in the way ends by itself at a known time, say so. An example is a package that is younger than the minimum release age of the package manager. A review adds `until`, that time in RFC 3339, to each finding that rests on such a cause and on nothing else. A fix session whose only open point is such a cause adds `\"wait\": {\"until\": \"\u003ctime in RFC 3339\u003e\", \"cause\": \"\u003cone sentence\u003e\"}` to its result. Say it only when you know the time: the item then waits for it instead of being handed to a person. A fault of the code has no such time.\n",
+              "ref": "agent/7-delivery",
+              "base": "main",
+              "tier": "standard",
+              "harness": "claude",
+              "result_schema": "commits",
+              "user": "owner",
+              "counted": true,
+              "priority": 1
+            },
+            "fix_from": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "fix_asked": true
+          },
+          "jobs": [
+            {
+              "role": "fix",
+              "prompt": "Fix #12 on agent/7-delivery:\n- the owner has to decide\n\n\nWhen what stands in the way ends by itself at a known time, say so. An example is a package that is younger than the minimum release age of the package manager. A review adds `until`, that time in RFC 3339, to each finding that rests on such a cause and on nothing else. A fix session whose only open point is such a cause adds `\"wait\": {\"until\": \"\u003ctime in RFC 3339\u003e\", \"cause\": \"\u003cone sentence\u003e\"}` to its result. Say it only when you know the time: the item then waits for it instead of being handed to a person. A fault of the code has no such time.\n",
+              "ref": "agent/7-delivery",
+              "base": "main",
+              "tier": "standard",
+              "harness": "claude",
+              "result_schema": "commits",
+              "user": "owner",
+              "counted": true,
+              "priority": 1
+            }
+          ],
+          "events": [
+            {
+              "type": "item.step_changed",
+              "key": "step_changed",
+              "payload": {
+                "at": "2030-01-02T10:04:00Z",
+                "from": "review",
+                "to": "fix"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "event": {
+          "position": 5,
+          "source": "dispatcher",
+          "key": "k5",
+          "type": "job.result",
+          "time": "2030-01-02T10:05:00Z",
+          "payload": {
+            "outcome": "succeeded",
+            "result": {
+              "head_commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "wait": {
+                "until": "2030-01-02T12:00:00Z",
+                "cause": "acme-flow 2 is younger than the minimum release age"
+              }
+            }
+          }
+        },
+        "decision": {
+          "step": "wait",
+          "state": {
+            "branch": "agent/7-delivery",
+            "pull": 12,
+            "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "wait": {
+              "until": "2030-01-02T12:00:00Z",
+              "cause": "acme-flow 2 is younger than the minimum release age"
+            }
+          },
+          "actions": [
+            {
+              "kind": "timer",
+              "name": "wait",
+              "at": "2030-01-02T12:00:00Z"
+            }
+          ],
+          "events": [
+            {
+              "type": "item.step_changed",
+              "key": "step_changed",
+              "payload": {
+                "at": "2030-01-02T10:05:00Z",
+                "from": "fix",
+                "to": "wait"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "event": {
+          "position": 6,
+          "source": "github",
+          "key": "k6",
+          "type": "pull_request.merged",
+          "time": "2030-01-02T10:06:00Z",
+          "payload": {
+            "pull": 12,
+            "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          }
+        },
+        "decision": {
+          "step": "merged",
+          "state": {
+            "branch": "agent/7-delivery",
+            "pull": 12,
+            "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "wait": {
+              "until": "2030-01-02T12:00:00Z",
+              "cause": "acme-flow 2 is younger than the minimum release age"
+            }
+          },
+          "events": [
+            {
+              "type": "item.step_changed",
+              "key": "step_changed",
+              "payload": {
+                "at": "2030-01-02T10:06:00Z",
+                "from": "wait",
+                "to": "merged"
+              }
+            }
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "name": "the fix of red checks runs again after the wait",
+    "item": {
+      "repo": "acme/widgets",
+      "number": 7,
+      "step": "new",
+      "sessions_used": 0
+    },
+    "steps": [
+      {
+        "event": {
+          "position": 1,
+          "source": "dispatcher",
+          "key": "k1",
+          "type": "item.accepted",
+          "time": "2030-01-02T10:01:00Z",
+          "payload": {}
+        },
+        "decision": {
+          "step": "implement",
+          "state": {
+            "branch": "agent/7-delivery",
+            "job": {
+              "role": "implement",
+              "prompt": "Implement acme/widgets#7 on agent/7-delivery.\n## Before you push\n\nName in the pull request, for each acceptance criterion of the issue, the test or the place in the code that meets it.\n",
+              "ref": "agent/7-delivery",
+              "base": "main",
+              "tier": "standard",
+              "harness": "claude",
+              "result_schema": "pull_request",
+              "user": "owner",
+              "counted": true,
+              "priority": 3
+            }
+          },
+          "jobs": [
+            {
+              "role": "implement",
+              "prompt": "Implement acme/widgets#7 on agent/7-delivery.\n## Before you push\n\nName in the pull request, for each acceptance criterion of the issue, the test or the place in the code that meets it.\n",
+              "ref": "agent/7-delivery",
+              "base": "main",
+              "tier": "standard",
+              "harness": "claude",
+              "result_schema": "pull_request",
+              "user": "owner",
+              "counted": true,
+              "priority": 3
+            }
+          ],
+          "events": [
+            {
+              "type": "item.step_changed",
+              "key": "step_changed",
+              "payload": {
+                "at": "2030-01-02T10:01:00Z",
+                "from": "new",
+                "to": "implement"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "event": {
+          "position": 2,
+          "source": "dispatcher",
+          "key": "k2",
+          "type": "job.result",
+          "time": "2030-01-02T10:02:00Z",
+          "payload": {
+            "outcome": "succeeded",
+            "result": {
+              "number": 12,
+              "head_commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            }
+          }
+        },
+        "decision": {
+          "step": "review",
+          "state": {
+            "branch": "agent/7-delivery",
+            "pull": 12,
+            "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "read": 2
+          },
+          "actions": [
+            {
+              "kind": "read_pull",
+              "pull": 12,
+              "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            }
+          ],
+          "events": [
+            {
+              "type": "item.step_changed",
+              "key": "step_changed",
+              "payload": {
+                "at": "2030-01-02T10:02:00Z",
+                "from": "implement",
+                "to": "review"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "event": {
+          "position": 3,
+          "source": "dispatcher",
+          "key": "k3",
+          "type": "item.pull_read",
+          "time": "2030-01-02T10:03:00Z",
+          "payload": {
+            "request": 2,
+            "pull": 12,
+            "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          }
+        },
+        "decision": {
+          "step": "review",
+          "state": {
+            "branch": "agent/7-delivery",
+            "pull": 12,
+            "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "job": {
+              "role": "review",
+              "prompt": "Review #12 at aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.\n\nA conflict with main is not a finding: it is solved before the merge.\n\n## Evidence\n\nAdd the field `evidence` to your result object: one entry per acceptance criterion of the issue, or per thing it asks for when it has none.\n\n`criterion`, `met` and one of `test` and `path` are required. What the pull request says about itself is no evidence. For a fix or new behavior, take the change back, keep the new tests and see that one fails, unless this task names a commit an earlier review approved.\n\nAnswer `changes` when the new tests pass without the change. An `approve` without this list does not count.\n\n## Kind of a finding\n\nAdd the field `kind` to each finding, the first of these that fits:\n\n- `criterion-missed`: an acceptance criterion is not met.\n- `wrong-behavior`: the code does something wrong.\n- `test-missing`: a change of behavior has no test.\n- `test-weak`: a test passes although what it tests is broken.\n- `docs-outdated`: a document or comment does not say what the code does.\n- `rule-broken`: a rule of the repository is not followed.\n- `design`: one of the two design cases of the skill `code-review`.\n- `security`: a secret, data or access is not protected.\n- `other`: none of the above.\n\n\nWhen what stands in the way ends by itself at a known time, say so. An example is a package that is younger than the minimum release age of the package manager. A review adds `until`, that time in RFC 3339, to each finding that rests on such a cause and on nothing else. A fix session whose only open point is such a cause adds `\"wait\": {\"until\": \"\u003ctime in RFC 3339\u003e\", \"cause\": \"\u003cone sentence\u003e\"}` to its result. Say it only when you know the time: the item then waits for it instead of being handed to a person. A fault of the code has no such time.\n",
+              "ref": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "base": "main",
+              "tier": "strong",
+              "harness": "claude",
+              "result_schema": "verdict",
+              "user": "owner",
+              "counted": false,
+              "priority": 2
+            }
+          },
+          "jobs": [
+            {
+              "role": "review",
+              "prompt": "Review #12 at aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.\n\nA conflict with main is not a finding: it is solved before the merge.\n\n## Evidence\n\nAdd the field `evidence` to your result object: one entry per acceptance criterion of the issue, or per thing it asks for when it has none.\n\n`criterion`, `met` and one of `test` and `path` are required. What the pull request says about itself is no evidence. For a fix or new behavior, take the change back, keep the new tests and see that one fails, unless this task names a commit an earlier review approved.\n\nAnswer `changes` when the new tests pass without the change. An `approve` without this list does not count.\n\n## Kind of a finding\n\nAdd the field `kind` to each finding, the first of these that fits:\n\n- `criterion-missed`: an acceptance criterion is not met.\n- `wrong-behavior`: the code does something wrong.\n- `test-missing`: a change of behavior has no test.\n- `test-weak`: a test passes although what it tests is broken.\n- `docs-outdated`: a document or comment does not say what the code does.\n- `rule-broken`: a rule of the repository is not followed.\n- `design`: one of the two design cases of the skill `code-review`.\n- `security`: a secret, data or access is not protected.\n- `other`: none of the above.\n\n\nWhen what stands in the way ends by itself at a known time, say so. An example is a package that is younger than the minimum release age of the package manager. A review adds `until`, that time in RFC 3339, to each finding that rests on such a cause and on nothing else. A fix session whose only open point is such a cause adds `\"wait\": {\"until\": \"\u003ctime in RFC 3339\u003e\", \"cause\": \"\u003cone sentence\u003e\"}` to its result. Say it only when you know the time: the item then waits for it instead of being handed to a person. A fault of the code has no such time.\n",
+              "ref": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "base": "main",
+              "tier": "strong",
+              "harness": "claude",
+              "result_schema": "verdict",
+              "user": "owner",
+              "counted": false,
+              "priority": 2
+            }
+          ]
+        }
+      },
+      {
+        "event": {
+          "position": 4,
+          "source": "dispatcher",
+          "key": "k4",
+          "type": "job.result",
+          "time": "2030-01-02T10:04:00Z",
+          "payload": {
+            "outcome": "succeeded",
+            "result": {
+              "verdict": "approve",
+              "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "findings": [],
+              "evidence": [
+                {
+                  "criterion": "1",
+                  "met": true,
+                  "test": "TestSum"
+                }
+              ]
+            }
+          }
+        },
+        "decision": {
+          "step": "merge",
+          "state": {
+            "branch": "agent/7-delivery",
+            "pull": 12,
+            "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "approved": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "request": 4
+          },
+          "actions": [
+            {
+              "kind": "merge",
+              "pull": 12,
+              "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "gates": [
+                "checks-green",
+                "approved-commit"
+              ],
+              "method": "squash",
+              "protected": {}
+            }
+          ],
+          "events": [
+            {
+              "type": "item.step_changed",
+              "key": "step_changed",
+              "payload": {
+                "at": "2030-01-02T10:04:00Z",
+                "from": "review",
+                "to": "merge"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "event": {
+          "position": 5,
+          "source": "dispatcher",
+          "key": "k5",
+          "type": "item.merge_refused",
+          "time": "2030-01-02T10:05:00Z",
+          "payload": {
+            "request": 4,
+            "pull": 12,
+            "reason": "checks_failed",
+            "error": "x"
+          }
+        },
+        "decision": {
+          "step": "fix",
+          "state": {
+            "branch": "agent/7-delivery",
+            "pull": 12,
+            "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "checks": "failure",
+            "approved": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "job": {
+              "role": "fix",
+              "prompt": "Fix #12 on agent/7-delivery:\n- the checks of aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa ended failure\n\n\nWhen what stands in the way ends by itself at a known time, say so. An example is a package that is younger than the minimum release age of the package manager. A review adds `until`, that time in RFC 3339, to each finding that rests on such a cause and on nothing else. A fix session whose only open point is such a cause adds `\"wait\": {\"until\": \"\u003ctime in RFC 3339\u003e\", \"cause\": \"\u003cone sentence\u003e\"}` to its result. Say it only when you know the time: the item then waits for it instead of being handed to a person. A fault of the code has no such time.\n",
+              "ref": "agent/7-delivery",
+              "base": "main",
+              "tier": "standard",
+              "harness": "claude",
+              "result_schema": "commits",
+              "user": "owner",
+              "counted": true,
+              "priority": 1
+            },
+            "fix_from": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          },
+          "jobs": [
+            {
+              "role": "fix",
+              "prompt": "Fix #12 on agent/7-delivery:\n- the checks of aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa ended failure\n\n\nWhen what stands in the way ends by itself at a known time, say so. An example is a package that is younger than the minimum release age of the package manager. A review adds `until`, that time in RFC 3339, to each finding that rests on such a cause and on nothing else. A fix session whose only open point is such a cause adds `\"wait\": {\"until\": \"\u003ctime in RFC 3339\u003e\", \"cause\": \"\u003cone sentence\u003e\"}` to its result. Say it only when you know the time: the item then waits for it instead of being handed to a person. A fault of the code has no such time.\n",
+              "ref": "agent/7-delivery",
+              "base": "main",
+              "tier": "standard",
+              "harness": "claude",
+              "result_schema": "commits",
+              "user": "owner",
+              "counted": true,
+              "priority": 1
+            }
+          ],
+          "events": [
+            {
+              "type": "item.step_changed",
+              "key": "step_changed",
+              "payload": {
+                "at": "2030-01-02T10:05:00Z",
+                "from": "merge",
+                "to": "fix"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "event": {
+          "position": 6,
+          "source": "dispatcher",
+          "key": "k6",
+          "type": "job.result",
+          "time": "2030-01-02T10:06:00Z",
+          "payload": {
+            "outcome": "succeeded",
+            "result": {
+              "head_commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "wait": {
+                "until": "2030-01-02T12:00:00Z",
+                "cause": "acme-flow 2 is younger than the minimum release age"
+              }
+            }
+          }
+        },
+        "decision": {
+          "step": "wait",
+          "state": {
+            "branch": "agent/7-delivery",
+            "pull": 12,
+            "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "checks": "failure",
+            "approved": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "wait": {
+              "until": "2030-01-02T12:00:00Z",
+              "cause": "acme-flow 2 is younger than the minimum release age",
+              "job": {
+                "role": "fix",
+                "prompt": "Fix #12 on agent/7-delivery:\n- the checks of aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa ended failure\n\n\nWhen what stands in the way ends by itself at a known time, say so. An example is a package that is younger than the minimum release age of the package manager. A review adds `until`, that time in RFC 3339, to each finding that rests on such a cause and on nothing else. A fix session whose only open point is such a cause adds `\"wait\": {\"until\": \"\u003ctime in RFC 3339\u003e\", \"cause\": \"\u003cone sentence\u003e\"}` to its result. Say it only when you know the time: the item then waits for it instead of being handed to a person. A fault of the code has no such time.\n",
+                "ref": "agent/7-delivery",
+                "base": "main",
+                "tier": "standard",
+                "harness": "claude",
+                "result_schema": "commits",
+                "user": "owner",
+                "counted": true,
+                "priority": 1
+              }
+            }
+          },
+          "actions": [
+            {
+              "kind": "timer",
+              "name": "wait",
+              "at": "2030-01-02T12:00:00Z"
+            }
+          ],
+          "events": [
+            {
+              "type": "item.step_changed",
+              "key": "step_changed",
+              "payload": {
+                "at": "2030-01-02T10:06:00Z",
+                "from": "fix",
+                "to": "wait"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "event": {
+          "position": 7,
+          "source": "dispatcher",
+          "key": "k7",
+          "type": "timer.fired",
+          "time": "2030-01-02T13:00:00Z",
+          "payload": {
+            "name": "wait",
+            "at": "2030-01-02T12:00:00Z"
+          }
+        },
+        "decision": {
+          "step": "fix",
+          "state": {
+            "branch": "agent/7-delivery",
+            "pull": 12,
+            "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "checks": "failure",
+            "approved": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "job": {
+              "role": "fix",
+              "prompt": "Fix #12 on agent/7-delivery:\n- the checks of aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa ended failure\n\n\nWhen what stands in the way ends by itself at a known time, say so. An example is a package that is younger than the minimum release age of the package manager. A review adds `until`, that time in RFC 3339, to each finding that rests on such a cause and on nothing else. A fix session whose only open point is such a cause adds `\"wait\": {\"until\": \"\u003ctime in RFC 3339\u003e\", \"cause\": \"\u003cone sentence\u003e\"}` to its result. Say it only when you know the time: the item then waits for it instead of being handed to a person. A fault of the code has no such time.\n",
+              "ref": "agent/7-delivery",
+              "base": "main",
+              "tier": "standard",
+              "harness": "claude",
+              "result_schema": "commits",
+              "user": "owner",
+              "counted": true,
+              "priority": 1
+            },
+            "waited": true,
+            "fix_from": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          },
+          "jobs": [
+            {
+              "role": "fix",
+              "prompt": "Fix #12 on agent/7-delivery:\n- the checks of aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa ended failure\n\n\nWhen what stands in the way ends by itself at a known time, say so. An example is a package that is younger than the minimum release age of the package manager. A review adds `until`, that time in RFC 3339, to each finding that rests on such a cause and on nothing else. A fix session whose only open point is such a cause adds `\"wait\": {\"until\": \"\u003ctime in RFC 3339\u003e\", \"cause\": \"\u003cone sentence\u003e\"}` to its result. Say it only when you know the time: the item then waits for it instead of being handed to a person. A fault of the code has no such time.\n",
+              "ref": "agent/7-delivery",
+              "base": "main",
+              "tier": "standard",
+              "harness": "claude",
+              "result_schema": "commits",
+              "user": "owner",
+              "counted": true,
+              "priority": 1
+            }
+          ],
+          "events": [
+            {
+              "type": "item.step_changed",
+              "key": "step_changed",
+              "payload": {
+                "at": "2030-01-02T13:00:00Z",
+                "from": "wait",
+                "to": "fix"
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+]

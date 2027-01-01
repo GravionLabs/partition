@@ -23,6 +23,9 @@ states:
   - id: repair
     name: repair
     position: { x: 1460, y: 440 }
+  - id: wait
+    name: wait
+    position: { x: 300, y: 180 }
   - id: merged
     name: merged
     position: { x: 1440, y: 1000 }
@@ -57,6 +60,10 @@ transitions:
     from: repair
     to: handover
     trigger: needs a person, or taken over
+  - id: wait-handover
+    from: wait
+    to: handover
+    trigger: cannot go on, or taken over
   - id: handover-implement
     from: handover
     to: implement
@@ -69,6 +76,10 @@ transitions:
     from: handover
     to: merge
     trigger: given back, GitHub did not start a check
+  - id: handover-repair
+    from: handover
+    to: repair
+    trigger: a person asks to solve it
   - id: handover-merged
     from: handover
     to: merged

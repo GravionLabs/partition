@@ -23,6 +23,7 @@ type FlowLimits struct {
 	ConflictBudget       *int                `json:"conflict_budget,omitempty"`
 	ChecksTimeoutMinutes *int                `json:"checks_timeout_minutes,omitempty"`
 	BaseTimeoutMinutes   *int                `json:"base_timeout_minutes,omitempty"`
+	WaitLimitHours       *int                `json:"wait_limit_hours,omitempty"`
 	RepeatReview         *string             `json:"repeat_review,omitempty"`
 	Roles                map[string]FlowRole `json:"roles,omitempty"`
 }

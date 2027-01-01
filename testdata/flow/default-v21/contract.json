@@ -1213,6 +1213,14 @@
       }
     },
     {
+      "position": 131,
+      "source": "dispatcher",
+      "key": "resume/solve-sample",
+      "type": "item.solve_requested",
+      "time": "2030-01-02T10:40:00Z",
+      "payload": {"by": "owner", "note": "the token was renewed", "reason": "the merge was refused", "code": "merge_refused"}
+    },
+    {
       "position": 132,
       "source": "dispatcher",
       "key": "k/132",

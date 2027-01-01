@@ -119,3 +119,7 @@ A person may select several open issues of one repository and mark them as ready
 - Nothing selects issues by itself, and there is no selection across repositories and no refinement of several issues from the dialog.
 
 The cost: a person can release much work with one confirmation, and may confirm texts without having read them. It passes the same review and checks as one issue.
+
+## Note of 2027-01-01 about kept worktrees
+
+Issue #1427 adds a write that this ADR did not have: `partition-admin`, and nobody else, removes [kept worktrees](../worker.md#remove-kept-worktrees-from-the-web-app) of any worker in the web app, what `partition worker kept remove` does on the machine. For a worktree that is not safe to remove, commits and uncommitted changes are lost, and the dialog says so. A worker also removes safe ones by itself after `remove_kept_after`, by default 168 hours; one that is not safe is never removed without a person. It is no tool of `partition mcp`.

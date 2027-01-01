@@ -77,6 +77,11 @@ func CheckWorkerValues(v protocol.WorkerValues) error {
 			return fmt.Errorf("%s: %q is not a positive duration such as 30s", d.key, *d.value)
 		}
 	}
+	if after := v.RemoveKeptAfter; after != nil && *after != protocol.KeptOff {
+		if parsed, err := time.ParseDuration(*after); err != nil || parsed <= 0 {
+			return fmt.Errorf("remove_kept_after: %q is not a positive duration such as 168h, or off", *after)
+		}
+	}
 	return checkTiers(v.Tiers)
 }
 
