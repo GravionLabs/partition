@@ -11,7 +11,7 @@ import (
 // over at once, also when the item has a pull request: another session would find
 // the same. That takes nothing back.
 func (d *decider) implemented(r sessionResult) Decision {
-	if why, ok := blockedReason(r.Blocked); ok && !d.ignoresBlocked {
+	if why, ok := blockedReason(r.Blocked); ok {
 		return d.handover(CodeBlocked, "the implement session cannot deliver: "+why)
 	}
 	if r.Number <= 0 || r.HeadCommit == "" {

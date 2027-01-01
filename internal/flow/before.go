@@ -6,24 +6,25 @@ package flow
 
 import "slices"
 
-// DefaultV19 is the flow "default" v19. It decides like the latest version, except
-// that it does not know the answer blocked: an implement session that gives it
-// named no pull request.
-type DefaultV19 struct{ Default }
+// DefaultV20 is the flow "default" v20. It decides like the latest version,
+// except that it waits for no cause that ends by itself and asks no session for
+// one.
+type DefaultV20 struct{ Default }
 
 // Version implements Flow.
-func (DefaultV19) Version() int { return 19 }
+func (DefaultV20) Version() int { return 20 }
 
 // Decide implements Flow.
-func (DefaultV19) Decide(item Item, ev Event, policy Policy) Decision {
-	return (&decider{delivers: true, ignoresBlocked: true, item: item, ev: ev, policy: policy}).decide()
+func (DefaultV20) Decide(item Item, ev Event, policy Policy) Decision {
+	return (&decider{delivers: true, ignoresWaits: true, item: item, ev: ev, policy: policy}).decide()
 }
 
 // Describe implements Describer.
-func (f DefaultV19) Describe() Description {
+func (f DefaultV20) Describe() Description {
 	d := f.Default.Describe()
+	d.Steps = slices.DeleteFunc(d.Steps, func(s Step) bool { return s.Name == StepWait })
 	d.Transitions = slices.DeleteFunc(d.Transitions, func(t Transition) bool {
-		return t.From == StepImplement && t.To == StepHandover
+		return t.From == StepWait || t.To == StepWait
 	})
 	return d
 }

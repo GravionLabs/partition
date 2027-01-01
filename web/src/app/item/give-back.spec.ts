@@ -7,7 +7,7 @@ import { BROWSER } from '../auth/browser';
 import { Session } from '../auth/session';
 import { FETCH } from '../data/api';
 import { Follower } from '../data/follower';
-import { giveBackRefusals, giveBackWithin } from './give-back';
+import { giveBackRefusals, giveBackWithin, mayGiveBack } from './give-back';
 
 let dispatcher: Dispatcher;
 let element: HTMLElement;
@@ -262,6 +262,16 @@ describe.each([
 
     expect(answer().textContent).toContain(`${about}No answer came, so it is not known`);
     expect(sent()).toHaveLength(1);
+  });
+});
+
+describe('an item that waits for a cause', () => {
+  it('can be given back at once, by who operates it', () => {
+    const waiting = { ...item(42, 'wait'), can_give_back: true };
+    const me = { operates: () => true } as unknown as Parameters<typeof mayGiveBack>[1];
+
+    expect(mayGiveBack(waiting, me)).toBe(true);
+    expect(mayGiveBack({ ...waiting, step: 'review' }, me)).toBe(false);
   });
 });
 

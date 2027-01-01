@@ -76,6 +76,10 @@ You need not wait for a handover. `partition item take <user> <owner/repo#n>`, o
 
 When the change is not wanted: close the issue. The item ends as `closed`, the label goes, and there is nothing to give back or clean up. The pull request and its branch stay; close and delete them as you like ([a closed issue](flow.md#a-closed-issue)).
 
+## When the item waits
+
+An item in the step `wait` needs nobody: it waits for a [cause that ends by itself](flow.md#a-cause-that-ends-by-itself), and goes on at the time that `partition status` and the web app show. To go on at once, [give it back](#repair-the-branch-and-give-the-item-back) with `partition item resume`.
+
 ## Reasons by code
 
 The web app offers for each code [the step that solves it](web-app-control-room.md#the-action-of-a-handover). The reason of a handover is a sentence of the dispatcher. Beside it every handover carries a code, which names the kind of the reason; the event `tracker.write` holds it as `code` ([events](events.md#merges-and-writes)). The web app shows one short sentence per code, with the reason behind **more**. The comment on the issue and `partition status` show the reason only, and a handover recorded before there were codes has none. Find the sentence in a section below; `<n>` and `<commit>` stand for what yours names. When each one happens is in [the default flow](flow.md#the-default-flow) and [repair sessions](flow.md#repair-sessions).
@@ -247,3 +251,13 @@ Only for items on `default` ([fixes that change nothing](flow.md#fixes-that-chan
 
 - The reason says: `the report names a security flaw`
 - What to do: open a private security advisory and take the finding from the log of the item, where alone it is. The report is not published.
+
+### `wait_too_long`
+
+- The reason says: `which is later than the <n> hours an item waits`
+- What to do: give the item back after the time, remove the cause, or raise [`wait_limit_hours`](configuration.md#limits-of-a-flow).
+
+### `cause_remains`
+
+- The reason says: `the item has waited once for a cause that ends by itself`
+- What to do: check whether the cause and its time are right, remove it or wait, then give the item back.

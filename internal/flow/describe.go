@@ -146,6 +146,13 @@ func (Default) Describe() Description {
 		trouble(StepFix, StepMerge, "the session for red checks pushed no commit: the approval still counts and the checks are read again"),
 		trouble(StepMerge, StepHandover, "GitHub did not start a check of the head, or its checks are red again after a fix session without a new commit"),
 	)
+	t = append(t,
+		trouble(StepReview, StepWait, "every finding rests on a cause that ends at a known time"),
+		trouble(StepFix, StepWait, "the session says that only such a cause is left"),
+		trouble(StepWait, StepReview, "the time has passed, the pull request has a new head or the item is given back"),
+		trouble(StepWait, StepFix, "the time has passed and the checks were red"),
+		trouble(StepWait, StepMerged, personMerged),
+	)
 	return Description{
 		Steps: []Step{
 			{Name: StepNew, Kind: StepKindStart},
@@ -154,6 +161,7 @@ func (Default) Describe() Description {
 			{Name: StepFix, Kind: StepKindSession, Role: RoleFix},
 			{Name: StepRepair, Kind: StepKindSession, Role: RoleRepair},
 			{Name: StepMerge, Kind: StepKindMerge},
+			{Name: StepWait, Kind: StepKindWait},
 			stepHandover,
 			{Name: StepMerged, Kind: StepKindEnd},
 			stepClosed,

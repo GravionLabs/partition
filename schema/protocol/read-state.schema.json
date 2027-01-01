@@ -457,6 +457,14 @@
             "type": "boolean"
           },
           "waits_for_red_base": { "type": "boolean" },
+          "wait": {
+            "type": "object",
+            "required": ["until"],
+            "properties": {
+              "until": { "$ref": "common.schema.json#/$defs/timestamp" },
+              "cause": { "type": "string" }
+            }
+          },
           "train": {
             "type": "object",
             "properties": {

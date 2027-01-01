@@ -127,12 +127,12 @@ A handed-over item offers the step that solves it as its main action, chosen by 
 | Codes | Main action | Leads to |
 | :-- | :-- | :-- |
 | `person_merges`, `workflow_files`, `protected_path` | **Review and merge #n** | the pull request on GitHub |
-| `merge_refused`, `merge_failed`, `criteria_unproven`, `head_unknown`, `repair_unexpected` | **Open pull request #n** | the pull request |
+| `merge_refused`, `merge_failed`, `criteria_unproven`, `head_unknown`, `repair_unexpected`, `cause_remains` | **Open pull request #n** | the pull request |
 | `conflict_budget_used` | **Solve the conflict in #n** | the pull request |
 | `checks_timeout`, `checks_not_started`, `base_red` | **Open the checks of #n** | the checks of the pull request |
 | `budget_used`, `repair_escalated`, `nothing_fixed` | **Read the last findings** | the last review in the [timeline](web-app-items.md#the-page-of-an-item), the last session when there is no review |
 | `session_failed`, `sessions_cancelled`, `result_unusable`, `no_verdict` | **Open the last session** | the last session in the timeline |
-| `withdrawn`, `cost_limit`, `blocked` | **Open issue #n** | the issue |
+| `withdrawn`, `cost_limit`, `blocked`, `wait_too_long` | **Open issue #n** | the issue |
 | `needs_person` | **Open the last session** | its entry in the timeline |
 | `pull_closed` | **Give back to partition** | the [dialog](web-app-items.md#give-back-to-partition) |
 | `report_withheld` | **Open a security advisory** | the form for a new advisory of the repository |

@@ -7,6 +7,9 @@
   "properties": {
     "branch": { "$ref": "common.schema.json#/$defs/name" },
     "head_commit": { "$ref": "common.schema.json#/$defs/commit" },
+    "wait": {
+      "description": "That only a cause which ends by itself is left: {\"until\": an RFC 3339 time, \"cause\": text}. The shape is not enforced, so a result is never refused for it: the flow takes another shape as absent."
+    },
     "conflict_files": {
       "description": "The files that conflicted in the merges of the session, as the worker asks git, at most 50; a worker of an older version names none. The shape is not enforced, so a result is never refused for it: the dispatcher keeps names only and cuts the list."
     }

@@ -20,7 +20,7 @@ import (
 )
 
 const settingsFlowUsage = "partition settings flow <policy> [--budget <n>] [--conflict-budget <n>] [--checks-timeout-minutes <n>] " +
-	"[--base-timeout-minutes <n>] [--repeat-review changes] " +
+	"[--base-timeout-minutes <n>] [--wait-limit-hours <n>] [--repeat-review changes] " +
 	"[--tier <role>=<tier>]... [--default <key,...>] [--config <partition.yaml>] [--by <user>]"
 
 var errNoLimits = errors.New("there is no limit of the flow")
@@ -43,6 +43,7 @@ func (c flowChange) apply(l protocol.FlowLimits) protocol.FlowLimits {
 	set(&l.ConflictBudget, c.set.ConflictBudget)
 	set(&l.ChecksTimeoutMinutes, c.set.ChecksTimeoutMinutes)
 	set(&l.BaseTimeoutMinutes, c.set.BaseTimeoutMinutes)
+	set(&l.WaitLimitHours, c.set.WaitLimitHours)
 	if c.set.RepeatReview != nil {
 		l.RepeatReview = c.set.RepeatReview
 	}
@@ -61,6 +62,8 @@ func (c flowChange) apply(l protocol.FlowLimits) protocol.FlowLimits {
 			l.ChecksTimeoutMinutes = nil
 		case "base_timeout_minutes":
 			l.BaseTimeoutMinutes = nil
+		case "wait_limit_hours":
+			l.WaitLimitHours = nil
 		case "repeat_review":
 			l.RepeatReview = nil
 		default:
@@ -91,6 +94,7 @@ func parseFlowChange(args []string, stderr io.Writer) (words []string, change fl
 	conflicts := flags.Int("conflict-budget", 0, "sessions per item that solve conflicts, 1 to 1000")
 	checks := flags.Int("checks-timeout-minutes", 0, "the wait for the checks of an approved head, 1 to 10080")
 	base := flags.Int("base-timeout-minutes", 0, "the wait for a red base, 1 to 10080")
+	wait := flags.Int("wait-limit-hours", 0, "the longest wait for a cause that ends by itself, 1 to 168")
 	repeat := flags.String("repeat-review", "", "changes: the review after a fix looks at what changed since")
 	flags.Func("tier", "the tier of a role, as <role>=<tier>; may be given several times", func(v string) error {
 		role, tier, ok := strings.Cut(v, "=")
@@ -115,6 +119,7 @@ func parseFlowChange(args []string, stderr io.Writer) (words []string, change fl
 		"conflict-budget":        {&change.set.ConflictBudget, conflicts},
 		"checks-timeout-minutes": {&change.set.ChecksTimeoutMinutes, checks},
 		"base-timeout-minutes":   {&change.set.BaseTimeoutMinutes, base},
+		"wait-limit-hours":       {&change.set.WaitLimitHours, wait},
 	}
 	flags.Visit(func(f *flag.Flag) {
 		if n, ok := numbers[f.Name]; ok {
@@ -213,6 +218,7 @@ func limitDefaults() map[string]string {
 		"conflict_budget":        strconv.Itoa(flow.DefaultConflictBudget),
 		"checks_timeout_minutes": strconv.Itoa(flow.DefaultChecksTimeoutMinutes),
 		"base_timeout_minutes":   strconv.Itoa(flow.DefaultBaseTimeoutMinutes),
+		"wait_limit_hours":       strconv.Itoa(flow.DefaultWaitLimitHours),
 		"repeat_review":          "a full review",
 	}
 }

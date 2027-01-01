@@ -106,7 +106,7 @@ var demoPages = []demoPage{
 	{"releases/all", "/releases/all", `document.querySelectorAll('app-all-releases-page [data-release]').length >= 4`, false},
 	{"flows", "/flows", `document.querySelector('app-flows-page a') !== null`, false},
 	{"flowPage", "/flows/default", `document.querySelector('app-flow-page hx-flow [data-node-id] .running') !== null`, false},
-	{"flowPage", "/flows/default/19", `document.querySelector('app-flow-page hx-flow [data-node-id]') !== null`, false},
+	{"flowPage", "/flows/default/20", `document.querySelector('app-flow-page hx-flow [data-node-id]') !== null`, false},
 	// The properties of a step, one of them with its items, and of a transition, in the panel.
 	{"flowPage", "/flows/default?step=implement", `document.querySelector('app-flow-page [data-part="items"] a') !== null`, false},
 	{"flowPage", "/flows/default?step=review", `document.querySelector('app-flow-page [data-part="step"] [data-part="out"] a') !== null`, false},

@@ -185,7 +185,7 @@ func TestAnOpenItemOnAGoneVersionIsNamedAtTheStartAndLeftAlone(t *testing.T) {
 		e.put(store.Item{Ref: ref(number), FlowName: "default", FlowVersion: 1, Step: step})
 	}
 	e.put(store.Item{Ref: store.ItemRef{Repo: elsewhere, Number: 1}, FlowName: "default", FlowVersion: 1, Step: flow.StepReview})
-	e.put(store.Item{Ref: ref(24), FlowName: "default", FlowVersion: 19, Step: flow.StepReview})
+	e.put(store.Item{Ref: ref(24), FlowName: "default", FlowVersion: 20, Step: flow.StepReview})
 
 	log := e.started(strings.ToUpper(repo))
 	lines := strings.Split(strings.TrimSpace(log), "\n")
@@ -278,7 +278,7 @@ func TestAHeldBackItemIsNeitherGivenBackNorTakenOver(t *testing.T) {
 	e.handOver(flow.RoleReview)
 	e.became(7, 5)
 	want := heldBackText(flow.Builtin(), ref(7), "default", 5)
-	for _, part := range []string{ref(7).String(), "default v5", "close its issue", "v20", "the release before"} {
+	for _, part := range []string{ref(7).String(), "default v5", "close its issue", "v21", "the release before"} {
 		if !strings.Contains(want, part) {
 			t.Errorf("%q does not say %q", want, part)
 		}

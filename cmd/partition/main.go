@@ -206,6 +206,7 @@ Commands:
                                  the same for the defaults of all workers
   settings flow <policy> [--budget <n>] [--conflict-budget <n>]
     [--checks-timeout-minutes <n>] [--base-timeout-minutes <n>]
+    [--wait-limit-hours <n>]
     [--repeat-review changes]
     [--tier <role>=<tier>] [--default <key,...>] [--config <file>]
     [--by <user>]                show or change the limits of a policy of flows;

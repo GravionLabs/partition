@@ -70,7 +70,7 @@ func handedOver(t *testing.T, version int) *reactEnv {
 	return e
 }
 
-var versions = []int{19, 0} // 0 is the latest
+var versions = []int{20, 0} // 0 is the latest
 
 func forVersions(t *testing.T, run func(t *testing.T, version int)) {
 	for _, v := range versions {

@@ -29,3 +29,6 @@ Add the field `kind` to each finding, the first of these that fits:
 - `design`: one of the two design cases of the skill `code-review`.
 - `security`: a secret, data or access is not protected.
 - `other`: none of the above.
+
+
+When what stands in the way ends by itself at a known time, say so. An example is a package that is younger than the minimum release age of the package manager. A review adds `until`, that time in RFC 3339, to each finding that rests on such a cause and on nothing else. A fix session whose only open point is such a cause adds `"wait": {"until": "<time in RFC 3339>", "cause": "<one sentence>"}` to its result. Say it only when you know the time: the item then waits for it instead of being handed to a person. A fault of the code has no such time.

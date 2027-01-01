@@ -65,6 +65,10 @@ const (
 	CodeReportWithheld = "report_withheld"
 	// CodeCostLimit: the known cost of the sessions reached the limit of the issue.
 	CodeCostLimit = "cost_limit"
+	// CodeWaitTooLong: a cause ends later than an item waits.
+	CodeWaitTooLong = "wait_too_long"
+	// CodeCauseRemains: a cause that ends by itself is still there after a wait.
+	CodeCauseRemains = "cause_remains"
 )
 
 // HandoverCodes is the closed list of the codes; Check refuses a handover with
@@ -99,4 +103,6 @@ var HandoverCodes = []string{
 	CodeRepairUnexpected,
 	CodeReportWithheld,
 	CodeCostLimit,
+	CodeWaitTooLong,
+	CodeCauseRemains,
 }

@@ -133,7 +133,7 @@ func TestStoreCommands(t *testing.T) {
 	}
 	defer pool2.Close()
 	if _, err := pool2.Exec(context.Background(), `INSERT INTO items (repo, number, flow_name, flow_version, step)
-		VALUES ('GravionLabs/partition', 8, 'default', 19, 'implement')`); err != nil {
+		VALUES ('GravionLabs/partition', 8, 'default', 20, 'implement')`); err != nil {
 		t.Fatal(err)
 	}
 	if out, _ := cmd(0, "item", "take", "owner", "GravionLabs/partition#8"); !strings.Contains(out, "Took GravionLabs/partition#8 over for user owner") ||
@@ -141,7 +141,7 @@ func TestStoreCommands(t *testing.T) {
 		t.Errorf("item take printed %q", out)
 	}
 
-	if out, _ := cmd(0, "item", "show", "GravionLabs/partition#8"); !strings.Contains(out, "of kind default v19:") ||
+	if out, _ := cmd(0, "item", "show", "GravionLabs/partition#8"); !strings.Contains(out, "of kind default v20:") ||
 		!strings.Contains(out, "The item has no review.") {
 		t.Errorf("item show printed %q", out)
 	}

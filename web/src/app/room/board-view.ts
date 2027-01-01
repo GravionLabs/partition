@@ -52,7 +52,7 @@ export interface Board {
  * The order of today, for the steps no answer of GET /v1/flows places: those that
  * are not here follow these, by name. Handover is always last.
  */
-const stepOrder = ['new', 'implement', 'review', 'fix', 'repair', 'merge'];
+const stepOrder = ['new', 'implement', 'review', 'fix', 'repair', 'merge', 'wait'];
 
 function rank(step: string): number {
   if (step === 'handover') {

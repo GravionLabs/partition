@@ -13,6 +13,7 @@ import { BROWSER } from "../auth/browser";
 import { Session } from "../auth/session";
 import { FETCH } from "../data/api";
 import { Follower } from "../data/follower";
+import { maySolve } from "./solve";
 
 let dispatcher: Dispatcher;
 let element: HTMLElement;
@@ -131,4 +132,14 @@ describe.each([
 
     expect(button("Try to solve")).toBeUndefined();
   });
+});
+
+it("may be asked for a handed-over item, not for one that waits", () => {
+  const me = { operates: () => true } as unknown as Parameters<
+    typeof maySolve
+  >[1];
+  const can = { can_give_back: true, can_solve: true };
+
+  expect(maySolve({ ...item(42, "handover"), ...can }, me)).toBe(true);
+  expect(maySolve({ ...item(42, "wait"), ...can }, me)).toBe(false);
 });

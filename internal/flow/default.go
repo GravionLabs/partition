@@ -221,7 +221,7 @@ func DefaultPolicy(user, base string) Policy {
 		User: user, Base: base, Harness: DefaultHarness, Tier: DefaultTier, StrongTier: DefaultStrongTier,
 		Budget: DefaultBudget, ConflictBudget: DefaultConflictBudget, StrongFrom: DefaultStrongFrom, Prompts: map[string]string{}, PromptsAtJob: true,
 		MergeMethod: DefaultMergeMethod, ChecksTimeoutMinutes: DefaultChecksTimeoutMinutes, MergeAttempts: DefaultMergeAttempts,
-		BaseTimeoutMinutes: DefaultBaseTimeoutMinutes,
+		BaseTimeoutMinutes: DefaultBaseTimeoutMinutes, WaitLimitHours: DefaultWaitLimitHours,
 	}
 }
 
@@ -242,7 +242,7 @@ type Default struct{}
 func (Default) Name() string { return "default" }
 
 // Version implements Flow.
-func (Default) Version() int { return 20 }
+func (Default) Version() int { return 21 }
 
 // Roles implements Flow.
 func (Default) Roles() []string {
@@ -368,6 +368,7 @@ type defaultState struct {
 	// a fix sets it.
 	SentBack *sentBack `json:"sent_back,omitempty"`
 	acceptedTouches
+	waiting
 	// Tier is that of the Tier: line of the accepted text; empty for an item
 	// accepted before the event carried it.
 	Tier string `json:"tier,omitempty"`
@@ -419,6 +420,7 @@ type (
 		// These are raw, so no shape of them makes the result unreadable.
 		Evidence json.RawMessage `json:"evidence"`
 		Faults   json.RawMessage `json:"faults"`
+		Wait     json.RawMessage `json:"wait"`
 		Blocked  json.RawMessage `json:"blocked"`
 	}
 )
@@ -428,8 +430,8 @@ type decider struct {
 	// delivers says that the flow is Default. The others that start sessions with
 	// a decider share its rules for a session, not what it asks of one.
 	delivers bool
-	// ignoresBlocked says that the answer blocked is not known, as before v20.
-	ignoresBlocked bool
+	// ignoresWaits says that the wait for a cause is not known, as before v21.
+	ignoresWaits bool
 
 	item   Item
 	ev     Event
@@ -550,6 +552,8 @@ func (d *decider) next() Decision {
 			return d.timer()
 		}
 		return d.mergeEvent()
+	case StepWait:
+		return d.waited()
 	case StepHandover:
 		return d.handedOver()
 	}
@@ -585,7 +589,7 @@ func (d *decider) handover(code, reason string) Decision {
 	if d.delivers && d.st.Job != nil && d.ev.Type != EventJobResult && d.ev.Type != EventJobLeaseLost {
 		d.st.Running = true
 	}
-	d.st.Job, d.st.Repair, d.st.Claim = nil, nil, 0
+	d.st.Job, d.st.Repair, d.st.Claim, d.st.Wait = nil, nil, 0, nil
 	return d.to(StepHandover, nil, Action{Kind: ActionHandover, Code: code, Reason: reason})
 }
 
@@ -679,6 +683,9 @@ func (d *decider) start(step, role, ref, resultSchema, findings string) Decision
 	if !ok {
 		return d.handover(CodeNoPrompt, "the policy has no prompt for the "+role+" session")
 	}
+	if role == RoleFix && !d.st.Solving {
+		job.Prompt += d.waitScope(&job)
+	}
 	return d.session(step, job)
 }
 
@@ -699,37 +706,8 @@ func (d *decider) startReview() Decision {
 	job.Prompt += d.evidenceScope(&job)
 	// No decision depends on the kind of a finding; the fix session is told it.
 	job.Prompt += "\n" + d.part(&job, partKind) + "\n"
-	job.Prompt += d.repeatScope(&job)
+	job.Prompt += d.repeatScope(&job) + d.waitScope(&job)
 	return d.session(StepReview, job)
-}
-
-// reviewScope tells a review what the flow takes care of itself, and
-// what an earlier review approved already.
-func (d *decider) reviewScope(job *Job) string {
-	text := d.part(job, partReviewConflict) + "\n"
-	if d.st.Settled != "" {
-		text += "\n" + d.part(job, partReviewAfterConflict, "{commit}", d.st.Settled) + "\n"
-	}
-	return text
-}
-
-// pullRead follows the answer to the read before a review: a conflict is
-// solved first. A read without an answer does not hold up the review; the
-// read before the merge finds the conflict then.
-func (d *decider) pullRead() Decision {
-	var r PullRead
-	if err := json.Unmarshal(d.ev.Payload, &r); err != nil || d.ev.Source != SourceDispatcher ||
-		d.st.Read == 0 || r.Request != d.st.Read || r.Pull != d.st.Pull {
-		return d.stay()
-	}
-	d.st.Read = 0
-	// Right after a push the read may still find the head before it, and a new
-	// head may have come since: a conflict counts only for the head the review
-	// is meant for. A head the flow does not know yet comes with its event.
-	if r.Conflict && r.Head == d.st.Head {
-		return d.solveConflict()
-	}
-	return d.startReview()
 }
 
 func (d *decider) accepted() Decision {
@@ -828,12 +806,15 @@ func (d *decider) result() Decision {
 	if err := json.Unmarshal(p.Result, &r); err != nil {
 		return d.handover(CodeResultUnusable, "the result of the "+role+" session cannot be read")
 	}
-	solving := d.st.Solving
+	solving, job := d.st.Solving, d.st.Job
 	d.st.Job, d.st.Cancelled, d.st.Solving, d.st.Failure = nil, 0, false, ""
 	switch role {
 	case RoleImplement:
 		return d.implemented(r)
 	case RoleFix:
+		if dec, ok := d.awaitFix(r, job, solving); ok {
+			return dec
+		}
 		return d.fixed(r, p.Summary, solving)
 	case RoleReview:
 		return d.verdict(r)
@@ -852,6 +833,9 @@ func (d *decider) verdict(r sessionResult) Decision {
 	case "changes":
 		d.st.Approved, d.st.Settled, d.st.Unproven = "", "", ""
 		d.keepSentBack(r)
+		if dec, ok := d.awaitFindings(r); ok {
+			return dec
+		}
 		findings := findingLines(r, true)
 		if findings == "" {
 			findings = "- the review asked for changes and named none\n"
@@ -1437,7 +1421,7 @@ func (d *decider) resumed() Decision {
 	again, approved := d.unstartedGivenBack(), d.st.Approved
 	d.st.Unstarted = ""
 	d.st.Job, d.st.Read, d.st.Cancelled, d.st.Conflicts, d.st.Solving = nil, 0, 0, 0, false
-	d.st.Failure, d.st.Unproven = "", ""
+	d.st.Failure, d.st.Unproven, d.st.waiting = "", "", waiting{}
 	d.st.Approved, d.st.Settled, d.st.SentBack, d.st.Protected = "", "", nil, ""
 	d.st.Repair, d.st.Repaired, d.st.RepairSessions, d.st.RepairNote = nil, nil, 0, ""
 	d.st.FixFrom, d.st.FixAsked, d.st.Unchanged, d.st.LeftRed = "", false, false, nil

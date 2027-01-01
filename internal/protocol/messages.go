@@ -382,6 +382,8 @@ type Finding struct {
 	Line int    `json:"line,omitempty"`
 	// Kind is one of FindingKinds, or empty when the review named none of them.
 	Kind FindingKind `json:"kind,omitempty"`
+	// Until is when the cause the finding rests on ends by itself.
+	Until EndTime `json:"until,omitempty"`
 }
 
 // FindingKind says what a finding is about, so findings can be counted.

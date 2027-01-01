@@ -23,6 +23,9 @@ states:
   - id: repair
     name: repair
     position: { x: 520, y: 660 }
+  - id: wait
+    name: wait
+    position: { x: 1020, y: 460 }
   - id: end
     type: final
     position: { x: 975, y: 1360 }
@@ -113,6 +116,26 @@ transitions:
     trigger: a person merged it
   - id: repair-merged
     from: repair
+    to: merged
+    trigger: a person merged it
+  - id: review-wait
+    from: review
+    to: wait
+    trigger: a cause ends at a known time
+  - id: fix-wait
+    from: fix
+    to: wait
+    trigger: only such a cause is left
+  - id: wait-review
+    from: wait
+    to: review
+    trigger: time passed, new head or given back
+  - id: wait-fix
+    from: wait
+    to: fix
+    trigger: time passed, checks were red
+  - id: wait-merged
+    from: wait
     to: merged
     trigger: a person merged it
   - id: merged-end

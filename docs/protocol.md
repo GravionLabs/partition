@@ -590,6 +590,10 @@ The answer is additive, and the protocol version stays 1. A worker of an earlier
 }
 ```
 
+### A cause that ends by itself
+
+A session whose [prompt asks for it](flow.md#a-cause-that-ends-by-itself) names the time, in RFC 3339, at which a cause ends: a review as `until` on each finding that rests on it, a fix session as `"wait": {"until": "<time>", "cause": "<text>"}` in its result of the shape `commits`. Neither is enforced: a result is never refused for it, and another value counts as absent.
+
 ### Files that conflicted
 
 `conflict_files`, in the shapes `commits` and `pull_request`, names the files that conflicted in the merges a session made. The worker fills it from git and drops what the session wrote there: it does each merge commit on the first parents between the commit the session started at and the head of its result (the latest 20) again with `git merge-tree`, which needs Git 2.38 or newer, and takes the files git names. It names at most 50 files, each once, sorted, and none without a conflict, after a rebase or with an older Git. The dispatcher cuts the list to 50 names of at most 1024 bytes before the log keeps it in `job.result`, and drops it from a result of another shape. The field is additive, and the protocol version stays 1: a result of a worker of the version before names no file and is taken. The shape is **not enforced**, since a refused result would be lost.

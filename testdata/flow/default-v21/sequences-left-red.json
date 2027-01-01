@@ -26,7 +26,7 @@
             "approved": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
             "job": {
               "role": "fix",
-              "prompt": "Fix #12 on agent/7-delivery:\n- the checks of aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa ended failure: `test`, `lint`\n",
+              "prompt": "Fix #12 on agent/7-delivery:\n- the checks of aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa ended failure: `test`, `lint`\n\n\nWhen what stands in the way ends by itself at a known time, say so. An example is a package that is younger than the minimum release age of the package manager. A review adds `until`, that time in RFC 3339, to each finding that rests on such a cause and on nothing else. A fix session whose only open point is such a cause adds `\"wait\": {\"until\": \"<time in RFC 3339>\", \"cause\": \"<one sentence>\"}` to its result. Say it only when you know the time: the item then waits for it instead of being handed to a person. A fault of the code has no such time.\n",
               "ref": "agent/7-delivery",
               "base": "main",
               "tier": "standard",
@@ -41,7 +41,7 @@
           "jobs": [
             {
               "role": "fix",
-              "prompt": "Fix #12 on agent/7-delivery:\n- the checks of aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa ended failure: `test`, `lint`\n",
+              "prompt": "Fix #12 on agent/7-delivery:\n- the checks of aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa ended failure: `test`, `lint`\n\n\nWhen what stands in the way ends by itself at a known time, say so. An example is a package that is younger than the minimum release age of the package manager. A review adds `until`, that time in RFC 3339, to each finding that rests on such a cause and on nothing else. A fix session whose only open point is such a cause adds `\"wait\": {\"until\": \"<time in RFC 3339>\", \"cause\": \"<one sentence>\"}` to its result. Say it only when you know the time: the item then waits for it instead of being handed to a person. A fault of the code has no such time.\n",
               "ref": "agent/7-delivery",
               "base": "main",
               "tier": "standard",
@@ -206,7 +206,7 @@
             "approved": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
             "job": {
               "role": "fix",
-              "prompt": "Fix #12 on agent/7-delivery:\n- the checks of aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa ended failure: `test`, `lint`\n",
+              "prompt": "Fix #12 on agent/7-delivery:\n- the checks of aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa ended failure: `test`, `lint`\n\n\nWhen what stands in the way ends by itself at a known time, say so. An example is a package that is younger than the minimum release age of the package manager. A review adds `until`, that time in RFC 3339, to each finding that rests on such a cause and on nothing else. A fix session whose only open point is such a cause adds `\"wait\": {\"until\": \"<time in RFC 3339>\", \"cause\": \"<one sentence>\"}` to its result. Say it only when you know the time: the item then waits for it instead of being handed to a person. A fault of the code has no such time.\n",
               "ref": "agent/7-delivery",
               "base": "main",
               "tier": "standard",
@@ -221,7 +221,7 @@
           "jobs": [
             {
               "role": "fix",
-              "prompt": "Fix #12 on agent/7-delivery:\n- the checks of aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa ended failure: `test`, `lint`\n",
+              "prompt": "Fix #12 on agent/7-delivery:\n- the checks of aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa ended failure: `test`, `lint`\n\n\nWhen what stands in the way ends by itself at a known time, say so. An example is a package that is younger than the minimum release age of the package manager. A review adds `until`, that time in RFC 3339, to each finding that rests on such a cause and on nothing else. A fix session whose only open point is such a cause adds `\"wait\": {\"until\": \"<time in RFC 3339>\", \"cause\": \"<one sentence>\"}` to its result. Say it only when you know the time: the item then waits for it instead of being handed to a person. A fault of the code has no such time.\n",
               "ref": "agent/7-delivery",
               "base": "main",
               "tier": "standard",
@@ -444,7 +444,7 @@
             "approved": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
             "job": {
               "role": "fix",
-              "prompt": "Fix #12 on agent/7-delivery:\n- the checks of aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa ended failure: `test`\n",
+              "prompt": "Fix #12 on agent/7-delivery:\n- the checks of aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa ended failure: `test`\n\n\nWhen what stands in the way ends by itself at a known time, say so. An example is a package that is younger than the minimum release age of the package manager. A review adds `until`, that time in RFC 3339, to each finding that rests on such a cause and on nothing else. A fix session whose only open point is such a cause adds `\"wait\": {\"until\": \"<time in RFC 3339>\", \"cause\": \"<one sentence>\"}` to its result. Say it only when you know the time: the item then waits for it instead of being handed to a person. A fault of the code has no such time.\n",
               "ref": "agent/7-delivery",
               "base": "main",
               "tier": "standard",
@@ -459,7 +459,7 @@
           "jobs": [
             {
               "role": "fix",
-              "prompt": "Fix #12 on agent/7-delivery:\n- the checks of aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa ended failure: `test`\n",
+              "prompt": "Fix #12 on agent/7-delivery:\n- the checks of aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa ended failure: `test`\n\n\nWhen what stands in the way ends by itself at a known time, say so. An example is a package that is younger than the minimum release age of the package manager. A review adds `until`, that time in RFC 3339, to each finding that rests on such a cause and on nothing else. A fix session whose only open point is such a cause adds `\"wait\": {\"until\": \"<time in RFC 3339>\", \"cause\": \"<one sentence>\"}` to its result. Say it only when you know the time: the item then waits for it instead of being handed to a person. A fault of the code has no such time.\n",
               "ref": "agent/7-delivery",
               "base": "main",
               "tier": "standard",
@@ -639,7 +639,7 @@
             "approved": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
             "job": {
               "role": "fix",
-              "prompt": "Fix #12 on agent/7-delivery:\n- the checks of aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa ended failure: `test`\n",
+              "prompt": "Fix #12 on agent/7-delivery:\n- the checks of aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa ended failure: `test`\n\n\nWhen what stands in the way ends by itself at a known time, say so. An example is a package that is younger than the minimum release age of the package manager. A review adds `until`, that time in RFC 3339, to each finding that rests on such a cause and on nothing else. A fix session whose only open point is such a cause adds `\"wait\": {\"until\": \"<time in RFC 3339>\", \"cause\": \"<one sentence>\"}` to its result. Say it only when you know the time: the item then waits for it instead of being handed to a person. A fault of the code has no such time.\n",
               "ref": "agent/7-delivery",
               "base": "main",
               "tier": "standard",
@@ -654,7 +654,7 @@
           "jobs": [
             {
               "role": "fix",
-              "prompt": "Fix #12 on agent/7-delivery:\n- the checks of aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa ended failure: `test`\n",
+              "prompt": "Fix #12 on agent/7-delivery:\n- the checks of aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa ended failure: `test`\n\n\nWhen what stands in the way ends by itself at a known time, say so. An example is a package that is younger than the minimum release age of the package manager. A review adds `until`, that time in RFC 3339, to each finding that rests on such a cause and on nothing else. A fix session whose only open point is such a cause adds `\"wait\": {\"until\": \"<time in RFC 3339>\", \"cause\": \"<one sentence>\"}` to its result. Say it only when you know the time: the item then waits for it instead of being handed to a person. A fault of the code has no such time.\n",
               "ref": "agent/7-delivery",
               "base": "main",
               "tier": "standard",
@@ -913,7 +913,7 @@
             "approved": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
             "job": {
               "role": "fix",
-              "prompt": "Fix #12 on agent/7-delivery:\n- the checks of aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa ended failure: `test`\n",
+              "prompt": "Fix #12 on agent/7-delivery:\n- the checks of aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa ended failure: `test`\n\n\nWhen what stands in the way ends by itself at a known time, say so. An example is a package that is younger than the minimum release age of the package manager. A review adds `until`, that time in RFC 3339, to each finding that rests on such a cause and on nothing else. A fix session whose only open point is such a cause adds `\"wait\": {\"until\": \"<time in RFC 3339>\", \"cause\": \"<one sentence>\"}` to its result. Say it only when you know the time: the item then waits for it instead of being handed to a person. A fault of the code has no such time.\n",
               "ref": "agent/7-delivery",
               "base": "main",
               "tier": "standard",
@@ -928,7 +928,7 @@
           "jobs": [
             {
               "role": "fix",
-              "prompt": "Fix #12 on agent/7-delivery:\n- the checks of aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa ended failure: `test`\n",
+              "prompt": "Fix #12 on agent/7-delivery:\n- the checks of aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa ended failure: `test`\n\n\nWhen what stands in the way ends by itself at a known time, say so. An example is a package that is younger than the minimum release age of the package manager. A review adds `until`, that time in RFC 3339, to each finding that rests on such a cause and on nothing else. A fix session whose only open point is such a cause adds `\"wait\": {\"until\": \"<time in RFC 3339>\", \"cause\": \"<one sentence>\"}` to its result. Say it only when you know the time: the item then waits for it instead of being handed to a person. A fault of the code has no such time.\n",
               "ref": "agent/7-delivery",
               "base": "main",
               "tier": "standard",
@@ -1024,7 +1024,7 @@
             "approved": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
             "job": {
               "role": "review",
-              "prompt": "Review #12 at bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.\n\nA conflict with main is not a finding: it is solved before the merge.\n\n## Evidence\n\nAdd the field `evidence` to your result object: one entry per acceptance criterion of the issue, or per thing it asks for when it has none.\n\n`criterion`, `met` and one of `test` and `path` are required. What the pull request says about itself is no evidence. For a fix or new behavior, take the change back, keep the new tests and see that one fails, unless this task names a commit an earlier review approved.\n\nAnswer `changes` when the new tests pass without the change. An `approve` without this list does not count.\n\n## Kind of a finding\n\nAdd the field `kind` to each finding, the first of these that fits:\n\n- `criterion-missed`: an acceptance criterion is not met.\n- `wrong-behavior`: the code does something wrong.\n- `test-missing`: a change of behavior has no test.\n- `test-weak`: a test passes although what it tests is broken.\n- `docs-outdated`: a document or comment does not say what the code does.\n- `rule-broken`: a rule of the repository is not followed.\n- `design`: one of the two design cases of the skill `code-review`.\n- `security`: a secret, data or access is not protected.\n- `other`: none of the above.\n",
+              "prompt": "Review #12 at bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.\n\nA conflict with main is not a finding: it is solved before the merge.\n\n## Evidence\n\nAdd the field `evidence` to your result object: one entry per acceptance criterion of the issue, or per thing it asks for when it has none.\n\n`criterion`, `met` and one of `test` and `path` are required. What the pull request says about itself is no evidence. For a fix or new behavior, take the change back, keep the new tests and see that one fails, unless this task names a commit an earlier review approved.\n\nAnswer `changes` when the new tests pass without the change. An `approve` without this list does not count.\n\n## Kind of a finding\n\nAdd the field `kind` to each finding, the first of these that fits:\n\n- `criterion-missed`: an acceptance criterion is not met.\n- `wrong-behavior`: the code does something wrong.\n- `test-missing`: a change of behavior has no test.\n- `test-weak`: a test passes although what it tests is broken.\n- `docs-outdated`: a document or comment does not say what the code does.\n- `rule-broken`: a rule of the repository is not followed.\n- `design`: one of the two design cases of the skill `code-review`.\n- `security`: a secret, data or access is not protected.\n- `other`: none of the above.\n\n\nWhen what stands in the way ends by itself at a known time, say so. An example is a package that is younger than the minimum release age of the package manager. A review adds `until`, that time in RFC 3339, to each finding that rests on such a cause and on nothing else. A fix session whose only open point is such a cause adds `\"wait\": {\"until\": \"<time in RFC 3339>\", \"cause\": \"<one sentence>\"}` to its result. Say it only when you know the time: the item then waits for it instead of being handed to a person. A fault of the code has no such time.\n",
               "ref": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
               "base": "main",
               "tier": "strong",
@@ -1038,7 +1038,7 @@
           "jobs": [
             {
               "role": "review",
-              "prompt": "Review #12 at bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.\n\nA conflict with main is not a finding: it is solved before the merge.\n\n## Evidence\n\nAdd the field `evidence` to your result object: one entry per acceptance criterion of the issue, or per thing it asks for when it has none.\n\n`criterion`, `met` and one of `test` and `path` are required. What the pull request says about itself is no evidence. For a fix or new behavior, take the change back, keep the new tests and see that one fails, unless this task names a commit an earlier review approved.\n\nAnswer `changes` when the new tests pass without the change. An `approve` without this list does not count.\n\n## Kind of a finding\n\nAdd the field `kind` to each finding, the first of these that fits:\n\n- `criterion-missed`: an acceptance criterion is not met.\n- `wrong-behavior`: the code does something wrong.\n- `test-missing`: a change of behavior has no test.\n- `test-weak`: a test passes although what it tests is broken.\n- `docs-outdated`: a document or comment does not say what the code does.\n- `rule-broken`: a rule of the repository is not followed.\n- `design`: one of the two design cases of the skill `code-review`.\n- `security`: a secret, data or access is not protected.\n- `other`: none of the above.\n",
+              "prompt": "Review #12 at bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.\n\nA conflict with main is not a finding: it is solved before the merge.\n\n## Evidence\n\nAdd the field `evidence` to your result object: one entry per acceptance criterion of the issue, or per thing it asks for when it has none.\n\n`criterion`, `met` and one of `test` and `path` are required. What the pull request says about itself is no evidence. For a fix or new behavior, take the change back, keep the new tests and see that one fails, unless this task names a commit an earlier review approved.\n\nAnswer `changes` when the new tests pass without the change. An `approve` without this list does not count.\n\n## Kind of a finding\n\nAdd the field `kind` to each finding, the first of these that fits:\n\n- `criterion-missed`: an acceptance criterion is not met.\n- `wrong-behavior`: the code does something wrong.\n- `test-missing`: a change of behavior has no test.\n- `test-weak`: a test passes although what it tests is broken.\n- `docs-outdated`: a document or comment does not say what the code does.\n- `rule-broken`: a rule of the repository is not followed.\n- `design`: one of the two design cases of the skill `code-review`.\n- `security`: a secret, data or access is not protected.\n- `other`: none of the above.\n\n\nWhen what stands in the way ends by itself at a known time, say so. An example is a package that is younger than the minimum release age of the package manager. A review adds `until`, that time in RFC 3339, to each finding that rests on such a cause and on nothing else. A fix session whose only open point is such a cause adds `\"wait\": {\"until\": \"<time in RFC 3339>\", \"cause\": \"<one sentence>\"}` to its result. Say it only when you know the time: the item then waits for it instead of being handed to a person. A fault of the code has no such time.\n",
               "ref": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
               "base": "main",
               "tier": "strong",
@@ -1134,7 +1134,7 @@
             "approved": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
             "job": {
               "role": "fix",
-              "prompt": "Fix #12 on agent/7-delivery:\n- the checks of bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb ended failure: `test`\n",
+              "prompt": "Fix #12 on agent/7-delivery:\n- the checks of bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb ended failure: `test`\n\n\nWhen what stands in the way ends by itself at a known time, say so. An example is a package that is younger than the minimum release age of the package manager. A review adds `until`, that time in RFC 3339, to each finding that rests on such a cause and on nothing else. A fix session whose only open point is such a cause adds `\"wait\": {\"until\": \"<time in RFC 3339>\", \"cause\": \"<one sentence>\"}` to its result. Say it only when you know the time: the item then waits for it instead of being handed to a person. A fault of the code has no such time.\n",
               "ref": "agent/7-delivery",
               "base": "main",
               "tier": "standard",
@@ -1149,7 +1149,7 @@
           "jobs": [
             {
               "role": "fix",
-              "prompt": "Fix #12 on agent/7-delivery:\n- the checks of bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb ended failure: `test`\n",
+              "prompt": "Fix #12 on agent/7-delivery:\n- the checks of bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb ended failure: `test`\n\n\nWhen what stands in the way ends by itself at a known time, say so. An example is a package that is younger than the minimum release age of the package manager. A review adds `until`, that time in RFC 3339, to each finding that rests on such a cause and on nothing else. A fix session whose only open point is such a cause adds `\"wait\": {\"until\": \"<time in RFC 3339>\", \"cause\": \"<one sentence>\"}` to its result. Say it only when you know the time: the item then waits for it instead of being handed to a person. A fault of the code has no such time.\n",
               "ref": "agent/7-delivery",
               "base": "main",
               "tier": "standard",

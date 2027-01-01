@@ -185,8 +185,8 @@ func TestTheComplexityIsOfTheItemsActiveInItsWindows(t *testing.T) {
 	active(-thirtyDays-1, ref(1), "release", 1)
 	active(59-thirtyDays, ref(2), "report", 1)
 	active(60-thirtyDays, ref(3), "draft", 1)
-	active(-60, store.ItemRef{Repo: OwnRepo, Number: 4}, "default", 19)
-	active(0, ref(5), "default", 20)
+	active(-60, store.ItemRef{Repo: OwnRepo, Number: 4}, "default", 20)
+	active(0, ref(5), "default", 21)
 	active(60, ref(6), "release", 1)
 
 	r := w.report(0, 60, "")
@@ -197,8 +197,8 @@ func TestTheComplexityIsOfTheItemsActiveInItsWindows(t *testing.T) {
 		own, all int
 		versions []string
 	}{
-		{"before", r.Complexity.Before, 1, 1, []string{"report v1", "draft v1", "default v19"}},
-		{"period", r.Complexity.Period, 0, 1, []string{"draft v1", "default v19", "default v20"}},
+		{"before", r.Complexity.Before, 1, 1, []string{"report v1", "draft v1", "default v20"}},
+		{"period", r.Complexity.Period, 0, 1, []string{"draft v1", "default v20", "default v21"}},
 	} {
 		if tt.got.OwnItems != tt.own || tt.got.AllItems != tt.all {
 			t.Errorf("%s: own items %d of %d, want %d of %d", tt.name, tt.got.OwnItems, tt.got.AllItems, tt.own, tt.all)

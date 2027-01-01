@@ -19,7 +19,7 @@ import { Follower } from "../data/follower";
 import { Me } from "../data/me";
 import type { ReadItem } from "../data/read";
 import { needsPerson } from "../room/view";
-import { giveBackWithin, mayGiveBack } from "./give-back";
+import { giveBackWithin } from "./give-back";
 
 /** The longest note POST /v1/solve takes (schema/protocol/solve.schema.json). */
 export const longestNote = 1000;
@@ -48,9 +48,9 @@ export const solveRefusals: Record<string, string> = {
     "that yet.",
 };
 
-/** Whether partition can try to solve the handover: for who may give the item back. */
+/** Whether the item is handed over, partition can try to solve it and the person may ask for it. */
 export function maySolve(item: ReadItem, me: Me): boolean {
-  return !!item.can_solve && mayGiveBack({ ...item, can_give_back: true }, me);
+  return !!item.can_solve && needsPerson(item) && me.operates(item.user);
 }
 
 const key = (item: { repo: string; number: number }) =>
