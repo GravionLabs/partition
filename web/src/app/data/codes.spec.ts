@@ -5,6 +5,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { handoverRefusals } from "../intake/handover";
 import { intakeSentences } from "../intake/intake";
+import { answerRefusals } from "../intake/refine-answers";
 import { giveBackRefusals } from "../item/give-back";
 import { dismissRefusals } from "../tasks/dismiss";
 import { refusals as takeOverRefusals } from "../item/hand-over";
@@ -192,6 +193,16 @@ const writes: Record<string, Write> = {
     app: "intake/handover.ts",
     sentences: handoverRefusals,
   },
+  "/v1/refine-answers": {
+    from: [
+      "refineweb.go",
+      "webissue.go:issueHandlerUpTo",
+      "webwrites.go:decodeBodyUpTo",
+      "take.go:userOn",
+    ],
+    app: "intake/refine-answers.ts",
+    sentences: answerRefusals,
+  },
   "/v1/take-over": {
     from: [
       "takeover.go:takeOverHandler",
@@ -340,17 +351,11 @@ const branches: Record<string, (app: string) => string> = {
 };
 
 /**
- * Files that refuse what no page gets: repocheckweb.go, refineweb.go and
- * readsettingfigures.go refuse requests no page makes yet (the page brings their
- * sentences), autoupdate.go refuses the update the dispatcher starts itself,
- * which only its log tells.
+ * Files that refuse what no page gets: repocheckweb.go and readsettingfigures.go refuse requests no
+ * page makes yet (the page brings their sentences), autoupdate.go refuses the update the dispatcher
+ * starts itself, which only its log tells.
  */
-const notRead = [
-  "repocheckweb.go",
-  "refineweb.go",
-  "readsettingfigures.go",
-  "autoupdate.go",
-];
+const notRead = ["repocheckweb.go", "readsettingfigures.go", "autoupdate.go"];
 
 describe("the codes of the dispatcher", () => {
   const waits = constants("internal/protocol", "Wait[A-Z]\\w*");

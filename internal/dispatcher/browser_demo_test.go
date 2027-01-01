@@ -96,7 +96,9 @@ var demoPages = []demoPage{
 	{"taskPages", "/tasks", `document.querySelectorAll('app-tasks-page li[data-task]').length >= 3`, false},
 	// The tasks of a new database are numbered from 1.
 	{"taskPages", "/tasks/acme/shop/1", `document.querySelector('app-tasks-page li.opened') !== null`, false},
-	{"intake", "/intake", `document.querySelectorAll('app-intake-page [data-repo]').length === 2 && document.querySelector('app-intake-page .command') !== null`, false},
+	// With the card of the refine run that waits for two answers.
+	{"intake", "/intake", `document.querySelectorAll('app-intake-page [data-repo]').length === 2 && document.querySelector('app-intake-page .command') !== null
+		&& document.querySelectorAll('app-refine-questions [data-run] [data-question] textarea').length === 2`, false},
 	{"intake", "/intake?repo=acme%2Fshop", `document.querySelector('app-open-issues [data-open]') !== null && document.querySelector('app-intake-page .command .hand-over') !== null`, false},
 	{"items", "/items", `document.querySelectorAll('app-items-page [data-item]').length > 3`, false},
 	{"items", demoPeriod(time.Now()), `document.querySelectorAll('app-period-items [data-item]').length > 3`, false},

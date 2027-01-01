@@ -21,12 +21,13 @@ import { HandToPartition } from './handover-dialog';
 import { HandSeveralToPartition } from './hand-several-dialog';
 import { readyCommand, reasonWords, repoIntake } from './intake';
 import { OpenIssues } from './open-issues';
+import { RefineQuestions } from './refine-questions';
 
 /** How often the list is read again; the stream has no event of it. */
 export const intakeEvery = 30_000;
 
 /**
- * What waits before it can be an item: per repository the open proposals and the issues that are
+ * The open questions of refine runs, and what waits before it can be an item: per repository the open proposals and the issues that are
  * not accepted, and the other open issues of a chosen repository. A person with the right hands one
  * over, or several of the other open issues together; where a ready mark is missing the page also
  * names the command.
@@ -43,6 +44,7 @@ export const intakeEvery = 30_000;
     HxEmptyState,
     HxPageHeader,
     OpenIssues,
+    RefineQuestions,
     RepoFilter,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -117,6 +119,7 @@ export const intakeEvery = 30_000;
           The intake cannot be read{{ intake() ? ', so what is shown may be old' : '' }}.
         </p>
       }
+      <app-refine-questions [repo]="filter.repo()" />
       @if (intake()) {
         @for (r of shown(); track r.repo) {
           <hx-card [title]="r.repo" [headingLevel]="2" [attr.data-repo]="r.repo">
