@@ -101,6 +101,8 @@ The web listener cannot tell the app from another program that holds an access t
 - **A full view of GitHub in the web app**, to edit, comment and create issues: rejected; GitHub and poimen do that.
 - **Only the accept label, without a mark**: rejected; the author of an issue in a public repository could change the text after the label was set.
 
+**Note of 2027-01-01, proposed** (#1394, [ADR 0025](0025-a-clear-refinement-is-written-without-a-person.md#amendment-of-2027-01-01-a-label-accepts-an-issue)): a person may also accept an issue with the label `partition:accepted`, which is not the accept label. It only asks for the mark: the dispatcher writes the mark and the accept label, and accepts nothing when the title or the text changed after the label was set.
+
 ## Note of 2026-12-27
 
 **Status: Accepted**, by the owner on 2026-12-30. [ADR 0022](0022-a-release-is-brought-to-an-environment-by-a-workflow.md) adds `partition deploy approve` to the commands a person has. The web app shows the environments and names the command; approving there is not yet built, as for `release approve`.

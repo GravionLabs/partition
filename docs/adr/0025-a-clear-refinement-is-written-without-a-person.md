@@ -192,3 +192,72 @@ Each has a short dated note, marked as proposed, that links here. Their text sta
 - **Write and accept a clear version in one go**: rejected by the owner. A text that a stranger's issue steered would be worked on without a person.
 - **Write directly only where a person with write access wrote the issue**: a smaller risk, but comments of others reach the session too, and two kinds of clear issue would be hard to tell apart. The setting per repository covers the case.
 - **Write `fine` and changed versions, never a split**: the owner has never refused a split. The second setting keeps this choice for a repository.
+
+## Amendment of 2027-01-01: a label accepts an issue
+
+**Status: Proposed** (issue #1394). It holds once the owner accepts it. It adds one way to those listed under [What is not written: the acceptance](#what-is-not-written-the-acceptance); the others stay as they are.
+
+A person accepts an issue by setting the label `partition:accepted` on it. The dispatcher then writes the [ready mark](../github-app.md#the-ready-mark) and the accept label with the GitHub App, with a release record that names the person.
+
+The reason: a ready mark by hand and a release line have to be typed exactly, and a label is one click, also on a phone. On 2027-01-01 the owner released a version with a line 40 seconds before the correction that was meant to go with it (GravionLabs/poimen#2821).
+
+### Which text is accepted
+
+The title and the text the issue had when the label was set. GitHub names the time of the label, of the last edit of the text and of each change of the title.
+
+- When the title or the text changed after the label was set, nothing is accepted. This holds also for a change the dispatcher made, such as writing a clear version, and for a change that was taken back.
+- GitHub gives these times in whole seconds. When a change and the label have the same second, the order cannot be told, and nothing is accepted.
+- The text an issue was opened with is no change: a label set while opening it accepts that text.
+- The dispatcher checks this right before it records the release. The record and the ready mark hold the hash of the text, so a later change of the text ends the mark, as for every issue.
+- When the label was taken off and set again, the last time it was set counts. When a person took it off before it was handled, nothing is accepted.
+
+### Who may accept this way
+
+A person with the permission `write` or `admin` on the repository, as [ADR 0013](0013-issues-are-refined-together.md#who-may-answer-and-release) has it for a release line. GitHub is asked when the label is handled, for the person who set it.
+
+- An app or a bot never accepts, also when GitHub lets it set labels. This includes partition's own app.
+- GitHub lets people with less than `write` set labels, for example with the role `triage`. Their label accepts nothing.
+- When GitHub does not answer, nothing is decided: the label stays and is handled later.
+
+### What the dispatcher does with it
+
+The label is a request and no state. The dispatcher takes it off once it is handled, whether it accepted the issue or not. What says that an issue is accepted is still the ready mark together with the accept label.
+
+- **Accepted:** the dispatcher records the release, with the person and the label as the reason, then writes the mark, then the accept label, and takes the request off last. An interrupted step is finished later, and nothing is written twice. The app's mark counts because of that record, whatever `self_release` says, as after a [handover in the web app](0014-what-a-person-may-do-in-the-web-app.md#who-writes-the-ready-mark).
+- **Not accepted:** nothing else is written than one comment that says why: the text changed, the order cannot be told, the person may not accept, or the issue is closed or a pull request.
+- **Accepted already, with the same text:** only the request is taken off.
+
+It removes no label that holds an issue back and no blocker; such an issue is accepted and waits. It accepts one issue: each part of a split needs a label of its own.
+
+### On a collecting issue
+
+There the label means the same as the line `/release all`, for the versions that were shown when it was set. The same people may set it, and it is taken off in the same way.
+
+- The collecting issue itself is not accepted. It still gets neither a ready mark nor the accept label.
+- A version shown later is not released by it, and neither is one whose order to the label cannot be told. This takes the place of the rule about title and text above, since the dispatcher itself writes the collecting issue.
+- Everything else is as for the line: a version with an open question is not released, and an issue that changed after its version was made is left out. The dispatcher says in a comment what it left out and why.
+- The record names the label and the person who set it, where it names the comment and its author after a line.
+
+The label cannot choose some of the issues. For that the line with numbers stays.
+
+### Settings per repository
+
+- **The name** of the label is set per repository. `partition:accepted` is the default. It cannot be the name of another label partition acts on, such as the accept label, which would make the request and the state the same.
+- **The way can be switched off** per repository. Then partition treats the label as any other: it accepts nothing, takes nothing off and writes no comment.
+- **It is on by default.** It needs the same right as a ready mark by hand, so nobody can accept an issue by it who could not before.
+
+Both are in the store, beside the other settings of a repository ([ADR 0010](0010-which-settings-live-in-the-file-and-which-in-the-store.md)). A label that was set before the way was switched on, or before its name was chosen, accepts nothing, since it was not meant as a request then. It is taken off with a comment.
+
+### The risk
+
+- **A session can set the label.** Where a session runs with the login of a person who has write access, code cannot tell a label the session set from one the person set, as it cannot tell their ready marks and release lines today ([ADR 0013](0013-issues-are-refined-together.md#consequences)). A label is easier to set than a mark with the right hash, but it gives no right that the login does not have. Once workers have logins of their own, their labels never accept.
+- **It is not for agents.** [Not for agents](0014-what-a-person-may-do-in-the-web-app.md#not-for-agents) of ADR 0014 holds: no tool of `partition mcp` sets this label, and the skill `partition` tells an agent not to set it. This keeps an agent from being offered the way; it does not fence one that uses the login of the person.
+- **The person may have seen an older text.** The label does not carry the hash of what was on the screen, as the web app does. An edit shortly before the label is accepted with it, even when the page of the person did not show it yet. Who wants certainty accepts in the web app.
+- **One click on a collecting issue** releases every version shown there, read or not, as `/release all` does.
+
+### What was rejected before
+
+| ADR | What it rejected, and why | Answer |
+| :-- | :-- | :-- |
+| 0013, [What counts as an answer and as a release](0013-issues-are-refined-together.md#what-counts-as-an-answer-and-as-a-release) | "A label or a reaction per issue": "a label says nothing about which version was meant" | The label does not say it, but the time it was set does: it means what stood then, and nothing is accepted when that cannot be told. A reaction stays rejected. |
+| 0014, [Alternatives](0014-what-a-person-may-do-in-the-web-app.md#alternatives) | "Only the accept label, without a mark": the author could change the text after the label was set | The mark stays: the label only asks for it, a change after the label ends the request, and a change after the mark ends the mark. |
