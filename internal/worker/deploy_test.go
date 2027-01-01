@@ -2,6 +2,7 @@ package worker
 
 import (
 	"context"
+	"net/http"
 	"os"
 	"path/filepath"
 	"slices"
@@ -133,5 +134,21 @@ func TestAWorkerRunsADeploymentWithoutASession(t *testing.T) {
 	})
 	if written, err := os.ReadFile(out); err != nil || string(written) != "v2" {
 		t.Errorf("%q %v", written, err)
+	}
+}
+
+func TestAWorkerThatDeploysEndsWhenItsTokenIsRefused(t *testing.T) {
+	f := newFixture(t)
+	f.dispatcher.revoked = true
+	f.worker.config.Deploy = map[string]Deploy{"acme/shop": {Command: []string{"true"}, TimeLimit: Duration(time.Minute)}}
+	done := make(chan error, 1)
+	go func() { done <- f.worker.Run(t.Context(), nil) }()
+	select {
+	case err := <-done:
+		if !hasStatus(err, http.StatusUnauthorized) {
+			t.Errorf("%v", err)
+		}
+	case <-time.After(30 * time.Second):
+		t.Fatal("the worker did not end")
 	}
 }

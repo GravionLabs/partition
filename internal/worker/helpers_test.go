@@ -60,6 +60,8 @@ type fakeDispatcher struct {
 	// afterLoss counts the requests that came after a lease_lost answer.
 	lost      bool
 	afterLoss int
+	// revoked refuses the token on every path but the registration.
+	revoked bool
 	// deployment is handed out once; deployed are the results.
 	deployment     *protocol.Deployment
 	deployRequests int
@@ -86,7 +88,7 @@ func (d *fakeDispatcher) serve(w http.ResponseWriter, r *http.Request) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	d.bodies = append(d.bodies, string(body))
-	if r.Header.Get("Authorization") != "Bearer "+testToken {
+	if r.Header.Get("Authorization") != "Bearer "+testToken || d.revoked && r.URL.Path != protocol.PathRegister {
 		w.WriteHeader(http.StatusUnauthorized)
 		return
 	}

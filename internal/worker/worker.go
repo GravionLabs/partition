@@ -304,7 +304,11 @@ func (w *Worker) Run(ctx context.Context, now <-chan struct{}) error {
 	// must not leave its git behind.
 	swept := make(chan struct{})
 	start := w.config.places()
-	w.startBeside(ctx, sessions, &running, start, swept)
+	// Deployments are asked for until the loop below is left, also on a refused
+	// token.
+	asking, stopAsking := context.WithCancel(ctx)
+	defer stopAsking()
+	w.startBeside(asking, sessions, &running, start, swept)
 	// The announcer and the count say what this process knows. They rest while
 	// another one registers in its place.
 	var stopAnnouncing, stopCounting func()
@@ -548,44 +552,8 @@ func (w *Worker) Run(ctx context.Context, now <-chan struct{}) error {
 		}
 	}
 
-	if other != nil {
-		// At once, so both stop in the same grace time.
-		other.send(note{Kind: noteStop})
-	}
-	done := make(chan struct{})
-	go func() {
-		running.Wait()
-		close(done)
-	}()
-	grace := time.Duration(0)
-	for _, s := range live {
-		grace = max(grace, s.grace)
-		timer := time.AfterFunc(s.grace, func() { s.stop(errShutdown) })
-		defer timer.Stop()
-	}
-	if len(live) == 0 {
-		grace = w.inForce().grace
-	} else {
-		w.log.Info("waiting for the running sessions", "grace", grace)
-	}
-	if other != nil {
-		hurried := make(chan struct{})
-		defer close(hurried)
-		go func(p *Peer) {
-			select {
-			case <-now:
-				p.send(note{Kind: noteNow})
-			case <-hurried:
-			}
-		}(other)
-	}
-	select {
-	case <-done:
-	case <-now:
-	case <-time.After(grace):
-	}
-	stopSessions(errShutdown)
-	<-done
+	stopAsking()
+	w.windDown(other, live, &running, stopSessions, now)
 	return failure
 }
 
