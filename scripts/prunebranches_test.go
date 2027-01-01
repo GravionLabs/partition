@@ -24,7 +24,7 @@ func newPruneRepo(t *testing.T) pruneRepo {
 			t.Fatal(err)
 		}
 	}
-	gh := "#!/bin/sh\ncase \"$*\" in\n*'--state open'*) cat \"$(dirname \"$0\")/open\" ;;\n*'--state merged'*) cat \"$(dirname \"$0\")/merged\" ;;\n*) exit 1 ;;\nesac\n"
+	gh := "#!/bin/sh\ncase \"$*\" in\n*'--state open'*) cat \"$(dirname \"$0\")/open\" ;;\n*'--state merged'*) if [ -f \"$(dirname \"$0\")/meanwhile\" ]; then sh \"$(dirname \"$0\")/meanwhile\" || exit 1; fi; cat \"$(dirname \"$0\")/merged\" ;;\n*) exit 1 ;;\nesac\n"
 	if err := os.WriteFile(filepath.Join(r.tools, "gh"), []byte(gh), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -129,6 +129,34 @@ func TestPruneBranchesDeletesOnlyWhatIsMerged(t *testing.T) {
 			}
 			if got := r.branches(true); !slices.Equal(got, c.remote) {
 				t.Errorf("remote: %v, want %v", got, c.remote)
+			}
+		})
+	}
+}
+
+// The script reads the branches before the merged pull requests, so what "meanwhile" does comes in between.
+func TestPruneBranchesWhenABranchChangesMeanwhile(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		name, meanwhile, says string
+		fails, stays          bool
+	}{
+		{"deleted", "git -C ../origin.git update-ref -d refs/heads/merged", "already gone merged ", false, false},
+		{"moved", "git -C ../origin.git update-ref refs/heads/merged refs/heads/main~1", "stale info", true, true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			r := filled(t)
+			r.answer("meanwhile", c.meanwhile)
+			out, err := r.prune("--remote")
+			if (err != nil) != c.fails {
+				t.Errorf("error %v, want one: %v\n%s", err, c.fails, out)
+			}
+			if !strings.Contains(out, c.says) {
+				t.Errorf("output without %q: %s", c.says, out)
+			}
+			if got := slices.Contains(r.branches(true), "merged"); got != c.stays {
+				t.Errorf("the branch stays: %v, want %v", got, c.stays)
 			}
 		})
 	}
