@@ -281,7 +281,7 @@ At its start the worker logs the names it holds back (`variables held back from 
 
 ## Settings of the dispatcher
 
-Slots, shares and lending, lean sessions, the time limit, the grace and the model and effort of each tier are [settings in the store](configuration.md#settings-of-the-workers), for all workers and for one. You change them in the [web app](web-app-settings.md#all-workers-and-the-settings-of-a-worker) or with `partition settings`. The dispatcher sends them with its answers to `register`, `pull` and `heartbeat`, and the worker applies them while it runs, without a restart.
+Slots, shares and lending, lean sessions, the time limit, the grace and the model and effort of each tier are [settings in the store](configuration.md#settings-of-the-workers), for all workers and for one. You change them in the [web app](web-app-settings.md#the-defaults-and-the-settings-of-a-worker) or with `partition settings`. The dispatcher sends them with its answers to `register`, `pull` and `heartbeat`, and the worker applies them while it runs, without a restart.
 
 Without a value in the store the worker has the built-in ones:
 

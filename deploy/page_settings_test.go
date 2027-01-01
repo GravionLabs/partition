@@ -2,7 +2,7 @@ package deploy
 
 const settingsLimitsData = `document.querySelector('app-settings-page app-limits-page form [data-key]') !== null`
 
-const settingsWorkersData = `document.querySelector('app-settings-page app-worker-table .ag-row') !== null`
+const settingsWorkersData = `document.querySelector('app-settings-page app-worker-defaults form') !== null`
 
 func init() {
 	addPage(demoPage{
