@@ -54,7 +54,14 @@ while IFS=$'\t' read -r commit name; do
 		if git push --quiet "--force-with-lease=refs/heads/$name:$commit" origin ":refs/heads/$name" </dev/null; then
 			echo "deleted $name $commit"
 		else
-			failed=1
+			# Someone else may have deleted it since it was read. Only ls-remote's 2 says that it is gone.
+			found=0
+			git ls-remote --exit-code --quiet origin "refs/heads/$name" >/dev/null </dev/null || found=$?
+			if [[ $found -eq 2 ]]; then
+				echo "already gone $name $commit"
+			else
+				failed=1
+			fi
 		fi
 	elif git branch --quiet -D -- "$name"; then
 		echo "deleted $name $commit"

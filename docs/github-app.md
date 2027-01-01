@@ -533,7 +533,7 @@ Else it deletes the ref (`DELETE /repos/{repo}/git/refs/heads/{branch}`) with th
 
 ### Branches of other pull requests
 
-The dispatcher deletes only the branches of its items. In partition's own repository the job `prune-branches` of [`release-branch.yml`](../.github/workflows/release-branch.yml) deletes the others on every push to `release/next`, with [`scripts/prune-branches.sh --remote`](../scripts/prune-branches.sh) and the `GITHUB_TOKEN` of the run. It deletes a branch when a pull request from it is merged and the branch is still at the merged commit. It keeps `main`, `release/next`, the head and the base of an open pull request, and every branch without a merged pull request.
+The dispatcher deletes only the branches of its items. In partition's own repository the job `prune-branches` of [`release-branch.yml`](../.github/workflows/release-branch.yml) deletes the others on every push to `release/next`, with [`scripts/prune-branches.sh --remote`](../scripts/prune-branches.sh) and the `GITHUB_TOKEN` of the run. It deletes a branch when a pull request from it is merged and the branch is still at the merged commit. It keeps `main`, `release/next`, the head and the base of an open pull request, and every branch without a merged pull request. A branch that someone else deleted while the script ran is no failure.
 
 git never deletes a local branch by itself. `scripts/prune-branches.sh` does it in a clone by the same rule, and keeps a branch that a worktree has checked out. `--dry-run` only prints what would go. Each line of the output names the commit, so `git branch <name> <commit>` brings a branch back.
 
