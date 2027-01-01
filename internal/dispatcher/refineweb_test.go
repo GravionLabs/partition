@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -40,7 +41,7 @@ func webRun(t *testing.T) *webRunEnv {
 		t.Fatal(err)
 	}
 	e := &shownEnv{refineEnv: &refineEnv{file: file, source: source}, to: to}
-	e.reactEnv = newReactOn(t, web.env, ReactorOptions{TaskPolicy: configured, Refinements: to})
+	e.reactEnv = newReactOn(t, web.env, ReactorOptions{TaskPolicy: configured, Refinements: to, Marks: to})
 	if err := e.store.CreateUser(e.ctx, "guest"); err != nil {
 		t.Fatal(err)
 	}
@@ -116,24 +117,41 @@ func TestTheQuestionsOfOpenRunsAreListedWithTheProposals(t *testing.T) {
 		q.Recommendation != 2 || q.Reason != "it is shorter" || q.Unclear != "" || q.Pending {
 		t.Errorf("%+v", q)
 	}
-	if i := got.Issues[0]; i.Issue != 1 || i.Title == "" || i.Body != refinedBody {
+	if i := got.Issues[0]; i.Issue != 1 || i.Title != "t" || i.Body != refinedBody || i.Parts != nil {
 		t.Errorf("%+v", i)
 	}
 	e.give(`{"question":2,"option":1}`)
-	e.answer(1, "1 yes")
+	e.answer(1, "1 yes, and split #2")
 	got = e.one()
 	if !got.CommentPending || got.Questions[0].Pending || !got.Questions[1].Pending {
 		t.Errorf("%+v", got)
 	}
 	e.wait()
+	// Issue 2 gets a new version while its question stays open.
+	split := text(2, refinedBody+"\nTwo files.")
+	split.Title = "Read two files"
+	split.Parts = []protocol.RefinementPart{
+		{Title: "Read the first", Body: refinedBody, Blockers: []string{}},
+		{Title: "Read the second", Body: refinedBody, Blockers: []string{"part 1"}},
+	}
 	e.work(protocol.RefinementAnswers{
 		Questions: []protocol.AnsweredQuestion{said(1, "answered", "Port 80."), said(2, "open", "Which file.")},
-		Issues:    []protocol.AnsweredIssue{text(1, refinedBody+"\nPort 80.")},
+		Issues:    []protocol.AnsweredIssue{text(1, refinedBody+"\nPort 80."), split},
 	})
 	got = e.one()
 	if got.CommentPending || len(got.Questions) != 1 || got.Questions[0].Unclear != "Which file." ||
-		got.Questions[0].Pending || len(got.Issues) != 1 || got.Issues[0].Issue != 2 {
-		t.Errorf("%+v", got)
+		got.Questions[0].Pending || len(got.Issues) != 1 {
+		t.Fatalf("%+v", got)
+	}
+	// The dispatcher ends the body of a new version, which part 1 is the start
+	// of, with a newline.
+	want := protocol.ReadRefineIssue{Issue: 2, Title: "Read two files", Body: refinedBody + "\nTwo files.\n",
+		Parts: []protocol.RefinementPart{
+			{Title: "Read the first", Body: refinedBody + "\n", Blockers: []string{}},
+			{Title: "Read the second", Body: refinedBody, Blockers: []string{"part 1"}},
+		}}
+	if !reflect.DeepEqual(got.Issues[0], want) {
+		t.Errorf("%+v", got.Issues[0])
 	}
 }
 
