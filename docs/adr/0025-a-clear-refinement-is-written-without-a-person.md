@@ -1,6 +1,6 @@
 # ADR 0025: A clear refinement is written to its issue without a person, and a person accepts it afterwards
 
-- Status: Proposed
+- Status: Accepted (by the owner on 2027-01-01)
 - Date: 2027-01-01
 - Issues: #1387, #1386
 - Builds on: [ADR 0006](0006-sessions-that-deliver-no-issue.md), [ADR 0009](0009-what-partition-may-change-about-itself.md), [ADR 0010](0010-which-settings-live-in-the-file-and-which-in-the-store.md), [ADR 0013](0013-issues-are-refined-together.md), [ADR 0014](0014-what-a-person-may-do-in-the-web-app.md)
@@ -162,7 +162,7 @@ What stays open:
 
 ## What changes in other ADRs
 
-Each has a short dated note, marked as proposed, that links here. Their text stays.
+Each has a short dated note, marked as accepted, that links here. Their text stays.
 
 | ADR | What it says | With this ADR |
 | :-- | :-- | :-- |
