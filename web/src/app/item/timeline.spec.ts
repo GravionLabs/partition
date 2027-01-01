@@ -427,7 +427,7 @@ const elsewhere = [
   ...['plan.closed', 'refine.requested', 'refine.skipped', 'refine.ended', 'refine.ready'],
   ...['refine.discarded', 'refine.closed', 'refine.version', 'refine.listed', 'refine.shown'],
   ...['refine.answered', 'refine.release_asked', 'refine.released', 'refine.release_answered'],
-  ...['refine.split_planned', 'refine.part_created'],
+  ...['refine.split_planned', 'refine.part_created', 'refine.write_planned', 'refine.written'],
   ...['rhythm.noted', 'check.flaky_reported'],
   ...['pattern.noticed', 'pattern.commented', 'issue.waiting'],
   ...['milestones.judged', 'milestone.closed'],
