@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component } from '@angular/core';
 import { CompareLink } from './compare-link';
 
-/** All workers for a person who is not shown the defaults: the figures are still to compare. */
+/** The page of the defaults for a person who is not shown the defaults: the figures are still to compare. */
 @Component({
   selector: 'app-no-defaults',
   imports: [CompareLink],

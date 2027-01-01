@@ -271,7 +271,7 @@ describe('SettingsPage', () => {
     expect(breadcrumb()).toEqual(['Settings', 'alice / mac']);
 
     for (const [path, name] of [
-      ['all-workers', 'All workers'],
+      ['all-workers', 'Defaults'],
       ['workers', 'Add a worker'],
       ['prompts', 'Prompts'],
       ['repositories', 'Repositories'],
@@ -316,7 +316,7 @@ describe('SettingsPage', () => {
       'Flows',
       'Tasks and backup',
       'Workers',
-      'All workers',
+      'Defaults',
       'Add a worker',
       'alice / mac',
       'bob / server',
@@ -3250,57 +3250,33 @@ describe('the settings of the workers', () => {
 
   afterEach(tearDown);
 
-  it('has a table of the workers and the defaults on All workers', async () => {
+  it('has the page of the defaults at the address of All workers, without a grid', async () => {
     await start('all-workers');
 
-    expect(crumb()).toBe('Workers › All workers');
-    const cells = [...main().querySelectorAll('app-worker-table .ag-row')].map((row) =>
-      ['name', 'order', 'slots', 'state', 'heartbeat'].map((field) =>
-        text(row.querySelector(`[col-id="${field}"]`)!),
-      ),
-    );
-    expect(cells.map((c) => c.slice(0, 4))).toEqual([
-      ['alice / mac', '1.2.3', '2 slots', 'Live idle'],
-      ['bob / server', 'unknown', '2 slots', 'Silent'],
-    ]);
-    const tags = [...main().querySelectorAll('app-worker-table .ag-row hx-tag')];
-    expect(tags.map((t) => t.querySelector('.hx-tag-icon')!.className)).toEqual([
-      expect.stringContaining('pi-circle-fill'),
-      expect.stringContaining('pi-exclamation-triangle'),
-    ]);
-    expect(cells[0][4]).toContain('30 s ago');
-    expect(cells[1][4]).toBe('never');
+    expect(crumb()).toBe('Workers › Defaults');
+    expect(TestBed.inject(Location).path()).toBe('/settings/all-workers');
+    expect(main().querySelector('app-grid, .ag-row')).toBeNull();
     expect(input('time_limit', form(all)).value).toBe('1h');
     expect(text(row('Time limit'))).toContain('Default for all workers.');
     expect(text(row('Grace time'))).toContain('In force: 10m, built in');
     expect(row('Shares')).toBeDefined();
+    expect(form('Models of all workers')).toBeDefined();
+    expect(main().querySelector('app-worker-file-keys')).not.toBeNull();
   });
 
-  it('sorts the workers by their numbers, with what is unknown last both ways', async () => {
-    dispatcher.snapshot = state(10, {
-      workers: [
-        { ...worker('alice', 'mac'), version: '1.10.0' },
-        { ...worker('bob', 'server'), version: '' },
-        { ...worker('carol', 'pi'), version: '1.9.0', last_seen: undefined },
-      ],
-    });
-    await render('all-workers');
-    const names = () =>
-      [...main().querySelectorAll('app-worker-table .ag-row [col-id="name"]')].map((e) => text(e));
-    const sort = async (field: string) => {
-      main().querySelector<HTMLButtonElement>(`app-worker-table [data-sort="${field}"]`)!.click();
-      await settle();
-    };
+  it('names the workers that have a value of their own beside a default', async () => {
+    dispatcher.settings = [
+      setting('worker_defaults', { time_limit: '1h' }),
+      setting('worker', { slots: 3, tiers: { claude: { strong: { effort: 'high' } } } }),
+    ];
+    await start('all-workers', { harnesses: [{ harness: 'claude', efforts: ['high'] }] });
+    const own = 'With a value of their own: alice / mac';
 
-    await sort('order');
-    expect(names()).toEqual(['carol / pi', 'alice / mac', 'bob / server']);
-    await sort('order');
-    expect(names()).toEqual(['alice / mac', 'carol / pi', 'bob / server']);
-    await sort('heartbeat');
-    expect(names().at(-1)).toBe('carol / pi');
-    await sort('heartbeat');
-    expect(names().at(-1)).toBe('carol / pi');
-    expect(main().querySelectorAll('app-worker-table [data-sort]')).toHaveLength(5);
+    expect(text(row('Maximum of the slots'))).toContain(own);
+    expect(text(row('Time limit'))).not.toContain('of their own:');
+    const tier = (id: string) => text(document.getElementById(id)!.closest('hx-field')!);
+    expect(tier('effort-claude-strong')).toContain(own);
+    expect(tier('model-claude-strong')).not.toContain('of their own:');
   });
 
   it('shows each setting of a worker with where it comes from', async () => {
