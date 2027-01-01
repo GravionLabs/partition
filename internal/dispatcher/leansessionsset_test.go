@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"testing"
+	"time"
 
 	"github.com/GravionLabs/partition/internal/protocol"
 )
@@ -39,20 +40,24 @@ func TestTheSettingsSayWhoSetLeanSessions(t *testing.T) {
 	own := e.changed(owner, changeBody("worker", "owner", 0, `{"slots":1,"lean_sessions":false}`))
 	first := e.listedSettings(admin)
 	// A later change of another key, by another person.
+	e.clock.Advance(time.Minute)
 	e.changed(other, changeBody("worker_defaults", "", defaults.Revision, `{"lean_sessions":true,"slots":3}`))
 	own = e.changed(other, changeBody("worker", "owner", own.Revision, `{"slots":2,"lean_sessions":false}`))
 
 	got := e.listedSettings(admin)
 	for _, name := range []string{"worker_defaults ", "worker owner"} {
 		set, before := got[name].LeanSessionsSet, first[name].LeanSessionsSet
-		if set == nil || before == nil || set.By != "owner" || !set.At.Equal(before.At) || got[name].By != "guest" {
+		if set == nil || before == nil || set.By != "owner" || !set.At.Equal(before.At) ||
+			!got[name].At.After(set.At) || got[name].By != "guest" {
 			t.Errorf("%s: %+v, before %+v, last by %s", name, set, before, got[name].By)
 		}
 	}
 
 	// A new value is set by who changed it, and a removed key says nothing.
+	e.clock.Advance(time.Minute)
+	changedAt := e.clock.Now()
 	own = e.changed(other, changeBody("worker", "owner", own.Revision, `{"slots":2,"lean_sessions":true}`))
-	if set := e.listedSettings(owner)["worker owner"].LeanSessionsSet; set == nil || set.By != "guest" {
+	if set := e.listedSettings(owner)["worker owner"].LeanSessionsSet; set == nil || set.By != "guest" || !set.At.Equal(changedAt) {
 		t.Errorf("a new value: %+v", set)
 	}
 	e.changed(owner, changeBody("worker", "owner", own.Revision, `{"slots":2}`))

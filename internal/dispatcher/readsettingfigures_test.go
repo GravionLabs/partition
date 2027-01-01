@@ -5,11 +5,14 @@ import (
 	"net/http"
 	"net/url"
 	"reflect"
+	"slices"
 	"testing"
 	"time"
 
+	"github.com/GravionLabs/partition/internal/flow"
 	"github.com/GravionLabs/partition/internal/protocol"
 	"github.com/GravionLabs/partition/internal/report"
+	"github.com/GravionLabs/partition/internal/store"
 )
 
 func figuresPath(setting string, since, until time.Time, repo string) string {
@@ -30,6 +33,14 @@ func TestTheFiguresBySettingAreOfWhatThePersonSees(t *testing.T) {
 	for _, user := range []string{"owner", "guest"} {
 		w.must(w.store.LinkAccount(w.ctx, user, "a-"+user))
 	}
+	// The sessions of the scenario report no start tokens.
+	cost, startTokens := 3.0, int64(1200)
+	job := w.claim("owner", ownHandedOver, flow.RoleImplement)
+	w.must(w.store.Complete(w.ctx, w.workers["owner"], job.LeaseRef, store.Completion{
+		Outcome: protocol.OutcomeSucceeded, Summary: "s",
+		Usage:  &protocol.Usage{CostUSD: &cost, StartTokens: &startTokens},
+		Result: []byte(`{"number":12,"head_commit":"abc"}`),
+	}))
 
 	read := func(token, path string) (protocol.ReadSettingFigures, string) {
 		t.Helper()
@@ -54,9 +65,32 @@ func TestTheFiguresBySettingAreOfWhatThePersonSees(t *testing.T) {
 	}
 	command.GroupBy(protocol.SettingLeanSessions)
 	all, body := read(e.access("owner", "boss"), path)
-	want := readSettingFigures(command.Groups, protocol.ReadSettingFigures{})
-	if len(want.Items) == 0 || !reflect.DeepEqual(all.Items, want.Items) || !reflect.DeepEqual(all.Sessions, want.Sessions) {
-		t.Errorf("admin: %s, want the groups of the command %+v", body, want)
+	// The report of the command names its fields as the answer does, so the
+	// groups are compared without the mapping of the handler.
+	groups := func(data []byte) (out struct{ Items, Sessions []map[string]any }) {
+		t.Helper()
+		if err := json.Unmarshal(data, &out); err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+	encoded, err := json.Marshal(command.Groups)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want, got := groups(encoded), groups([]byte(body))
+	if len(want.Items) == 0 || !reflect.DeepEqual(got, want) {
+		t.Errorf("admin: %s, want the groups of the command %s", body, encoded)
+	}
+	if !slices.ContainsFunc(all.Sessions, func(s protocol.ReadSettingSessions) bool {
+		return s.StartTokens != nil && *s.StartTokens == float64(startTokens)
+	}) {
+		t.Errorf("admin, no session with start tokens: %s", body)
+	}
+	for _, i := range all.Items {
+		if !i.SaysLittle {
+			t.Errorf("admin, a group of fewer than 10 merged items: %s", body)
+		}
 	}
 
 	items := func(f protocol.ReadSettingFigures) (n, sessions int) {
