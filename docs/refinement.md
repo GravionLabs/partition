@@ -291,7 +291,7 @@ A repository can name its [accept label](configuration.md#repositories-and-label
 
 - It starts no refine run and no review unless you start it or switched on its time, label or rhythm.
 - It accepts no refined issue and no part of a split: what it writes without you gets no ready mark and no accept label, and nothing starts from it.
-- It writes no version with an open question, none that your answers made, and, with `--refine-write=false`, none at all before a release line of a person with write access. With `--refine-split=false` that holds for a split.
+- It writes no version with an open question and, with `--refine-write=false`, none at all before a release line of a person with write access. With `--refine-split=false` that holds for a split.
 - It writes over no title or text that changed since the session read it, and removes no blocker.
 - It marks no refined issue and no proposal as ready, and sets no accept label on them, before you release it or mark it yourself.
 - It decides no open question: a recommendation stays a recommendation until you answer, and an issue with an open question is not released.
