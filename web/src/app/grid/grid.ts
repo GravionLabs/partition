@@ -104,6 +104,8 @@ export class Grid<T extends object = object> extends GridView {
   readonly columns = input.required<GridColumn[], GridColumn<T>[]>({
     transform: (columns) => columns as GridColumn[],
   });
+  /** The fields of the columns that are not shown; these may change. */
+  readonly hidden = input<readonly string[]>([]);
   readonly rows = input.required<T[]>();
   readonly rowKey = input.required<(row: T) => string>();
   readonly sort = input<GridSort | null>(null);
@@ -168,6 +170,8 @@ export class Grid<T extends object = object> extends GridView {
       flex,
       minWidth,
       sortable,
+      // Never drawn, not even until the grid is ready; later changes are the effect's.
+      initialHide: untracked(() => this.hidden().includes(field)),
     })),
     // Its heading is not shown: the headings stand above the grid.
     {
@@ -181,7 +185,8 @@ export class Grid<T extends object = object> extends GridView {
     },
   ]);
   /** A column that does not sort has nothing to offer above the grid. */
-  protected readonly headings = computed(() => this.columns().filter((c) => c.sortable !== false));
+  readonly shown = computed(() => this.columns().filter((c) => !this.hidden().includes(c.field)));
+  protected readonly headings = computed(() => this.shown().filter((c) => c.sortable !== false));
   protected readonly rowId = ({ data }: { data: T }) => this.rowKey()(data);
 
   protected readonly narrow = signal(false);
@@ -193,12 +198,14 @@ export class Grid<T extends object = object> extends GridView {
     effect(() => {
       const api = this.api();
       const narrow = this.narrow();
+      const hidden = this.hidden();
+      const shown = this.shown().map((c) => c.field);
       if (!api || api.isDestroyed()) {
         return;
       }
       untracked(() => {
-        const fields = this.columns().map((c) => c.field);
-        api.setColumnsVisible(fields, !narrow);
+        api.setColumnsVisible(shown, !narrow);
+        api.setColumnsVisible([...hidden], false);
         api.setColumnsVisible([blockColumn], narrow);
       });
     });
