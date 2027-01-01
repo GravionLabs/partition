@@ -16,7 +16,8 @@ import (
 )
 
 // OpenIssues reads every open issue of a repository, by number, without the
-// pull requests. Refine is not set.
+// pull requests, each with the hash of its title and text. Refine and Refined
+// are not set.
 func (c *Client) OpenIssues(ctx context.Context, repo string) ([]protocol.ReadListedIssue, error) {
 	found, err := list[issue](ctx, c, repo, "/issues", "/issues?state=open&per_page=100")
 	if err != nil {
@@ -32,6 +33,7 @@ func (c *Client) OpenIssues(ctx context.Context, repo string) ([]protocol.ReadLi
 		seen[i.Number] = true
 		out = append(out, protocol.ReadListedIssue{
 			Number: i.Number, Title: i.Title, Labels: i.labelNames(), CreatedAt: i.CreatedAt.UTC(),
+			TextSHA256: protocol.TextSHA256(i.Title, i.Body),
 		})
 	}
 	slices.SortFunc(out, func(a, b protocol.ReadListedIssue) int { return cmp.Compare(a.Number, b.Number) })

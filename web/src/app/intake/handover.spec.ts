@@ -131,7 +131,11 @@ describe('the handover of an issue on the page of the intake', () => {
   });
 
   it('offers a repository that is granted to an operator, not its user', async () => {
-    dispatcher.me = { user: 'carol', roles: ['operator'], repos: ['acme/shop'] };
+    dispatcher.me = {
+      user: 'carol',
+      roles: ['operator'],
+      repos: ['acme/shop'],
+    };
     dispatcher.settings = [];
     await render('/intake');
 

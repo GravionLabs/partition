@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/GravionLabs/partition/internal/protocol"
 )
 
 func TestTheOpenIssuesAreListedByNumberWithoutPullRequests(t *testing.T) {
@@ -28,6 +30,10 @@ func TestTheOpenIssuesAreListedByNumberWithoutPullRequests(t *testing.T) {
 	if i := list[1]; i.Title != "[PBI] feat: x" || !slices.Equal(i.Labels, []string{"bug", "partition:refine"}) ||
 		!i.CreatedAt.Equal(time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)) || i.Refine {
 		t.Errorf("%+v", i)
+	}
+	// Each comes with the hash of its title and text.
+	if i := list[1]; i.TextSHA256 != protocol.TextSHA256("[PBI] feat: x", "nine") {
+		t.Errorf("hash %q", i.TextSHA256)
 	}
 	if list[0].Labels == nil {
 		t.Error("labels of an issue without one are null")
