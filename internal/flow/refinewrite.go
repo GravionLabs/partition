@@ -30,6 +30,10 @@ type RefinedVersion struct {
 	// Shown says that a collecting issue shows the version and that it waits
 	// there for its release.
 	Shown bool
+	// Started says that a write before this one reached the title and text. It
+	// is finished whatever became of the settings, and Changed then compares
+	// with the text that was written.
+	Started bool
 
 	// Gone to Changed are about the issue: whether it was deleted or moved, is
 	// closed, was accepted or taken into work, and has another title or text
@@ -43,6 +47,8 @@ func DecideRefined(v RefinedVersion) (what, reason string) {
 	switch {
 	case v.Verdict == "" || v.Verdict == protocol.RefinementClosed:
 		return RefinedNothing, ""
+	case v.Started:
+		return decideStarted(v)
 	case v.Shown, v.Questions > 0, !v.Write, v.Parts > 0 && !v.Split, v.Parts > protocol.MaxRefinementParts:
 		return RefinedWait, ""
 	case v.Gone:
@@ -55,6 +61,21 @@ func DecideRefined(v RefinedVersion) (what, reason string) {
 		return RefinedLeft, "it is in work"
 	case v.Changed:
 		return RefinedLeft, "its title or text is not the one its version was made from"
+	case v.Parts > 0:
+		return RefinedSplit, ""
+	}
+	return RefinedWrite, ""
+}
+
+// decideStarted says whether a write that stopped can be finished.
+func decideStarted(v RefinedVersion) (what, reason string) {
+	switch {
+	case v.Gone:
+		return RefinedLeft, "the issue is gone"
+	case v.Closed:
+		return RefinedLeft, "it is closed"
+	case v.Changed:
+		return RefinedLeft, "its title or text was changed after it was written"
 	case v.Parts > 0:
 		return RefinedSplit, ""
 	}

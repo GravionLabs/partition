@@ -271,7 +271,7 @@ A repository can name its [accept label](configuration.md#repositories-and-label
 
 ## When something goes wrong or waits
 
-- **An issue changed meanwhile.** The table of the collecting issue says `text changed`, `closed` or `gone`, or `not written` with the reason. partition does not release a version over a text it was not made from: it says so in a comment. To refine the new text, end the run and start another.
+- **An issue changed meanwhile.** The table of the collecting issue says `text changed`, `closed` or `gone`, or `not written` with the reason; `written, not finished` says that the new text was written, and names the parts of a split that exist. partition does not release a version over a text it was not made from: it says so in a comment. To refine the new text, end the run and start another.
 - **A written text is not what you want.** Nothing starts from it. Edit the issue, or say in a comment of the collecting issue what should change. The text from before is in the history of edits on GitHub and in the log; partition puts none back. Of an unwanted split, close the other parts and take their blockers off.
 - **A question stays open.** Its issue is not released; the others can be. The question stays in the list and the run stays open, so no new run starts until you answer it, close the collecting issue or discard the run.
 - **A refine session fails.** The collecting issue names the issue and the reason; the other issues go on. The session is not run again by itself; the next run takes the issue again. When every task of a run fails, no collecting issue is written and `partition refine show` has no open run.

@@ -135,7 +135,7 @@ func readRefineShown(ctx context.Context, s *store.Store, repo string, run int) 
 	all, err := s.RefineRunEvents(ctx, store.SourceDispatcher, repo, run,
 		EventRefineVersion, EventRefineListed, EventRefineShown,
 		EventRefineAnswered, EventRefineReleaseAsked, EventRefineReleased, EventRefineReleaseAnswered,
-		EventRefineWritePlanned, EventRefineWritten)
+		EventRefineWritePlanned, EventRefineTextWritten, EventRefineWritten)
 	if err != nil {
 		return out, err
 	}
@@ -152,7 +152,7 @@ func readRefineShown(ctx context.Context, s *store.Store, repo string, run int) 
 			continue
 		}
 		switch ev.Type {
-		case EventRefineWritePlanned, EventRefineWritten:
+		case EventRefineWritePlanned, EventRefineTextWritten, EventRefineWritten:
 			if err := addWriting(out.writing, ev); err != nil {
 				return out, err
 			}

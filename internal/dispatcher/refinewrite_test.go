@@ -431,7 +431,7 @@ func TestASplitThatIsRefusedLaterNamesThePartsItCreated(t *testing.T) {
 	if !slices.Contains(e.issue(1).Labels, config.DefaultRefineLabel) {
 		t.Errorf("labels %q", e.issue(1).Labels)
 	}
-	contains(t, e.body(), "| not written: GitHub refuses #7 as its blocker; the issues of its other parts stay open: #600, #601 |")
+	contains(t, e.body(), "| written, not finished: GitHub refuses #7 as its blocker; the issues of its other parts stay open: #600, #601 |")
 	e.nothingAccepted()
 }
 

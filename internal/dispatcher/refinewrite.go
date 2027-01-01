@@ -28,12 +28,15 @@ const (
 	// EventRefineWritePlanned records, before the first write to an issue, its
 	// title and text and those that are to be written.
 	EventRefineWritePlanned = "refine.write_planned"
+	// EventRefineTextWritten records that the title and text reached the issue,
+	// before the writes that follow them.
+	EventRefineTextWritten = "refine.text_written"
 	// EventRefineWritten records that an issue was written without a person, or
 	// with a reason why not.
 	EventRefineWritten = "refine.written"
 )
 
-// refineWriteRecord is the payload of both events.
+// refineWriteRecord is the payload of these events.
 type refineWriteRecord struct {
 	Repo    string `json:"repo"`
 	Run     int    `json:"run"`
@@ -44,10 +47,12 @@ type refineWriteRecord struct {
 	Split  bool        `json:"split,omitempty"`
 	Before *refineText `json:"before,omitempty"`
 	After  *refineText `json:"after,omitempty"`
-	// Reason says why the issue was not written, Parts are the issues of the
-	// other parts of a split, also of one that was not finished.
-	Reason string `json:"reason,omitempty"`
-	Parts  []int  `json:"parts,omitempty"`
+	// Reason says why the issue was not written or, with Started, why the write
+	// was not finished after its title and text were written. Parts are the
+	// issues of the other parts of a split, also of one that was not finished.
+	Reason  string `json:"reason,omitempty"`
+	Started bool   `json:"started,omitempty"`
+	Parts   []int  `json:"parts,omitempty"`
 }
 
 type refineText struct {
@@ -58,7 +63,11 @@ type refineText struct {
 func (t refineText) sum() string { return protocol.TextSHA256(t.Title, t.Body) }
 
 // refineWriting is what the log holds about the direct write of an issue.
-type refineWriting struct{ plan, done *refineWriteRecord }
+type refineWriting struct {
+	plan, done *refineWriteRecord
+	// text says that the title and text were written.
+	text bool
+}
 
 func (w refineWriting) written() bool { return w.plan != nil && w.done != nil && w.done.Reason == "" }
 
@@ -74,9 +83,12 @@ func addWriting(to map[int]refineWriting, ev store.Event) error {
 		return fmt.Errorf("event %d: %w", ev.Position, err)
 	}
 	w := to[p.Issue]
-	if ev.Type == EventRefineWritten {
+	switch ev.Type {
+	case EventRefineWritten:
 		w.done = &p
-	} else {
+	case EventRefineTextWritten:
+		w.text = true
+	default:
 		w.plan = &p
 	}
 	to[p.Issue] = w
@@ -207,22 +219,19 @@ func (r *Reactor) writeClear(ctx context.Context, set ReactorRepositories, run *
 		return false, &refineTrackerError{err}
 	}
 	out := refineWriteRecord{Repo: run.repo, Run: run.number, Issue: number, Version: 1}
-	started, err := r.writeStarted(ctx, run, w, now)
-	if err != nil {
+	if err := r.issueState(ctx, set, run.repo, number, now, first.TextSHA256, &v); err != nil {
 		return false, err
 	}
-	if !started {
-		if err := r.issueState(ctx, set, run.repo, number, now, first.TextSHA256, &v); err != nil {
-			return false, err
-		}
-		what, reason := flow.DecideRefined(v)
-		if what == flow.RefinedLeft {
-			out.Reason = reason
-			return true, r.recordWritten(ctx, run, out)
-		}
-		if what != flow.RefinedWrite && what != flow.RefinedSplit {
-			return final, nil
-		}
+	if v.Started = w.started(now); v.Started {
+		v.Changed = !w.holds(now)
+	}
+	switch what, reason := flow.DecideRefined(v); what {
+	case flow.RefinedLeft:
+		out.Reason, out.Started = reason, v.Started
+		return true, r.recordLeft(ctx, run, out)
+	case flow.RefinedWrite, flow.RefinedSplit:
+	default:
+		return final, nil
 	}
 	if w.plan == nil {
 		plan := out
@@ -235,29 +244,22 @@ func (r *Reactor) writeClear(ctx context.Context, set ReactorRepositories, run *
 			return false, err
 		}
 	}
-	out.Parts, err = r.writeVersion(ctx, set, run, refineReleaseIssue{Number: number, Version: 1, Text: first})
+	wrote, parts, err := r.writeVersion(ctx, set, run, refineReleaseIssue{Number: number, Version: 1, Text: first}, out)
 	switch {
 	case errors.Is(err, events.ErrRefineRefused):
-		out.Reason = events.RefusedReason(err)
+		out.Reason, out.Started = events.RefusedReason(err), v.Started || wrote
+		return true, r.recordLeft(ctx, run, out)
 	case err != nil:
 		return false, err
 	}
+	out.Parts = parts
 	return true, r.recordWritten(ctx, run, out)
 }
 
-// writeStarted says that a write before this pass reached the issue, so that
-// the rest is finished whatever became of the issue and the settings.
-func (r *Reactor) writeStarted(ctx context.Context, run *refineRun, w refineWriting, now events.RefinedIssue) (bool, error) {
-	switch {
-	case w.plan == nil:
-		return false, nil
-	case w.plan.Before.sum() != w.plan.After.sum():
-		return w.holds(now), nil
-	case !w.plan.Split:
-		return false, nil
-	}
-	parts, err := r.createdParts(ctx, run, w.plan.Issue)
-	return len(parts) > 0, err
+// started says that a write before this pass reached the title and text. The
+// text itself shows it too, when the dispatcher stopped before it recorded it.
+func (w refineWriting) started(now events.RefinedIssue) bool {
+	return w.text || w.holds(now) && w.plan.Before.sum() != w.plan.After.sum()
 }
 
 // issueState fills in what the decision asks about the issue.
@@ -278,30 +280,55 @@ func (r *Reactor) issueState(ctx context.Context, set ReactorRepositories, repo 
 }
 
 // writeVersion writes the version into the issue and takes the labels off last.
-// It returns the issues of the other parts of a split, also with an error.
-func (r *Reactor) writeVersion(ctx context.Context, set ReactorRepositories, run *refineRun, i refineReleaseIssue) (parts []int, err error) {
+// It records with record that the title and text are written, which wrote says,
+// and returns the issues of the other parts of a split; both also with an error.
+func (r *Reactor) writeVersion(ctx context.Context, set ReactorRepositories, run *refineRun, i refineReleaseIssue,
+	record refineWriteRecord) (wrote bool, parts []int, err error) {
 	// needs-refinement comes off in any case: this is the refinement.
 	label, clears := set.RefineLabels(run.repo)
 	off := append([]string{label, config.NeedsRefinementLabel}, clears...)
 	if len(i.Text.Parts) > 0 {
 		at, err := r.planSplit(ctx, set, run, directSplit, i, off)
 		if err != nil {
-			return nil, err
+			return false, nil, err
 		}
-		numbers, _, err := r.carrySplit(ctx, run, at, i, i.Text.TextSHA256)
+		if err := r.writeFirstPart(ctx, run, i, i.Text.TextSHA256); err != nil {
+			return false, nil, err
+		}
+		if err := r.appendWriting(ctx, run, EventRefineTextWritten, record); err != nil {
+			return true, nil, err
+		}
+		numbers, _, err := r.carrySplit(ctx, run, at, i, "")
 		parts = numbers[1:]
 		if err != nil {
-			return parts, err
+			return true, parts, err
 		}
 	} else if err := splitError(r.refinements.WriteRefined(ctx, run.repo, i.Number, events.RefinedWrite{
 		FromSHA256: i.Text.TextSHA256, Title: strings.TrimSpace(i.Text.Title), Body: i.Text.Body, Blockers: i.Text.Blockers,
 	})); err != nil {
-		return nil, err
+		return false, nil, err
+	} else if err := r.appendWriting(ctx, run, EventRefineTextWritten, record); err != nil {
+		return true, nil, err
 	}
 	if _, err := r.refinements.RemoveIssueLabels(ctx, run.repo, i.Number, off); err != nil {
-		return parts, &refineTrackerError{err}
+		return true, parts, &refineTrackerError{err}
 	}
-	return parts, nil
+	return true, parts, nil
+}
+
+// recordLeft records an outcome with a reason. It names every part that was
+// created, also by a pass before this one.
+func (r *Reactor) recordLeft(ctx context.Context, run *refineRun, out refineWriteRecord) error {
+	created, err := r.createdParts(ctx, run, out.Issue)
+	if err != nil {
+		return err
+	}
+	for _, p := range created {
+		if !slices.Contains(out.Parts, p.Number) {
+			out.Parts = append(out.Parts, p.Number)
+		}
+	}
+	return r.recordWritten(ctx, run, out)
 }
 
 func (r *Reactor) recordWritten(ctx context.Context, run *refineRun, out refineWriteRecord) error {
@@ -378,7 +405,7 @@ func (e refineEntry) writingState() string {
 	w := e.writing
 	switch {
 	case w.done != nil && w.done.Reason != "":
-		text := "not written: " + w.done.Reason
+		text := w.done.left() + w.done.Reason
 		if len(w.done.Parts) > 0 {
 			text += "; the issues of its other parts stay open: " + issueList(w.done.Parts)
 		}
@@ -416,6 +443,14 @@ func (e refineEntry) shownAgainst(version int) (now events.RefinedIssue, sum str
 	return now, sum
 }
 
+// left introduces the reason of an issue that was not written in full.
+func (p refineWriteRecord) left() string {
+	if p.Started {
+		return "written, not finished: "
+	}
+	return "not written: "
+}
+
 func issueList(numbers []int) string {
 	var out []string
 	for _, n := range numbers {
@@ -435,7 +470,7 @@ func (w refineWriting) describe() string {
 	}
 	out := ", written"
 	if w.done.Reason != "" {
-		out = ", not written: " + oneLine(w.done.Reason)
+		out = ", " + w.done.left() + oneLine(w.done.Reason)
 	}
 	if len(w.done.Parts) > 0 {
 		out += "; the issues of its other parts: " + issueList(w.done.Parts)
