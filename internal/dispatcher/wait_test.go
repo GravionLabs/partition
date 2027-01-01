@@ -1,11 +1,13 @@
 package dispatcher
 
 import (
+	"errors"
 	"fmt"
 	"testing"
 	"time"
 
 	"github.com/GravionLabs/partition/internal/flow"
+	"github.com/GravionLabs/partition/internal/protocol"
 	"github.com/GravionLabs/partition/internal/store"
 )
 
@@ -37,6 +39,12 @@ func TestAnItemThatWaitsForACauseShowsItAndIsGivenBackAtOnce(t *testing.T) {
 	state := readState(read, time.Now())
 	if w := state.Items[0].Wait; w == nil || !w.Until.Equal(until) || w.Cause != "acme-flow 2 is too young" {
 		t.Errorf("wait %+v, want until %s", w, until)
+	}
+	// There is no handover to solve, and the refusal leaves the wait to be ended.
+	var no *takeRefusal
+	err = moveOn(e.ctx, e.store, flow.Builtin(), ref(7), taker{by: "owner"}, &flow.SolveRequested{Note: "update it"})
+	if !errors.As(err, &no) || no.code != protocol.RefusedNotHandedOver {
+		t.Errorf("Try to solve of an item that waits: %v, want %s", err, protocol.RefusedNotHandedOver)
 	}
 	if err := Resume(e.ctx, e.store, flow.Builtin(), ref(7), "owner"); err != nil {
 		t.Fatal(err)

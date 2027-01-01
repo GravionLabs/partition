@@ -30,8 +30,9 @@ func resume(ctx context.Context, s *store.Store, flows *flow.Registry, ref store
 }
 
 // moveOn appends what a person does with a handed-over item: item.resumed, or
-// with solve item.solve_requested. Both have the same conditions, and at most
-// one of them is taken per handover.
+// with solve item.solve_requested. Both have the same conditions, except that
+// only item.resumed is taken for an item that waits, and at most one of them is
+// taken per handover.
 func moveOn(ctx context.Context, s *store.Store, flows *flow.Registry, ref store.ItemRef, who taker, solve *flow.SolveRequested) error {
 	event := flow.EventItemResumed
 	if solve != nil {
@@ -66,7 +67,7 @@ func moveOn(ctx context.Context, s *store.Store, flows *flow.Registry, ref store
 		if heldBack(flows, ref.Kind, item.FlowName, item.FlowVersion, item.Step) {
 			return refused(protocol.RefusedFinal, "%s", heldBackText(flows, ref, item.FlowName, item.FlowVersion))
 		}
-		if item.Step != flow.StepHandover && item.Step != flow.StepWait {
+		if item.Step != flow.StepHandover && (solve != nil || item.Step != flow.StepWait) {
 			return refused(protocol.RefusedNotHandedOver, "%s is not handed over; its step is %s", ref, item.Step)
 		}
 		if f, ok := flows.Get(item.FlowName, item.FlowVersion); !ok || !flow.Subscribed(f, event) {
