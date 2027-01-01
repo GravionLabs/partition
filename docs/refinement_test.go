@@ -27,6 +27,12 @@ func TestTheRefinementGuideHasItsDiagramsAndLabels(t *testing.T) {
 			}
 		}
 	}
+	for _, want := range []string{"sets the label " + config.DefaultAcceptedLabel, "the label " + config.DefaultAcceptedLabel + " or issue by issue",
+		"Or set the label `" + config.DefaultAcceptedLabel + "`"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("the guide lacks %q for the accepted label on a collecting issue", want)
+		}
+	}
 	for _, label := range []string{"| `partition:refine`, the refine label |", "| `needs-refinement` |", "| `ready`, the default accept label |",
 		"`" + config.RefinementLabel + "`", "`" + config.ProposalLabel + "`"} {
 		if !strings.Contains(text, label) {

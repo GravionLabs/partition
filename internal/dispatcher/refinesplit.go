@@ -39,9 +39,9 @@ const (
 type refineSplitRecord struct {
 	Repo string `json:"repo"`
 	Run  int    `json:"run"`
-	// Comment is the one that released, directSplit without a release.
-	Comment int64 `json:"comment"`
-	Issue   int   `json:"issue"`
+	// The source is what released, the zero one without a release.
+	releaseSource
+	Issue int `json:"issue"`
 	// Kind is the label of the parts, pbi or bug, and Hold the labels of the
 	// issue that keep them from starting as they keep it.
 	Kind string   `json:"kind"`
@@ -62,12 +62,8 @@ type refinePartRecord struct {
 	TextSHA256 string `json:"text_sha256,omitempty"`
 }
 
-const (
-	// partName begins a blocker of a part that names an earlier part.
-	partName = "part "
-	// directSplit is the comment of a split no comment released.
-	directSplit = 0
-)
+// partName begins a blocker of a part that names an earlier part.
+const partName = "part "
 
 // parentLine is the line of a sub-issue that names its parent.
 var parentLine = regexp.MustCompile(`^Parent( [A-Za-z]+)?:`)
@@ -134,10 +130,10 @@ func textSum(body string) string {
 // releaseSplit carries out the split of one issue and then releases its parts.
 // It returns the skip labels the issue keeps and the issues of the other parts,
 // also with an error.
-func (r *Reactor) releaseSplit(ctx context.Context, set ReactorRepositories, run *refineRun, collecting int,
-	comment int64, by string, asked int64, i refineReleaseIssue) (skip []string, created []int, err error) {
+func (r *Reactor) releaseSplit(ctx context.Context, set ReactorRepositories, run *refineRun, of refineRelease,
+	i refineReleaseIssue) (skip []string, created []int, err error) {
 	sum := textSum(i.Text.Parts[0].Body)
-	open, marked, err := r.releaseState(ctx, run.repo, i.Number, sum, asked)
+	open, marked, err := r.releaseState(ctx, run.repo, i.Number, sum, of.asked)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -146,7 +142,7 @@ func (r *Reactor) releaseSplit(ctx context.Context, set ReactorRepositories, run
 		return nil, nil, err
 	}
 	label, clears := set.RefineLabels(run.repo)
-	at, err := r.planSplit(ctx, set, run, comment, i, append([]string{label}, clears...))
+	at, err := r.planSplit(ctx, set, run, of.releaseSource, i, append([]string{label}, clears...))
 	if err != nil {
 		return nil, nil, err
 	}
@@ -167,18 +163,18 @@ func (r *Reactor) releaseSplit(ctx context.Context, set ReactorRepositories, run
 	// All exist and all links are made: now the parts are released, the issue
 	// itself last.
 	for k := 1; k < len(numbers); k++ {
-		partOpen, partMarked, err := r.releaseState(ctx, run.repo, numbers[k], sums[k], asked)
+		partOpen, partMarked, err := r.releaseState(ctx, run.repo, numbers[k], sums[k], of.asked)
 		if err != nil {
 			return nil, created, err
 		}
 		if !partOpen && !partMarked {
-			if err := r.releaseText(ctx, run, collecting, by, numbers[k], sums[k]); err != nil {
+			if err := r.releaseText(ctx, run, of, numbers[k], sums[k]); err != nil {
 				return nil, created, err
 			}
 		}
 	}
 	if !open && !marked {
-		if err := r.releaseText(ctx, run, collecting, by, i.Number, sum); err != nil {
+		if err := r.releaseText(ctx, run, of, i.Number, sum); err != nil {
 			return nil, created, err
 		}
 	}
@@ -303,15 +299,15 @@ func splitError(err error) error {
 // records before the first write: later the links of the parts would be among
 // those of the issue. off are the labels that come off the issue, which its
 // parts do not get. A release goes on with what a direct split recorded.
-func (r *Reactor) planSplit(ctx context.Context, set ReactorRepositories, run *refineRun, comment int64,
+func (r *Reactor) planSplit(ctx context.Context, set ReactorRepositories, run *refineRun, from releaseSource,
 	i refineReleaseIssue, off []string) (refineSplitRecord, error) {
-	at := refineSplitRecord{Repo: run.repo, Run: run.number, Comment: comment, Issue: i.Number}
-	keyOf := func(comment int64) string {
-		return run.key("refine-split_planned") + "/" + strconv.FormatInt(comment, 10) + "/" + strconv.Itoa(i.Number)
+	at := refineSplitRecord{Repo: run.repo, Run: run.number, releaseSource: from, Issue: i.Number}
+	keyOf := func(from releaseSource) string {
+		return run.key("refine-split_planned") + "/" + from.id() + "/" + strconv.Itoa(i.Number)
 	}
-	key := keyOf(comment)
-	done, err := r.store.EventByKey(ctx, store.SourceDispatcher, keyOf(directSplit))
-	if err == nil && done == nil && comment != directSplit {
+	key, direct := keyOf(from), releaseSource{}
+	done, err := r.store.EventByKey(ctx, store.SourceDispatcher, keyOf(direct))
+	if err == nil && done == nil && from != direct {
 		done, err = r.store.EventByKey(ctx, store.SourceDispatcher, key)
 	}
 	if err != nil {

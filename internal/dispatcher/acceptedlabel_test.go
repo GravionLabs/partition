@@ -381,7 +381,7 @@ func TestTheAcceptedLabelThatAcceptsNothingSaysWhy(t *testing.T) {
 		"a collecting issue": {func(e *acceptEnv) {
 			e.hub.labels = []string{config.RefinementLabel}
 			by("alice", "User")(e)
-		}, flow.WhyCollecting, "`/release all`"},
+		}, flow.WhyCollecting, "partition does not know"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()

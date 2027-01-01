@@ -43,6 +43,9 @@ const (
 	// labelStands: a ready mark of the text and the accept label were there.
 	labelStands  = "stands_already"
 	labelRefused = "refused"
+	// labelReleases: on the collecting issue of an open run, it releases what
+	// that shows (refinelabel.go).
+	labelReleases = "releases_run"
 	// labelLeft: the label was off again, or the issue gone, before it was
 	// judged, or the label was set anew since. No comment says so.
 	labelLeft = "left"
@@ -54,6 +57,8 @@ const (
 	labelGone       = "gone"
 	labelTakenOff   = "taken_off"
 	labelSuperseded = "set_again"
+	// labelCutShort: the run ended during the release. It is only said.
+	labelCutShort = "cut_short"
 )
 
 // AcceptedLabelHost writes what follows from the accepted label; *github.Client
@@ -154,6 +159,11 @@ func (r *Reactor) acceptLabel(ctx context.Context, set ReactorRepositories, requ
 		}
 		r.log.Info("the accepted label was judged", "item", item.String(), "by", p.By, "outcome", judged.Outcome, "reason", judged.Reason)
 	}
+	if judged.Outcome == labelReleases {
+		if waits, err := r.releaseOver(ctx, p, judged); waits || err != nil {
+			return err
+		}
+	}
 	if judged.Outcome != labelLeft && judged.Reason != flow.WhyPull {
 		if text := labelComment(p, *judged); text != "" {
 			if err := r.accepted.SayOfLabel(ctx, item, labelMark(p), text); err != nil {
@@ -181,6 +191,9 @@ func (r *Reactor) judgeLabel(ctx context.Context, set ReactorRepositories, item 
 	if err != nil {
 		return nil, err
 	}
+	if collecting, out, err := r.judgeCollecting(ctx, p, issue, newest); collecting || err != nil {
+		return out, err
+	}
 	labels := set.Labels(item.Repo)
 	interactive := hasName(issue.Labels, interactiveLabel)
 	skip := github.Shown{Labels: issue.Labels}.SkipLabels(labels)
@@ -207,26 +220,12 @@ func (r *Reactor) judgeLabel(ctx context.Context, set ReactorRepositories, item 
 		return &acceptedJudged{Outcome: labelRefused, Reason: labelClosed}, nil
 	}
 
-	label, since, known, err := acceptedSince(ctx, r.store, item.Repo)
-	if err != nil {
+	setting, known, err := r.labelSetting(ctx, p)
+	if err != nil || !known {
 		return nil, err
 	}
-	if known && !strings.EqualFold(label, p.Label) {
-		// Changed since the pass began: the next one knows the new label.
-		return nil, nil
-	}
-	setting := flow.LabelSetting{
-		At: p.At, Since: since, Person: p.ByKind == events.SetByPerson, WriteAccess: p.WriteAccess, EditedAt: p.EditedAt, RenamedAt: p.RenamedAt,
-	}
-	collecting, err := r.isCollecting(ctx, item, issue)
-	if err != nil {
-		return nil, err
-	}
-	switch {
-	case issue.Pull:
+	if issue.Pull {
 		setting.Kind = flow.LabeledPull
-	case collecting || p.Collecting:
-		setting.Kind = flow.LabeledCollecting
 	}
 	reason := flow.JudgeLabel(setting)
 	if reason == "" && protocol.TextSHA256(issue.Title, issue.Body) != p.TextSHA256 {
@@ -269,6 +268,20 @@ func (r *Reactor) judgeLabel(ctx context.Context, set ReactorRepositories, item 
 		return nil, err
 	}
 	return released, nil
+}
+
+// labelSetting is the setting of the label as flow.JudgeLabel sees it. known is
+// false when the label was changed since the pass began: the next one knows the
+// new label.
+func (r *Reactor) labelSetting(ctx context.Context, p events.AcceptedLabel) (setting flow.LabelSetting, known bool, err error) {
+	label, since, stored, err := acceptedSince(ctx, r.store, p.Repo)
+	if err != nil || stored && !strings.EqualFold(label, p.Label) {
+		return setting, false, err
+	}
+	return flow.LabelSetting{
+		At: p.At, Since: since, Person: p.ByKind == events.SetByPerson, WriteAccess: p.WriteAccess,
+		EditedAt: p.EditedAt, RenamedAt: p.RenamedAt,
+	}, true, nil
 }
 
 // endedRelease is the outcome of a release that was never written: the issue was
@@ -320,6 +333,9 @@ func labelMark(p events.AcceptedLabel) string {
 // labelComment is what the issue is told, empty for nothing.
 func labelComment(p events.AcceptedLabel, j acceptedJudged) string {
 	label := "`" + p.Label + "`"
+	if j.Reason == labelCutShort {
+		return fmt.Sprintf("The label %s did not release every issue: the refine run was over before that was done.", label)
+	}
 	if j.Outcome == labelAccepted && len(j.Skip) > 0 {
 		return fmt.Sprintf("The label %s accepted this issue. It does not start while it has: `%s`.", label, strings.Join(j.Skip, "`, `"))
 	}
@@ -329,7 +345,9 @@ func labelComment(p events.AcceptedLabel, j acceptedJudged) string {
 	why := ""
 	switch j.Reason {
 	case flow.WhyCollecting:
-		why = "this is the collecting issue of a refine run. Release its issues with a comment that has the line `/release all`, or `/release` and their numbers"
+		why = "this is the collecting issue of a refine run that partition does not know"
+	case flow.WhyRunOver:
+		why = "the refine run of this collecting issue is over"
 	case flow.WhyUnknownSetting:
 		why = "GitHub does not say who set it and when, as after a rename of the label. Set it again"
 	case flow.WhySetBefore:

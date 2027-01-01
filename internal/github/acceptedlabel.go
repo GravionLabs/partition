@@ -8,6 +8,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"net/url"
 	"strconv"
 	"strings"
@@ -22,13 +23,13 @@ import (
 // set, before the setting counts as one without an event.
 const unknownWait = time.Minute
 
-// observeAcceptedLabel appends accepted.labeled for an open issue with the
-// accepted label of its repository, once per setting of the label. A failed read
-// appends nothing. The caller holds the lock of the issue.
+// observeAcceptedLabel appends accepted.labeled for an open issue, or a closed
+// collecting issue, with the accepted label of its repository, once per setting of
+// the label. A failed read appends nothing. The caller holds the lock of the issue.
 func (s *Source) observeAcceptedLabel(ctx context.Context, via Via, repo string, number int, i issue) error {
 	ctx, set := s.pin(ctx)
 	label := set.AcceptedLabel(repo)
-	if label == "" || i.State != "open" || !i.hasLabel(label) {
+	if label == "" || !i.hasLabel(label) || i.State != "open" && !i.hasLabel(config.RefinementLabel) {
 		return nil
 	}
 	all, err := s.client.issueEvents(ctx, repo, number)
@@ -68,6 +69,25 @@ func (s *Source) observeAcceptedLabel(ctx context.Context, via Via, repo string,
 	out.TextSHA256, out.BodySHA256 = textHash(text.issue), bodyHash(text.issue.Body)
 	out.EditedAt, out.RenamedAt = text.edited.UTC(), text.renamed.UTC()
 	return s.emit(ctx, via, events.AcceptedLabeled, key, nil, out)
+}
+
+// listAccepted adds to numbers the issues observeAcceptedLabel looks at: the open
+// ones with the label, and the closed collecting issues with it.
+func (s *Source) listAccepted(ctx context.Context, repo, label string, numbers map[int]bool) error {
+	labeled, err := s.listLabeled(ctx, repo, label)
+	if err != nil {
+		return err
+	}
+	maps.Copy(numbers, labeled)
+	// GitHub lists the issues that have all labels it is asked for.
+	over, err := s.client.labeled(ctx, repo, label+","+config.RefinementLabel, "closed")
+	if err != nil {
+		return err
+	}
+	for _, i := range over {
+		numbers[i.Number] = true
+	}
+	return nil
 }
 
 // staysUnknown reports whether the setting with the key has had no event for
