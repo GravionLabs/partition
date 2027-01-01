@@ -72,6 +72,7 @@ Workers, readers and people reach the dispatcher over the network.
 - Every lease has a **fencing token**. A heartbeat, event or result with an old token, of another worker or after the lease ended is refused ([guarantees of the store](store.md#guarantees)).
 - Read tokens and worker tokens are refused where the other belongs ([read token](read.md#read-token)).
 - A person signs in to the web app with an access token of the identity provider that is checked for signature, issuer, audience and expiry ([web app](configuration.md#web-app)). Writes need a role ([take an item over](read.md#take-an-item-over)).
+- A person with the role `partition-operator` or `partition-admin` can [answer the questions of a refine run](read.md#questions-of-refine-runs) without write access to the repository on GitHub, and so steers the text of an issue: once no question is left, that text is written into the issue without a further step where the settings allow it. It is not accepted by that. The text of an answer is data for the session, as a comment is, and it releases nothing.
 - The database of the compose file listens on loopback only ([database](running.md#1-database-on-server)).
 - The [health](read.md#health), the one route of the dispatcher's state that takes **no token**, names only its parts and `ok` or `failing`, and its answer is held for some seconds, so requests cost little.
 

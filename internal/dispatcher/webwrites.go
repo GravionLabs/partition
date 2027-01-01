@@ -55,12 +55,17 @@ func (q webWrite) done(item string, answer any) {
 
 // decodeBody reads the body of a write, and answers when it cannot.
 func decodeBody[T any](q webWrite, decode func([]byte) (T, error)) (T, bool) {
+	return decodeBodyUpTo(q, protocol.MaxWriteBytes, decode)
+}
+
+// decodeBodyUpTo is decodeBody with a limit of the body.
+func decodeBodyUpTo[T any](q webWrite, limit int64, decode func([]byte) (T, error)) (T, bool) {
 	var zero T
 	if kind, _, err := mime.ParseMediaType(q.r.Header.Get("Content-Type")); err != nil || kind != "application/json" {
 		q.refuse(http.StatusUnsupportedMediaType, protocol.RefusedInvalid)
 		return zero, false
 	}
-	body, err := io.ReadAll(http.MaxBytesReader(q.w, q.r.Body, protocol.MaxWriteBytes))
+	body, err := io.ReadAll(http.MaxBytesReader(q.w, q.r.Body, limit))
 	var tooLarge *http.MaxBytesError
 	if errors.As(err, &tooLarge) {
 		q.refuse(http.StatusRequestEntityTooLarge, protocol.RefusedTooLarge)

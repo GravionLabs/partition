@@ -278,7 +278,22 @@ type refineEntry struct {
 // refineEntries are the issues of a run with their latest versions and as they
 // are now.
 func (r *Reactor) refineEntries(ctx context.Context, run *refineRun, log refineShown) ([]refineEntry, error) {
-	tasks, err := refineTasks(ctx, r.store, run)
+	entries, err := storedEntries(ctx, r.store, run, log)
+	if err != nil {
+		return nil, err
+	}
+	for i, e := range entries {
+		if entries[i].now, err = r.refinements.RefinedIssue(ctx, run.repo, e.number); err != nil {
+			return nil, &refineTrackerError{err}
+		}
+	}
+	return entries, nil
+}
+
+// storedEntries are the entries as the log holds them, without how the issues
+// are now.
+func storedEntries(ctx context.Context, s *store.Store, run *refineRun, log refineShown) ([]refineEntry, error) {
+	tasks, err := refineTasks(ctx, s, run)
 	if err != nil {
 		return nil, err
 	}
@@ -288,14 +303,11 @@ func (r *Reactor) refineEntries(ctx context.Context, run *refineRun, log refineS
 			writing: log.writing[taken.Number], listed: log.lists(taken.Number), taken: taken.TextSHA256}
 		e.direct = log.direct[e.number] || e.writing != (refineWriting{})
 		if e.end.Step == flow.StepDone {
-			if e.first, err = refineResult(ctx, r.store, tasks[run.cause(taken.Number)].Ref); err != nil {
+			if e.first, err = refineResult(ctx, s, tasks[run.cause(taken.Number)].Ref); err != nil {
 				return nil, err
 			}
 		}
 		e.result = cmp.Or(log.versions[e.number].Text, e.first)
-		if e.now, err = r.refinements.RefinedIssue(ctx, run.repo, taken.Number); err != nil {
-			return nil, &refineTrackerError{err}
-		}
 		entries = append(entries, e)
 	}
 	return entries, nil
