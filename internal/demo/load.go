@@ -130,6 +130,7 @@ func (d *loader) load(ctx context.Context) error {
 		func() error { return d.merged(ctx, atlas, comet) },
 		func() error { return d.handedOver(ctx, atlas, comet) },
 		func() error { return d.mergedByPerson(ctx, atlas) },
+		func() error { return d.refineRun(ctx, atlas) },
 		func() error { return d.tasks(ctx, atlas) },
 		func() error { return d.running(ctx, atlas, comet) },
 		func() error { return d.waiting(ctx) },

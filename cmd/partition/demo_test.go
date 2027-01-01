@@ -116,7 +116,7 @@ func TestDemoLoadBringsInOneMomentOfADelivery(t *testing.T) {
 			running = task
 		}
 	}
-	if len(state.Tasks) != 3 || len(done.Wrote) != 1 || done.EndedAt == nil || failed.Reason == "" || failed.EndedAt == nil ||
+	if len(state.Tasks) != 5 || len(done.Wrote) != 1 || done.EndedAt == nil || failed.Reason == "" || failed.EndedAt == nil ||
 		running.Lease == nil || running.RequestedAt == nil {
 		t.Errorf("tasks %+v", state.Tasks)
 	}

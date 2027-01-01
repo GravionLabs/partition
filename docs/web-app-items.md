@@ -194,6 +194,14 @@ A repository whose issues were not read completely since the dispatcher started 
 
 The same page [in the dark theme](https://gravionlabs.github.io/partition/pictures/intake-dark.png), and at 400 px [light](https://gravionlabs.github.io/partition/pictures/intake-narrow-light.png) and [dark](https://gravionlabs.github.io/partition/pictures/intake-narrow-dark.png).
 
+### Answer the questions of a refine run
+
+A card per [refine run](flow.md#refine-runs) with open questions stands above the list: the repository, the number of the run, a link to its [collecting issue](github-app.md#the-collecting-issue), and each question with its number, a link to its issue, its options, which of them is recommended and why and, after an unclear answer, what is unclear. The proposed title and text of an issue open below it, the latest version, also that of each part of a split. Every text is shown as text, with control and invisible characters written as `\u{…}`. The repository filter narrows the cards, and without an open question there is none. The cards come from [`GET /v1/refine-questions`](read.md#questions-of-refine-runs), read every 30 s while the page is visible.
+
+Choose an option or write an answer of your own, for one or several questions, and send them together with one button, which says how many there are. Nothing is chosen beforehand, and **Clear the choice** takes a choice back. A session works the answers in about 2 minutes after the last one; until the list has its result the question is marked as answered, and you can answer it anew. A refusal or a lost connection is said in words, and what you typed stays, also when the list is read again. The collecting issue on GitHub [keeps working](refinement.md#5-answer).
+
+Only a person who may [hand an issue over](read.md#hand-an-issue-over) sees the fields; others see the questions. A run that has had all its sessions on answers says **This run takes no more answers** and has no fields. The demo has a run with two questions, but no GitHub App, so it takes no answer.
+
 ### Hand an issue over
 
 The card **Open issues of** a repository lists the [open issues partition does not have yet](read.md#open-issues), each with number, title, age, labels, whether it is **Refined** and whether it waits for the refinement. It is the repository of the filter, or the only one. **Filter by text** looks in number and title, **Label** shows the issues with one label, **Refined only** shows the refined ones, together with the other two; another repository clears it.
