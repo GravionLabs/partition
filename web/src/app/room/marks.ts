@@ -5,11 +5,7 @@
  */
 export const marks = `
   .idle {
-    background: repeating-linear-gradient(
-      45deg,
-      transparent 0 4px,
-      color-mix(in srgb, var(--h-form-field-border-color) 40%, transparent) 4px 5px
-    );
+    background: color-mix(in srgb, var(--h-badge-info-background) 45%, transparent);
   }
   .bar {
     background: var(--h-text-color);
@@ -29,7 +25,7 @@ export const marks = `
     height: 0.25rem;
     margin-top: calc(0.25rem + 1px);
   }
-  /* Merges in idle time leave the hatching to be seen beside them. */
+  /* Merges in idle time leave the fill to be seen beside them. */
   .idle > .bar {
     margin-inline: 20%;
   }

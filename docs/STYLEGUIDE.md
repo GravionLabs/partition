@@ -212,16 +212,16 @@ The color is that of the kind, so it means the same in every flow. Green, red an
 
 ## The time grid
 
-The time grid of the control room and of the page **Activity by repository** (`web/src/app/room/activity-lines.ts`) has no chart of Helix: `hx-chart` draws no hatching and no strip and gives the keyboard no column, and `hx-timeline` lists events. It is drawn with tokens of Helix. A legend below it names the marks it draws, and each column says in words what it shows.
+The time grid of the control room and of the page **Activity by repository** (`web/src/app/room/activity-lines.ts`) has no chart of Helix: `hx-chart` draws no background of a column and no strip and gives the keyboard no column, and `hx-timeline` lists events. It is drawn with tokens of Helix. A legend below it names the marks it draws, and each column says in words what it shows.
 
 | Mark | Look |
 | :--- | :--- |
 | Merged | a column of `--h-text-color`, its height the number of merges |
-| Idle | a sparse hatching of `--h-form-field-border-color` at 40 % behind the column; a column of merges in it is narrower, so that the hatching shows on both sides |
+| Idle | a fill of `--h-badge-info-background` at 45 % behind the column; a column of merges in it is narrower, so that the fill shows on both sides |
 | Red base | a high strip (0.5 rem) of `--h-badge-danger-background` |
 | Needs a person | a low strip (0.25 rem), at the lower edge of the place of a strip, of `--h-message-warn-simple-color`; a red base lies on top of it |
 
-The marks are defined once, in `web/src/app/room/marks.ts`, for the columns and the legend. Merged and both strips have a contrast of at least 3 to 1 to the page, light and dark; the hatching stays below them. The two strips differ by height and not by color alone.
+The marks are defined once, in `web/src/app/room/marks.ts`, for the columns and the legend. Merged and both strips have a contrast of at least 3 to 1 to the page, light and dark; the fill of idle time stays below that, and merged has at least 3 to 1 to it. The two strips differ by height and not by color alone.
 
 ## Figures
 
