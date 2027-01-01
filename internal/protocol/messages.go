@@ -331,6 +331,9 @@ type Usage struct {
 	// Effort is the effort the worker passed to the harness; empty when the
 	// tier named none.
 	Effort string `json:"effort,omitempty"`
+	// LeanSessions says that the session was started with the setting
+	// lean_sessions.
+	LeanSessions bool `json:"lean_sessions,omitempty"`
 	// Commands are the calls of the shell tool the worker saw, CommandMS the
 	// time they ran, time shared by calls that overlap counted once.
 	Commands  *int64 `json:"commands,omitempty"`

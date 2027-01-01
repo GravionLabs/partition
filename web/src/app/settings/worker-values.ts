@@ -15,6 +15,7 @@ export interface WorkerValues {
   slots?: number;
   shares?: Share[];
   lend?: boolean;
+  lean_sessions?: boolean;
   time_limit?: string;
   grace?: string;
   /** Changed in a form of its own (worker-tiers.ts). */
@@ -40,6 +41,11 @@ export const workerKeys: { key: WorkerKey; label: string; help: string }[] = [
     label: 'Lending',
     help: 'An idle share goes to another repository',
   },
+  {
+    key: 'lean_sessions',
+    label: 'Lean sessions',
+    help: 'Start sessions with fewer tools and skills',
+  },
   { key: 'time_limit', label: 'Time limit', help: 'Of a session, such as 2h' },
   {
     key: 'grace',
@@ -53,6 +59,7 @@ const builtIn: Record<WorkerKey, string> = {
   slots: '1',
   shares: 'none',
   lend: 'on',
+  lean_sessions: 'off',
   time_limit: '1h',
   grace: '10m',
 };
@@ -92,10 +99,14 @@ export const workerDraft = (values: WorkerValues | null | undefined): WorkerDraf
     workerKeys.map(({ key }) => [key, valueText(key, values ?? {})]),
   ) as WorkerDraft;
 
+/** The keys that are on or off. */
+export const isSwitch = (key: string): key is 'lend' | 'lean_sessions' =>
+  key === 'lend' || key === 'lean_sessions';
+
 /** A value as a person reads it. */
 export function readable(key: WorkerKey, values: WorkerValues): string {
-  if (key === 'lend') {
-    return values.lend ? 'on' : 'off';
+  if (isSwitch(key)) {
+    return values[key] ? 'on' : 'off';
   }
   if (key === 'shares') {
     return values.shares?.length
@@ -267,7 +278,7 @@ export function changesOf(
         errors[key] = 'Write one share per line, such as acme/shop 2.';
       }
     } else {
-      changes[key] = key === 'lend' ? text === 'true' : text;
+      changes[key] = isSwitch(key) ? text === 'true' : text;
     }
   }
   return Object.keys(errors).length ? { errors } : { changes: changes as Changes };
@@ -296,7 +307,7 @@ export function describeWorkerValues(value: WorkerValues | null): string[] {
 }
 
 export function refusedKey(message: string): string {
-  return /^(slots|shares|lend|time_limit|grace|tiers)\b/.exec(message)?.[1] ?? '';
+  return /^(slots|shares|lend|lean_sessions|time_limit|grace|tiers)\b/.exec(message)?.[1] ?? '';
 }
 
 /** A worker and the values of its own. */

@@ -283,6 +283,9 @@ type Report struct {
 	// CommandTime is that of the sessions of the items that started in the
 	// period and ended in it, by role.
 	CommandTime []CommandTime `json:"command_time"`
+	// Lean compares the sessions started with the setting lean_sessions with
+	// the others, absent without one such session.
+	Lean *LeanFigures `json:"lean_sessions,omitzero"`
 	// Groups are the figures by flow version or model, after GroupBy only.
 	Groups *Groups `json:"groups,omitzero"`
 	// Merges are the figures of the merged items by the way they were merged,
@@ -556,7 +559,7 @@ func build(records store.Records, since, until time.Time, repo string) (Report, 
 	out.Totals.average(out.Items, leads, firstWaits, deliveries, mergedConflicts)
 
 	out.Workers = buildWorkers(records.Workers, workerSessions, period)
-	out.Rates = rates(out)
+	out.Rates, out.Lean = rates(out), leanFigures(out.grouped.sessions, out.Items)
 	return out, nil
 }
 
