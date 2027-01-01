@@ -57,7 +57,6 @@ import { describe, type Schedule } from './values';
 import { WorkerDefaults } from './worker-defaults';
 import { WorkerFileKeys } from './worker-file-keys';
 import { WorkerPage } from './worker-page';
-import { WorkerTable } from './worker-table';
 import { tabsFor, tabWords, workerBase, workerPageId, workerViewPage } from './worker-tabs';
 import type { WorkerValues } from './worker-values';
 import { Workers, type WorkerName } from './workers';
@@ -71,7 +70,7 @@ const titles = {
   repositories: 'Repositories',
   labels: 'Labels',
   prompts: 'Prompts',
-  'all-workers': 'All workers',
+  'all-workers': 'Defaults',
   workers: 'Add a worker',
   flows: 'Flows',
   tasks: 'Tasks and backup',
@@ -79,7 +78,8 @@ const titles = {
 
 const workersGroup = 'workers';
 const addWorkerPage = 'workers';
-const allWorkersPage = 'all-workers';
+/** Its address is older than its title, so that links from before still work. */
+const defaultsPage = 'all-workers';
 const costPage = 'cost-limit';
 const repositoriesPage = 'repositories';
 const labelsPage = 'labels';
@@ -116,7 +116,6 @@ const tasksPage = 'tasks';
     WorkerFileKeys,
     WorkerDefaults,
     WorkerPage,
-    WorkerTable,
     Workers,
   ],
   providers: [Additions, Sends],
@@ -258,8 +257,6 @@ const tasksPage = 'tasks';
                 (adding)="adding.set(true)"
               />
             }
-          } @else if (item.id === 'worker-table') {
-            <app-worker-table [workers]="store.state()?.workers ?? []" [now]="now()" />
           } @else if (item.id === 'worker-defaults') {
             @if (cards.defaults; as defaults) {
               <p>A default holds for each worker without a value of its own.</p>
@@ -600,7 +597,7 @@ export class SettingsPage {
       const shown = this.shown();
       const pages = this.pages();
       const has =
-        shown !== addWorkerPage && shown !== allWorkersPage
+        shown !== addWorkerPage && shown !== defaultsPage
           ? true
           : shown === addWorkerPage
             ? pages?.admin
@@ -673,13 +670,12 @@ export class SettingsPage {
                 this.registry.registerPage(
                   page(
                     {
-                      id: allWorkersPage,
+                      id: defaultsPage,
                       group: workersGroup,
-                      title: titles[allWorkersPage],
+                      title: titles[defaultsPage],
                       order: -1,
                       wide: true,
                     },
-                    ['Workers', 'worker-table', 'All workers'],
                     ['Defaults', 'worker-defaults', 'Defaults for all workers'],
                   ),
                 ),

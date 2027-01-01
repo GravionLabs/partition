@@ -323,6 +323,12 @@ export interface OwnValues {
   values: WorkerValues | null;
 }
 
+/** Who does not take a default, said beside it; `''` when every worker takes it. */
+export function ownLine(workers: OwnValues[], own: (values: WorkerValues) => unknown): string {
+  const names = workers.filter((w) => w.values && own(w.values) !== undefined).map((w) => w.title);
+  return names.length ? `With a value of their own: ${names.join(', ')}` : '';
+}
+
 /** What follows from a change, said before the person confirms. */
 export function workerNotes(
   current: unknown,

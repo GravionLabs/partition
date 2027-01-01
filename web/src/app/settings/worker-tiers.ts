@@ -33,6 +33,8 @@ import {
   changed,
   heldHint,
   hiddenDefaultHint,
+  type OwnValues,
+  ownLine,
   unsetHint,
   type WorkerValues,
   workerNotes,
@@ -67,6 +69,10 @@ const fields: { field: TierField; label: string }[] = [
         box-sizing: border-box;
         width: 100%;
         max-width: 100%;
+      }
+      .own {
+        margin: var(--h-space-1) 0 0;
+        overflow-wrap: anywhere;
       }
       .applied {
         font-weight: 600;
@@ -125,6 +131,9 @@ const fields: { field: TierField; label: string }[] = [
                     {{ own()?.[row.harness]?.[row.tier]?.[f.field] ?? 'Not set here' }}
                   </p>
                 }
+                @if (others(row, f.field); as line) {
+                  <p class="own">{{ line }}</p>
+                }
               </hx-field>
             }
           </div>
@@ -170,6 +179,8 @@ export class WorkerTiers {
   readonly worker = input<ReadWorker | undefined>(undefined);
   /** The defaults for all; undefined when the person is not shown them. */
   readonly defaults = input<WorkerValues | null | undefined>(undefined);
+  /** For the defaults: every worker with its own values. */
+  readonly workers = input<OwnValues[]>([]);
   readonly mayChange = input.required<boolean>();
   readonly answered = output<ReadSetting>();
 
@@ -224,6 +235,11 @@ export class WorkerTiers {
   /** The efforts the harness knows; one set before that it does not know can only be left. */
   protected options(row: TierRow): { label: string; value: string }[] {
     return row.efforts.map((value) => ({ label: value, value }));
+  }
+
+  /** The workers a default of a tier does not hold for. */
+  protected others({ harness, tier }: TierRow, field: TierField): string {
+    return ownLine(this.workers(), (values) => values.tiers?.[harness]?.[tier]?.[field]);
   }
 
   protected isOwn(row: TierRow, field: TierField): boolean {
