@@ -208,7 +208,7 @@ The graphs of a flow, on the page of a flow and on the tab **Flow** of an item, 
 
 The sessions share the blue and differ by their icon: **implement** `pi pi-code`, **review** `pi pi-eye`, **fix** `pi pi-wrench`, **repair** `pi pi-hammer`, any other `pi pi-sparkles`.
 
-The color is that of the kind, so it means the same in every flow. Green, red and the primary color are left to the states of an item. The main way is drawn stronger, and ways back are dashed.
+The color is that of the kind, so it means the same in every flow. Green, red and the primary color are left to the states of an item. The main way is drawn stronger, and ways back are dashed. A step has 240 × 96 px, its name 16 px and its other words 14 px (`web/src/app/flows/flow-graph.css`). A fit does not shrink a graph below 75 % (`web/src/app/flows/readable.ts`): a wider one shows the step the item is in, or else its start.
 
 ## The time grid
 
@@ -255,7 +255,7 @@ No control is hardly seen, and the app sets no color of a control. Two checks ho
 - **The lint.** `npm run lint` runs the Stylelint config of `@gravionlabs/helix-lint` over every style of `web/src/`, the CSS files and the inline styles (`web/scripts/lint-styles.mjs`). Among others it fails a declaration of a color of a control. An exception is a `helixAllow` with a reason in `web/stylelint.config.mjs`.
 - **The browser.** `TestEveryPagePassesTheAccessibilityCheck` runs `measureControlContrast` of `@gravionlabs/helix-lint/contrast` on every page it gives to axe-core, in the dialogs and in the open menus, light and dark, wide and at 400 px. A control whose border or background has less than 3 to 1 to what is around it fails, and so does one that cannot be measured. A finding that stays is in `internal/dispatcher/testdata/contrast-baseline.json` with its reason and how often it is found on each screen; an entry that is found less often fails too.
 
-What Helix does not bring for this section is in `web/src/app/accessibility.css`, and the two colors the app gives a control are in `web/src/app/control-colors.css`: the ring of 2 px around a focused field, and the text of an outlined `danger` button on the pages of a worker, of a prompt and of a repository. The colors of the borders of controls are those of Helix, and a filled `secondary` button has at least 3 to 1 on a card, in a dialog and in a popover.
+What Helix does not bring for this section is in `web/src/app/accessibility.css`, and the colors the app gives a control are in `web/src/app/control-colors.css`: the ring of 2 px around a focused field, the text of an outlined `danger` button on the pages of a worker, of a prompt and of a repository, and in the graphs of a flow the borders of the steps, of the words on the lines and of the zoom buttons, which have the color of the lines, and the name of a step in the color of the text. Apart from these, the colors of the borders of controls are those of Helix, and a filled `secondary` button has at least 3 to 1 on a card, in a dialog and in a popover.
 
 ## Secondary text
 

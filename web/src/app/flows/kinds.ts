@@ -35,3 +35,6 @@ export function kindOf(step: ReadFlowVersion['steps'][number]): Partial<HxFlowNo
     kind === 'session' && Object.hasOwn(sessions, step.name) ? sessions[step.name] : undefined;
   return { ...look, icon: own ?? look.icon, kind };
 }
+
+/** The size of a step in the graphs of a flow, with room for the text of flow-graph.css. */
+export const nodeSize = { width: 240, height: 96 };
