@@ -1,7 +1,7 @@
 import type { ReadEvent, ReadFindings } from '../data/read';
 import { handover, plainReason, refusalWords } from '../room/reason';
 import { reviewsOf, type Review, type ReviewFinding } from './review';
-import { bookkeeping, breakdownWords } from './timeline-words';
+import { bookkeeping, breakdownWords, solveWords, transition, begins } from './timeline-words';
 
 export { bookkeeping };
 
@@ -78,38 +78,6 @@ export interface Note {
 }
 
 export type Entry = Session | Note;
-
-/**
- * The events that can belong to one transition, the most telling first: that one
- * names the entry. An event of another type is an entry of its own.
- */
-const transition = [
-  'tracker.write',
-  'tracker.write_failed',
-  'item.reverted',
-  'item.taken_over',
-  'item.resumed',
-  'pull_request.merged',
-  'item.merge_done',
-  'item.merge_refused',
-  'item.merge_failed',
-  'item.merge_held',
-  'item.merge_waits',
-  'item.withdrawn',
-  'item.closed',
-  'pull_request.closed',
-  'item.restart_waiting',
-  'item.conflict_session',
-  'item.repair_session',
-  'item.report_published',
-  'item.merge_requested',
-  'job.dropped',
-  'item.accepted',
-  'item.step_changed',
-];
-
-/** These begin a transition of their own, also right after another one. */
-const begins = new Set(['item.accepted', 'item.resumed', 'item.taken_over']);
 
 /** How long after the event before an event still belongs to its transition. */
 const together = 60_000;
@@ -217,6 +185,9 @@ function describe(event: ReadEvent, byPerson: boolean): string | null {
       return 'Withdrawn.';
     case 'item.resumed':
       return 'Given back to partition.';
+    case 'item.solve_requested':
+    case 'item.solve_ended':
+      return solveWords(event.type, data);
     // The stream sends these without data, so they name no person and no reason.
     case 'item.closed':
       return 'The issue was closed.';

@@ -556,6 +556,10 @@ The answer is `{"version":1,"wanted_version":"0.20.0"}`, once the process of the
 | 409 | `session_running` | a session of the item still runs |
 | 409 | `given_back_already` | it was given back, and the dispatcher has not taken that yet |
 
+### Try to solve
+
+`POST /v1/solve` with `{"repo":"owner/name","number":7,"note":"optional"}` is [Try to solve](handover.md#try-to-solve). It has the rights and the refusals of the give-back, and `note` has at most 1000 characters. `can_solve` of an item in `GET /v1/state` says that its flow takes it.
+
 ## Hand an issue over
 
 `POST /v1/ready` and `POST /v1/refine` of the web listener hand an issue that is no item to partition ([ADR 0014](adr/0014-what-a-person-may-do-in-the-web-app.md)): as ready, or to the refinement. `partition-admin` may in every repository, `partition-operator` in their own and in one they have a grant for, nobody else. The released item [belongs to the person](items.md#whom-an-item-belongs-to) who asked. An operator gets 403 `no_right` also for a repository that is not known; an admin gets 404 `no_repo` for it. Whoever has the role can release an issue, also without write access to the repository on GitHub. Each request names one issue, and `partition mcp` has no tool for either.
@@ -1001,6 +1005,8 @@ A dot names a field of an object, or of each object of a list. Events of the sou
 | `job.leased`, `job.lease_lost`, `job.dropped` | `job`, `lease`, `worker`, `expires_at`, `tier`; the last only of a lease |
 | `job.result`, `job.result_refused` | `job`, `lease`, `outcome`, `summary`, `result.number`, `result.head_commit`, `result.branch`, `result.commit`, `result.verdict`, `usage.duration_ms`, `usage.turns`, `usage.cost_usd`, `usage.models.model`, `usage.models.input_tokens`, `usage.models.output_tokens`, `usage.models.cache_read_tokens`, `usage.models.cache_write_tokens`, `usage.models.cost_usd` |
 | `item.step_changed` | `from`, `to` |
+| `item.solve_requested` | `by`, `note` |
+| `item.solve_ended` | `by`, `outcome`, `step` |
 | `item.merge_requested`, `item.merge_refused`, `item.merge_failed`, `item.merge_held` | `pull`, `head`, `commit`, `reason` |
 | `item.merge_done` | `pull`, `head`, `commit`, `reason`, `allowed_paths`, `allowed_by` |
 | `item.paths_allowed`, `item.paths_disallowed` | `by` |

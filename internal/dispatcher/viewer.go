@@ -114,6 +114,7 @@ var (
 		store.EventJobLeased: jobFields, store.EventJobLeaseLost: jobFields, store.EventJobDropped: jobFields,
 		store.EventJobResult: viewerResultFields, store.EventJobResultRefused: viewerResultFields,
 		"item.step_changed": named("from to"), "item.resumed": named("by"),
+		"item.solve_requested": named("by"), "item.solve_ended": named("by outcome"),
 		"item.taken_over":    named("by"),
 		events.BaseRepair:    named("repo number phase via by"),
 		"item.paths_allowed": named("by"), "item.paths_disallowed": named("by"),

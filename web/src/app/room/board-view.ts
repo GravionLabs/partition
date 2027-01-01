@@ -168,7 +168,8 @@ function card(item: ReadItem, leases: Lease[] | undefined, job: Job | undefined)
   }
   if (state === 'needs_you') {
     const { line } = handover(item.handover_code, item.handover_reason);
-    return of(line, item.handover_since, 'Handed over');
+    const card = of(line, item.handover_since, 'Handed over');
+    return { ...card, row: { ...card.row, handedOver: item } };
   }
   // A red base holds a merge back, whatever train the item waits for.
   if (train && (atWork || !item.waits_for_red_base)) {

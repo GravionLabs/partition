@@ -25,6 +25,7 @@ const (
 	partReviewAfterConflict = "review-after-conflict"
 	partReviewConflict      = "review-conflict"
 	partWait                = "wait"
+	partSolve               = "solve"
 )
 
 // PromptPart is a prompt that is of no role: a text a flow adds to the
@@ -57,6 +58,7 @@ var promptParts = []PromptPart{
 	{Name: partKind, Roles: []string{RoleReview}, When: "every session", Fields: []string{"kind"}},
 	{Name: partRepeatReview, Roles: []string{RoleReview}, When: "the review after a fix, with a policy that narrows it"},
 	{Name: partWait, Roles: []string{RoleReview, RoleFix}, When: "every review and every fix of findings or checks", Fields: []string{"until", "wait", "cause"}},
+	{Name: partSolve, Roles: []string{RoleRepair}, Replaces: RoleRepair, When: "the session a person asked for with Try to solve"},
 	{Name: partReportAgain, Roles: []string{RoleResearch, RoleReviewApp, KindProjectReview}, When: "the session after a check that did not confirm a finding"},
 	{Name: partBreakdownAgain, Roles: []string{KindBreakdown}, When: "the session after a check that found faults in the proposals"},
 }

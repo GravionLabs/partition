@@ -139,6 +139,7 @@ func (Default) Describe() Description {
 	t = append(t,
 		trouble(StepMerge, StepImplement, again+", the pull request closed"),
 		trouble(StepImplement, StepMerged, personMerged),
+		trouble(StepHandover, StepRepair, "a person asks partition to try to solve it"),
 		trouble(StepHandover, StepMerge, "the item is given back after GitHub did not start a check: the approval still counts"),
 		trouble(StepImplement, StepHandover, "the session says that it cannot deliver, or the flow cannot go on"),
 		trouble(StepFix, StepHandover, "two fix sessions in a row changed nothing after a review asked for changes"),

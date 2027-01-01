@@ -38,6 +38,7 @@ export const handoverSteps: Record<string, HandoverStep> = {
   cause_remains: 'open_pull',
   budget_used: 'last_findings',
   repair_escalated: 'last_findings',
+  needs_person: 'last_session',
   nothing_fixed: 'last_findings',
   session_failed: 'last_session',
   sessions_cancelled: 'last_session',

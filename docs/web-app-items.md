@@ -123,6 +123,10 @@ It asks first and names the item: the running session is stopped, changes it had
 
 A refusal, for example because a merge has begun, is shown as a sentence, and the app reads the state anew. A sign-in that ended is renewed and the request sent once more. When no answer comes within 30 s, or the connection breaks, the app sends nothing again by itself: look at the state it then shows.
 
+## Try to solve
+
+A handed-over item of the flow `default` has the button **Try to solve** on its page, in the notice **Needs you**, in its row under **Needs you** and on its card of the [board](web-app-control-room.md#the-board), for who may [give it back](#give-back-to-partition). The dialog says what happens and has an optional note. What the session does and how it ends is in [try to solve](handover.md#try-to-solve).
+
 ## Give back to partition
 
 A handed-over item has the button **Give back to partition** on its [page](#the-page-of-an-item), in the notice **Needs you** when it is the main action and else in the header, and in its row under **Needs you**. It is the web form of [`partition item resume`](items.md#give-a-handed-over-item-back). It is there when the item can be given back (its flow goes on after a handover, and it is not `inactive`) and your roles allow it: `partition-operator` for your own items, `partition-admin` too for those of other users. Do [what the reason asks for](handover.md) first.

@@ -165,6 +165,9 @@
         "issues": {
           "$ref": "#/$defs/value"
         },
+        "note": {
+          "$ref": "#/$defs/value"
+        },
         "notes": {
           "$ref": "#/$defs/value"
         },

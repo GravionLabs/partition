@@ -129,6 +129,8 @@ func TestTheControlRoomInABrowser(t *testing.T) {
 	tab()
 	b.Expect("the keyboard reaches the link to poimen", `document.activeElement.getAttribute('href') === 'poimen://task?repo=`+repo+`&issue=1'`)
 	tab()
+	b.Expect("the keyboard reaches the button that tries to solve it", `document.activeElement.textContent.trim() === 'Try to solve'`)
+	tab()
 	b.Expect("the keyboard reaches a column of the time grid", `document.activeElement.matches('app-activity-grid [role=gridcell]')`)
 	b.Eval(`window.column = document.activeElement`)
 	b.Press("ArrowLeft", 37)
@@ -363,7 +365,7 @@ func TestTheControlRoomInABrowser(t *testing.T) {
 	// The flow of the test does not run: the step the take-over leads to is written here.
 	inStep("handover")
 	b.Until("the give-back", `document.querySelector('app-give-back button') !== null`, 10*time.Second)
-	b.Expect("the actions of a handed-over item at 400 px", reachable("Give back to partition,Open pull request #7,Open issue,Open in poimen"))
+	b.Expect("the actions of a handed-over item at 400 px", reachable("Give back to partition,Open pull request #7,Open issue,Open in poimen,Try to solve"))
 	b.Expect("the main action stands with the reason", `document.querySelector('app-item-handover .solve a[href^="poimen:"]') !== null`)
 	b.Screenshot("hand-over-done.png")
 

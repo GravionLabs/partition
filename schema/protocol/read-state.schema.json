@@ -480,6 +480,9 @@
           "can_give_back": {
             "type": "boolean"
           },
+          "can_solve": {
+            "type": "boolean"
+          },
           "flow": {
             "type": "object",
             "required": [

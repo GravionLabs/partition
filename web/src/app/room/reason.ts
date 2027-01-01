@@ -46,6 +46,7 @@ export const handoverSentences: Record<string, string> = {
   criteria_unproven: 'The reviews did not show that every criterion is met.',
   nothing_fixed: 'Two fix sessions in a row changed nothing.',
   repair_escalated: 'A repair session says that a person has to decide.',
+  needs_person: 'Only a person can solve this.',
   checks_timeout: 'The checks did not finish in time.',
   checks_not_started: 'GitHub did not start the checks.',
   base_red: 'The checks of the pull request and of its base are red.',
@@ -74,6 +75,14 @@ export const ruleCodes: ReadonlySet<string> = new Set([
   'person_merges',
 ]);
 
+/** The step a session named, between the marks the flow puts around it (internal/flow/solve.go). */
+function stepOfPerson(reason: string): string {
+  const start = 'the step to take: ';
+  const from = reason.indexOf(start);
+  const to = reason.lastIndexOf('; handed over before because: ');
+  return from >= 0 && to > from ? reason.slice(from + start.length, to) : '';
+}
+
 /**
  * A handover as the app shows it: `line` is the sentence of its code, and `detail` the recorded
  * reason, shown on demand. Without a code the app knows, the line is the recorded reason.
@@ -81,6 +90,10 @@ export const ruleCodes: ReadonlySet<string> = new Set([
  */
 export function handover(code: string | undefined, reason: string | undefined) {
   const recorded = reason ? plainReason(reason) : '';
+  const step = code === 'needs_person' ? stepOfPerson(recorded) : '';
+  if (step) {
+    return { line: `Only a person can solve this: ${step}`, detail: recorded, coded: true };
+  }
   if (code && Object.hasOwn(handoverSentences, code)) {
     return { line: handoverSentences[code], detail: recorded || undefined, coded: true };
   }
