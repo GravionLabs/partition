@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/GravionLabs/partition/internal/flow"
 )
@@ -16,6 +17,8 @@ type run struct {
 	item     flow.Item
 	policy   flow.Policy
 	position int64
+	// now is the time of the events.
+	now time.Time
 }
 
 func newRunOf(t *testing.T, f flow.Flow, policy flow.Policy) (*run, flow.Decision) {
@@ -28,7 +31,7 @@ func (r *run) event(typ, payload string) flow.Decision {
 	r.t.Helper()
 	r.position++
 	d := r.flow.Decide(r.item, flow.Event{Position: r.position, Source: flow.SourceDispatcher,
-		Type: typ, Payload: json.RawMessage(payload)}, r.policy)
+		Type: typ, Time: r.now, Payload: json.RawMessage(payload)}, r.policy)
 	if err := flow.Check(r.item, r.policy, d); err != nil {
 		r.t.Fatal(err)
 	}

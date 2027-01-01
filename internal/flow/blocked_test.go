@@ -86,10 +86,3 @@ func TestOnlyAnImplementSessionAnswersBlocked(t *testing.T) {
 		t.Errorf("decision %+v, want a fix", d)
 	}
 }
-
-func TestItemsBeforeVersion20DoNotKnowTheAnswerBlocked(t *testing.T) {
-	r, _ := newRunOf(t, flow.DefaultV19{}, flow.DefaultPolicy("owner", "main"))
-	if h := r.result(blocked).Handover(); h == nil || h.Code != flow.CodeResultUnusable || strings.Contains(h.Reason, "npm") {
-		t.Errorf("handover %+v, want %s as before", h, flow.CodeResultUnusable)
-	}
-}

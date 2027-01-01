@@ -49,6 +49,8 @@ export const handoverSentences: Record<string, string> = {
   checks_timeout: 'The checks did not finish in time.',
   checks_not_started: 'GitHub did not start the checks.',
   base_red: 'The checks of the pull request and of its base are red.',
+  wait_too_long: 'A cause ends later than an item waits.',
+  cause_remains: 'A cause that ends by itself is still there after a wait.',
   pull_closed: 'The pull request was closed without a merge.',
   withdrawn: 'The issue was taken back.',
   taken_over: 'A person took the item over.',

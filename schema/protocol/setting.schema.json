@@ -133,6 +133,7 @@
         "conflict_budget": { "$ref": "#/$defs/count" },
         "checks_timeout_minutes": { "$ref": "#/$defs/minutes" },
         "base_timeout_minutes": { "$ref": "#/$defs/minutes" },
+        "wait_limit_hours": { "type": "integer", "minimum": 1, "maximum": 168 },
         "repeat_review": { "const": "changes" },
         "roles": {
           "type": "object",

@@ -134,6 +134,7 @@ const labels: Record<string, string> = {
   conflict_budget: 'Sessions that solve conflicts',
   checks_timeout_minutes: 'Wait for the checks, in minutes',
   base_timeout_minutes: 'Wait for a red base, in minutes',
+  wait_limit_hours: 'Wait for a cause that ends by itself, in hours',
   repeat_review: 'Review after a fix',
   tier: 'Tier',
   run_cost_usd: 'Cost of one task in USD',
@@ -160,7 +161,7 @@ export interface LimitGroup {
 
 const flowGroups: [string, (key: string) => boolean][] = [
   ['Tries', (key) => key === 'budget' || key === 'conflict_budget'],
-  ['Waiting', (key) => key.endsWith('_timeout_minutes')],
+  ['Waiting', (key) => key.endsWith('_timeout_minutes') || key === 'wait_limit_hours'],
   ['Sessions', () => true],
 ];
 

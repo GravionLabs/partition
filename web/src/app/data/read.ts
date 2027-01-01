@@ -102,13 +102,12 @@ export interface ReadItem {
   raised_by?: string;
   /** Its merge waits for the red base of its repository. */
   waits_for_red_base?: boolean;
-  /**
-   * The open blockers of a handed-over item whose issue is released again and
-   * waits only for them; `blocked_issues` lists it too.
-   */
+  /** The open blockers a handed-over item waits for alone; `blocked_issues` lists it too. */
   waits_for_blockers?: string[];
   /** Where it stands with the merge trains; only for an item that merges through one. */
   train?: ReadItemTrain;
+  /** What an item in the step wait waits for, and until when. */
+  wait?: { until: string; cause?: string };
 }
 
 export interface ReadLease {

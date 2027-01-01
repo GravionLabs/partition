@@ -305,6 +305,7 @@ Without a flag that changes something it prints every key of the policy with its
 | `--conflict-budget <n>` | sessions an item may use to solve conflicts with the base, 1 to 1000 |
 | `--checks-timeout-minutes <n>` | the wait for the checks of an approved head, 1 to 10080 |
 | `--base-timeout-minutes <n>` | the wait for a red base to turn green, 1 to 10080 |
+| `--wait-limit-hours <n>` | the longest wait for a cause that ends by itself, 1 to 168 |
 | `--repeat-review <changes>` | the review after a fix looks at the findings and what changed since |
 | `--tier <role>=<tier>` | the tier of a role; may be given several times |
 | `--default <key,...>` | set keys back to their default, such as `budget,roles.review.tier` |
@@ -550,7 +551,7 @@ With and without `--check` the command also warns of what the text of the issue 
 | `--compare-until <time>` | the end of the second period, excluded |
 | `--repo <owner/repo>` | only the items of this repository |
 | `--findings` | also list every finding of the reviews |
-| `--by <group>` | also the figures [by `flow` version or by role and `model`](report.md#by-flow-version-or-model), or [by the value of a setting](report.md#by-the-value-of-a-setting): `budget`, `conflict_budget`, `checks_timeout_minutes`, `base_timeout_minutes`, `repeat_review`, `roles.<role>.tier` or `lean_sessions` |
+| `--by <group>` | also the figures [by `flow` version or by role and `model`](report.md#by-flow-version-or-model), or [by the value of a setting](report.md#by-the-value-of-a-setting): `budget`, `conflict_budget`, `checks_timeout_minutes`, `base_timeout_minutes`, `wait_limit_hours`, `repeat_review`, `roles.<role>.tier` or `lean_sessions` |
 | `--format <format>` | `markdown` or `json`, default `markdown` |
 | `--replay <run>` | an ended [replay run](replay.md) to [compare with another one](report.md#compare-two-replays) |
 | `--compare-replay <run>` | the run of the same set to compare it with |

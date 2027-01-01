@@ -80,7 +80,7 @@ Without `version`, new items start on the latest version of their flow, so an up
 flows:
   standard:
     flow: default
-    version: 19       # what everything else stays on
+    version: 20       # what everything else stays on
   trial:
     flow: default     # the latest version
 
@@ -92,8 +92,8 @@ routes:
 Check the file and restart the dispatcher. `config check` and the start of the dispatcher name the flow and version per repository and route:
 
 ```text
-New items of acme/shop: flow default v20 (flows.trial).
-New items of acme/api: flow default v19 (flows.standard, version set there; the latest is v20).
+New items of acme/shop: flow default v21 (flows.trial).
+New items of acme/api: flow default v20 (flows.standard, version set there; the latest is v21).
 ```
 
 To go back, remove the route of the trial, or give `trial` the older `version`, and restart. Only new items change: an item keeps the version it started on, so those of the trial finish on the newer one. A version that is [gone](flow.md#registry-and-versions) is refused at the start. An older version lacks the fixes of the newer ones: remove `version` once the trial is over. A step or role the named version does not know is refused. A binary from before `version` refuses the key.
@@ -397,6 +397,7 @@ Without a flag the command prints every key with its value and `default` or who 
 | `conflict_budget` | `--conflict-budget` | `5` | sessions per item that solve conflicts with the base, 1 to 1000; they do not count against the budget. The one of the route of an issue without a label also bounds the sessions of a [conflicting release pull request](flow.md#a-conflicting-release-pull-request) |
 | `checks_timeout_minutes` | `--checks-timeout-minutes` | `60` | the wait for the checks of an approved head, 1 to 10080 |
 | `base_timeout_minutes` | `--base-timeout-minutes` | `120` | how long an approved head with red checks waits while the checks of the base are red too, 1 to 10080, then it is handed over; it waits only when no check failed on the head alone ([flow.md](flow.md#the-default-flow)); also how long no other item repairs a base a repair session has looked at |
+| `wait_limit_hours` | `--wait-limit-hours` | `48` | the longest wait for a [cause that ends by itself](flow.md#a-cause-that-ends-by-itself), 1 to 168; a later end is a handover |
 | `repeat_review` | `--repeat-review` | a full review | `changes`: the review after a fix looks at the findings of the review before and at what the branch changed since ([the review after a fix](flow.md#the-review-after-a-fix)). It costs less and can miss a fault the first review overlooked, so try it on one repository first. `default` only |
 | `roles.<role>.tier` | `--tier <role>=<tier>` | of the flow | replaces the tier before the strong tier takes over, also the one an issue names with [`Tier:`](flow.md#the-tier-of-an-issue), for `review` and `repair` the strong tier |
 

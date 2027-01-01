@@ -191,6 +191,9 @@ type Policy struct {
 	// BaseTimeoutMinutes bounds the wait for a red base to turn green; zero is
 	// the default of the flow.
 	BaseTimeoutMinutes int `json:"base_timeout_minutes,omitempty"`
+	// WaitLimitHours bounds the wait for a cause that ends by itself; zero is
+	// the default of the flow.
+	WaitLimitHours int `json:"wait_limit_hours,omitempty"`
 	// Roles overrides the tier, harness and model of the sessions of a role.
 	Roles map[string]RoleOverride `json:"roles,omitempty"`
 	// RepeatReview is RepeatReviewChanges when the review after a fix looks at
@@ -494,7 +497,7 @@ func NewRegistry(flows ...Flow) (*Registry, error) {
 // Builtin returns the registry of the flows of this repository. A flow has its
 // latest version and at most the one before, while an item is open on it.
 func Builtin() *Registry {
-	r, err := NewRegistry(Default{}, DefaultV19{}, Draft{}, DraftV2{}, Report{}, ReportV2{},
+	r, err := NewRegistry(Default{}, DefaultV20{}, Draft{}, DraftV2{}, Report{}, ReportV2{},
 		Task{Kind: KindRedBase}, Task{Kind: KindPlan}, Task{Kind: KindAcceptance},
 		Task{Kind: KindObserve}, Task{Kind: KindCandidate}, Task{Kind: KindLearn}, Task{Kind: KindRefine}, Task{Kind: KindRefineAnswers}, Task{Kind: KindSync}, Sync{},
 		ProjectReview{}, Breakdown{}, Release{}, ReleaseV2{},

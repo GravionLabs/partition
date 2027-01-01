@@ -197,9 +197,9 @@ type ItemState struct {
 	Pull        int
 	FlowName    string
 	FlowVersion int
-	// WaitsForRedBase says that the merge of the item waits for the red base
-	// of its repository.
+	// WaitsForRedBase says that the merge waits for the red base of its repository.
 	WaitsForRedBase bool
+	Wait            *protocol.ReadItemWait
 	// MergeTrain says that the item merges through a merge train.
 	MergeTrain bool
 }
@@ -409,7 +409,7 @@ func (s *Store) ReadState(ctx context.Context, reader Reader, repoUsers map[stri
 					ELSE ''
 				END,
 				-- The flow keeps this deadline as long as the merge waits for a red base.
-				coalesce(i.step = 'merge' AND i.state ? 'base_deadline', false), coalesce(i.policy->>'merge' = 'train', false)
+				coalesce(i.step = 'merge' AND i.state ? 'base_deadline', false), coalesce(i.policy->>'merge' = 'train', false), CASE WHEN i.step = 'wait' THEN i.state->'wait' END
 			FROM items i LEFT JOIN users u ON u.id = i.owner_user_id
 				LEFT JOIN LATERAL (SELECT e.payload->'action'->>'reason' AS reason,
 						e.payload->'action'->>'code' AS code, e.created_at
@@ -428,7 +428,7 @@ func (s *Store) ReadState(ctx context.Context, reader Reader, repoUsers map[stri
 			var i ItemState
 			err := row.Scan(&i.Ref.Repo, &i.Ref.Number, &i.User, &i.Step, &i.HandoverReason, &i.HandoverCode, &i.HandoverSince,
 				&i.SessionsUsed, &i.Budget, &i.Pull, &i.FlowName, &i.FlowVersion, &i.Title, &i.Inactive,
-				&i.WaitsForRedBase, &i.MergeTrain)
+				&i.WaitsForRedBase, &i.MergeTrain, &i.Wait)
 			return i, err
 		})
 		if err != nil {

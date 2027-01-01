@@ -27,7 +27,7 @@ var shapes = map[string]string{
 	protocol.ResultPullRequest: `{"number": <pull request number>, "head_commit": "<full commit id of its head>"}, ` +
 		`or {"blocked": "<why you cannot deliver, at most ` + strconv.Itoa(protocol.MaxBlockedReason) + ` characters>"} (only when the task names this answer)`,
 	protocol.ResultVerdict: `{"verdict": "approve" or "changes", "commit": "<full id of the reviewed commit>", ` +
-		`"findings": [{"text": "...", "path": "optional", "line": 1 (optional), "kind": "optional, only when the task asks for it"}], ` +
+		`"findings": [{"text": "...", "path": "optional", "line": 1 (optional), "kind": "optional, only when the task asks for it", "until": "<RFC 3339 time> (only when the task asks for it)"}], ` +
 		`"evidence": [{"criterion": "...", "met": true or false, "test": "...", "path": "..." (one of the two is needed), "symbol": "optional", "note": "optional"}] ` +
 		`(only when the task asks for evidence), ` +
 		`"repair_issue": "#<number>" (only when the task asks for it), ` +
@@ -36,7 +36,8 @@ var shapes = map[string]string{
 		`"notes": [{"text": "...", "path": "optional"}] (optional: what a review saw that does not block), ` +
 		`"items": [{"item": <number of the item>, "criteria": [{"criterion": <number>, "result": "works", "fails" or "untried", "done": "what was done"}]}] and ` +
 		`"main_path": {"result": "works", "fails" or "untried", "done": "what was done"} (both only when the task asks for them)}`,
-	protocol.ResultCommits: `{"branch": "<branch>", "head_commit": "<full id of its head commit>"}`,
+	protocol.ResultCommits: `{"branch": "<branch>", "head_commit": "<full id of its head commit>", ` +
+		`"wait": {"until": "<RFC 3339 time>", "cause": "..."} (only when the task asks for it)}`,
 	protocol.ResultReport: `{"entries": [{"kind": "fault" or "improvement", "subject": "at most 200 characters", ` +
 		`"events": [<positions of events, at least one>], "figure": "at most 100 characters", "direction": "up" or "down", ` +
 		`"size": "at most 100 characters", "text": "at most 1000 characters"}]} with at most 3 entries, none is a good result, ` +

@@ -122,6 +122,7 @@ func TestALimitInTheFileIsAMovedKey(t *testing.T) {
     conflict_budget: 3
     checks_timeout_minutes: 4
     base_timeout_minutes: 5
+    wait_limit_hours: 6
     repeat_review: changes
     roles:
       review: {tier: strong, harness: codex}
@@ -140,7 +141,7 @@ routes: [{policy: standard}]
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := LimitValues(f.FlowLimits()["standard"]); !slices.Equal(f.MovedKeys(), keys) || len(got) != 6 || got["budget"] != "2" || got["roles.review.tier"] != "strong" {
+	if got := LimitValues(f.FlowLimits()["standard"]); !slices.Equal(f.MovedKeys(), keys) || len(got) != 7 || got["budget"] != "2" || got["roles.review.tier"] != "strong" {
 		t.Errorf("moved %q, limits %v", f.MovedKeys(), got)
 	}
 }

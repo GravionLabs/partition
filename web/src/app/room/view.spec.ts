@@ -1,10 +1,10 @@
 import { item, state } from '../../testing/dispatcher';
 import { needsYou } from './needs';
-import { relative } from './time';
+import { exact, relative } from './time';
 import { blockerLinks } from './waits-for';
 import { blockedList } from './blocked';
 import { board } from './board-view';
-import { idleRows, poimenLink, repositories, room, silent } from './view';
+import { idleRows, itemWaits, needsPerson, poimenLink, repositories, room, silent } from './view';
 import { waitReason } from './wait-reason';
 
 const lease = (number: number, since: string) => ({
@@ -283,6 +283,18 @@ describe('poimenLink', () => {
     expect(poimenLink({ ...item(1, 'handover'), repo: 'a-1/.github_x.y' })).toBe(
       'poimen://task?repo=a-1/.github_x.y&issue=1',
     );
+  });
+});
+
+describe('an item that waits for a cause that ends by itself', () => {
+  const until = '2026-12-22T15:00:00Z';
+  const waiting = { ...item(1, 'wait'), wait: { until, cause: 'a young package' } };
+
+  it('says what it waits for and until when, and needs nobody', () => {
+    expect(itemWaits(waiting)).toBe(
+      `Waits until ${exact(Date.parse(until))} for: a young package`,
+    );
+    expect(needsPerson(waiting)).toBe(false);
   });
 });
 

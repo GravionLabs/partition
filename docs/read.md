@@ -747,6 +747,8 @@ An item and an entry of `blocked_issues` whose [priority](queue.md#priority-of-a
 
 `red_bases` of the state lists the reader's repositories whose base branch is red: the newest of `base.red` and `base.green` of the repository ([github-app.md](github-app.md)) says it. A reader sees those of the repositories of its user, with `--all` every one. It is an empty list when none is red, and a dispatcher of an older version of partition sends none. Each has `repo`, `branch`, `commit` (the head of the base when it was seen red), `since` (when) and `url`, the link of the first failed check, absent when that has none.
 
+An item that waits for a [cause that ends by itself](flow.md#a-cause-that-ends-by-itself) is in the step `wait` and has `wait` with `until`, the time it goes on, and `cause`, as the session named it. Every other item has no such field.
+
 An item whose merge waits for the red base of its repository has `waits_for_red_base` `true`: it is in the step `merge`, its flow holds the wait, and the base is in `red_bases`. Every other item has no such field, also one in the same step that waits for something else.
 
 The two events belong to no item, so only a token with `--all` gets them on the stream; the others see the change with the next read of the state.

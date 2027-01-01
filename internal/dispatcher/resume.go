@@ -12,7 +12,8 @@ import (
 	"github.com/GravionLabs/partition/internal/store"
 )
 
-// Resume gives a handed-over item back for a user: it appends item.resumed,
+// Resume gives a handed-over item back for a user, or ends the wait of one
+// that waits: it appends item.resumed,
 // and the flow of the item goes on when the reaction loop gets to it. It is
 // refused, with the reason, when the item is not handed over or is withdrawn,
 // when its flow cannot go on after a handover or its version is gone, when the repository is not
@@ -54,7 +55,7 @@ func resume(ctx context.Context, s *store.Store, flows *flow.Registry, ref store
 		if heldBack(flows, ref.Kind, item.FlowName, item.FlowVersion, item.Step) {
 			return refused(protocol.RefusedFinal, "%s", heldBackText(flows, ref, item.FlowName, item.FlowVersion))
 		}
-		if item.Step != flow.StepHandover {
+		if item.Step != flow.StepHandover && item.Step != flow.StepWait {
 			return refused(protocol.RefusedNotHandedOver, "%s is not handed over; its step is %s", ref, item.Step)
 		}
 		if f, ok := flows.Get(item.FlowName, item.FlowVersion); !ok || !flow.Subscribed(f, flow.EventItemResumed) {
