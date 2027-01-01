@@ -1,0 +1,11 @@
+/* The graphs of a flow (docs/STYLEGUIDE.md, "Kind of a step"). hx-flow writes a step in 12 px, which
+   is hard to read, and smaller yet where the view is fitted to a wide flow. */
+hx-flow .hx-flow-row,
+hx-flow .hx-flow-badge,
+hx-flow .f-connection-content {
+  font-size: var(--h-font-size-sm);
+}
+
+hx-flow .hx-flow-label {
+  font-size: var(--h-font-size-md);
+}

@@ -368,13 +368,21 @@ const diagramChecks = `(() => {
 		const marks = all('hx-badge, .hx-flow-badge, .f-connection-content').map((n) => n.getBoundingClientRect());
 		return texts.length > 0 && marks.length > 0 && !marks.some((m) => texts.some((t) => over(m, t)));
 	};
-	// Every step is in the frame, and the flow in the middle of it.
+	// Every step is in the frame, and the flow in the middle of it. A flow too wide
+	// for that at a scale it can be read at fills the frame and shows the step the
+	// item is in.
 	window.fitted = () => {
 		const around = frame();
 		const steps = [...document.querySelectorAll('app-item hx-flow [data-node-id]')].map((n) => n.getBoundingClientRect());
 		if (!steps.length) return false;
 		const left = Math.min(...steps.map((s) => s.left)), right = Math.max(...steps.map((s) => s.right));
 		const top = Math.min(...steps.map((s) => s.top)), bottom = Math.max(...steps.map((s) => s.bottom));
+		if (left < around.left || right > around.right) {
+			const current = document.querySelector('app-item hx-flow [data-node-id][data-state="current"]')?.getBoundingClientRect();
+			return Math.abs(new DOMMatrix(transform()).a - 0.75) < 0.01 &&
+				left <= around.left + 48 && right >= around.right - 48 &&
+				(!current || (current.left >= around.left - 1 && current.right <= around.right + 1));
+		}
 		// The ways back run below the steps and are of the flow too.
 		return left >= around.left && right <= around.right && top >= around.top && bottom <= around.bottom &&
 			Math.abs((left + right) - (around.left + around.right)) / 2 <= 24 &&

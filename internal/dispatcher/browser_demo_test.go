@@ -683,12 +683,16 @@ func TestTheGraphOfAFlowFillsThePage(t *testing.T) {
 				&& left <= parseFloat(getComputedStyle(main).paddingBottom) + 2
 				&& window.box('app-flow-page .graph').height >= 320;
 		};
-		// Every step is drawn within the graph.
-		window.fitted = () => [...document.querySelectorAll('app-flow-page hx-flow [data-node-id]')].every((n) => {
-			const node = n.getBoundingClientRect();
+		// Every step is drawn within the graph, or, where the flow is too wide for
+		// that at a scale it can be read at, from its first step on across the graph.
+		window.fitted = () => {
 			const graph = window.box('app-flow-page hx-flow');
-			return node.left >= graph.left - 1 && node.right <= graph.right + 1;
-		})`)
+			const steps = [...document.querySelectorAll('app-flow-page hx-flow [data-node-id]')].map((n) => n.getBoundingClientRect());
+			const left = Math.min(...steps.map((s) => s.left)), right = Math.max(...steps.map((s) => s.right));
+			if (left >= graph.left - 1 && right <= graph.right + 1) return true;
+			const scale = new DOMMatrix(getComputedStyle(document.querySelector('app-flow-page hx-flow f-canvas')).transform).a;
+			return Math.abs(scale - 0.75) < 0.01 && left >= graph.left && left <= graph.left + 48 && right >= graph.right - 48;
+		}`)
 	b.Until("the graph to the end of the window", `window.filled()`, 5*time.Second)
 	b.Expect("the panel is on the right", `window.box('#flow-panel').left >= window.box('app-flow-page .graph').right
 		&& window.box('#flow-panel').height <= window.box('app-flow-page .graph').height + 1`)
