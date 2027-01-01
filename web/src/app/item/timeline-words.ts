@@ -22,6 +22,8 @@ export const bookkeeping: ReadonlySet<string> = new Set([
   // Of the collecting issue of a refine run, which is no item.
   'refine.commented',
   'refine.answered',
+  'refine.answer_given',
+  'refine.answer_noted',
 ]);
 
 /** What an event of the issues of a breakdown says. */

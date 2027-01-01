@@ -20,6 +20,7 @@ const messages: Record<string, string> = {
   'read-prompts.schema.json': 'ReadPrompts',
   'read-open-issue.schema.json': 'ReadOpenIssue',
   'read-open-issues.schema.json': 'ReadOpenIssues',
+  'read-refine-questions.schema.json': 'ReadRefineQuestions',
   'read-report.schema.json': 'ReadReport',
   'read-repositories.schema.json': 'ReadReachable',
   'read-repository-check.schema.json': 'ReadRepositoryCheck',
@@ -83,7 +84,7 @@ function parts(node: Node, from: Load): Node[] {
   return found;
 }
 
-// The answers about limits, prompts, open issues, figures of items and figures of
+// The answers about limits, prompts, open issues, figures of items, refine questions and figures of
 // settings have files of their own.
 const files = [
   'read.ts',
@@ -91,6 +92,7 @@ const files = [
   'read-limits.ts',
   'read-open.ts',
   'read-prompts.ts',
+  'read-refine.ts',
   'read-setting-figures.ts',
 ].map((file) => resolve(process.cwd(), 'src/app/data', file));
 const program = ts.createProgram(files, {

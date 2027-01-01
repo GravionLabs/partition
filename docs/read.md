@@ -1,6 +1,6 @@
 # Read side
 
-A display, for example [poimen](https://github.com/GravionLabs/poimen) (a desktop app that runs terminals and coding agents), reads the state of the dispatcher and follows the events that change it, without access to Postgres. It only reads: the read side changes no table and appends no event. The [web listener](#a-signed-in-person) has, beside it, writes for a signed-in person: to [take an item over](#take-an-item-over), to [change a setting](#read-and-change-settings), to [pause and unpause](#pause-and-unpause), to [set the priority of an issue](#priority-of-an-issue), to [limit the slots of a worker](#limit-the-slots-of-a-worker), to [give an item back](#give-an-item-back), to [dismiss a failed task](#dismiss-a-failed-task), to [start the update of the workers](#start-the-update-of-the-workers), to [start the update of partition](#start-the-update-of-partition) and to [hand an issue over](#hand-an-issue-over). The decision is the amendment [Read side of ADR 0004](adr/0004-events-dispatcher-workers-and-jobs.md#amendment-read-side); the shapes of the messages are in [protocol.md](protocol.md#read-side). Terms: [read side](../GLOSSARY.md#read-side), [item](../GLOSSARY.md#item).
+A display, for example [poimen](https://github.com/GravionLabs/poimen) (a desktop app that runs terminals and coding agents), reads the state of the dispatcher and follows the events that change it, without access to Postgres. It only reads: the read side changes no table and appends no event. The [web listener](#a-signed-in-person) has, beside it, writes for a signed-in person: to [take an item over](#take-an-item-over), to [change a setting](#read-and-change-settings), to [pause and unpause](#pause-and-unpause), to [set the priority of an issue](#priority-of-an-issue), to [limit the slots of a worker](#limit-the-slots-of-a-worker), to [give an item back](#give-an-item-back), to [dismiss a failed task](#dismiss-a-failed-task), to [start the update of the workers](#start-the-update-of-the-workers), to [start the update of partition](#start-the-update-of-partition) to [hand an issue over](#hand-an-issue-over) and to [answer the questions of refine runs](#questions-of-refine-runs). The decision is the amendment [Read side of ADR 0004](adr/0004-events-dispatcher-workers-and-jobs.md#amendment-read-side); the shapes of the messages are in [protocol.md](protocol.md#read-side). Terms: [read side](../GLOSSARY.md#read-side), [item](../GLOSSARY.md#item).
 
 ## Read token
 
@@ -585,6 +585,35 @@ A refusal writes nothing, but for `release_ended`:
 | 409 | `refinement_off` | refine: the repository does not refine issues or is switched off |
 | 409 | `release_ended` | ready: the issue was closed, moved or edited between the check and the write; the release is recorded and nothing is written |
 | 502 | `github_read_failed`, `github_write_failed` | GitHub did not answer the read, or refused the label of the refinement |
+
+## Questions of refine runs
+
+`GET /v1/refine-questions` and `POST /v1/refine-answers` of the web listener let a signed-in person answer the questions of a [refine run](flow.md#refine-runs) without a comment on GitHub. A comment in the collecting issue keeps working.
+
+**List.** The answer holds each open run that has a collecting issue and an open question, of the repositories whose [open issues](#open-issues) the person may read. It is read from the store alone, without a request to GitHub, and no cache may keep it:
+
+```json
+{"version":1,"runs":[{"repo":"owner/name","run":1,"collecting":20,"no_more_answers":false,"comment_pending":false,
+  "issues":[{"issue":12,"title":"...","body":"..."}],
+  "questions":[{"number":1,"issue":12,"question":"...","options":["...","..."],"recommendation":1,"reason":"...","pending":false}]}]}
+```
+
+- `issues` are those with an open question, each with its latest proposed `title`, `body` and, with a split, `parts`.
+- A question has `unclear`, what an answer left unclear, and `pending`: an answer of the web app is not worked in yet.
+- `comment_pending`: a comment of the collecting issue is not worked in yet. A comment names no question for the dispatcher, so it is said of the run and not of a question.
+- `no_more_answers`: the run has had its 10 sessions on answers.
+
+**Answer.** `{"repo":"owner/name","run":1,"answers":[{"question":1,"option":2},{"question":2,"text":"..."}]}` answers 1 to 50 questions, each once, with the number of an option or a text of 1 to 2000 characters, in a body of at most 640 KiB. Who may: as [to hand an issue over](#hand-an-issue-over). All answers are recorded as one [event](events.md) with the user and the time, and the answer is `{"version":1,"repo":"owner/name","run":1,"questions":[1,2]}`. They are [worked in like a comment](flow.md#answers-in-the-collecting-issue). A refusal records nothing, also when only one answer is wrong:
+
+| Status | Code | Why |
+| :-- | :-- | :-- |
+| 400 | `invalid` | the body does not fit its schema, a question is there twice or has no such option |
+| 403 | `no_right` | the role or the grant is missing |
+| 404 | `no_run` | the repository has no run of this number |
+| 404 | `no_github` | the instance has no GitHub App |
+| 409 | `run_over` | the run is closed or discarded |
+| 409 | `question_not_open` | a question does not exist or is answered, or the run has no collecting issue |
+| 409 | `no_more_answers` | the run has had its 10 sessions on answers |
 
 ## Read and change settings
 
