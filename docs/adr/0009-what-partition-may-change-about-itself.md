@@ -80,6 +80,8 @@ It records the release with the SHA-256 of the text. The reader accepts a mark o
 
 **Note of 2026-12-25, proposed** (#576, [ADR 0014](0014-what-a-person-may-do-in-the-web-app.md#what-changes-in-other-adrs)): the same holds after a person handed an issue over in the web app.
 
+**Note of 2027-01-01, proposed** (#1387, [ADR 0025](0025-a-clear-refinement-is-written-without-a-person.md#what-changes-in-other-adrs)): a refined version without open questions is written without a release. It gets no mark by that, whatever `self_release` says, and like a released version it does not follow the template.
+
 **Note of 2026-12-27, proposed** (#941, [ADR 0017](0017-what-partition-starts-and-merges-without-a-person.md#what-changes-in-other-adrs)): for the repair of a red base the dispatcher sets the mark when the setting of the repository is on, whatever `self_release` says, with the record of the release as above.
 
 ### Protected paths
