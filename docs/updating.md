@@ -194,7 +194,7 @@ It is off by default; the page then shows the command to run instead. What an ad
 
 **When it is refused.** While an update, by hand or from the web app, a backup of the database or a restart of the dispatcher goes on. One installation has one update at a time, so `partition update` at a shell fails too while another one goes on.
 
-**What stays.** Start, person, versions and end are the events [`update.started` and `update.ended`](events.md). The output of the process is in the log of the dispatcher as `partition update`, one line each, without the secrets of the database address. An update whose process ended without a word, such as after a restart of the machine, is shown as failed.
+**What stays.** Start, person or [the dispatcher itself](#update-partition-by-itself), versions and end are the events [`update.started` and `update.ended`](events.md). The output of the process is in the log of the dispatcher as `partition update`, one line each, without the secrets of the database address. An update whose process ended without a word, such as after a restart of the machine, is shown as failed.
 
 **The way back by hand.** Once the new version serves, the web app offers no way back. On `server`, in the directory of the dispatcher:
 
@@ -204,6 +204,27 @@ partition restart --pid-file dispatcher.pid
 ```
 
 Read [the way back](#the-way-back) first when the update had migrations. When the page does not come back at all, look at the log of the dispatcher and run the command from there again; `partition version` says which version is installed.
+
+### Update partition by itself
+
+With this in `partition.yaml` the dispatcher starts the [update of the web app](#update-partition-in-the-web-app) itself when there is a newer release, so a release reaches the machines without a person:
+
+```yaml
+update:
+  auto: true
+```
+
+It is off by default and does not need `update.web`. **A release of `main` then reaches every machine without a further step** ([security](security.md#releases-and-updates)).
+
+**What it does.** The dispatcher looks for a newer release at its start and then every 30 minutes. It takes the newest release only, when that one is newer than the installed version, signed and not withdrawn. Then the same happens as with the button: the dispatcher first, then the workers that [follow it](#a-worker-that-follows-the-dispatcher), with the checks, the backup, the migration and the [way back](#the-way-back) of `partition update`. A worker without `follow_version: true` is not touched.
+
+**What it does not start again.** A version to which an update was started before, whoever did, is not started by itself again, whether the update failed or the version was taken back later; that holds after a restart too. Nor is the version kept as `partition.previous` beside the binary, which is newer only after `partition update --back`. A newer release is started. To try the same version again, start it yourself, with the command or the button.
+
+**When it waits.** While an update, by hand or from the web app, a backup of the database or a restart of the dispatcher goes on, it starts none and looks again a minute later. When another version is installed in the place of the running dispatcher, it waits until a person restarts it.
+
+**Where it cannot.** It needs what [the web app needs](#update-partition-in-the-web-app): a pid file, no container, a service with what is named there, and a dispatcher that is a release. Without it nothing is started, and the log of the dispatcher and the page **Workers** name the reason once. Why nothing is started for another cause is in the log too, once until the cause changes.
+
+The events [`update.started` and `update.ended`](events.md) have `by` `partition` and `via` `dispatcher`.
 
 ## The signature of a release
 

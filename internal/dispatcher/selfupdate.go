@@ -20,10 +20,19 @@ import (
 // updateOff is why the web app offers no update without update.web.
 const updateOff = "update.web of partition.yaml does not allow it"
 
+// ownBuild is why a dispatcher without a release version is not updated.
+const ownBuild = "the dispatcher is a build of its own without a release version"
+
 // SelfUpdate is what the binary knows of its own installation.
 type SelfUpdate struct {
 	// Allowed is update.web of partition.yaml.
 	Allowed bool
+	// Auto is update.auto of partition.yaml: the dispatcher starts the update
+	// by itself.
+	Auto bool
+	// Versions gives the version of the installed binary and of the one kept
+	// beside it, see update.Versions; only Auto asks.
+	Versions func(ctx context.Context) (installed, before string, err error)
 	// Unsafe says why this process cannot be exchanged and put back without a
 	// person, empty when it can.
 	Unsafe string
@@ -55,6 +64,7 @@ type partitionUpdates interface {
 	PartitionUpdate(ctx context.Context) (store.PartitionUpdate, error)
 	// HoldBackup fails with store.ErrBackupRunning while a backup runs.
 	HoldBackup(ctx context.Context, wait bool) (release func(), err error)
+	PartitionUpdateStarted(ctx context.Context, version string) (bool, error)
 }
 
 // mayUpdate refuses who may not start an update, and a dispatcher that cannot.
@@ -65,7 +75,7 @@ func mayUpdate(u *SelfUpdate, own string, account webauth.Account) error {
 	case u == nil || !u.Allowed:
 		return refused(protocol.RefusedUpdateOff, "%s", updateOff)
 	case !isRelease(own):
-		return refused(protocol.RefusedNoRelease, "the dispatcher is a build of its own without a release version")
+		return refused(protocol.RefusedNoRelease, "%s", ownBuild)
 	case u.Unsafe != "":
 		return refused(protocol.RefusedUpdateUnsafe, "%s", u.Unsafe)
 	}
@@ -91,9 +101,9 @@ func takeRelease(newest update.Release, wanted, own string) error {
 	return nil
 }
 
-// beginUpdate records the update and starts its process, unless something is in
-// the way. Its caller holds the lock of the starts of this process.
-func beginUpdate(ctx context.Context, updates partitionUpdates, u *SelfUpdate, wanted, own, by string) error {
+// inTheWay refuses while a restart, an update of the installation or a backup
+// goes on.
+func inTheWay(ctx context.Context, updates partitionUpdates, u *SelfUpdate) error {
 	if u.Exchanging() {
 		return refused(protocol.RefusedRestartRuns, "the dispatcher is asked to go on as the installed version")
 	}
@@ -112,9 +122,18 @@ func beginUpdate(ctx context.Context, updates partitionUpdates, u *SelfUpdate, w
 		return err
 	}
 	release()
+	return nil
+}
+
+// beginUpdate records the update and starts its process, unless something is in
+// the way. Its caller holds the lock of the starts of this process.
+func beginUpdate(ctx context.Context, updates partitionUpdates, u *SelfUpdate, wanted, own, by string, via store.Via) error {
+	if err := inTheWay(ctx, updates, u); err != nil {
+		return err
+	}
 	// From here on also when the browser is gone.
 	ctx = context.WithoutCancel(ctx)
-	started, ok, err := updates.StartPartitionUpdate(ctx, wanted, own, by, store.ViaWeb)
+	started, ok, err := updates.StartPartitionUpdate(ctx, wanted, own, by, via)
 	if err != nil {
 		return err
 	}
@@ -230,7 +249,7 @@ func (s *Server) startUpdate(ctx context.Context, wanted, by string, account web
 	}
 	s.selfUpdateMu.Lock()
 	defer s.selfUpdateMu.Unlock()
-	return beginUpdate(ctx, s.store, s.selfUpdate, wanted, s.version, by)
+	return beginUpdate(ctx, s.store, s.selfUpdate, wanted, s.version, by, store.ViaWeb)
 }
 
 // refuseDuringUpdate refuses an update of the workers while one of partition

@@ -93,10 +93,11 @@ The event log has them too, so figures can be read against versions: `dispatcher
 
 ### The update of partition
 
-`partition_update` is about an [update of partition itself](updating.md#update-partition-in-the-web-app) from the web app. A dispatcher without the web app sends none.
+`partition_update` is about an [update of partition itself](updating.md#update-partition-in-the-web-app) that the web app or the dispatcher [itself](updating.md#update-partition-by-itself) started. A dispatcher without the web app sends none.
 
 - **`offered`** is true when one to the [newest release](#the-newest-release) can be started: it is newer, the dispatcher can do it and none goes on.
 - **`refused`** says why the web app starts none although there is a newer release, and **`command`** what to run on `server` instead. Only a reader of everything gets both.
+- **`auto_refused`** says why the dispatcher does not [update itself](updating.md#update-partition-by-itself) although `update.auto` asks for it, for a reader of everything.
 - **`last`** is the one that was started last, absent before the first: `version`, `from`, `by`, `since` and the `state`, `goes_on`, `done` or `failed`. One that ended has `ended`; one that failed has the `reason`, for a reader of everything.
 
 ### The newest release
@@ -526,7 +527,7 @@ The answer is `{"version":1,"wanted_version":"0.19.0","changed":true}`. When tha
 
 `POST /v1/update-partition` with `{"version":"0.20.0"}` has the dispatcher [update partition](updating.md#update-partition-in-the-web-app), itself first. `version` is the release the display showed; the dispatcher takes it only when it is the newest one at that moment. Another key, or anything that is no version, is 400 `invalid`: no address, path, flag or command comes from a display. Only `partition-admin` may start it.
 
-The answer is `{"version":1,"wanted_version":"0.20.0"}`, once the process of the update has begun; `version` is that of the message. Of two starts at the same moment one is taken. The event `update.started` names the user in `by`, and `update.ended` says what became of it. Every refusal below has a `message`; `update_off` and `update_unsafe` also have the `command` to run instead.
+The answer is `{"version":1,"wanted_version":"0.20.0"}`, once the process of the update has begun; `version` is that of the message. Of two starts at the same moment one is taken. The event `update.started` names the user in `by` (`partition`, with `via` `dispatcher`, for one the dispatcher [started itself](updating.md#update-partition-by-itself)), and `update.ended` says what became of it. Every refusal below has a `message`; `update_off` and `update_unsafe` also have the `command` to run instead.
 
 | Status | `error` | Means |
 | :-- | :-- | :-- |
@@ -1019,7 +1020,7 @@ A dot names a field of an object, or of each object of a list. Events of the sou
 | `update.asked` | `version`, `user`, `worker` |
 | `update.stopped` | `version`, `user`, `worker`, `reason` |
 | `update.started` | `version`, `from`, `by` |
-| `update.ended` | `version`, `from`, `reason`, which only one that failed has |
+| `update.ended` | `version`, `from`, `by`, which only one the dispatcher started has, `reason`, which only one that failed has |
 | `setting.changed` | `repo`, `user`, `worker`, `name`, `old`, `new`, `removed`, `by` |
 | `priority.changed` | `repo`, `number`, `old`, `new`, `by`, `reason` |
 

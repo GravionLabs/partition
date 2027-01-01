@@ -40,8 +40,14 @@ web:
 	if f.Update != nil {
 		t.Errorf("the update in the web app is on by itself: %+v", f.Update)
 	}
-	if on, err := load("\nupdate:\n  web: true\n"); err != nil || on.Update == nil || !on.Update.Web {
+	if on, err := load("\nupdate:\n  web: true\n"); err != nil || on.Update == nil || !on.Update.Web || on.Update.Auto {
 		t.Errorf("update.web: %v", err)
+	}
+	if on, err := load("\nupdate:\n  auto: true\n"); err != nil || on.Update == nil || !on.Update.Auto || on.Update.Web {
+		t.Errorf("update.auto: %v", err)
+	}
+	if off, err := load("\nupdate:\n  auto: false\n"); err != nil || off.Update == nil || off.Update.Auto {
+		t.Errorf("update.auto false: %v", err)
 	}
 	if f.Web.Origin() != "https://server:8443" || f.Web.Roots != nil {
 		t.Errorf("web = %+v, origin %q", f.Web, f.Web.Origin())

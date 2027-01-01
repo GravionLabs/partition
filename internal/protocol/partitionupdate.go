@@ -13,7 +13,11 @@ type ReadPartitionUpdate struct {
 	// of everything gets both.
 	Refused string `json:"refused,omitempty"`
 	Command string `json:"command,omitempty"`
-	// Last is the one that was started last in the web app, nil without one.
+	// AutoRefused says why the dispatcher does not start one by itself
+	// although update.auto asks for it, for a reader of everything.
+	AutoRefused string `json:"auto_refused,omitempty"`
+	// Last is the one that was started last, in the web app or by the
+	// dispatcher itself, nil without one.
 	Last *ReadPartitionUpdateRun `json:"last,omitempty"`
 }
 

@@ -267,7 +267,11 @@ const writes: Record<string, Write> = {
     sentences: updateRefusals,
   },
   "/v1/update-partition": {
-    from: ["selfupdate.go", "webwrites.go:decodeBody", "webwrites.go:decodeBodyUpTo"],
+    from: [
+      "selfupdate.go",
+      "webwrites.go:decodeBody",
+      "webwrites.go:decodeBodyUpTo",
+    ],
     app: "room/partition-update.ts",
     sentences: partitionRefusals,
   },
@@ -346,8 +350,12 @@ const branches: Record<string, (app: string) => string> = {
   running_sessions: () => "error === 'running_sessions'",
 };
 
-/** Files that refuse requests no page makes yet; the page brings their sentences. */
-const notRead = ["repocheckweb.go", "readsettingfigures.go"];
+/**
+ * Files that refuse what no page gets: repocheckweb.go and readsettingfigures.go refuse requests no
+ * page makes yet (the page brings their sentences), autoupdate.go refuses the update the dispatcher
+ * starts itself, which only its log tells.
+ */
+const notRead = ["repocheckweb.go", "readsettingfigures.go", "autoupdate.go"];
 
 describe("the codes of the dispatcher", () => {
   const waits = constants("internal/protocol", "Wait[A-Z]\\w*");

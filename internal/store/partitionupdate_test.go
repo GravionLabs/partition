@@ -62,3 +62,27 @@ func TestAnUpdateOfPartitionHasOneStartAndOneEnd(t *testing.T) {
 		t.Errorf("done: %+v, %v", u, err)
 	}
 }
+
+func TestAnUpdateTheDispatcherStartedIsNamedSoAndKnownByItsVersion(t *testing.T) {
+	e := newEnv(t)
+	u, _, err := e.store.StartPartitionUpdate(e.ctx, "1.1.0", "1.0.0", ByDispatcher, ViaDispatcher)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := e.store.PartitionUpdate(e.ctx); err != nil || got.Via != ViaDispatcher || got.By != ByDispatcher {
+		t.Errorf("%+v, %v", got, err)
+	}
+	if _, err := e.store.EndPartitionUpdate(e.ctx, u.ID, "it did not come up"); err != nil {
+		t.Fatal(err)
+	}
+	var by, via string
+	if err := e.pool.QueryRow(e.ctx, `SELECT payload->>'by', payload->>'via' FROM events WHERE type = 'update.ended'`).
+		Scan(&by, &via); err != nil || by != ByDispatcher || via != "dispatcher" {
+		t.Errorf("end by %q via %q, %v", by, via, err)
+	}
+	for version, want := range map[string]bool{"1.1.0": true, "1.2.0": false} {
+		if got, err := e.store.PartitionUpdateStarted(e.ctx, version); err != nil || got != want {
+			t.Errorf("%s: %v, %v", version, got, err)
+		}
+	}
+}
