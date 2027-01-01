@@ -34,6 +34,13 @@ export const sortFields = [
   'level',
   'sessions',
   'pull',
+  'started',
+  'finished',
+  'wait',
+  'worked',
+  'later',
+  'rounds',
+  'cost',
 ] as const;
 export type SortField = (typeof sortFields)[number];
 

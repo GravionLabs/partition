@@ -44,11 +44,12 @@ curl --cacert dispatcher.crt -H "Authorization: Bearer $(cat alice.read-token)" 
 - **`GET /v1/trends?since=<time>&until=<time>&time_zone=<name>`**, with an optional `repo=<owner/repo>`, answers with the [trends of the period](#trends-of-a-period): its figures per day, per repository and per worker.
 - **`GET /v1/activity?since=<time>&until=<time>`**, with an optional `repo=<owner/repo>`, answers with the [activity of the period](#activity-of-a-period): its merges with their time, and its times of trouble as spans.
 - **`GET /v1/report?since=<time>&until=<time>`**, with an optional `repo=<owner/repo>`, answers with the [report of the period](#report-of-a-period): its quality and disturbance figures, their rates, its items and the releases that ended in it.
+- **`GET /v1/item-figures`** answers with the [figures of the items](#figures-of-the-items).
 - **`GET /v1/flows`** answers with the [flows and the routes to them](#flows-and-routes).
 - **`GET /v1/intake`** answers with the [intake](#intake): the open proposals and the issues with the accept label that are not accepted, each with the reason.
 - **`GET /v1/open-issues?repo=<owner/repo>`** answers with the [open issues partition does not have yet](#open-issues), and **`GET /v1/open-issue?repo=<owner/repo>&number=<n>`** with the text of an open issue.
 
-[`partition mcp`](watching.md#ask-from-a-coding-agent) is a reader for a coding agent: it asks the state, the findings, the events of an item and the totals with a read token, not the stream, the trends, the activity, the report of a period or the flows, and answers the tool calls of the Model Context Protocol.
+[`partition mcp`](watching.md#ask-from-a-coding-agent) is a reader for a coding agent: it asks the state, the findings, the events of an item and the totals with a read token, not the stream, the trends, the activity, the report of a period, the figures of the items or the flows, and answers the tool calls of the Model Context Protocol.
 
 ## Backups
 
@@ -264,6 +265,22 @@ The report has the quality and disturbance figures of [`partition report`](repor
 - **Targets.** `targets` are those of the [report](report.md#targets): per figure with a target `figure`, `target`, `value` (not rounded, `null` without data), `result` (`met`, `missed`, `no_data` or `too_few_items`) and for the success rate `releases`. Without a target, and from a dispatcher of an older version of partition, the field is absent. A kept answer is not given once the targets changed.
 - **Releases.** `release_figures` are those of the [report](report.md#report) for the releases that ended in the period, and `releases` lists these, the newest first: `repo`, `number`, `step` (`released`, `failed`, `stopped` or `empty`), `version` where the release run published one, `requested_at`, `ended_at`, `duration_seconds` and, for a release with a version, `url`, its release on GitHub. A reader gets those of the repositories whose [releases](#releases) they see in the state, and `repo` narrows them. A dispatcher of an older version of partition sends neither field.
 
+## Figures of the items
+
+`GET /v1/item-figures` answers with one entry for every item the reader may see that partition ever had, by repository and number ([`read-item-figures`](../schema/protocol/read-item-figures.schema.json)). It takes no period: the figures of an item are of its whole time. A task and an issue that was never accepted have no entry.
+
+| Field | What it says |
+| :-- | :-- |
+| `started_at` | the start of the first session, `null` without one |
+| `finished_at` | when the item was last merged, handed over or closed, `null` while partition has it |
+| `wait_seconds` | from an acceptance to the first session after it |
+| `worked_seconds` | the time a session ran while partition had the item |
+| `later_waits_seconds` | the rest of the time partition had the item |
+| `review_rounds` | the reviews that ended with a verdict |
+| `cost_usd`, `sessions_without_cost` | the sum of the known costs, `null` when none is known, and the sessions that ended without one |
+
+The answer is kept as the [report of a period](#report-of-a-period) is. The web app shows these figures in the [list of all items](web-app-items.md#columns).
+
 ## Flows and routes
 
 `GET /v1/flows` says what the flows look like and which repository and label lead to them, so a display can draw the way of an item. The state names the `flow` and `version` of every item and task; the answer describes them. Its shape is [`read-flows.schema.json`](../schema/protocol/read-flows.schema.json).
@@ -293,7 +310,7 @@ The report has the quality and disturbance figures of [`partition report`](repor
 
 ## A signed-in person
 
-The [web listener](web-setup.md#web-listener) serves the same `GET /v1/state`, `GET /v1/events`, `GET /v1/findings`, `GET /v1/item-events`, `GET /v1/totals`, `GET /v1/trends`, `GET /v1/activity`, `GET /v1/report`, `GET /v1/flows`, `GET /v1/intake`, `GET /v1/open-issues` and `GET /v1/open-issue` to a person, with `Authorization: Bearer <access token>` of the [sign-in](configuration.md#web-app). The answers and messages are those above. A read token and a worker token are refused there with 401, and an access token is refused on the listener of the worker protocol.
+The [web listener](web-setup.md#web-listener) serves the same `GET /v1/state`, `GET /v1/events`, `GET /v1/findings`, `GET /v1/item-events`, `GET /v1/totals`, `GET /v1/trends`, `GET /v1/activity`, `GET /v1/report`, `GET /v1/item-figures`, `GET /v1/flows`, `GET /v1/intake`, `GET /v1/open-issues` and `GET /v1/open-issue` to a person, with `Authorization: Bearer <access token>` of the [sign-in](configuration.md#web-app). The answers and messages are those above. A read token and a worker token are refused there with 401, and an access token is refused on the listener of the worker protocol.
 
 The `roles` of `GET /v1/me` are `admin`, `operator` and `prompt_editor`, whatever the provider calls them.
 

@@ -35,6 +35,8 @@ export const blockColumn = 'item';
 /** What the cells and headings of a grid read from it. */
 export abstract class GridView {
   abstract readonly columns: Signal<GridColumn[]>;
+  /** The columns that are not hidden. */
+  abstract readonly shown: Signal<GridColumn[]>;
   abstract readonly sort: Signal<GridSort | null>;
   abstract readonly cell: Signal<TemplateRef<CellContext>>;
   abstract readonly filter: Signal<TemplateRef<{ $implicit: string }> | undefined>;
