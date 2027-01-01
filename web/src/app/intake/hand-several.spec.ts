@@ -28,7 +28,10 @@ async function render(path = '/intake?repo=acme%2Fshop'): Promise<void> {
       appConfig.providers,
       { provide: Session, useValue: new FakeSession() },
       { provide: FETCH, useValue: dispatcher.fetch },
-      { provide: BROWSER, useValue: { href: () => origin + path, assign: () => undefined } },
+      {
+        provide: BROWSER,
+        useValue: { href: () => origin + path, assign: () => undefined },
+      },
     ],
   });
   const fixture = TestBed.createComponent(App);
@@ -165,7 +168,7 @@ describe('the handover of several issues on the page of the intake', () => {
     await render();
 
     expect(q('[data-open="61"]')).not.toBeNull();
-    expect(q('app-open-issues input[type="checkbox"]')).toBeNull();
+    expect(q('app-open-issues li input, input[name="all-shown"]')).toBeNull();
   });
 
   it('shows number, title and text of each selected issue and sends nothing by itself', async () => {
@@ -221,7 +224,12 @@ describe('the handover of several issues on the page of the intake', () => {
     texts(61, 62);
     dispatcher.readies.push(
       Dispatcher.answer({ error: 'issue_changed' }, 409),
-      Dispatcher.answer({ mark: 'written', skip_labels: [], blockers: [], requires: [] }),
+      Dispatcher.answer({
+        mark: 'written',
+        skip_labels: [],
+        blockers: [],
+        requires: [],
+      }),
     );
     await render();
     await review(61, 62);
@@ -255,6 +263,64 @@ describe('the handover of several issues on the page of the intake', () => {
 
     expect(sent().map((s) => s['number'])).toEqual([62]);
     expect(result(61)).toContain('Not handed over: This issue is closed.');
+  });
+
+  describe('of refined issues', () => {
+    const refinedOnly = () => q<HTMLInputElement>('input[name="refined-only"]')!;
+    const shown = () =>
+      [...document.querySelectorAll('[data-open]')].map((e) => Number(e.getAttribute('data-open')));
+    const refined = (number: number): ReadListedIssue => ({
+      ...listed(number),
+      refined: true,
+    });
+    const read = (number: number, body: string, changes?: string) =>
+      Dispatcher.answer({
+        ...dispatcher.openIssue,
+        number,
+        title: `Title ${number}`,
+        body,
+        body_sha256: body.length.toString().repeat(32),
+        refined: changes ? { at: '2026-12-21T10:00:00Z', body_changes: changes } : undefined,
+      });
+
+    beforeEach(() => {
+      dispatcher.openIssues = {
+        ...dispatcher.openIssues,
+        issues: [refined(1), listed(2), refined(3)],
+      };
+    });
+
+    it('are marked, filtered and selected, and another repository clears the filter', async () => {
+      await render();
+
+      expect(clean(q('[data-open="1"]')!)).toContain('Refined');
+      expect(clean(q('[data-open="2"]')!)).not.toContain('Refined');
+      await click(refinedOnly());
+      expect(shown()).toEqual([1, 3]);
+      await click(allShown());
+      expect(clean(q('app-open-issues .count')!)).toBe('2 selected');
+
+      await TestBed.inject(Router).navigateByUrl('/intake?repo=acme%2Fother');
+      await settle();
+      expect(refinedOnly().checked).toBe(false);
+    });
+
+    it('show their changes above the text, and those of the new text after an edit', async () => {
+      await render();
+      dispatcher.openIssueReads.push(read(1, 'first', '+first'), read(3, 'third', '+third'));
+      dispatcher.readies.push(Dispatcher.answer({ error: 'issue_changed' }, 409));
+      await review(1, 3);
+
+      const section = q('[data-selected="1"]')!;
+      expect([...section.querySelectorAll('pre')].map(clean)).toEqual(['+first', 'first']);
+
+      dispatcher.openIssueReads.push(read(1, 'edited'));
+      await click(confirm());
+
+      expect([...q('[data-selected="1"]')!.querySelectorAll('pre')].map(clean)).toEqual(['edited']);
+      expect(q('app-refinement-changes')).toBeNull();
+      expect(posts()).toHaveLength(2);
+    });
   });
 });
 

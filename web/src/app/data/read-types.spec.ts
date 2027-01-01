@@ -83,16 +83,16 @@ function parts(node: Node, from: Load): Node[] {
   return found;
 }
 
-// The answers of GET /v1/item-figures, /v1/limits, /v1/prompts and
-// /v1/setting-figures have files of their own.
+// The answers about limits, prompts, open issues, figures of items and figures of
+// settings have files of their own.
 const files = [
   'read.ts',
   'read-item-figures.ts',
   'read-limits.ts',
+  'read-open.ts',
   'read-prompts.ts',
   'read-setting-figures.ts',
-].map((file) => resolve(process.cwd(), 'src/app/data', file),
-);
+].map((file) => resolve(process.cwd(), 'src/app/data', file));
 const program = ts.createProgram(files, {
   strict: true,
   noEmit: true,
