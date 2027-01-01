@@ -19,7 +19,7 @@ A **refinement run** collects the issues of one repository that have the label `
 
 Nothing is released without a person. An issue that is fine as it is gets a version that equals its text, is listed in the same way and is released in the same way.
 
-**Note of 2027-01-01, proposed** (#1387, [ADR 0025](0025-a-clear-refinement-is-written-without-a-person.md#what-changes-in-other-adrs)): a version without open questions is written to its issue without a person, unless a setting of the repository holds it back. Accepting the issue for work stays with a person. The collecting issue lists only what waits for a person, and an answer may also come by the web app.
+**Note of 2027-01-01, accepted** (#1387, [ADR 0025](0025-a-clear-refinement-is-written-without-a-person.md#what-changes-in-other-adrs)): a version without open questions is written to its issue without a person, unless a setting of the repository holds it back. Accepting the issue for work stays with a person. The collecting issue lists only what waits for a person, and an answer may also come by the web app.
 
 A repository takes part only when it is switched on; the switch and the settings below are in the store, as the other switches of a repository are ([ADR 0010](0010-which-settings-live-in-the-file-and-which-in-the-store.md)) **(proposed)**.
 
