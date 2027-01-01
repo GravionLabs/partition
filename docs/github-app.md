@@ -195,6 +195,8 @@ Once all tasks of a [refine run](flow.md#refine-runs) have ended and at least on
 
 The comments of an open collecting issue of a run that is not closed are read at each sweep and at the webhook `issue_comment`; without an ingress for webhooks the reader finds a new one at its next sweep. Each new comment of an author with write access, checked as for [a ready mark](#events) by the association and then the permission `write` or `admin`, is one `refine.commented` with its id, author and text. A comment of anyone else or of an app is none, and since there is one per comment, a later edit changes nothing; a comment that was edited before it was first read is marked as `edited` and releases nothing. What follows is described with [the answers](flow.md#answers-in-the-collecting-issue).
 
+Answers [of the web app](read.md#questions-of-refine-runs) are named in one comment of the app per request, such as `Questions 1 and 3 were answered in the web app.`, without the person and without their text. The comment is no answer, since it is of an app. It is written once: a failed write is tried again after 1 minute, doubling up to 1 hour, its first line keeps a repeated write from adding a second one, and the session does not wait for it. The run does not end before it is written.
+
 ## Flaky checks
 
 A check that failed and later passed on the same commit is flaky. The log shows it when the head turns green after it was red: for each check of `failed_checks` one `check.flaky`, once per check and commit, with `repo`, `check`, `url`, `commit`, `pull`, `item` and `failed_at`. It is an event of the repository, not of an item, so it wakes no flow, and no flow decides differently because of it.

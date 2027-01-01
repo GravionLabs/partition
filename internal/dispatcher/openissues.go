@@ -106,6 +106,29 @@ type openRequest struct {
 	refuse func(status int, code string)
 }
 
+// openRepo is the configured spelling of the repository when the reader may see
+// its open issues, empty when not or when it accepts nothing.
+func (s *Server) openRepo(ctx context.Context, set ReadRepositories, reader store.Reader, operator bool, asked string) (string, error) {
+	for name, user := range set.Users() {
+		if !strings.EqualFold(name, asked) {
+			continue
+		}
+		may := reader.All || user == reader.User
+		// An operator with a grant hands its issues over.
+		if !may && operator {
+			granted, err := s.store.Granted(ctx, reader.User, name)
+			if err != nil {
+				return "", err
+			}
+			may = granted
+		}
+		if may && slices.ContainsFunc(set.Accepted(), func(a string) bool { return strings.EqualFold(a, name) }) {
+			return name, nil
+		}
+	}
+	return "", nil
+}
+
 // openRequest refuses a request without a repository, for one the reader may
 // not see or that accepts nothing, as for one that does not exist, and without
 // a GitHub App.
@@ -120,25 +143,12 @@ func (s *Server) openRequest(w http.ResponseWriter, r *http.Request, reader stor
 		out.refuse(http.StatusBadRequest, protocol.RefusedInvalid)
 		return out, false
 	}
-	for name, user := range out.set.Users() {
-		if !strings.EqualFold(name, asked) {
-			continue
-		}
-		may := reader.All || user == reader.User
-		// An operator with a grant hands its issues over.
-		if !may && operator {
-			granted, err := s.store.Granted(r.Context(), reader.User, name)
-			if err != nil {
-				s.internal(w, r, err)
-				return out, false
-			}
-			may = granted
-		}
-		if may {
-			out.repo = name
-		}
+	name, err := s.openRepo(r.Context(), out.set, reader, operator, asked)
+	if err != nil {
+		s.internal(w, r, err)
+		return out, false
 	}
-	if out.repo == "" || !slices.ContainsFunc(out.set.Accepted(), func(a string) bool { return strings.EqualFold(a, out.repo) }) {
+	if out.repo = name; name == "" {
 		out.refuse(http.StatusNotFound, protocol.RefusedNoRepo)
 		return out, false
 	}

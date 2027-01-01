@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://gravionlabs.github.io/partition/schema/protocol/refine-answers.schema.json",
+  "title": "refine answers request",
+  "type": "object",
+  "required": ["repo", "run", "answers"],
+  "properties": {
+    "repo": { "$ref": "setting.schema.json#/$defs/repo" },
+    "run": { "type": "integer", "minimum": 1, "maximum": 2147483647 },
+    "answers": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 50,
+      "items": {
+        "type": "object",
+        "required": ["question"],
+        "properties": {
+          "question": { "type": "integer", "minimum": 1, "maximum": 2147483647 },
+          "option": { "type": "integer", "minimum": 1, "maximum": 2147483647 },
+          "text": { "type": "string", "minLength": 1, "maxLength": 2000, "pattern": "\\S" }
+        },
+        "oneOf": [{ "required": ["option"] }, { "required": ["text"] }],
+        "additionalProperties": false
+      }
+    }
+  },
+  "additionalProperties": false
+}

@@ -6,6 +6,7 @@ import (
 	"slices"
 
 	"github.com/GravionLabs/partition/internal/protocol"
+	"github.com/GravionLabs/partition/internal/store"
 	"github.com/GravionLabs/partition/internal/web"
 	"github.com/GravionLabs/partition/internal/webauth"
 )
@@ -110,16 +111,9 @@ func (s *Server) webHandler(opts *WebOptions) http.Handler {
 				s.writeIntake(w, r, reader)
 			}
 		})
-		mux.HandleFunc("GET "+protocol.PathOpenIssues, func(w http.ResponseWriter, r *http.Request) {
-			if reader, account, ok := s.person(w, r, opts.Verifier); ok {
-				s.writeOpenIssues(w, r, reader, mayWrite(account))
-			}
-		})
-		mux.HandleFunc("GET "+protocol.PathOpenIssue, func(w http.ResponseWriter, r *http.Request) {
-			if reader, account, ok := s.person(w, r, opts.Verifier); ok {
-				s.writeOpenIssue(w, r, reader, mayWrite(account))
-			}
-		})
+		mux.HandleFunc("GET "+protocol.PathOpenIssues, s.asWriter(opts.Verifier, s.writeOpenIssues))
+		mux.HandleFunc("GET "+protocol.PathOpenIssue, s.asWriter(opts.Verifier, s.writeOpenIssue))
+		mux.HandleFunc("GET "+protocol.PathRefineQuestions, s.asWriter(opts.Verifier, s.writeRefineQuestions))
 		mux.HandleFunc("GET "+protocol.PathSettings, s.settingsHandler(opts.Verifier))
 		mux.HandleFunc("GET "+protocol.PathLimits, s.limitsHandler(opts.Verifier))
 		mux.HandleFunc("GET "+protocol.PathRepositories, s.repositoriesHandler(opts.Verifier))
@@ -140,6 +134,7 @@ func (s *Server) webHandler(opts *WebOptions) http.Handler {
 		mux.HandleFunc("POST "+protocol.PathDismissTask, s.dismissTaskHandler(opts.Verifier))
 		mux.HandleFunc("POST "+protocol.PathReady, s.readyHandler(opts.Verifier))
 		mux.HandleFunc("POST "+protocol.PathRefine, s.refineHandler(opts.Verifier))
+		mux.HandleFunc("POST "+protocol.PathRefineAnswers, s.refineAnswersHandler(opts.Verifier))
 	}
 	// Nothing else under /v1/ is a page of the app.
 	mux.Handle("/v1/", http.NotFoundHandler())
@@ -155,6 +150,17 @@ func (s *Server) webHandler(opts *WebOptions) http.Handler {
 		}
 		bounded.ServeHTTP(w, r)
 	}))
+}
+
+// asWriter is a read whose answer depends on whether the person has a role that
+// changes anything.
+func (s *Server) asWriter(verifier *webauth.Verifier,
+	write func(http.ResponseWriter, *http.Request, store.Reader, bool)) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if reader, account, ok := s.person(w, r, verifier); ok {
+			write(w, r, reader, mayWrite(account))
+		}
+	}
 }
 
 // setWebHeaders sets what every answer of the web listener carries; the app

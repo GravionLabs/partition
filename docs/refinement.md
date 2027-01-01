@@ -121,7 +121,7 @@ When no issue waits, there is no collecting issue and no message to you: the run
 
 ### 5. Answer
 
-Write a comment in the collecting issue, in your own words. Name an issue as `#12` to change it without a question. About 2 minutes after your last comment a session works the answers in. Only comments of authors with write access count, and a comment you edit later is not read again: write a new one.
+Write a comment in the collecting issue, in your own words, or answer in the [web app](read.md#questions-of-refine-runs), by option or with a text; a comment in the collecting issue then says which questions were answered there. Name an issue as `#12` to change it without a question. About 2 minutes after your last answer a session works the answers in. Only comments of authors with write access count, and a comment you edit later is not read again: write a new one.
 
 ### 6. New version
 

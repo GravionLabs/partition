@@ -12,7 +12,6 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/GravionLabs/partition/internal/events"
 	"github.com/GravionLabs/partition/internal/flow"
 	"github.com/GravionLabs/partition/internal/protocol"
 	"github.com/GravionLabs/partition/internal/store"
@@ -175,7 +174,11 @@ func (r *Reactor) commentsPending(ctx context.Context, run *refineRun, log refin
 			return err == nil, err
 		}
 	}
-	answers, err := answerComments(ctx, r.store, run.repo, log.collecting)
+	// The comment that names the answers of the web app is still to be written.
+	if open, err := unnoted(ctx, r.store, run); err != nil || len(open) > 0 {
+		return err == nil, err
+	}
+	answers, err := answerComments(ctx, r.store, run.repo, run.number, log.collecting)
 	if err != nil {
 		return false, err
 	}
@@ -193,7 +196,7 @@ func (r *Reactor) commentsPending(ctx context.Context, run *refineRun, log refin
 			tried[id] = true
 		}
 	}
-	return slices.ContainsFunc(answers, func(a events.RefineComment) bool { return !tried[a.ID] }), nil
+	return slices.ContainsFunc(answers, func(a refineReply) bool { return !tried[a.ID] }), nil
 }
 
 // leaveChanged records as left out the listed issues whose title or text was

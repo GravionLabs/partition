@@ -218,6 +218,12 @@ func (r *Reactor) GiveToRefinement(ctx context.Context, request protocol.RefineR
 // priority, and answers what do says.
 func issueHandler[T, A any](s *Server, verifier *webauth.Verifier, decode func([]byte) (T, error),
 	repoOf func(T) string, do func(ctx context.Context, request T, by string) (A, store.ItemRef, error)) http.HandlerFunc {
+	return issueHandlerUpTo(s, verifier, protocol.MaxWriteBytes, decode, repoOf, do)
+}
+
+// issueHandlerUpTo is issueHandler with a limit of the body.
+func issueHandlerUpTo[T, A any](s *Server, verifier *webauth.Verifier, limit int64, decode func([]byte) (T, error),
+	repoOf func(T) string, do func(ctx context.Context, request T, by string) (A, store.ItemRef, error)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		q, ok := s.write(w, r, verifier)
 		if !ok {
@@ -227,7 +233,7 @@ func issueHandler[T, A any](s *Server, verifier *webauth.Verifier, decode func([
 			q.refuse(http.StatusForbidden, protocol.RefusedNoRight)
 			return
 		}
-		request, ok := decodeBody(q, decode)
+		request, ok := decodeBodyUpTo(q, limit, decode)
 		if !ok {
 			return
 		}
