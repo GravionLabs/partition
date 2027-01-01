@@ -78,6 +78,10 @@ func TestEveryAnswerCanAskForAVersion(t *testing.T) {
 			var seen tries
 			runFollowing(t, f, Follow{Allowed: true, Try: func(_ context.Context, v string) error {
 				seen.add(v)
+				// The dispatcher goes on asking, now in every answer: an answer
+				// without the version, such as the one to the registration with
+				// the refusal, would have it asked for anew and tried again.
+				f.dispatcher.snapshot(func() { f.dispatcher.wantedIn = "" })
 				return errors.New("the network\nis down")
 			}})
 			waitFor(t, "refusal", func() bool { return f.dispatcher.lastRegistration().RefusedVersion != nil })
