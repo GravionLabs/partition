@@ -164,10 +164,16 @@ func (d *decider) solveEnds(step string, dec *Decision) {
 	d.solving = nil
 }
 
-// needsPerson hands the item over again with the step the session named.
+// needsPerson hands the item over again with the step the session named. An
+// earlier handover of this kind adds only the reason it repeated: the app shows
+// what stands before the last end mark, and its step is taken.
 func (d *decider) needsPerson(rep *repairState, step string) Decision {
 	d.solveOutcome, d.solveStep = SolveNeedsPerson, step
-	return d.handover(CodeNeedsPerson, needsPersonStart+step+needsPersonEnd+cut(rep.Reason, maxEarlierReason))
+	earlier := rep.Reason
+	if i := strings.LastIndex(earlier, needsPersonEnd); i >= 0 && strings.HasPrefix(earlier, needsPersonStart) {
+		earlier = earlier[i+len(needsPersonEnd):]
+	}
+	return d.handover(CodeNeedsPerson, needsPersonStart+step+needsPersonEnd+cut(earlier, maxEarlierReason))
 }
 
 // solveCode is the code of the handover after an attempt without an answer: the

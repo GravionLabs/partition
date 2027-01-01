@@ -59,3 +59,36 @@ func TestTryToSolveRunsASessionAndRecordsItsOutcome(t *testing.T) {
 		}
 	}
 }
+
+// The session is told the findings of the latest review, and only an operator
+// may ask for it.
+func TestTryToSolveNeedsTheOperatorRoleAndGivesTheFindingsOfTheReview(t *testing.T) {
+	t.Parallel()
+	w := newWebEnvWith(t, Options{RepoUsers: map[string]string{repo: "owner"}})
+	e := newReactOn(t, w.env, repairOff())
+	if err := e.store.LinkAccount(e.ctx, "owner", "a-owner"); err != nil {
+		t.Fatal(err)
+	}
+	review := e.reviewing()
+	e.finish(review, `{"verdict":"changes","commit":"`+headA+`","findings":[{"text":"the basket loses items","path":"a.go","line":3}]}`)
+	e.react()
+	e.take()
+	token := w.access("owner", "hand")
+	if status, body := w.takeOver(token, repo, 7); status != http.StatusOK {
+		t.Fatalf("%d %s", status, body)
+	}
+	e.takenOver()
+	body := `{"repo":"` + repo + `","number":7}`
+	if status, answer := w.write(w.access("owner"), protocol.PathSolve, body); status != http.StatusForbidden ||
+		!strings.Contains(answer, protocol.RefusedNoRight) {
+		t.Errorf("without the role: %d %s", status, answer)
+	}
+	if status, answer := w.write(token, protocol.PathSolve, body); status != http.StatusOK {
+		t.Fatalf("%d %s", status, answer)
+	}
+	e.react()
+	const want = "> - a.go:3: the basket loses items\n"
+	if job := e.take(); !strings.Contains(job.Session.Prompt, want) {
+		t.Errorf("the prompt lacks %q:\n%s", want, job.Session.Prompt)
+	}
+}

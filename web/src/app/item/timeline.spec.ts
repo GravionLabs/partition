@@ -190,6 +190,32 @@ const byHand = [
   step(7, 'handover', 'merged'),
 ];
 
+describe('an attempt to solve a handover', () => {
+  it('says who started it, with which note, and how it ended', () => {
+    const event = { ...recorded[0] };
+    const entries = timeline([
+      {
+        ...event,
+        position: 1,
+        type: 'item.solve_requested',
+        data: { by: 'ada', note: 'the token was renewed' },
+      },
+      {
+        ...event,
+        time: '2026-12-22T10:05:00Z',
+        position: 2,
+        type: 'item.solve_ended',
+        data: { by: 'ada', outcome: 'needs_person', step: 'Pay the invoice' },
+      },
+    ]) as Note[];
+
+    expect(entries.map((e) => e.text)).toEqual([
+      'The attempt to solve it asked by ada ended: only a person can solve it: Pay the invoice.',
+      'ada asked partition to try to solve it with the note: the token was renewed',
+    ]);
+  });
+});
+
 describe('a merge by a person', () => {
   const texts = (events: typeof byHand) => (timeline(events) as Note[]).map((n) => n.text);
 

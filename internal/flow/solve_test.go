@@ -93,6 +93,26 @@ func TestACauseOnlyAPersonCanRemoveIsHandedOverWithTheStep(t *testing.T) {
 	}
 }
 
+// Asked again after the step, the reason names the new step and the first
+// reason, not the step that is taken.
+func TestASecondAttemptDropsTheStepOfTheFirst(t *testing.T) {
+	needs := func(step string) string {
+		return `{"verdict":"changes","commit":"` + commitA + `","findings":[{"text":"` + step + `"}]}`
+	}
+	r := handedOverWithPull(t, flow.DefaultPolicy("owner", "main"))
+	r.event(flow.EventSolveRequested, solveRequest)
+	first := r.result(needs("Pay the invoice")).Handover()
+	again, err := json.Marshal(flow.SolveRequested{By: "ada", Reason: first.Reason, Code: first.Code})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.event(flow.EventSolveRequested, string(again))
+	const want = "only a person can solve this; the step to take: Renew the token; handed over before because: the merge was refused"
+	if h := r.result(needs("Renew the token")).Handover(); h == nil || h.Reason != want {
+		t.Errorf("handover %+v, want the reason %q", h, want)
+	}
+}
+
 func TestAnAttemptThatDoesNotEndWellSaysHow(t *testing.T) {
 	for name, c := range map[string]struct {
 		end           func(r *run) flow.Decision
