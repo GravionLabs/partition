@@ -4,6 +4,7 @@ import {
   Component,
   computed,
   effect,
+  ElementRef,
   inject,
   Injector,
   linkedSignal,
@@ -32,6 +33,8 @@ import { choiceKey, choiceQuery, readFlowChoice, type FlowChoice } from './choic
 import { FlowControls } from './flow-controls';
 import { FlowPanel } from './flow-panel';
 import { graph, marked } from './graph';
+import { nodeSize } from './kinds';
+import { keepReadable } from './readable';
 import { flowItems, type ItemNode, unsaid, withItems } from './numbers';
 import { RouteList } from './route-list';
 
@@ -313,13 +316,14 @@ export class FlowPage {
     requireSync: true,
   });
   private readonly flow = viewChild(HxFlow);
+  private readonly frame = viewChild(HxFlow, { read: ElementRef<HTMLElement> });
   private readonly injector = inject(Injector);
   private readonly store = inject(StateStore);
   protected readonly filter = injectRepoFilter();
   protected readonly runningIcon = runningTag.icon;
   protected readonly flows = injectFlowsPolled();
   /** The same with and without items, so that `hx-flow` does not fit again for them. */
-  protected readonly size = { width: 200, height: 80 };
+  protected readonly size = nodeSize;
   protected readonly all = signal(false);
 
   protected readonly name = computed(() => this.params().get('name') ?? '');
@@ -406,6 +410,13 @@ export class FlowPage {
   );
 
   constructor() {
+    effect(() => {
+      const graph = this.flow();
+      const frame = this.frame();
+      if (graph && frame) {
+        untracked(() => keepReadable(graph, frame.nativeElement));
+      }
+    });
     // hx-flow fits a new height, but no new width: it is asked to when the panel opens or closes.
     let shown: boolean | undefined;
     effect(() => {

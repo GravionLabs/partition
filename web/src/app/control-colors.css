@@ -17,3 +17,17 @@ app-prompt-text .actions,
 app-repository-settings button[name='remove'] {
   --h-button-outlined-danger-color: var(--h-tag-danger-color);
 }
+
+/* The border of a step of a flow, of the word on a line and of the zoom buttons has the color of the
+   dividers in Helix, which is hardly to be seen on a dark page: each has the color of the lines of
+   the graph. */
+hx-flow .hx-flow-node,
+hx-flow .f-connection-content,
+hx-flow .hx-flow-tools button {
+  --h-content-border-color: var(--h-text-muted-color);
+}
+
+/* The name of a step stands out from the gray of its kind and state. */
+hx-flow .hx-flow-label {
+  color: var(--h-text-color);
+}
