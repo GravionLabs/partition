@@ -26,7 +26,7 @@ _Avoid_: ready label, approval label
 
 ### Accepted label
 
-The accepted label is the label a person with write access sets on an issue to accept its title and text as they are then, and which partition takes off again; it is not the accept label, which an accepted issue keeps.
+The accepted label is the label a person with write access sets on an issue to accept its title and text as they are then, or on a collecting issue to release all versions shown there, and which partition takes off again; it is not the accept label, which an accepted issue keeps.
 
 Names: command line `settings repo set --accept-by-label` and `--accepted-label`; protocol `accept_by_label`, `accepted_label` and the events `accepted.labeled`, `accepted.judged` and `accepted.closed`; labels `partition:accepted` unless another one is set; web app "Accepted label".
 

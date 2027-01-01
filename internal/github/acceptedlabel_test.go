@@ -200,6 +200,26 @@ func TestWhereTheAcceptedLabelAsksNothing(t *testing.T) {
 	}
 }
 
+// The dispatcher closes the collecting issue of a run that ended.
+func TestTheAcceptedLabelOnAClosedCollectingIssueIsRecorded(t *testing.T) {
+	f := newFake(t)
+	source, log := acceptedSource(t, f)
+	f.issue12("closed", "one", acceptedLabel, config.RefinementLabel)
+	f.set("/issues?state=open&labels=ready&per_page=100", []m{})
+	f.set("/issues?state=open&labels=partition%3Aaccepted&per_page=100", []m{})
+	f.set(closedCollecting, []m{{"number": 12}})
+	if err := source.reconcileItems(context.Background(), repo); err != nil {
+		t.Fatal(err)
+	}
+	observeAccepted(t, source)
+	if got := acceptedFacts(t, log); len(got) != 1 || !got[0].Collecting || got[0].LabelEvent != 5 {
+		t.Errorf("%+v", got)
+	}
+}
+
+// closedCollecting lists the closed collecting issues with the accepted label.
+const closedCollecting = "/issues?state=closed&labels=partition%3Aaccepted%2Cpartition%3Arefinement&per_page=100"
+
 func TestTheReaderListsTheAcceptedLabelOnlyWhileItIsOn(t *testing.T) {
 	const listed = "/issues?state=open&labels=partition%3Aaccepted&per_page=100"
 	for _, on := range []bool{true, false} {
@@ -212,6 +232,7 @@ func TestTheReaderListsTheAcceptedLabelOnlyWhileItIsOn(t *testing.T) {
 		source.UseRepositories(func() Repositories { return file })
 		f.set("/issues?state=open&labels=ready&per_page=100", []m{})
 		f.set(listed, []m{{"number": 12}})
+		f.set(closedCollecting, []m{})
 		if err := source.reconcileItems(context.Background(), repo); err != nil {
 			t.Fatal(err)
 		}

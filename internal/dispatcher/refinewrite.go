@@ -327,7 +327,7 @@ func (r *Reactor) writeVersion(ctx context.Context, set ReactorRepositories, run
 	label, clears := set.RefineLabels(run.repo)
 	off := append([]string{label, config.NeedsRefinementLabel}, clears...)
 	if len(i.Text.Parts) > 0 {
-		at, err := r.planSplit(ctx, set, run, directSplit, i, off)
+		at, err := r.planSplit(ctx, set, run, releaseSource{}, i, off)
 		if err != nil {
 			return false, nil, err
 		}
