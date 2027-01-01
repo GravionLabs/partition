@@ -12,9 +12,21 @@
     "revision": { "$ref": "#/$defs/revision" },
     "value": true,
     "by": { "$ref": "common.schema.json#/$defs/name" },
-    "at": { "$ref": "common.schema.json#/$defs/timestamp" }
+    "at": { "$ref": "common.schema.json#/$defs/timestamp" },
+    "lean_sessions_set": {
+      "type": "object",
+      "required": ["by", "at"],
+      "properties": {
+        "by": { "$ref": "common.schema.json#/$defs/name" },
+        "at": { "$ref": "common.schema.json#/$defs/timestamp" }
+      },
+      "additionalProperties": false
+    }
   },
   "additionalProperties": false,
+  "dependentSchemas": {
+    "lean_sessions_set": { "properties": { "name": { "enum": ["worker", "worker_defaults"] } } }
+  },
   "oneOf": [
     {
       "properties": {
