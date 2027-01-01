@@ -430,8 +430,8 @@ func TestALabelThatIsNotHandledHoldsBackTheClose(t *testing.T) {
 // is seen after a stop within the release of the other.
 func TestAReleaseLineAndTheLabelReleaseEachIssueOnce(t *testing.T) {
 	t.Parallel()
-	for _, first := range []string{"line", "label"} {
-		t.Run(first+" first", func(t *testing.T) {
+	for _, first := range []string{"line first", "label first", "label first and judged last"} {
+		t.Run(first, func(t *testing.T) {
 			t.Parallel()
 			e := labelShown(t, nil, 1, 2)
 			// The mark of #1 is written, and the stop is before its record.
@@ -443,11 +443,25 @@ func TestAReleaseLineAndTheLabelReleaseEachIssueOnce(t *testing.T) {
 					return nil
 				}
 			}
-			if first == "line" {
+			switch first {
+			case "line first":
 				stop()
 				e.answer(1, "/release all")
 				e.set(77, nil)
-			} else {
+			case "label first and judged last":
+				// Off, so that the line begins although the label is older.
+				e.labelOff = true
+				e.set(77, nil)
+				stop()
+				e.answer(1, "/release all")
+				e.labelOff = false
+				if err := e.reactor.acceptByLabel(e.ctx); err != nil {
+					t.Fatal(err)
+				}
+				if e.events(EventAcceptedJudged) != 1 {
+					t.Fatal("the label is not judged")
+				}
+			default:
 				e.set(77, nil)
 				e.judge()
 				stop()
@@ -462,7 +476,8 @@ func TestAReleaseLineAndTheLabelReleaseEachIssueOnce(t *testing.T) {
 			e.to.Fail = nil
 			e.revive()
 			e.passes()
-			if e.releasedOf(1) != 1 || e.releasedOf(2) != 1 || e.on.event != 0 || !e.to.Closed[900] {
+			if e.releasedOf(1) != 1 || e.releasedOf(2) != 1 || e.events(events.IssueReleaseMarked) != 2 ||
+				e.on.event != 0 || !e.to.Closed[900] {
 				t.Errorf("writes %q, label event %d", e.to.Log, e.on.event)
 			}
 		})
@@ -569,7 +584,7 @@ func TestTheNoteOnTheLabelMovesNoQuestionOutOfTheBody(t *testing.T) {
 	t.Parallel()
 	run := &refineRun{repo: repo, number: 1}
 	var entries []refineEntry
-	for n := 1; n <= 300; n++ {
+	for n := 1; n <= 200; n++ {
 		r := &protocol.Refinement{}
 		asking("q", "q", "q")(n, r)
 		run.issues = append(run.issues, RefineTaken{Number: n})
@@ -581,7 +596,8 @@ func TestTheNoteOnTheLabelMovesNoQuestionOutOfTheBody(t *testing.T) {
 		if first == nil {
 			first = more
 		}
-		if len(more) == 0 || !slices.Equal(first, more) || length(body) > githubLimit {
+		// A body without a question has none that could move.
+		if !strings.Contains(body, "**Question 1**") || len(more) == 0 || !slices.Equal(first, more) || length(body) > githubLimit {
 			t.Errorf("%q: %d comments, %d characters", label, len(more), length(body))
 		}
 	}

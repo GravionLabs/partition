@@ -211,7 +211,7 @@ func TestTheAcceptedLabelOnAClosedCollectingIssueIsRecorded(t *testing.T) {
 	if err := source.reconcileItems(context.Background(), repo); err != nil {
 		t.Fatal(err)
 	}
-	observeAccepted(t, source)
+	// The listing alone finds it: without webhooks nothing else does.
 	if got := acceptedFacts(t, log); len(got) != 1 || !got[0].Collecting || got[0].LabelEvent != 5 {
 		t.Errorf("%+v", got)
 	}
