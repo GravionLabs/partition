@@ -271,6 +271,7 @@ Every key of `partition.yaml`. A section, map or list has a row of its own. "req
 | `notify.url_file` | string | required | a file, mode 0600, with the https address that gets the [messages](#notifications); without it nothing is sent |
 | `update` | section | none | the update of partition itself |
 | `update.web` | boolean | none | off without it; whether an admin may [update partition in the web app](updating.md#update-partition-in-the-web-app); without it the web app shows the command |
+| `update.auto` | boolean | none | off without it; whether the dispatcher [updates partition by itself](updating.md#update-partition-by-itself) when there is a newer release: **a release of `main` then reaches every machine without a further step** ([risk](security.md#releases-and-updates)) |
 | `web` | section | none | who signs in to the [web app](#web-app); `partition dispatch --web-listen` is refused without it |
 | `web.issuer` | string | required | the `iss` of the access tokens, an `https` address; the app signs in there, and its content security policy lets it connect to that origin |
 | `web.audience` | string | required | the `aud` an access token must contain |

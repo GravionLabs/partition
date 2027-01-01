@@ -82,13 +82,16 @@ const unknownOutcome =
       }
     }
     <p class="goes-on" role="status">{{ goesOn() }}</p>
+    @if (update().auto_refused; as why) {
+      <p class="auto-refused muted">partition does not update itself: {{ why }}.</p>
+    }
     @if (admin()) {
       @if (offered()) {
         <button hx-button class="start" type="button" [disabled]="pending()" (click)="ask()">
           Update partition to {{ newest() }}
         </button>
-      } @else if (update().refused; as refused) {
-        <p class="refused muted">The web app cannot update partition: {{ refused }}.</p>
+      } @else if (update().refused && update().refused !== update().auto_refused) {
+        <p class="refused muted">The web app cannot update partition: {{ update().refused }}.</p>
       }
       @if (command(); as command) {
         <p>Run this on <code>server</code>:</p>

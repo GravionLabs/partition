@@ -70,6 +70,7 @@
         "offered": { "type": "boolean" },
         "refused": { "type": "string", "minLength": 1 },
         "command": { "type": "string", "minLength": 1 },
+        "auto_refused": { "type": "string", "minLength": 1 },
         "last": {
           "type": "object",
           "required": ["version", "from", "by", "since", "state"],

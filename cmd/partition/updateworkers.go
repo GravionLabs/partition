@@ -58,7 +58,7 @@ func (u *workersUpdate) request(ctx context.Context, wanted string, web *webUpda
 	var changed bool
 	var err error
 	if web != nil {
-		changed, err = u.store.RequestUpdate(ctx, wanted, web.by, store.ViaWeb)
+		changed, err = u.store.RequestUpdate(ctx, wanted, web.by, web.via)
 	} else {
 		changed, err = u.store.RequestUpdate(ctx, wanted, whoAsks())
 	}
