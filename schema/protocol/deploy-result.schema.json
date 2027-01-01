@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://gravionlabs.github.io/partition/schema/protocol/deploy-result.schema.json",
+  "title": "deploy-result",
+  "$defs": {
+    "request": {
+      "type": "object",
+      "required": ["protocol_version", "id", "outcome"],
+      "properties": {
+        "protocol_version": { "$ref": "common.schema.json#/$defs/protocolVersion" },
+        "id": { "type": "integer", "minimum": 1 },
+        "outcome": { "enum": ["succeeded", "failed", "timed_out"] },
+        "reason": { "type": "string", "maxLength": 500 },
+        "output": { "type": "string", "maxLength": 4096 }
+      }
+    },
+    "response": {
+      "type": "object",
+      "required": ["protocol_version", "status"],
+      "properties": {
+        "protocol_version": { "$ref": "common.schema.json#/$defs/protocolVersion" },
+        "status": { "enum": ["ok", "lease_lost"] }
+      }
+    }
+  }
+}

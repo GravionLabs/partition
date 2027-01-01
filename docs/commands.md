@@ -85,6 +85,7 @@ The [image of the dispatcher](container.md#the-dispatcher-in-a-container) has th
 | `partition release status` | show step, commit and items of the release and what it waits for, what holds each open milestone with a Feature, and why a done one is still open after a release | [releases](releases.md#releases) |
 | `partition release approve` | approve the candidate that waits, so partition merges it into the default branch | [releases](releases.md#releases) |
 | `partition release continue` | let a release that asks a person go on | [releases](releases.md#releases) |
+| `partition release redeploy` | run a failed deployment of a release again | [releases](releases.md#deployment) |
 | `partition release stop` | end the running release as stopped | [releases](releases.md#releases) |
 | `partition release withdraw` | mark a release as faulty, make the version before the latest again and open an issue for the correction, with your own `gh` login | [withdraw a release](releases.md#withdraw-a-release) |
 | `partition task start` | start a task, a session that delivers no issue; `learn` proposes rules for findings that come back, `refine` returns a new text of one issue, `project-review` reviews a repository as a project, `breakdown` proposes the issues of a Feature, `onboard` opens a pull request with what a repository lacks | [start a task](tasks.md#start-a-task), [learn from findings](tasks.md#learn-from-findings), [review a project](tasks.md#review-a-project), [refine an issue](tasks.md#refine-an-issue), [onboard a repository](tasks.md#onboard-a-repository) |

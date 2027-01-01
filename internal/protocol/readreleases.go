@@ -47,6 +47,18 @@ type ReadRelease struct {
 	// Commands are the names of the commands of partition release that apply
 	// to an open release now: approve, continue and stop.
 	Commands []string `json:"commands,omitempty"`
+	// Deployment is that of a released release a worker deploys.
+	Deployment *ReadDeployment `json:"deployment,omitempty"`
+}
+
+// ReadDeployment is the deployment of a release.
+type ReadDeployment struct {
+	// State is waiting, running, succeeded, failed or superseded; a failed one
+	// asks a person.
+	State   string `json:"state"`
+	Version string `json:"version,omitempty"`
+	Worker  string `json:"worker,omitempty"`
+	Reason  string `json:"reason,omitempty"`
 }
 
 // ReadCandidate is what a release tries and releases.

@@ -142,6 +142,8 @@ type Worker struct {
 	fence         *Fence
 	preconditions fenceReport
 	measure       func(context.Context, string) int64
+	// gate is held while a deployment runs.
+	gate deployGate
 	// pulling is held during a pull. A session that met the limit waits for it
 	// before it marks the account and reports, so no pull that still calls the
 	// account available can take the job its result frees.
@@ -302,12 +304,11 @@ func (w *Worker) Run(ctx context.Context, now <-chan struct{}) error {
 	// must not leave its git behind.
 	swept := make(chan struct{})
 	start := w.config.places()
-	running.Go(func() {
-		defer close(swept)
-		// Processes first: they may hold the worktrees and start containers.
-		w.sweepProcesses(start)
-		w.repos.sweep(sessions, start)
-	})
+	// Deployments are asked for until the loop below is left, also on a refused
+	// token.
+	asking, stopAsking := context.WithCancel(ctx)
+	defer stopAsking()
+	w.startBeside(asking, sessions, &running, start, swept)
 	// The announcer and the count say what this process knows. They rest while
 	// another one registers in its place.
 	var stopAnnouncing, stopCounting func()
@@ -416,7 +417,8 @@ func (w *Worker) Run(ctx context.Context, now <-chan struct{}) error {
 		if leaving && len(live) == 0 {
 			break
 		}
-		if exchanging && len(live) == 0 && isClosed(swept) {
+		// No deployment starts during an exchange, and it waits for one that runs.
+		if w.gate.hold(exchanging) && exchanging && len(live) == 0 && isClosed(swept) {
 			switch {
 			case other != nil && !drainAsked:
 				// The helper stops pulling before the new main process starts.
@@ -550,45 +552,24 @@ func (w *Worker) Run(ctx context.Context, now <-chan struct{}) error {
 		}
 	}
 
-	if other != nil {
-		// At once, so both stop in the same grace time.
-		other.send(note{Kind: noteStop})
-	}
-	done := make(chan struct{})
-	go func() {
-		running.Wait()
-		close(done)
-	}()
-	grace := time.Duration(0)
-	for _, s := range live {
-		grace = max(grace, s.grace)
-		timer := time.AfterFunc(s.grace, func() { s.stop(errShutdown) })
-		defer timer.Stop()
-	}
-	if len(live) == 0 {
-		grace = w.inForce().grace
-	} else {
-		w.log.Info("waiting for the running sessions", "grace", grace)
-	}
-	if other != nil {
-		hurried := make(chan struct{})
-		defer close(hurried)
-		go func(p *Peer) {
-			select {
-			case <-now:
-				p.send(note{Kind: noteNow})
-			case <-hurried:
-			}
-		}(other)
-	}
-	select {
-	case <-done:
-	case <-now:
-	case <-time.After(grace):
-	}
-	stopSessions(errShutdown)
-	<-done
+	stopAsking()
+	w.windDown(other, live, &running, stopSessions, now)
 	return failure
+}
+
+// startBeside starts what runs beside the sessions: the cleanup of what a
+// worker before left, which closes swept, and the deployments.
+func (w *Worker) startBeside(ctx, sessions context.Context, running *sync.WaitGroup, start places, swept chan<- struct{}) {
+	running.Go(func() {
+		defer close(swept)
+		// Processes first: they may hold the worktrees and start containers.
+		w.sweepProcesses(start)
+		w.repos.sweep(sessions, start)
+	})
+	// A helper deploys nothing: the process it helps does.
+	if len(w.config.Deploy) > 0 && w.helps == nil {
+		running.Go(func() { w.runDeployments(ctx, sessions) })
+	}
 }
 
 // handedOver is what the binary that follows gets; theirs counts the sessions

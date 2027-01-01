@@ -16,16 +16,16 @@ import (
 	"github.com/GravionLabs/partition/internal/store"
 )
 
-const releaseUsage = "partition release start|status|continue|stop <owner/repo> | approve <user> <owner/repo> <candidate>"
+const releaseUsage = "partition release start|status|continue|stop|redeploy <owner/repo> | approve <user> <owner/repo> <candidate>"
 
-// releaseCommand runs partition release: start, approve, continue and stop write
-// to the database, and the running dispatcher goes on with it; status reads it.
+// releaseCommand runs partition release: start, approve, continue, stop and
+// redeploy write to the database, and the running dispatcher goes on with it; status reads it.
 func releaseCommand(args []string, stdout, stderr io.Writer) int {
 	var user, candidate string
 	if len(args) == 4 && args[0] == "approve" {
 		user, candidate, args = args[1], args[3], []string{args[0], args[2]}
 	}
-	known := []string{"start", "status", "continue", "stop"}
+	known := []string{"start", "status", "continue", "stop", "redeploy"}
 	if user != "" {
 		known = []string{"approve"}
 	}
@@ -82,6 +82,12 @@ func releaseCommand(args []string, stdout, stderr io.Writer) int {
 			return fail(err)
 		}
 		fmt.Fprintf(stdout, "Asked to stop %s. The running dispatcher goes on with it.\n", ref)
+	case "redeploy":
+		d, err := s.RetryDeployment(ctx, repo)
+		if err != nil {
+			return fail(err)
+		}
+		fmt.Fprintf(stdout, "The deployment of %s of %s waits again. A worker that deploys %s takes it.\n", clean(d.Version), d.Repo, d.Repo)
 	case "status":
 		item, err := s.LatestRelease(ctx, repo)
 		if errors.Is(err, store.ErrNotFound) {
@@ -96,6 +102,9 @@ func releaseCommand(args []string, stdout, stderr io.Writer) int {
 			if err := printRelease(stdout, item, waiting); err != nil {
 				return fail(err)
 			}
+		}
+		if err := printDeployment(ctx, stdout, s, repo); err != nil {
+			return fail(err)
 		}
 		if err := printMilestones(ctx, stdout, s, repo); err != nil {
 			return fail(err)
@@ -198,6 +207,26 @@ func printRelease(w io.Writer, item store.Item, test *store.WaitingJob) error {
 		fmt.Fprintf(w, "  waits for: a worker for %s: %s\n", clean(st.Waiting), clean(waitText(test.Reason, "")))
 	default:
 		fmt.Fprintf(w, "  waits for: %s\n", clean(st.Waiting))
+	}
+	return nil
+}
+
+// printDeployment prints the newest deployment of the repository.
+func printDeployment(ctx context.Context, w io.Writer, s *store.Store, repo string) error {
+	d, err := s.LatestDeployment(ctx, repo)
+	if errors.Is(err, store.ErrNotFound) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	fmt.Fprintf(w, "  deployment: release %d %s: %s", d.Release, clean(d.Version), d.State)
+	if d.Worker != "" {
+		fmt.Fprintf(w, " on %s", clean(d.Worker))
+	}
+	fmt.Fprintln(w)
+	if d.State == store.DeploymentFailed {
+		fmt.Fprintf(w, "  waits for: a person: %s; run it again with partition release redeploy %s\n", clean(d.Reason), d.Repo)
 	}
 	return nil
 }

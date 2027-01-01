@@ -22,6 +22,7 @@ Every variable of partition that starts with `PARTITION_`, with who reads it. Th
 | `PARTITION_RESULT` | the session: [`session.go`](../internal/worker/session.go) | the file the session writes its result to; the worker sets it |
 | `PARTITION_SESSION_MARK` | `worker`: [`leftovers.go`](../internal/worker/leftovers.go) | the [session mark](../GLOSSARY.md#session-mark), by which the worker ends [what a session left](worker.md#what-a-session-leaves-behind); the worker sets it |
 | `PARTITION_TIER` | the session and its hooks: [`environment.go`](../internal/worker/environment.go) | the tier of the job; the worker sets it |
+| `PARTITION_VERSION` | a [deploy command](worker.md#deployment): [`deploy.go`](../internal/worker/deploy.go) | the version of the release to deploy; the worker sets it, no session gets it |
 
 ## The user units
 

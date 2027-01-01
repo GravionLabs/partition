@@ -113,6 +113,7 @@ func (n *Notifier) Once(ctx context.Context) error {
 		ReleaseConflict: notify.ReasonReleaseConflict, SyncStopped: events.SyncStopped,
 		Refinement: notify.ReasonRefinement, RefineShown: EventRefineShown,
 		Idle:    notify.ReasonIdle,
+		Deploy:  notify.ReasonDeployFailed,
 		BaseRed: notify.ReasonBaseRed, BaseGreen: notify.ReasonBaseGreen, RedBefore: now.Add(-redLasts),
 	}
 	if now.Sub(n.started) >= workerGone {
@@ -140,6 +141,9 @@ func (n *Notifier) Once(ctx context.Context) error {
 			}
 			if c.Reason == notify.ReasonBaseRed || c.Reason == notify.ReasonBaseGreen {
 				m = notify.Base(c.Reason, c.Item.Repo, c.Branch)
+			}
+			if c.Reason == notify.ReasonDeployFailed {
+				m = notify.Deploy(c.Item.Repo)
 			}
 			if done, err := n.deliver(ctx, m, []string{c.Key}, c.Key, false); !done {
 				return err

@@ -27,6 +27,13 @@ dispatcher_fingerprint: sha256:0000000000000000000000000000000000000000000000000
 # session_logs: off
 # session_logs_except: [acme/private]
 
+# Deploys a release of a repository with a command of this machine
+# (docs/worker.md#deployment). It runs with every right of the worker's account.
+# deploy:
+#   acme/shop:
+#     command: [/usr/local/bin/deploy-shop, production]
+#     time_limit: 30m
+
 harnesses:
   - harness: claude
     accounts: [personal]

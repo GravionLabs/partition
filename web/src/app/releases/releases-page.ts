@@ -240,6 +240,18 @@ export class Linked {
                 · ended <app-ago [at]="ended.ended_at" [now]="now()" />
               }
             </p>
+            @if (ended.deployment; as deployment) {
+              <p class="reason">
+                Deployment {{ deployment.state }}
+                @if (deployment.worker) {
+                  on {{ deployment.worker }}
+                }
+                @if (deployment.state === 'failed') {
+                  : {{ deployment.reason }}. Run it again with
+                  <code>partition release redeploy {{ ended.repo }}</code>
+                }
+              </p>
+            }
             @if (ended.reason && ended.step !== 'empty') {
               <p class="reason"><app-linked [text]="ended.reason" /></p>
             }
