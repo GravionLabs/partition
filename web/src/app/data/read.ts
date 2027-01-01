@@ -55,7 +55,11 @@ export interface ReadWorker {
   kept?: ReadKept[];
   /** The preconditions for fenced sessions on the machine of the worker (docs/read.md,
    * "Preconditions of fenced sessions"). Absent when it reported none. */
-  preconditions?: { check: string; result: 'yes' | 'no' | 'unknown'; reason: string }[];
+  preconditions?: {
+    check: string;
+    result: 'yes' | 'no' | 'unknown';
+    reason: string;
+  }[];
   /** What the worker says about the settings of the store (docs/read.md, "Settings of the
    * workers"). A dispatcher of an older release sends none of it. */
   follows_settings?: boolean;
@@ -275,40 +279,17 @@ export interface ReadIntakeIssue {
   title?: string;
   created_at?: string;
   read_at: string;
-  code: 'proposal' | 'skip_label' | 'no_mark' | 'mark_outdated' | 'blocked' | 'requires' | 'kind_refused';
+  code:
+    | 'proposal'
+    | 'skip_label'
+    | 'no_mark'
+    | 'mark_outdated'
+    | 'blocked'
+    | 'requires'
+    | 'kind_refused';
 }
 
-/** The open issues of a repository that partition does not have yet. */
-export interface ReadOpenIssues {
-  version: number;
-  repo: string;
-  /** When GitHub was read. */
-  read_at: string;
-  /** Whether the refinement is switched on for the repository. */
-  refinement: boolean;
-  issues: ReadListedIssue[];
-}
-
-export interface ReadListedIssue {
-  number: number;
-  title: string;
-  labels: string[];
-  created_at: string;
-  /** It has the refine label. */
-  refine: boolean;
-}
-
-/** The text of one open issue; body_sha256 is the hash of the ready mark. */
-export interface ReadOpenIssue {
-  version: number;
-  repo: string;
-  number: number;
-  title: string;
-  body: string;
-  body_sha256: string;
-  read_at: string;
-  refinement: boolean;
-}
+export type { ReadListedIssue, ReadOpenIssue, ReadOpenIssues } from './read-open';
 
 /** The figures of a period; a figure without data is null. */
 export interface ReadTotals {

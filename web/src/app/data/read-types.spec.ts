@@ -81,8 +81,8 @@ function parts(node: Node, from: Load): Node[] {
   return found;
 }
 
-// The answers of GET /v1/limits and GET /v1/prompts have files of their own.
-const files = ['read.ts', 'read-limits.ts', 'read-prompts.ts'].map((file) =>
+// The answers about limits, prompts and open issues have files of their own.
+const files = ['read.ts', 'read-limits.ts', 'read-open.ts', 'read-prompts.ts'].map((file) =>
   resolve(process.cwd(), 'src/app/data', file),
 );
 const program = ts.createProgram(files, {

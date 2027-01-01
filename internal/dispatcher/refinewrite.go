@@ -47,6 +47,9 @@ type refineWriteRecord struct {
 	Split  bool        `json:"split,omitempty"`
 	Before *refineText `json:"before,omitempty"`
 	After  *refineText `json:"after,omitempty"`
+	// AfterSHA256 is the hash of After, which the list of the open issues reads
+	// without the texts.
+	AfterSHA256 string `json:"after_sha256,omitempty"`
 	// Reason says why the issue was not written or, with Started, why the write
 	// was not finished after its title and text were written. Parts are the
 	// issues of the other parts of a split, also of one that was not finished.
@@ -240,6 +243,7 @@ func (r *Reactor) writeClear(ctx context.Context, set ReactorRepositories, run *
 		if plan.Split {
 			plan.After = &refineText{strings.TrimSpace(first.Parts[0].Title), first.Parts[0].Body}
 		}
+		plan.AfterSHA256 = plan.After.sum()
 		if err := r.appendWriting(ctx, run, EventRefineWritePlanned, plan); err != nil {
 			return false, err
 		}

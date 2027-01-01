@@ -791,14 +791,14 @@ A person reads the lists of the repositories of their own user, and an operator 
 Left out of the list are the pull requests and every issue partition has:
 
 - an item, ended or not
-- an open [proposal](flow.md#proposals-from-a-report), by the event log or by its label
+- an open [proposal](flow.md#proposals-from-a-report) that is not refined, by the event log or by its label
 - a collecting issue of a refine run
 - an issue of the [intake](#intake)
 - an issue with the accept label: it is an item or in the intake, at the latest after the next read of the reader
 
 The text is given of more: also of a proposal and of an issue of the intake, so that a person can read them before [handing them over](#hand-an-issue-over). That of an item, of a collecting issue and of a pull request is not.
 
-The list has `repo`, `read_at`, `refinement`, which says whether the refinement is switched on for the repository, and `issues` by number, each with `number`, `title`, `labels`, `created_at` and `refine`, which says that it has the refine label. The text has `repo`, `number`, `title`, `body`, `body_sha256`, the hash of the [ready mark](github-app.md#the-ready-mark), `read_at` and `refinement`.
+The list has `repo`, `read_at`, `refinement`, which says whether the refinement is switched on for the repository, and `issues` by number, each with `number`, `title`, `labels`, `created_at`, `refine`, which says that it has the refine label, and `refined`, which says that its title and text are those its last refinement wrote or found `fine` ([Refinement](refinement.md#3-clear-refinements-are-written)), and for a split those of a part it created; an older dispatcher does not send it. The text has `repo`, `number`, `title`, `body`, `body_sha256`, the hash of the [ready mark](github-app.md#the-ready-mark), `read_at` and `refinement`. When the text of this answer is refined it also has `refined`, with `at`, the time of the refinement, and `title_changes` and `body_changes`, the differences to the text before it, line by line with `-`, `+` or a space before each line and `@@` where unchanged lines are left out; each is left out when nothing of it changed. A part of a split has `split_from`, the issue it was split from, and no changes. Who may read the text may read them.
 
 The list is read from GitHub when it is asked for, once for requests at the same time, and kept for 5 minutes, with `read_at` the time of that read; `refresh=true` reads anew. What partition has is not kept: it is that of the time of each answer. A text is read from GitHub at each request. Both readers, `rest` and `pinax`, give the same list: it is read from GitHub with either.
 
@@ -812,7 +812,7 @@ A reader sees the repositories of its user, with `--all` every one. A repository
   "refinement": true,
   "issues": [{
     "number": 61, "title": "[PBI] feat: remember the basket", "labels": ["enhancement"],
-    "created_at": "2026-12-18T15:30:00Z", "refine": false
+    "created_at": "2026-12-18T15:30:00Z", "refine": false, "refined": true
   }]
 }
 ```
@@ -826,7 +826,8 @@ A reader sees the repositories of its user, with `--all` every one. A repository
   "body": "## Acceptance criteria\n\n1. The basket is there after a reload.",
   "body_sha256": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
   "read_at": "2026-12-19T10:00:05Z",
-  "refinement": true
+  "refinement": true,
+  "refined": {"at": "2026-12-19T09:00:00Z", "body_changes": "-Keep the basket.\n+1. The basket is there after a reload."}
 }
 ```
 
