@@ -13,6 +13,8 @@ export const marks = `
   .strip {
     height: 0.5rem;
     margin-top: 1px;
+    /* The high strip of the dark theme is as high as a swatch of the legend, which must not shrink it. */
+    flex-shrink: 0;
   }
   .red {
     background: var(--h-badge-danger-background);
@@ -25,12 +27,25 @@ export const marks = `
     height: 0.25rem;
     margin-top: calc(0.25rem + 1px);
   }
-  /* On a dark page the muted blue and red are hard to tell from it: both are lighter there. */
+  /*
+   * A dark page swallows the muted colors: idle time and a red base are saturated there, and the red
+   * strip is higher. Merges are white, which stands out of that blue.
+   */
   :host-context(.app-dark) .idle {
-    background: color-mix(in srgb, var(--h-badge-info-background) 60%, transparent);
+    background: var(--h-blue-500);
+  }
+  :host-context(.app-dark) .bar {
+    background: var(--h-surface-0);
   }
   :host-context(.app-dark) .red {
-    background: var(--h-red-300);
+    background: var(--h-red-500);
+  }
+  :host-context(.app-dark) .strip {
+    height: 0.75rem;
+  }
+  :host-context(.app-dark) .strip.person {
+    height: 0.25rem;
+    margin-top: calc(0.5rem + 1px);
   }
   /* Merges in idle time leave the fill to be seen beside them. */
   .idle > .bar {
