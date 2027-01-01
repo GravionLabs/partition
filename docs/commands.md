@@ -545,7 +545,7 @@ With and without `--check` the command also warns of what the text of the issue 
 | `--compare-until <time>` | the end of the second period, excluded |
 | `--repo <owner/repo>` | only the items of this repository |
 | `--findings` | also list every finding of the reviews |
-| `--by <group>` | also the figures [by `flow` version or by role and `model`](report.md#by-flow-version-or-model) |
+| `--by <group>` | also the figures [by `flow` version or by role and `model`](report.md#by-flow-version-or-model), or [by the value of a setting](report.md#by-the-value-of-a-setting): `budget`, `conflict_budget`, `checks_timeout_minutes`, `base_timeout_minutes`, `repeat_review`, `roles.<role>.tier` or `lean_sessions` |
 | `--format <format>` | `markdown` or `json`, default `markdown` |
 | `--replay <run>` | an ended [replay run](replay.md) to [compare with another one](report.md#compare-two-replays) |
 | `--compare-replay <run>` | the run of the same set to compare it with |
