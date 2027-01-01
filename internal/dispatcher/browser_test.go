@@ -1335,7 +1335,9 @@ func TestTheItemsInABrowser(t *testing.T) {
 	b.Until("the menu closed, the focus on its heading", `document.querySelector('.ag-filter-menu') === null &&
 		document.activeElement === `+opener, 5*time.Second)
 	b.Eval(`document.querySelector('app-items-page button[data-clear]').click()`)
-	b.Until("all items again", `location.search === '' && document.querySelector('app-items-page .count').textContent.includes('2,000 items')`, 5*time.Second)
+	// The grid gets its full height of rows back a moment after the count.
+	b.Until("all items again", `location.search === '' && document.querySelector('app-items-page .count').textContent.includes('2,000 items') &&
+		window.scroller() !== undefined`, 5*time.Second)
 
 	// A new state keeps the place, the focus and the widths.
 	b.Eval(`window.scroller().scrollTop = 600`)
