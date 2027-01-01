@@ -29,6 +29,10 @@ func (w *Worker) orderKept(orders protocol.KeptOrders) {
 	k := w.kept
 	k.mu.Lock()
 	defer k.mu.Unlock()
+	// The dispatcher answers again: what it has not taken can go out.
+	if len(k.unreported) > 0 {
+		signalOn(k.again)
+	}
 	if slices.Equal(k.orders.RemoveKept, orders.RemoveKept) && slices.Equal(k.orders.SafeKept, orders.SafeKept) {
 		return
 	}
@@ -38,15 +42,49 @@ func (w *Worker) orderKept(orders protocol.KeptOrders) {
 	}
 }
 
-// removeOrdered carries the orders out and tells the dispatcher. One it could
-// not tell is taken again with the next answer.
+// removeOrdered carries the orders out and tells the dispatcher. Results it
+// could not tell are kept and sent with the next attempt; a worker that ends
+// before that loses them.
 func (w *Worker) removeOrdered(ctx context.Context) {
 	w.kept.mu.Lock()
-	orders := w.kept.orders
+	orders, unreported := w.kept.orders, w.kept.unreported
 	w.kept.mu.Unlock()
+	results := w.carryOut(ctx, orders, unreported)
+	if len(results) == 0 {
+		return
+	}
+	var err error
+	sent := 0
+	for sent < len(results) && err == nil {
+		batch := results[sent:min(len(results), sent+protocol.MaxKeptReported)]
+		var resp protocol.KeptRemovedResponse
+		req := &protocol.KeptRemovedRequest{Header: header, Results: batch}
+		if err = w.client.call(ctx, protocol.PathKeptRemoved, req, &resp); err == nil {
+			sent += len(batch)
+		}
+	}
+	w.kept.mu.Lock()
+	defer w.kept.mu.Unlock()
+	w.kept.unreported = results[sent:]
+	if err != nil {
+		w.log.Warn("removals of kept worktrees not reported, tried again", "error", err)
+		w.kept.orders = protocol.KeptOrders{}
+	}
+}
+
+// carryOut removes what the orders name and returns the results to report,
+// those not yet taken first. An order whose result waits is not carried out
+// again.
+func (w *Worker) carryOut(ctx context.Context, orders protocol.KeptOrders, unreported []protocol.KeptResult) []protocol.KeptResult {
+	waits := func(lease protocol.KeptLease) bool {
+		return slices.ContainsFunc(unreported, func(r protocol.KeptResult) bool { return r.KeptLease == lease })
+	}
+	orders.RemoveKept = slices.DeleteFunc(slices.Clone(orders.RemoveKept), waits)
+	orders.SafeKept = slices.DeleteFunc(slices.Clone(orders.SafeKept), waits)
+	results := slices.Clone(unreported)
 	age := w.inForce().removeKept
 	if len(orders.RemoveKept) == 0 && (age <= 0 || len(orders.SafeKept) == 0) {
-		return
+		return results
 	}
 	r := &repositories{git: w.repos.git, timeout: w.repos.timeout, log: w.log}
 	all, listErr := r.listKept(ctx, w.config, false)
@@ -59,7 +97,6 @@ func (w *Worker) removeOrdered(ctx context.Context) {
 			named[k.Name] = append(named[k.Name], k)
 		}
 	}
-	var results []protocol.KeptResult
 	tell := func(lease protocol.KeptLease, outcome, reason string) {
 		results = append(results, protocol.KeptResult{KeptLease: lease, Outcome: outcome, Reason: reason})
 	}
@@ -89,17 +126,7 @@ func (w *Worker) removeOrdered(ctx context.Context) {
 			tell(w.removeOne(ctx, lease, found))
 		}
 	}
-	if len(results) == 0 || ctx.Err() != nil {
-		return
-	}
-	var resp protocol.KeptRemovedResponse
-	req := &protocol.KeptRemovedRequest{Header: header, Results: results[:min(len(results), protocol.MaxKeptReported)]}
-	if err := w.client.call(ctx, protocol.PathKeptRemoved, req, &resp); err != nil {
-		w.log.Warn("removals of kept worktrees not reported, tried again", "error", err)
-		w.kept.mu.Lock()
-		w.kept.orders = protocol.KeptOrders{}
-		w.kept.mu.Unlock()
-	}
+	return results
 }
 
 // keptBusy reports whether a session may still use k, one of this process too.

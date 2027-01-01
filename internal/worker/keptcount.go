@@ -50,6 +50,8 @@ type keptReport struct {
 	again chan struct{}
 	// orders are the removals the dispatcher named last.
 	orders protocol.KeptOrders
+	// unreported are the results of removals the dispatcher has not taken.
+	unreported []protocol.KeptResult
 }
 
 func newKeptReport() *keptReport { return &keptReport{again: make(chan struct{}, 1)} }

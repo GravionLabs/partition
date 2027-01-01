@@ -467,7 +467,7 @@ Beside what the table names, a session also gets yours, else a harmless value, f
 
 ## Kept branches
 
-What a stopped session committed and did not push stays on the machine and does not block the next session of the branch. The commits get the local branch `partition/kept/<job>-<lease>`; nothing is pushed. The worktree stays with its uncommitted changes, detached at the commit it was at, also in the middle of a merge or rebase. The log of the worker names both once, with `unpushed commits kept` and `worktree kept`; the worker never removes them.
+What a stopped session committed and did not push stays on the machine and does not block the next session of the branch. The commits get the local branch `partition/kept/<job>-<lease>`; nothing is pushed. The worktree stays with its uncommitted changes, detached at the commit it was at, also in the middle of a merge or rebase. The log of the worker names both once, with `unpushed commits kept` and `worktree kept`. The worker removes them only when a person asks, or by itself once they are safe to remove and old enough ([below](#remove-kept-worktrees-from-the-web-app)).
 
 - When HEAD and the branch of the session differ, or the name is taken, a further branch ends with `-2` and so on. No kept branch is ever overwritten.
 - Unpushed commits on a local branch without a worktree of partition are kept under the job and lease of the session that needs the branch.
@@ -502,6 +502,7 @@ On the page of the workers each kept worktree has **Remove**, and a worker with 
 - A worktree whose session, or the cleanup after it, has not ended is refused, also a session of this worker itself. Only directories and branches with the names partition gives are removed.
 - The outcome is the event `worker.kept_removed` or `worker.kept_refused`, with who asked ([events.md](events.md)). A refused removal waits no longer; ask again.
 - One that is no longer there counts as removed.
+- An outcome the dispatcher did not take is sent again. A worker that ends before that loses it: a removal a person asked for is answered when it is ordered again, one the worker did by itself then has no event.
 
 **By itself.** The setting `remove_kept_after` of the [worker](configuration.md#settings-of-the-workers), by default `168h`, has the worker remove a safe worktree once its last commit is older than that; `off` never does. The dispatcher names the safe ones, those whose item is merged or ended with its issue closed, and the worker checks the age. One that is not safe is never removed without a person, and one without a commit is left. A worker of an older version removes nothing.
 

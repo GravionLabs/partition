@@ -100,3 +100,27 @@ func TestOnlyWhatPartitionMadeIsRemoved(t *testing.T) {
 		t.Error("a branch partition did not make is gone")
 	}
 }
+
+func TestAResultTheDispatcherDidNotTakeIsSentWithTheNextAttempt(t *testing.T) {
+	f := newFixture(t)
+	path := f.keepWorktree()
+	f.dispatcher.snapshot(func() { f.dispatcher.refuseRemovals = 1 })
+	time.Sleep(1100 * time.Millisecond)
+	f.removeOrderedNow(protocol.KeptOrders{SafeKept: []protocol.KeptLease{keptLease}}, time.Millisecond)
+	if exists(path) || len(f.removals()) != 0 {
+		t.Fatalf("%v %+v", exists(path), f.removals())
+	}
+	// The worktree is gone, so the dispatcher names nothing any more.
+	f.worker.orderKept(protocol.KeptOrders{})
+	select {
+	case <-f.worker.kept.again:
+	default:
+		t.Error("an answer of the dispatcher does not ask for the next attempt")
+	}
+	f.worker.removeOrdered(t.Context())
+	f.worker.removeOrdered(t.Context())
+	got := f.removals()
+	if len(got) != 1 || got[0].Outcome != protocol.KeptOutcomeRemoved || got[0].KeptLease != keptLease {
+		t.Errorf("%+v", got)
+	}
+}

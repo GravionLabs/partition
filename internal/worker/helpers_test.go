@@ -70,6 +70,8 @@ type fakeDispatcher struct {
 	// of removals of kept worktrees.
 	orders  protocol.KeptOrders
 	removed []protocol.KeptResult
+	// refuseRemovals refuses that many of those reports.
+	refuseRemovals int
 }
 
 func newFakeDispatcher(t *testing.T) *fakeDispatcher {
@@ -128,6 +130,11 @@ func (d *fakeDispatcher) serve(w http.ResponseWriter, r *http.Request) {
 		d.registrations = append(d.registrations, req)
 		reply(&protocol.RegisterResponse{Header: header, Accepted: true, User: "owner", Worker: "server", Settings: d.settings, WantedVersion: d.wants(r), KeptOrders: d.orders})
 	case protocol.PathKeptRemoved:
+		if d.refuseRemovals > 0 {
+			d.refuseRemovals--
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
 		var req protocol.KeptRemovedRequest
 		if err := protocol.Decode(body, &req); err != nil {
 			d.t.Errorf("%s: %v", body, err)
