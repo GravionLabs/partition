@@ -72,12 +72,14 @@ type SettingSessions struct {
 	OutputTokens     *float64 `json:"mean_output_tokens"`
 	CacheReadTokens  *float64 `json:"mean_cache_read_tokens"`
 	CacheWriteTokens *float64 `json:"mean_cache_write_tokens"`
+	StartTokens      *float64 `json:"mean_start_tokens"`
 
 	WithoutCost             int `json:"sessions_without_cost"`
 	WithoutInputTokens      int `json:"sessions_without_input_tokens"`
 	WithoutOutputTokens     int `json:"sessions_without_output_tokens"`
 	WithoutCacheReadTokens  int `json:"sessions_without_cache_read_tokens"`
 	WithoutCacheWriteTokens int `json:"sessions_without_cache_write_tokens"`
+	WithoutStartTokens      int `json:"sessions_without_start_tokens"`
 }
 
 // policyValue is the value a stored policy has for a key of a flow. The policy
@@ -167,6 +169,7 @@ func (r Report) settingGroups(name string) ([]SettingItems, []SettingSessions) {
 	type key struct{ value, role string }
 	roles := map[key]*ModelGroup{}
 	count := map[key]int{}
+	starts := map[key][]int64{}
 	for _, s := range r.grouped.sessions {
 		k := key{sessionValue(s), s.Role}
 		if roles[k] == nil {
@@ -174,6 +177,9 @@ func (r Report) settingGroups(name string) ([]SettingItems, []SettingSessions) {
 		}
 		roles[k].add(sessionUsage(s.SessionRecord))
 		count[k]++
+		if s.Usage != nil && s.Usage.StartTokens != nil {
+			starts[k] = append(starts[k], *s.Usage.StartTokens)
+		}
 	}
 	sessions := []SettingSessions{}
 	for _, k := range slices.SortedFunc(maps.Keys(roles), func(a, b key) int {
@@ -189,6 +195,7 @@ func (r Report) settingGroups(name string) ([]SettingItems, []SettingSessions) {
 			WithoutCost:      g.WithoutCost, WithoutInputTokens: g.WithoutInputTokens,
 			WithoutOutputTokens: g.WithoutOutputTokens, WithoutCacheReadTokens: g.WithoutCacheReadTokens,
 			WithoutCacheWriteTokens: g.WithoutCacheWriteTokens,
+			StartTokens:             meanOf(starts[k]), WithoutStartTokens: n - len(starts[k]),
 		})
 	}
 	return items, sessions
@@ -200,6 +207,15 @@ func mean[T int64 | float64](sum *T, of int) *float64 {
 		return nil
 	}
 	return share(float64(*sum), of)
+}
+
+// meanOf is the mean of the values, nil without one.
+func meanOf(values []int64) *float64 {
+	var sum int64
+	for _, v := range values {
+		sum += v
+	}
+	return mean(&sum, len(values))
 }
 
 // settingMarkdown writes the tables of the groups by a setting.
@@ -224,14 +240,15 @@ func (g *Groups) settingMarkdown(b *strings.Builder) {
 			fewMerged, strings.Join(little, ", "))
 	}
 	b.WriteString("\nMeans of the ended sessions of issues that started in the period.\n\n" +
-		"| Value | Role | Sessions | Cost | Input tokens | Output tokens | Cache read | Cache write |\n" +
-		"| :-- | :-- | --: | --: | --: | --: | --: | --: |\n")
+		"| Value | Role | Sessions | Cost | Input tokens | Output tokens | Cache read | Cache write | Start tokens |\n" +
+		"| :-- | :-- | --: | --: | --: | --: | --: | --: | --: |\n")
 	for _, s := range g.Sessions {
-		fmt.Fprintf(b, "| %s | %s | %d | %s | %s | %s | %s | %s |\n", cell(s.Value), cell(s.Role), s.Sessions,
+		fmt.Fprintf(b, "| %s | %s | %d | %s | %s | %s | %s | %s | %s |\n", cell(s.Value), cell(s.Role), s.Sessions,
 			covered(known(s.CostUSD, money), s.WithoutCost),
 			covered(known(s.InputTokens, number), s.WithoutInputTokens),
 			covered(known(s.OutputTokens, number), s.WithoutOutputTokens),
 			covered(known(s.CacheReadTokens, number), s.WithoutCacheReadTokens),
-			covered(known(s.CacheWriteTokens, number), s.WithoutCacheWriteTokens))
+			covered(known(s.CacheWriteTokens, number), s.WithoutCacheWriteTokens),
+			covered(known(s.StartTokens, number), s.WithoutStartTokens))
 	}
 }

@@ -14,6 +14,7 @@
         "lean_sessions": { "description": "the session was started with the setting lean_sessions", "type": "boolean" },
         "commands": { "description": "calls of the shell tool the worker saw", "type": "integer", "minimum": 0 },
         "command_ms": { "description": "time those calls ran, shared time once", "type": "integer", "minimum": 0 },
+        "start_tokens": { "description": "input, cache read and cache write tokens of the first answer", "type": "integer", "minimum": 0 },
         "models": {
           "type": "array",
           "maxItems": 20,

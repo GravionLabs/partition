@@ -21,6 +21,10 @@ type usageCount struct {
 	final    *protocol.Usage
 	messages map[string]messageUsage
 	commands commandCount
+	// answered says that an answer with usage was seen, start is the usage of
+	// the first one.
+	answered bool
+	start    tokenUsage
 }
 
 type messageUsage struct {
@@ -50,6 +54,7 @@ func (u *usageCount) report(duration time.Duration) *protocol.Usage {
 	}
 	ms := duration.Milliseconds()
 	out.DurationMS = &ms
+	out.StartTokens = add(add(u.start.Input, u.start.CacheRead), u.start.CacheWrite)
 	// A stream without usage is not one whose commands were followed: they are
 	// not known then, and not none.
 	if len(u.messages) > 0 || u.final != nil && (u.final.Turns != nil || u.final.CostUSD != nil || len(u.final.Models) > 0) {
