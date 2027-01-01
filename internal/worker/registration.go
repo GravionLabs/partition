@@ -30,6 +30,9 @@ func (w *Worker) registration() *protocol.RegisterRequest {
 	}
 	req.Preconditions = w.preconditions.results()
 	req.FollowsVersion, req.RefusedVersion = &w.versions.Allowed, w.wanted.refusal()
+	for _, d := range w.config.deployedRepos() {
+		req.Deploys = append(req.Deploys, d.Repo)
+	}
 	for _, h := range w.config.Harnesses {
 		req.Harnesses = append(req.Harnesses, w.announced(h, in))
 	}

@@ -139,6 +139,8 @@ type RegisterRequest struct {
 	// Kept names the kept worktrees by the job and lease of their session, at
 	// most MaxKeptReported of them; KeptWorktrees counts all of them.
 	Kept []KeptLease `json:"kept,omitempty"`
+	// Deploys are the repositories the worker has a deploy command for.
+	Deploys []string `json:"deploys,omitempty"`
 	// Preconditions are the checks of the machine for fenced sessions; absent
 	// until the worker made them.
 	Preconditions []Precondition `json:"preconditions,omitempty"`

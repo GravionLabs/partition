@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"regexp"
 	"strconv"
+	"strings"
 
 	"github.com/GravionLabs/partition/internal/protocol"
 	"github.com/jackc/pgx/v5"
@@ -233,6 +234,8 @@ func (s *Store) Authenticate(ctx context.Context, token string) (Identity, error
 
 // Registration is what a worker announces about itself.
 type Registration struct {
+	// Deploys are the repositories the worker can deploy.
+	Deploys   []string
 	Tags      []string
 	Harnesses []protocol.Harness
 	Slots     int
@@ -312,6 +315,10 @@ func (s *Store) RegisterWorker(ctx context.Context, workerID int64, reg Registra
 	if tags == nil {
 		tags = []string{}
 	}
+	deploys := []string{}
+	for _, repo := range reg.Deploys {
+		deploys = append(deploys, strings.ToLower(repo))
+	}
 	harnesses := reg.Harnesses
 	if harnesses == nil {
 		harnesses = []protocol.Harness{}
@@ -328,14 +335,14 @@ func (s *Store) RegisterWorker(ctx context.Context, workerID int64, reg Registra
 			UPDATE workers w SET tags = $2, harnesses = $3, slots = $4, last_seen = $5, version = $6,
 				applied_settings = $7, max_slots = NULL, refused_settings = $8,
 				kept_worktrees = $9, kept_bytes = $10, kept_leases = $11, preconditions = $12,
-				follows_version = $13, refused_version = $14,
+				follows_version = $13, refused_version = $14, deploys = $15,
 				version_changes = w.version_changes + (old.version <> $6)::integer
 			FROM (SELECT id, version FROM workers WHERE id = $1 FOR UPDATE) old, users u
 			WHERE w.id = old.id AND u.id = w.user_id AND w.revoked_at IS NULL
 			RETURNING old.version, w.version_changes, u.name, w.name`,
 			workerID, tags, raw, reg.Slots, utc(s.now()), reg.Version,
 			reg.Revision, refused, keptWorktrees, keptBytes, keptLeases,
-			preconditions, reg.FollowsVersion, reg.RefusedVersion).Scan(&before, &change, &user, &name)
+			preconditions, reg.FollowsVersion, reg.RefusedVersion, deploys).Scan(&before, &change, &user, &name)
 		if err != nil || before == reg.Version {
 			return err
 		}

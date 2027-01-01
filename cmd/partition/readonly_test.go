@@ -16,7 +16,7 @@ var changingCommands = []string{
 	"cert ca", "cert init", "cert server", "config import", "db backup", "db migrate", "demo load", "dispatch",
 	"issue ready", "item resume", "item revert", "item take", "labels rename",
 	"notify test", "pause", "priority", "redbase", "refine discard", "refine start", "release approve",
-	"release continue", "release start", "release stop", "release withdraw", "replay start", "replay stop", "restart",
+	"release continue", "release redeploy", "release start", "release stop", "release withdraw", "replay start", "replay stop", "restart",
 	"settings backup", "settings cost-limit", "settings flow", "settings labels", "settings repo add",
 	"settings repo off", "settings repo on", "settings repo remove", "settings repo set", "settings schedule",
 	"settings targets", "settings task", "settings worker", "settings worker-defaults", "slots", "task dismiss",

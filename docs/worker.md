@@ -162,6 +162,10 @@ A YAML file; an unknown field is refused. Example: [`deploy/worker.example.yaml`
 | `worktree_dir` | string | `.worktrees` | worktree directory inside a clone |
 | `dispatcher_fingerprint` | string | required | `sha256:<64 hex>` of the dispatcher's certificate; no other certificate is trusted |
 | `follow_version` | boolean | none | `true` lets the worker [install the version the dispatcher asks for](#follow-the-version-of-the-dispatcher); needs `--pid-file` |
+| `deploy` | map | none | per repository (`owner/repo`) the command that [deploys a release](#deployment) of it |
+| `deploy.<repo>` | section | none | one repository |
+| `deploy.<repo>.command` | list of strings | none | the program and its arguments, run without a shell; an entry needs it |
+| `deploy.<repo>.time_limit` | duration | none | a command that runs longer is killed; without it `30m`, at most `24h` |
 | `harnesses` | list | required | the coding agents of the machine |
 | `harnesses[].harness` | string | required | a [registered kind](#what-a-harness-has-to-provide): `claude`; another is refused with the list of the known ones |
 | `harnesses[].accounts` | list of strings | required | exactly one: a job names none |
@@ -194,6 +198,27 @@ The file holds what belongs to the machine: who the worker is and which dispatch
 [`partition settings worker <user> <worker> --from <worker.yaml>`](updating.md#take-the-settings-of-a-worker-over) takes the values over. Then delete the keys: the next release no longer reads them.
 
 `max_slots`, `root` and `harnesses[].models` bounded what the store could set. They are gone: for one release a file with them still loads, they do nothing, and the log names them.
+
+## Deployment
+
+With `deploy`, the worker runs a command after a [release of the repository was published](releases.md#deployment). Only this file names commands: the dispatcher learns the names of the repositories, never a command.
+
+```yaml
+deploy:
+  acme/shop:
+    command: [/usr/local/bin/deploy-shop, production]
+    time_limit: 20m
+```
+
+- The command runs without a shell, as the account of the worker, in the worker's working directory, one at a time. No harness starts and no model is called.
+- It gets the environment of the worker without `PARTITION_DATABASE_URL` and the mark of the service, and the version of the release in `PARTITION_VERSION`. A version is letters, digits, `.`, `_`, `+` and `-`, at most 128 characters. Nothing from an issue, a pull request, release notes or the repository is part of the command line.
+- A worker that stops lets a running command finish within its grace time, then kills it and reports the failure. An [exchange of the binary](#exchange-for-the-installed-binary) waits for it.
+- The end of the output of a failed command, at most 4096 bytes, is stored in the event log and shown to whoever may read it. A command must print no secret.
+- No session gets the command, `PARTITION_VERSION` or any variable set for the deployment. partition does not keep a session from reading the configuration file, or from using the rights of the account, while both run under one account.
+
+**The risk.** A deploy command has every right of the worker's account. Where that account may use Docker, that is in effect root on the machine. Name only a command that you would run yourself after each release, and keep it and what it calls where a session cannot change it.
+
+**A worker under an account of its own** ([#848](https://github.com/GravionLabs/partition/issues/848)) loses the rights a person's account has today. Moving it has to give that account exactly what each deploy command needs, and keep sessions, which run under [another account](adr/0015-sessions-run-under-an-account-of-their-own.md), out of those rights, out of the configuration and out of the command's files.
 
 ## What a harness has to provide
 

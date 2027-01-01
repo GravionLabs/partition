@@ -160,6 +160,21 @@ const kinds: Kind[] = [
         })),
   },
   {
+    tag: "Deployment",
+    rows: ({ state }) =>
+      (state.releases ?? [])
+        .filter((r) => r.deployment?.state === "failed")
+        .map((r) => ({
+          ...entry(
+            `deployment ${r.repo}#${r.number}`,
+            r.repo,
+            r.deployment?.version ? `Deployment of ${r.deployment.version}` : "Deployment",
+            `It failed: ${r.deployment?.reason}.`,
+          ),
+          ...releasePlace(r),
+        })),
+  },
+  {
     tag: "Release pull request",
     rows: ({ state }) =>
       (state.untold_releases ?? []).map((r) => ({

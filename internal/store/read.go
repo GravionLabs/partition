@@ -142,17 +142,6 @@ type State struct {
 	Trains []TrainRow
 }
 
-// ReleaseRow is a release with its state as stored.
-type ReleaseRow struct {
-	Ref   ItemRef
-	User  string
-	Step  string
-	State json.RawMessage
-	// StepChangedAt is the time of the last change of its step; nil without
-	// one. For an ended release it is when it ended.
-	StepChangedAt *time.Time
-}
-
 // TaskState is a task with the session of it that waits or runs.
 type TaskState struct {
 	Ref  ItemRef
@@ -536,36 +525,6 @@ func hideUnseenOverlaps(state *State) {
 	for _, t := range state.Tasks {
 		hide(t.Waiting)
 	}
-}
-
-// readReleasesTx reads the releases the reader may see, by the rules of the
-// items. Numbers grow with each start of a repository and only one release of it
-// is open, so two of each are enough.
-func readReleasesTx(ctx context.Context, tx pgx.Tx, reader Reader, users []byte) ([]ReleaseRow, error) {
-	rows, err := tx.Query(ctx, `
-		SELECT repo, number, kind, user_name, step, state,
-			(SELECT e.created_at FROM events e
-				WHERE e.item_repo = r.repo AND e.item_number = r.number AND e.item_kind = r.kind AND e.source = $5
-					AND e.type = 'item.step_changed'
-				ORDER BY e.position DESC LIMIT 1)
-		FROM (
-			SELECT i.repo, i.number, i.kind, coalesce(u.name, $3::jsonb ->> lower(i.repo), '') AS user_name, i.step, i.state,
-				row_number() OVER (PARTITION BY lower(i.repo) ORDER BY i.number DESC) AS nth
-			FROM items i LEFT JOIN users u ON u.id = i.owner_user_id
-			WHERE i.kind = $4 AND `+itemVisible+`
-		) r
-		WHERE nth <= 2
-		ORDER BY lower(repo), number DESC`, reader.All, reader.User, users, KindRelease, SourceDispatcher)
-	if err != nil {
-		return nil, err
-	}
-	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (ReleaseRow, error) {
-		var r ReleaseRow
-		var state []byte
-		err := row.Scan(&r.Ref.Repo, &r.Ref.Number, &r.Ref.Kind, &r.User, &r.Step, &state, &r.StepChangedAt)
-		r.State = state
-		return r, err
-	})
 }
 
 // readTasksTx reads the tasks the reader may see, by the rules of the items.

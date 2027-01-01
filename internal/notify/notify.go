@@ -41,8 +41,10 @@ const (
 	ReasonIdle = "idle"
 	// ReasonBaseRed is a base that has been red for a while, ReasonBaseGreen
 	// that it is green again. Neither has a number.
-	ReasonBaseRed   = "base_red"
-	ReasonBaseGreen = "base_green"
+	// ReasonDeployFailed is a deployment after a release that failed.
+	ReasonDeployFailed = "deploy_failed"
+	ReasonBaseRed      = "base_red"
+	ReasonBaseGreen    = "base_green"
 )
 
 // Timeout bounds one delivery.
@@ -91,6 +93,16 @@ func Base(reason, repo, branch string) Message {
 	return Message{
 		Text:   fmt.Sprintf("partition: %s %s %s", reason, repo, link),
 		Reason: reason, Repo: repo, URL: link,
+	}
+}
+
+// Deploy is the message about a deployment that failed. It carries no output
+// of the command, only the link to the releases.
+func Deploy(repo string) Message {
+	link := "https://github.com/" + repo + "/releases"
+	return Message{
+		Text:   fmt.Sprintf("partition: %s %s %s", ReasonDeployFailed, repo, link),
+		Reason: ReasonDeployFailed, Repo: repo, URL: link,
 	}
 }
 

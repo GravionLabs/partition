@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://gravionlabs.github.io/partition/schema/protocol/deploy.schema.json",
+  "title": "deploy",
+  "$defs": {
+    "request": {
+      "type": "object",
+      "required": ["protocol_version", "repos"],
+      "properties": {
+        "protocol_version": { "$ref": "common.schema.json#/$defs/protocolVersion" },
+        "repos": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 64,
+          "items": {
+            "type": "object",
+            "required": ["repo", "time_limit_seconds"],
+            "properties": {
+              "repo": { "$ref": "common.schema.json#/$defs/name" },
+              "time_limit_seconds": { "type": "integer", "minimum": 1, "maximum": 86400 }
+            }
+          }
+        }
+      }
+    },
+    "response": {
+      "type": "object",
+      "required": ["protocol_version", "deployment"],
+      "properties": {
+        "protocol_version": { "$ref": "common.schema.json#/$defs/protocolVersion" },
+        "deployment": {
+          "type": ["object", "null"],
+          "required": ["id", "repo", "version"],
+          "properties": {
+            "id": { "type": "integer", "minimum": 1 },
+            "repo": { "$ref": "common.schema.json#/$defs/name" },
+            "version": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._+-]{0,127}$" }
+          }
+        }
+      }
+    }
+  }
+}

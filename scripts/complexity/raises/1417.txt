@@ -1,0 +1,1 @@
+settings +3 deploy with command and time_limit: a worker names, per repository, the command that deploys a release and how long it may run
