@@ -17,6 +17,7 @@ const versions = (partition_update: ReadPartitionUpdate, newer = true): ReadVers
 const post = vi.fn();
 const reread = vi.fn(async () => undefined);
 const read = vi.fn(async () => undefined);
+const forget = vi.fn();
 const me = signal<ReadMe | null>(null);
 
 async function render(state: ReadVersions | null, roles = ['admin']) {
@@ -25,7 +26,7 @@ async function render(state: ReadVersions | null, roles = ['admin']) {
     providers: [
       { provide: Api, useValue: { post } },
       { provide: Follower, useValue: { reread } },
-      { provide: Me, useValue: { me, read, forget: vi.fn() } },
+      { provide: Me, useValue: { me, read, forget } },
       { provide: StateStore, useValue: { connection: signal('live'), skew: signal(0) } },
     ],
   });
@@ -59,7 +60,7 @@ beforeEach(() => {
 afterEach(() => {
   document.querySelectorAll('app-version-status').forEach((e) => e.remove());
   vi.restoreAllMocks();
-  [post, reread, read].forEach((f) => f.mockClear());
+  [post, reread, read, forget].forEach((f) => f.mockClear());
 });
 
 describe('The newer release in the status bar', () => {
@@ -67,8 +68,8 @@ describe('The newer release in the status bar', () => {
     ['without a state', null],
     ['without a release read', { dispatcher_version: '1.0.0' }],
     ['without a newer one', versions({ offered: false }, false)],
-  ])('shows nothing %s', async (_, state) => {
-    const { element } = await render(state);
+  ])('shows nothing to an operator %s', async (_, state) => {
+    const { element } = await render(state, ['operator']);
     expect(element.textContent!.trim()).toBe('');
     expect(element.querySelector('hx-status-item')).toBeNull();
   });
@@ -123,5 +124,76 @@ describe('The newer release in the status bar', () => {
     trigger(element)!.click();
     await fixture.whenStable();
     expect(clean(panel()!.querySelector('.answer')!)).toBe('You started the update to 1.1.0.');
+  });
+});
+
+describe('Check for updates in the status bar', () => {
+  const check = (element: HTMLElement) =>
+    element.querySelector<HTMLButtonElement>('button.check');
+  const found = () => clean(panel()!.querySelector('.found')!);
+  const answer = (newest: object, status = 200) =>
+    new Response(JSON.stringify({ version: 1, newest_release: newest }), { status });
+
+  it.each<[string, object, string]>([
+    [
+      'a newer release',
+      { version: '1.1.0', newer: true, unread: false },
+      'Found release 1.1.0, which is newer.',
+    ],
+    [
+      'none',
+      { version: '1.0.0', newer: false, unread: false },
+      'No release of partition is newer than the dispatcher.',
+    ],
+    [
+      'a failed read',
+      { version: '1.1.0', newer: true, unread: true },
+      'The newest release could not be read from GitHub. Try again in a minute.',
+    ],
+  ])('asks at once for an admin and says %s', async (_, newest, said) => {
+    post.mockImplementationOnce(async () => answer(newest));
+    const { fixture, element } = await render({ dispatcher_version: '1.0.0' });
+    expect(check(element)!.getAttribute('aria-label')).toBe('Check for updates');
+    check(element)!.click();
+    await vi.waitFor(async () => {
+      await fixture.whenStable();
+      expect(found()).toBe(said);
+    });
+    expect(post.mock.calls.map((call) => call.slice(0, 2))).toEqual([['/v1/check-update', {}]]);
+    expect(reread).toHaveBeenCalled();
+
+    // The click that closes the popover asks nothing.
+    check(element)!.click();
+    await fixture.whenStable();
+    expect(post).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the check in the popover of a newer release, with the update of partition', async () => {
+    post.mockImplementationOnce(async () => answer({ version: '1.1.0', newer: true, unread: false }));
+    const { fixture } = await open(versions({ offered: true }));
+    expect(post).not.toHaveBeenCalled();
+    expect(start()).not.toBeNull();
+
+    panel()!.querySelector<HTMLButtonElement>('button.again')!.click();
+    await vi.waitFor(async () => {
+      await fixture.whenStable();
+      expect(found()).toBe('Found release 1.1.0, which is newer.');
+    });
+  });
+
+  it('says why the dispatcher refuses, also to one who is no admin any more', async () => {
+    post.mockImplementationOnce(async () => new Response('{"error":"no_right"}', { status: 403 }));
+    forget.mockImplementationOnce(() => me.set(null));
+    const { fixture, element } = await render({ dispatcher_version: '1.0.0' });
+    check(element)!.click();
+    await vi.waitFor(async () => {
+      await fixture.whenStable();
+      expect(found()).toBe('You may not check for updates. It needs the admin role.');
+    });
+  });
+
+  it('is not offered to an operator, also beside a newer release', async () => {
+    await open(versions({ offered: true }), ['operator']);
+    expect(panel()!.querySelector('button.again')).toBeNull();
   });
 });

@@ -48,6 +48,12 @@ export interface ReadPartitionUpdateRun {
   reason?: string;
 }
 
+/** The answer of POST /v1/check-update. */
+export interface CheckUpdateResponse {
+  version: number;
+  newest_release: ReadNewestRelease;
+}
+
 export interface ReadNewestRelease {
   /** That of the last read that succeeded. */
   version?: string;
