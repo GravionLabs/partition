@@ -80,7 +80,7 @@ A repository takes part only when it is switched on; the switch and the settings
 
 **An issue whose title or body changed after its version was made is left out**, since writing the version would overwrite the change. So is one whose blockers changed or that was closed meanwhile **(proposed)**. The dispatcher says in the collecting issue what it left out and why. The issue keeps `partition:refine` and is collected by the next run.
 
-**Note of 2027-01-01, proposed** (#1394, [ADR 0025](0025-a-clear-refinement-is-written-without-a-person.md#amendment-of-2027-01-01-a-label-accepts-an-issue)): a person may also accept an issue with the label `partition:accepted`. On a collecting issue it means the same as `/release all`, for the versions that were shown when it was set. The time the label was set says which version was meant, which the table above misses in a label.
+**Note of 2027-01-01, accepted** (#1394, [ADR 0025](0025-a-clear-refinement-is-written-without-a-person.md#amendment-of-2027-01-01-a-label-accepts-an-issue)): a person may also accept an issue with the label `partition:accepted`. On a collecting issue it means the same as `/release all`, for the versions that were shown when it was set. The time the label was set says which version was meant, which the table above misses in a label.
 
 ### Who may answer and release
 

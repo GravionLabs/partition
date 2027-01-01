@@ -195,7 +195,7 @@ Each has a short dated note, marked as proposed, that links here. Their text sta
 
 ## Amendment of 2027-01-01: a label accepts an issue
 
-**Status: Proposed** (issue #1394). It holds once the owner accepts it. It adds one way to those listed under [What is not written: the acceptance](#what-is-not-written-the-acceptance); the others stay as they are.
+**Status: Accepted** (issue #1394), by the owner on 2027-01-01. It adds one way to those listed under [What is not written: the acceptance](#what-is-not-written-the-acceptance); the others stay as they are.
 
 A person accepts an issue by setting the label `partition:accepted` on it. The dispatcher then writes the [ready mark](../github-app.md#the-ready-mark) and the accept label with the GitHub App, with a release record that names the person.
 
