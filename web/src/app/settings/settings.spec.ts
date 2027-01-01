@@ -836,7 +836,7 @@ describe('the repositories on the page', () => {
       'main',
       'bob',
       'Accept goSkip none',
-      'Delete the branch of a merged item',
+      'Delete the branch of a merged itemAccept an issue by a label',
     ]);
     // The labels of the instance are not named.
     expect(cells('acme/shop')).toEqual([
@@ -845,7 +845,7 @@ describe('the repositories on the page', () => {
       'main',
       'alice',
       '',
-      'Close the issue of a merged itemDelete the branch of a merged item',
+      'Close the issue of a merged itemDelete the branch of a merged itemAccept an issue by a label',
     ]);
     expect(text()).toContain('docs/configuration.md');
     expect(page().querySelector('[name="faults"], [name="routes"]')).toBeNull();
@@ -1254,6 +1254,32 @@ describe('the repositories on the page', () => {
 
     expect(posts()).toMatchObject([{ repo: 'acme/shop', value: { delete_branches: false } }]);
     expect(box('delete_branches').checked).toBe(false);
+  });
+
+  it('accepts by a label until a person switches it off, and keeps its name', async () => {
+    dispatcher.settings = [shop({ accepted_label: 'team:go' })];
+    await openShop('intake');
+
+    expect(box('accept_by_label').checked).toBe(true);
+    expect(box('accepted_label').value).toBe('team:go');
+    await type(box('accepted_label'), 'team:yes');
+    await change();
+    expect(posts()[0]).toMatchObject({ value: { accepted_label: 'team:yes' } });
+
+    box('accept_by_label').click();
+    await settle();
+    expect(box('accepted_label')).toBeNull();
+    await change();
+    expect(posts()[1]).toMatchObject({
+      value: { accept_by_label: false, accepted_label: 'team:yes' },
+    });
+
+    await go('After the merge');
+    box('close_issues').click();
+    await change();
+    expect(posts()[2]).toMatchObject({
+      value: { close_issues: true, accept_by_label: false, accepted_label: 'team:yes' },
+    });
   });
 
   it('switches refine runs on and saves their label and limit', async () => {
@@ -2203,6 +2229,8 @@ describe('the values of a repository', () => {
       dependency_issues: true,
       breakdown_issues: false,
       breakdown_label: null,
+      accept_by_label: true,
+      accepted_label: null,
       observe_patterns: false,
       review_proposals_limit: null,
       open_items_limit: null,

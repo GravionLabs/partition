@@ -154,6 +154,14 @@ func (s *Source) reconcileItems(ctx context.Context, repo string) error {
 		}
 		maps.Copy(numbers, labeled)
 	}
+	// Nor do those a person accepts by the label.
+	if label := set.AcceptedLabel(repo); accepting && label != "" {
+		labeled, err := s.listLabeled(ctx, repo, label)
+		if err != nil {
+			return err
+		}
+		maps.Copy(numbers, labeled)
+	}
 	// Nor do the collecting issues, whose comments are read.
 	if s.collecting != nil {
 		collecting, err := s.collecting(ctx, repo)

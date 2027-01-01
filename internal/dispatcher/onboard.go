@@ -53,11 +53,13 @@ func PlanOnboard(ctx context.Context, check RepositoryCheck) (OnboardPlan, error
 	if why != "" {
 		return OnboardPlan{}, fmt.Errorf("the line %q is %s: %s", l.lines[0].Name, l.lines[0].State, l.lines[0].Reason)
 	}
+	// How many lines the labels have depends on the switches of the repository.
+	before := len(l.lines)
 	l.labels()
+	after := len(l.lines)
 	l.agents(head, "")
-	// In the order above: base, the two lines of labels, AGENTS.md, gate.
-	labels, file, gate := l.lines[1:3], l.lines[3], l.lines[4]
-	for _, line := range []RepositoryLine{labels[0], labels[1], file} {
+	labels, file, gate := l.lines[before:after], l.lines[after], l.lines[after+1]
+	for _, line := range slices.Concat(labels, []RepositoryLine{file}) {
 		if line.State == CheckUnknown {
 			return OnboardPlan{}, fmt.Errorf("the line %q is unknown: %s", line.Name, line.Reason)
 		}

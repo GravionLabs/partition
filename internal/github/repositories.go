@@ -33,6 +33,9 @@ type Repositories interface {
 	// RefineOnLabel is the refine label of a repository that starts a refine
 	// run after the label was set; false for one that does not.
 	RefineOnLabel(repo string) (string, bool)
+	// AcceptedLabel is the label by which a person accepts an issue; empty
+	// where none does.
+	AcceptedLabel(repo string) string
 	// RequiredChecksOnly says whether the merge of the pull request of an item
 	// waits only for the checks the rulesets of its base require.
 	RequiredChecksOnly(repo string) bool
@@ -95,6 +98,8 @@ func (f fixed) BreakdownLabel(repo string) string {
 }
 
 func (f fixed) RefineOnLabel(string) (string, bool) { return "", false }
+
+func (f fixed) AcceptedLabel(string) string { return "" }
 
 // RequiredChecksOnly is off: every check counts.
 func (f fixed) RequiredChecksOnly(string) bool { return false }
