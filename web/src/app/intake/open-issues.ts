@@ -27,15 +27,20 @@ export const openIssuesEvery = 60_000;
 /** A list of the open issues, or why there is none. */
 type Listed = ReadOpenIssues | { refused: string };
 
-/** The issues whose number, title or a label holds the text and that have the label, if one. */
+/**
+ * The issues whose number, title or a label holds the text, that have the label, if one, and that
+ * are refined, if only those are asked for.
+ */
 export function filterIssues(
   issues: ReadListedIssue[],
   text: string,
   label: string,
+  refinedOnly = false,
 ): ReadListedIssue[] {
   const wanted = text.trim().toLowerCase();
   return issues.filter(
     (i) =>
+      (!refinedOnly || i.refined === true) &&
       (!label || i.labels.includes(label)) &&
       (!wanted || `#${i.number} ${i.title}`.toLowerCase().includes(wanted)),
   );
@@ -93,8 +98,13 @@ export function filterIssues(
       display: flex;
       gap: var(--h-space-2);
     }
-    .selection label {
+    .selection label,
+    .refined-only {
       align-items: center;
+    }
+    .refined-only {
+      display: flex;
+      gap: var(--h-space-2);
     }
     .row input {
       flex: none;
@@ -139,6 +149,16 @@ export function filterIssues(
             [value]="label()"
             (picked)="picked.set($event)"
           />
+          <label class="refined-only">
+            <input
+              hx-checkbox
+              type="checkbox"
+              name="refined-only"
+              [checked]="refinedOnly()"
+              (change)="refinedOnly.set($any($event.target).checked)"
+            />
+            Refined only
+          </label>
         </div>
         @if (mayHandOver() && list.issues.length) {
           <div class="selection">
@@ -205,6 +225,9 @@ export function filterIssues(
                   Opened <app-ago [at]="i.created_at" [now]="now()" />
                   @if (i.labels.length) {
                     · {{ show(i.labels.join(', ')) }}
+                  }
+                  @if (i.refined) {
+                    · <strong class="refined">Refined</strong>
                   }
                   @if (i.refine) {
                     · waits for the refinement
@@ -298,6 +321,10 @@ export class OpenIssues {
     source: () => this.repo(),
     computation: () => '',
   });
+  protected readonly refinedOnly = linkedSignal({
+    source: () => this.repo(),
+    computation: () => false,
+  });
   protected readonly labels = computed(() =>
     [...new Set(this.list()?.issues.flatMap((i) => i.labels) ?? [])].sort(),
   );
@@ -310,7 +337,7 @@ export class OpenIssues {
     ...this.labels().map((l) => ({ value: l, label: visible(l) })),
   ]);
   protected readonly shown = computed(() =>
-    filterIssues(this.list()?.issues ?? [], this.text(), this.label()),
+    filterIssues(this.list()?.issues ?? [], this.text(), this.label(), this.refinedOnly()),
   );
   /**
    * A person who is no admin sees the lists of the repositories of their own user and of those

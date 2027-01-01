@@ -181,14 +181,15 @@ func (s *Server) takenIssue(ctx context.Context, q openRequest) (func(number int
 }
 
 // hasIssue says which issues of the repository partition has: those that take
-// no handover, the proposals and those of the intake. An issue with the accept
-// label is one of them, at the latest after the next read of the reader.
-func (s *Server) hasIssue(ctx context.Context, q openRequest) (func(number int, labels []string) bool, error) {
+// no handover, the proposals that are not refined and those of the intake. An
+// issue with the accept label is one of them, at the latest after the next read
+// of the reader.
+func (s *Server) hasIssue(ctx context.Context, q openRequest) (func(number int, labels []string, refined bool) bool, error) {
 	taken, err := s.takenIssue(ctx, q)
 	if err != nil {
 		return nil, err
 	}
-	numbers := map[int]bool{}
+	numbers, proposed := map[int]bool{}, map[int]bool{}
 	log, err := proposalEvents(ctx, s.store)
 	if err != nil {
 		return nil, err
@@ -198,7 +199,7 @@ func (s *Server) hasIssue(ctx context.Context, q openRequest) (func(number int, 
 		return nil, err
 	}
 	for n := range proposals {
-		numbers[n] = true
+		proposed[n] = true
 	}
 	if s.held != nil {
 		held, _ := s.held([]string{q.repo})
@@ -206,9 +207,12 @@ func (s *Server) hasIssue(ctx context.Context, q openRequest) (func(number int, 
 			numbers[i.Ref.Number] = true
 		}
 	}
-	marked := slices.Concat(q.set.Labels(q.repo).Accepts(), q.set.ProposalLabels(q.repo))
-	return func(number int, labels []string) bool {
-		return taken(number, labels) || numbers[number] || slices.ContainsFunc(labels, func(l string) bool { return hasName(marked, l) })
+	accepts, marked := q.set.Labels(q.repo).Accepts(), q.set.ProposalLabels(q.repo)
+	return func(number int, labels []string, refined bool) bool {
+		has := func(names []string) bool {
+			return slices.ContainsFunc(labels, func(l string) bool { return hasName(names, l) })
+		}
+		return taken(number, labels) || numbers[number] || has(accepts) || !refined && (proposed[number] || has(marked))
 	}, nil
 }
 
@@ -241,6 +245,11 @@ func (s *Server) writeOpenIssues(w http.ResponseWriter, r *http.Request, reader 
 		s.internal(w, r, err)
 		return
 	}
+	marks, err := s.refinedMarks(r.Context(), q.repo)
+	if err != nil {
+		s.internal(w, r, err)
+		return
+	}
 	_, refinement := q.set.Refinement(q.repo)
 	refine, _ := q.set.RefineLabels(q.repo)
 	out := protocol.ReadOpenIssues{
@@ -249,7 +258,8 @@ func (s *Server) writeOpenIssues(w http.ResponseWriter, r *http.Request, reader 
 	}
 	// The kept list is shared: nothing of it is changed.
 	for _, i := range list.issues {
-		if has(i.Number, i.Labels) {
+		i.Refined = marks[i.Number].refined(i.TextSHA256)
+		if has(i.Number, i.Labels, i.Refined) {
 			continue
 		}
 		i.Refine = hasName(i.Labels, refine)
@@ -298,6 +308,10 @@ func (s *Server) writeOpenIssue(w http.ResponseWriter, r *http.Request, reader s
 	}
 	out.Version, out.Repo, out.ReadAt = protocol.ReadVersion, q.repo, s.now().UTC()
 	_, out.Refinement = q.set.Refinement(q.repo)
+	if out.Refined, err = s.readRefined(r.Context(), q.repo, number, out.Title, out.Body); err != nil {
+		s.internal(w, r, err)
+		return
+	}
 	writeFresh(w, r, out)
 }
 

@@ -83,11 +83,12 @@ function parts(node: Node, from: Load): Node[] {
   return found;
 }
 
-// Some answers, such as those of GET /v1/limits, have files of their own.
+// The answers about limits, prompts, open issues, figures of items and refine questions have files of their own.
 const files = [
   'read.ts',
   'read-item-figures.ts',
   'read-limits.ts',
+  'read-open.ts',
   'read-prompts.ts',
   'read-refine.ts',
 ].map((file) => resolve(process.cwd(), 'src/app/data', file));

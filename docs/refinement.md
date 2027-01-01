@@ -102,6 +102,8 @@ A refinement without an open question needs no answer. As soon as its task has e
 
 **Nothing is accepted by that.** The issue and the parts get no ready mark and no accept label, so nothing starts. You accept them afterwards: with a [release line](#7-release) in the collecting issue, or each by itself with [`partition issue ready`](items.md#mark-an-issue-as-ready) or in the web app.
 
+In the web app you accept them on the page **Intake**, in the card [**Open issues of**](web-app-items.md#hand-an-issue-over) the repository: **Refined only** leaves the issues a refinement wrote or found fine, also open proposals, and the dialog shows what changed before you mark one or several as ready.
+
 An issue that changed, was closed, accepted or taken into work since the session read it is left as it is, with its labels, and so is one with a blocker that is not found or that GitHub refuses. `partition refine show` and the collecting issue name the reason. The [log](events.md) keeps the title and text from before the write; GitHub keeps them in the history of edits.
 
 To see every text before it stands in the issue, as for a repository that takes issues from strangers, switch this off:

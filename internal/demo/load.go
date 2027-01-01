@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"strings"
 	"time"
 
@@ -673,11 +674,52 @@ func (d *loader) openIssues(ctx context.Context) error {
 		{Shop, 118, "Show how many items are left in stock", []string{"enhancement"}, 6 * time.Hour},
 		{Shop, 119, "The basket forgets the discount code", []string{"bug"}, 3 * 24 * time.Hour},
 		{Mobile, 48, "Open the order from the notification", []string{"enhancement"}, 9 * 24 * time.Hour},
+		{Shop, refinedNumber, refinedTitle, []string{"pbi"}, 2 * 24 * time.Hour},
 	} {
 		body := "## Desired behavior\n\n" + i.title + ".\n\n## Acceptance criteria\n\n1. It works as the title says (test)."
+		if i.number == refinedNumber {
+			body = refinedBody
+		}
 		if err := d.note(ctx, eventOpen, fmt.Sprintf("open/%s#%d", i.repo, i.number), openIssue{
 			Repo: i.repo, Number: i.number, Title: i.title, Body: body, Labels: i.labels,
 			Created: d.clock.Add(-i.age).UTC(),
+		}); err != nil {
+			return err
+		}
+	}
+	return d.refinedIssue(ctx)
+}
+
+// The open issue of the demo that a refinement has written.
+const (
+	refinedNumber = 121
+	refinedTitle  = "Send the receipt of an order by mail"
+	refinedBody   = "## Desired behavior\n\nA customer gets the receipt by mail once the order is paid.\n\n" +
+		"## Acceptance criteria\n\n1. The mail holds the items and the total (test)."
+)
+
+// refinedIssue records the direct write of the refined issue, as the
+// dispatcher does.
+func (d *loader) refinedIssue(ctx context.Context) error {
+	before := map[string]string{"title": "Receipts by mail", "body": "Customers want a receipt."}
+	after := map[string]string{"title": refinedTitle, "body": refinedBody}
+	now := d.clock
+	defer func() { d.clock = now }()
+	d.ago(5 * time.Hour)
+	record := map[string]any{"repo": Shop, "run": 1, "issue": refinedNumber, "version": 1}
+	plan := maps.Clone(record)
+	plan["before"], plan["after"] = before, after
+	plan["after_sha256"] = protocol.TextSHA256(refinedTitle, refinedBody)
+	for _, e := range []struct {
+		typ     string
+		payload map[string]any
+	}{{dispatcher.EventRefineWritePlanned, plan}, {dispatcher.EventRefineWritten, record}} {
+		data, err := json.Marshal(e.payload)
+		if err != nil {
+			return err
+		}
+		if _, _, err := d.store.AppendEvent(ctx, store.NewEvent{
+			Source: store.SourceDispatcher, Type: e.typ, Key: "demo/" + e.typ, Payload: data,
 		}); err != nil {
 			return err
 		}

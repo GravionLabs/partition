@@ -261,7 +261,7 @@ func TestDemoLoadBringsInOneMomentOfADelivery(t *testing.T) {
 			t.Fatalf("%s: %d %s", path, answer.Code, answer.Body)
 		}
 	}
-	for repo, want := range map[string][]int{demo.Shop: {118, 119}, demo.Mobile: {48}} {
+	for repo, want := range map[string][]int{demo.Shop: {118, 119, 121}, demo.Mobile: {48}} {
 		var open protocol.ReadOpenIssues
 		get(protocol.PathOpenIssues+"?repo="+repo, &open)
 		var numbers []int
@@ -271,6 +271,11 @@ func TestDemoLoadBringsInOneMomentOfADelivery(t *testing.T) {
 		if !slices.Equal(numbers, want) || open.Refinement != (repo == demo.Shop) {
 			t.Errorf("open issues of %s: %v, refinement %t", repo, numbers, open.Refinement)
 		}
+	}
+	var refined protocol.ReadOpenIssue
+	get(fmt.Sprintf("%s?repo=%s&number=121", protocol.PathOpenIssue, demo.Shop), &refined)
+	if r := refined.Refined; r == nil || r.TitleChanges == "" || !strings.Contains(r.BodyChanges, "-Customers want a receipt.") {
+		t.Errorf("#121: %+v", r)
 	}
 	for _, number := range []int{116, 117, 118} {
 		var text protocol.ReadOpenIssue
