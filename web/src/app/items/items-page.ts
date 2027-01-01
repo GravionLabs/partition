@@ -5,6 +5,7 @@ import {
   effect,
   forwardRef,
   inject,
+  signal,
   untracked,
 } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
@@ -12,16 +13,22 @@ import { ActivatedRoute, type Params, Router } from '@angular/router';
 import { HxEmptyState, HxPageHeader } from '@gravionlabs/helix-ui';
 import { Grid } from '../grid/grid';
 import { type GridColumn, type GridSort, nextSort } from '../grid/grid-model';
+import { Api } from '../data/api';
 import { Me } from '../data/me';
+import { injectPolled } from '../data/poll';
+import type { ReadItemFigures } from '../data/read-item-figures';
 import { StateStore } from '../data/state.store';
 import { number } from '../room/format';
 import { injectRepoFilter } from '../room/page';
 import { RepoFilter } from '../room/repo-filter';
+import { readEvery } from '../room/today';
 import { itemPage } from '../room/view';
 import { readChoice, type SortField, sortFields } from './choice';
+import { figureFields, keepColumns, optionalFields, storedColumns } from './columns';
+import { ItemsColumns } from './items-columns';
 import { ItemsFilter } from './items-filter';
 import { ItemsValue } from './items-value';
-import { headers, type Option, ItemsView } from './items-view';
+import { headers, type Option, ItemsView, type Selection } from './items-view';
 import { entry, fitting, type ItemEntry } from './list';
 import { readPeriod } from './period';
 import { PeriodItems } from './period-items';
@@ -32,23 +39,43 @@ const pageSize = 50;
 /** The choice "Mine" among the users. No user is named so: Postgres takes no NUL in a text. */
 const own = '\0mine';
 
-/** The widths of the columns as they start: a share of the rest, and the least. */
+/**
+ * The widths of the columns as they start: a share of the rest, and the least. Those shown at first
+ * fit a window of 1280 px without scrolling sideways.
+ */
 const widths: Record<SortField, { flex: number; minWidth: number }> = {
-  number: { flex: 1, minWidth: 96 },
+  number: { flex: 1, minWidth: 88 },
   title: { flex: 3, minWidth: 144 },
-  repo: { flex: 2, minWidth: 120 },
-  user: { flex: 1, minWidth: 116 },
-  step: { flex: 1, minWidth: 116 },
-  level: { flex: 1, minWidth: 136 },
+  repo: { flex: 2, minWidth: 112 },
+  user: { flex: 1, minWidth: 104 },
+  step: { flex: 1, minWidth: 104 },
+  level: { flex: 1, minWidth: 128 },
   sessions: { flex: 1, minWidth: 96 },
-  pull: { flex: 1, minWidth: 120 },
+  pull: { flex: 1, minWidth: 100 },
+  started: { flex: 1, minWidth: 104 },
+  finished: { flex: 1, minWidth: 104 },
+  wait: { flex: 1, minWidth: 104 },
+  worked: { flex: 1, minWidth: 112 },
+  later: { flex: 1, minWidth: 112 },
+  rounds: { flex: 1, minWidth: 112 },
+  cost: { flex: 1, minWidth: 112 },
+};
+
+/** The parameters of the address that filter a column. */
+const filters: Partial<Record<SortField, string[]>> = {
+  number: ['number'],
+  sessions: ['sessions'],
+  pull: ['pull'],
+  step: ['step'],
+  user: ['user', 'mine'],
+  level: ['priority'],
 };
 
 /**
  * Every item the person may see in one grid, the merged and closed ones too, searched, filtered
- * and sorted as the address says. A row opens the page of its item. The rows scroll within the grid
- * (grid/grid.ts). With a
- * period in the address the page lists the items of it instead (period-items.ts).
+ * and sorted as the address says, with the columns the person chose (columns.ts). A row opens the
+ * page of its item. The rows scroll within the grid (grid/grid.ts). With a period in the address
+ * the page lists the items of it instead (period-items.ts).
  */
 @Component({
   selector: 'app-items-page',
@@ -56,6 +83,7 @@ const widths: Record<SortField, { flex: number; minWidth: number }> = {
     Grid,
     HxEmptyState,
     HxPageHeader,
+    ItemsColumns,
     ItemsFilter,
     ItemsValue,
     PeriodItems,
@@ -70,7 +98,15 @@ const widths: Record<SortField, { flex: number; minWidth: number }> = {
     } @else {
       <hx-page-header title="Items" subtitle="What was delivered, and what is on its way?">
         <div hxPageActions class="page-actions">
-          <app-repo-filter [repo]="filter.repo()" [repos]="filter.repos()" [reset]="{ page: null }" />
+          <!-- Without the column of the repository its filter is here, as on the other pages. -->
+          @if (hidden().includes('repo')) {
+            <app-repo-filter
+              [repo]="filter.repo()"
+              [repos]="filter.repos()"
+              [reset]="{ page: null }"
+            />
+          }
+          <app-items-columns [shown]="shown()" (picked)="showColumns($event)" />
         </div>
       </hx-page-header>
       <p class="count" role="status">
@@ -80,6 +116,15 @@ const widths: Record<SortField, { flex: number; minWidth: number }> = {
           {{ number(rows().length) }} of {{ number(entries().length) }} items
         }
       </p>
+      @if (figuresMissing()) {
+        @if (figures.failed()) {
+          <p class="count" role="alert">
+            The figures could not be read. They are asked for again every minute.
+          </p>
+        } @else {
+          <p class="count">Reading the figures…</p>
+        }
+      }
       @if (!entries().length) {
         <hx-empty-state icon="pi pi-list" [title]="empty()" />
       } @else {
@@ -87,6 +132,7 @@ const widths: Record<SortField, { flex: number; minWidth: number }> = {
           label="Items"
           [fill]="true"
           [columns]="columns"
+          [hidden]="hidden()"
           [rows]="rows()"
           [rowKey]="rowKey"
           [sort]="sort()"
@@ -111,6 +157,7 @@ const widths: Record<SortField, { flex: number; minWidth: number }> = {
 })
 export class ItemsPage extends ItemsView {
   private readonly store = inject(StateStore);
+  private readonly api = inject(Api);
   private readonly me = inject(Me);
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
@@ -122,7 +169,49 @@ export class ItemsPage extends ItemsView {
   readonly choice = computed(() => readChoice(this.query()));
   /** With a period in the address, the items of it are listed instead of all. */
   protected readonly period = computed(() => readPeriod(this.query()));
-  protected readonly entries = computed(() => (this.store.state()?.items ?? []).map(entry));
+  private readonly chosen = signal(storedColumns());
+  /**
+   * The columns that can be hidden and are shown: the chosen ones, and those the address filters
+   * or sorts by, so that nothing narrows the list unseen.
+   */
+  protected readonly shown = computed(() => {
+    const choice = this.choice();
+    const used = (field: SortField) =>
+      choice.sort === field ||
+      (filters[field] ?? []).some((name) => !!choice[name as keyof typeof choice]);
+    return optionalFields.filter((field) => this.chosen().includes(field) || used(field));
+  });
+  protected readonly hidden = computed(() =>
+    optionalFields.filter((field) => !this.shown().includes(field)),
+  );
+  private readonly wanted = computed(
+    () => !this.period() && this.shown().some((field) => figureFields.includes(field)),
+  );
+  protected readonly figures = injectPolled<ReadItemFigures | null>(readEvery, () => {
+    const wanted = this.wanted();
+    return {
+      key: String(wanted),
+      read: async (signal) => {
+        if (!wanted) {
+          return null;
+        }
+        const response = await this.api.get('/v1/item-figures', signal);
+        if (!response.ok) {
+          throw new Error(`item figures: ${response.status}`);
+        }
+        return (await response.json()) as ReadItemFigures;
+      },
+    };
+  });
+  protected readonly figuresMissing = computed(() => this.wanted() && !this.figures.value());
+  protected readonly entries = computed(() => {
+    const figures = new Map(
+      (this.figures.value()?.items ?? []).map((f) => [`${f.repo}#${f.number}`, f]),
+    );
+    return (this.store.state()?.items ?? []).map((item) =>
+      entry(item, figures.get(`${item.repo}#${item.number}`)),
+    );
+  });
   protected readonly rows = computed(() =>
     fitting(this.entries(), this.filter.repo(), this.choice(), this.me.me()?.user),
   );
@@ -147,6 +236,7 @@ export class ItemsPage extends ItemsView {
       ...values.map((value) => ({ value, label: value })),
     ];
     return {
+      repo: offered('All repositories', this.filter.repos()),
       step: offered(
         'All steps',
         of(
@@ -193,11 +283,14 @@ export class ItemsPage extends ItemsView {
     });
   }
 
-  options(name: 'step' | 'user' | 'priority'): Option[] {
+  options(name: Selection): Option[] {
     return this.offered()[name];
   }
 
-  selected(name: 'step' | 'user' | 'priority'): string {
+  selected(name: Selection): string {
+    if (name === 'repo') {
+      return this.filter.repo();
+    }
     const choice = this.choice();
     return name === 'user' && choice.mine ? own : choice[name];
   }
@@ -211,6 +304,21 @@ export class ItemsPage extends ItemsView {
       this.change(value === own ? { user: null, mine: 1 } : { user: value, mine: null });
     } else {
       this.change({ [name]: value });
+    }
+  }
+
+  /** A hidden column takes its filter and the sorting by it with it. */
+  protected showColumns(next: SortField[]): void {
+    const gone = this.shown().filter((field) => !next.includes(field));
+    this.chosen.set(next);
+    keepColumns(next);
+    const cleared = gone.flatMap((field) => filters[field] ?? []);
+    const { sort } = this.choice();
+    if (gone.some((field) => field === sort)) {
+      cleared.push('sort', 'dir');
+    }
+    if (cleared.length) {
+      this.change(Object.fromEntries(cleared.map((name) => [name, null])));
     }
   }
 

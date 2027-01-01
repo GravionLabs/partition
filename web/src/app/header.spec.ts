@@ -290,7 +290,6 @@ describe('the header of a page', () => {
   it.each([
     ['/', ['repo']],
     ['/board', ['repo', 'group']],
-    ['/items', ['repo']],
     ['/releases', ['repo']],
     ['/intake', ['repo']],
     ['/tasks', ['repo', 'days']],
