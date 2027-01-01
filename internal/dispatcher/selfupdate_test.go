@@ -1,6 +1,7 @@
 package dispatcher
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -24,11 +25,18 @@ type fakeInstallation struct {
 	running, exchanging bool
 	fails               error
 	started             []string
+	// installed and before are the versions of the binary and of the kept one.
+	installed, before string
 }
 
 func (f *fakeInstallation) selfUpdate() *SelfUpdate {
 	return &SelfUpdate{
 		Allowed: true, Command: func(v string) string { return "update to " + v },
+		Versions: func(context.Context) (string, string, error) {
+			f.mu.Lock()
+			defer f.mu.Unlock()
+			return cmp.Or(f.installed, "1.0.0"), f.before, nil
+		},
 		Running:    func() (bool, error) { f.mu.Lock(); defer f.mu.Unlock(); return f.running, nil },
 		Exchanging: func() bool { return f.exchanging },
 		Start: func(_ context.Context, version string, _ int64) error {
@@ -49,13 +57,20 @@ func (f *fakeInstallation) ends() { f.mu.Lock(); defer f.mu.Unlock(); f.running 
 type fakeUpdates struct {
 	last   store.PartitionUpdate
 	backup error
+	// started are the versions of every start.
+	started []string
 }
 
-func (f *fakeUpdates) StartPartitionUpdate(_ context.Context, version, from, by string, _ store.Via) (store.PartitionUpdate, bool, error) {
+func (f *fakeUpdates) PartitionUpdateStarted(_ context.Context, version string) (bool, error) {
+	return slices.Contains(f.started, version), nil
+}
+
+func (f *fakeUpdates) StartPartitionUpdate(_ context.Context, version, from, by string, via store.Via) (store.PartitionUpdate, bool, error) {
 	if f.last.Open() {
 		return f.last, false, nil
 	}
-	f.last = store.PartitionUpdate{ID: f.last.ID + 1, Version: version, From: from, By: by}
+	f.last = store.PartitionUpdate{ID: f.last.ID + 1, Version: version, From: from, By: by, Via: via}
+	f.started = append(f.started, version)
 	return f.last, true, nil
 }
 
@@ -169,7 +184,7 @@ func TestWhatIsInTheWayOfAnUpdate(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			in := &fakeInstallation{running: tc.running, exchanging: tc.exchanging, fails: tc.fails}
-			err := beginUpdate(t.Context(), &tc.updates, in.selfUpdate(), "1.1.0", "1.0.0", "alice")
+			err := beginUpdate(t.Context(), &tc.updates, in.selfUpdate(), "1.1.0", "1.0.0", "alice", store.ViaWeb)
 			wantRefusal(t, err, tc.code, tc.says)
 			if got := in.started; (len(got) == 1) != (tc.code == "") {
 				t.Errorf("started %q", got)

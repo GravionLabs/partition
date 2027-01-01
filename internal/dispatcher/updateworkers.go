@@ -70,5 +70,8 @@ func (s *Server) addUpdate(ctx context.Context, out *protocol.ReadState, reader 
 		return err
 	}
 	out.PartitionUpdate = readPartitionUpdate(last, s.selfUpdate, out.NewestRelease, reader)
+	if reader.All {
+		out.PartitionUpdate.AutoRefused = autoRefused(s.selfUpdate, s.version)
+	}
 	return nil
 }

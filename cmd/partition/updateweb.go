@@ -32,11 +32,12 @@ const (
 	maxReason = 2000
 )
 
-// webUpdate is an update that was started in the web app; nil is one a person
-// started at a shell.
+// webUpdate is an update that the dispatcher started, for a person in the web
+// app or by itself; nil is one a person started at a shell.
 type webUpdate struct {
 	id     int64
 	by     string
+	via    store.Via
 	pool   *pgxpool.Pool
 	store  *store.Store
 	filter *logs.Filter
@@ -78,7 +79,7 @@ func openWebUpdate(ctx context.Context, f updateFlags, stderr io.Writer) (*webUp
 		w.pool.Close()
 		return nil, err
 	}
-	w.by = u.By
+	w.by, w.via = u.By, u.Via
 	return w, nil
 }
 
