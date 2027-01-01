@@ -17,6 +17,10 @@ import {
   HxInputNumber,
   HxSelectButton,
 } from '@gravionlabs/helix-ui';
+import type { ReadListedSetting } from '../data/read-key-set';
+import { Ago } from '../room/ago';
+import { injectNow } from '../room/page';
+import { CompareLink } from './compare-link';
 import { alone, FieldError } from './field-error';
 import { columnStyles } from './form-columns';
 import type { ReadSetting, ReadWorker } from '../data/read';
@@ -67,6 +71,8 @@ interface Row {
 @Component({
   selector: 'app-worker-settings',
   imports: [
+    Ago,
+    CompareLink,
     FormsModule,
     FieldError,
     HxButton,
@@ -186,6 +192,12 @@ interface Row {
             @for (line of row.applied; track $index) {
               <p class="applied">{{ line }}</p>
             }
+            @if (row.key === 'lean_sessions') {
+              @if (leanSet(); as set) {
+                <p class="source">Set by {{ set.by }}, <app-ago [at]="set.at" [now]="now()" /></p>
+              }
+              <app-compare-link setting="lean_sessions" [changedAt]="leanSet()?.at" />
+            }
           </hx-field>
         }
       </div>
@@ -242,6 +254,10 @@ export class WorkerSettings {
   private made = 0;
   protected readonly errors = signal<FieldErrors>({});
   protected readonly sending = computed(() => this.save().sending());
+  protected readonly now = injectNow();
+  protected readonly leanSet = computed(
+    () => (this.setting() as ReadListedSetting).lean_sessions_set,
+  );
   protected readonly alone = alone;
   protected readonly isSwitch = isSwitch;
   protected readonly onOffOptions = [

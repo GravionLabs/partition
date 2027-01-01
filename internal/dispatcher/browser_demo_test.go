@@ -119,6 +119,7 @@ var demoPages = []demoPage{
 	{"dashboard", "/dashboard", dashboardReady + ` && (document.querySelector('app-dashboard-page input[name="details"]').checked ||
 		(document.querySelector('app-dashboard-page input[name="details"]').click(), false))
 		&& document.querySelector('app-dashboard-page app-figure-section .counts') !== null`, false},
+	{"dashboard/setting-figures", demoSettingFigures(time.Now()), `document.querySelectorAll('app-setting-figures-page tbody tr').length > 1`, false},
 	{"settingsPages", "/settings", `document.querySelector('app-settings-page hx-settings-view') !== null`, false},
 	{"settingsPages", "/settings/repositories", `document.querySelector('app-repository-table [data-repo]') !== null`, false},
 	{"settingsPages", "/settings/repositories/" + demo.Shop + "/settings", repositoryReady, false},
@@ -156,6 +157,14 @@ var demoPages = []demoPage{
 func demoPeriod(now time.Time) string {
 	until := now.UTC().Truncate(24*time.Hour).AddDate(0, 0, 2)
 	return "/items?since=" + until.AddDate(0, 0, -30).Format(time.RFC3339) + "&until=" + until.Format(time.RFC3339)
+}
+
+// demoSettingFigures is the address of the figures by a setting over the 90
+// days up to the end of tomorrow, which cover the demo.
+func demoSettingFigures(now time.Time) string {
+	until := now.UTC().Truncate(24*time.Hour).AddDate(0, 0, 2)
+	return "/dashboard/setting-figures?setting=repeat_review&start=" + until.AddDate(0, 0, -90).Format(time.RFC3339) +
+		"&end=" + until.Format(time.RFC3339)
 }
 
 // Every route of web/src/app/app.routes.ts has a page in demoPages, so that a
@@ -380,8 +389,9 @@ func TestEveryPagePassesTheAccessibilityCheck(t *testing.T) {
 					text, _ := json.MarshalIndent(f, "", "  ")
 					t.Errorf("%s at %d px, %s: %s", path, width, theme, text)
 				}
-				// The period of the items goes with the day.
+				// The period of the items and of the figures by a setting goes with the day.
 				screen, _, _ := strings.Cut(path, "?since=")
+				screen, _, _ = strings.Cut(screen, "&start=")
 				contrasts.Add(fmt.Sprintf("%s at %d px", screen, width), theme == "dark", b.MeasureContrast(measure))
 			}
 			for _, d := range demoDialogs {
