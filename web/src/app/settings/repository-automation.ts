@@ -156,6 +156,10 @@ import { inherited } from './repository-texts';
               (ngModelChange)="form().edit({ refineClears: $event })"
             />
           </hx-field>
+          <app-repository-switch [form]="form()" name="refine_write" />
+          @if (form().draft().refine_write) {
+            <app-repository-switch [form]="form()" name="refine_split" />
+          }
           <app-repository-switch [form]="form()" name="refine_on_label" />
           <app-repository-switch [form]="form()" name="refine_proposals" />
         }

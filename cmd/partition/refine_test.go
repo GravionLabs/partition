@@ -75,8 +75,14 @@ func TestRefineStartShowAndDiscard(t *testing.T) {
 	ran(t, 0, []string{"settings", "repo", "set", "o/r", "--refine-clears", "needs-refinement, needs-decision", "--by", "alice"})
 	ran(t, 0, []string{"settings", "repo", "show", "o/r"}, `"refine_clears":["needs-refinement","needs-decision"]`)
 	ran(t, 0, []string{"settings", "repo", "set", "o/r", "--refine-clears", "", "--by", "alice"})
+	ran(t, 0, []string{"settings", "repo", "set", "o/r", "--refine-write=false", "--refine-split", "--by", "alice"})
+	// Saving another setting keeps them.
+	ran(t, 0, []string{"settings", "repo", "set", "o/r", "--flaky-issues", "--by", "alice"})
+	ran(t, 0, []string{"settings", "repo", "show", "o/r"}, `"refine_write":false,"refine_split":true`)
+	ran(t, 0, []string{"settings", "repo", "set", "o/r", "--flaky-issues=false", "--refine-write", "--by", "alice"})
+	ran(t, 0, []string{"settings", "repo", "show", "o/r"}, `"refine_write":true,"refine_split":true`)
 	// A line of the settings without the key is the repository without it.
-	ran(t, 0, []string{"settings", "repo", "show", "o/r"}, `"refine_on_label":true,"proposals"`)
+	ran(t, 0, []string{"settings", "repo", "show", "o/r"}, `"refine_on_label":true,"refine_write"`)
 	ran(t, 0, []string{"settings", "repo", "set", "o/r", "--inherit", "refine-at", "--refine-on-label=false", "--by", "alice"})
 	ran(t, 0, []string{"refine", "show", "o/r"}, "Next run: none by itself")
 }

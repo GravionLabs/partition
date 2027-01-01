@@ -31,6 +31,8 @@ export const groups = [
       'refine_limit',
       'refine_at',
       'refine_clears',
+      'refine_write',
+      'refine_split',
       'refine_on_label',
       'refine_proposals',
     ],

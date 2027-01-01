@@ -91,7 +91,7 @@ The [image of the dispatcher](container.md#the-dispatcher-in-a-container) has th
 | `partition task show` | print the report of an ended task | [observe a period](tasks.md#observe-a-period), [review a project](tasks.md#review-a-project) |
 | `partition task dismiss` | dismiss a failed task, so that it no longer waits for a person | [failed tasks](flow.md#failed-tasks) |
 | `partition refine start` | start a refine run: one `refine` task for each open PBI or bug with the refine label, or for the named issues | [refine several issues](tasks.md#refine-several-issues) |
-| `partition refine show` | print the open refine run with the state of each issue, and when the next run starts or why none does | [refine several issues](tasks.md#refine-several-issues) |
+| `partition refine show` | print the open refine run with the state of each issue, whether it was written or why not, and when the next run starts or why none does | [refine several issues](tasks.md#refine-several-issues) |
 | `partition refine discard` | discard the open refine run of a repository | [refine several issues](tasks.md#refine-several-issues) |
 | `partition health` | ask a dispatcher whether it works and end with 0, or with 1 and the failing parts; it needs no token | [health](watching.md#health) |
 | `partition status` | print what needs a person, what runs, what waits and which workers live | [read the state](watching.md#read-the-state) |
@@ -374,7 +374,9 @@ Without a flag that changes something it prints every key with its value and `de
 | `--refine-limit <n>` | the most issues of one refine run, 1 to 50, default 10 |
 | `--refine-at <"HH:MM zone">` | the time of day at which a refine run starts by itself, such as `"07:00 Europe/Berlin"`; default none |
 | `--refine-on-label` | a refine run starts 10 minutes after the last refine label was set; default `false` |
-| `--refine-clears <a,b>` | labels of others that a release of a refine run takes off; default none, and empty for none |
+| `--refine-clears <a,b>` | labels of others that come off an issue a refine run releases or writes; default none, and empty for none |
+| `--refine-write` | a refinement without an open question is written into its issue without a person, which accepts nothing; default `true`, `--refine-write=false` switches it off |
+| `--refine-split` | so is one that splits the issue, and its parts are created; default `true`, no effect with `--refine-write=false` |
 | `--release` | make releases; `--release=false` removes the release section |
 | `--candidate-workflow <file>` | the workflow that builds a candidate |
 | `--release-workflow <file>` | the workflow followed after the merge of a release |
