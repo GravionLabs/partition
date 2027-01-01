@@ -68,6 +68,8 @@ These rules are:
 
 The app of the dispatcher adds the refine label of the repository, with the same rights. It is refused where the refinement is switched off. The label releases nothing: a run collects the issue as [ADR 0013](0013-issues-are-refined-together.md#how-a-run-starts) says, and its version is released in the collecting issue, with the rule of that ADR.
 
+**Note of 2027-01-01, accepted** (#1387, [ADR 0025](0025-a-clear-refinement-is-written-without-a-person.md#what-changes-in-other-adrs)): a version without open questions is written directly, and a person accepts the issue afterwards. The web app also takes answers to the open questions of a refine run, with the rights of the handover above.
+
 ### Not for agents
 
 Neither write is a tool of `partition mcp`, for the reason [ADR 0007](0007-a-web-app-on-the-read-side-of-the-dispatcher.md) gives for labels: with it an agent could get issues accepted.
@@ -98,6 +100,8 @@ The web listener cannot tell the app from another program that holds an access t
 - **All commands at once**: rejected for now; the pages that show releases and tasks do not exist yet.
 - **A full view of GitHub in the web app**, to edit, comment and create issues: rejected; GitHub and poimen do that.
 - **Only the accept label, without a mark**: rejected; the author of an issue in a public repository could change the text after the label was set.
+
+**Note of 2027-01-01, accepted** (#1394, [ADR 0025](0025-a-clear-refinement-is-written-without-a-person.md#amendment-of-2027-01-01-a-label-accepts-an-issue)): a person may also accept an issue with the label `partition:accepted`, which is not the accept label. It only asks for the mark: the dispatcher writes the mark and the accept label, and accepts nothing when the title or the text changed after the label was set.
 
 ## Note of 2026-12-27
 

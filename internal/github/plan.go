@@ -69,6 +69,23 @@ func (s *Source) observePlan(ctx context.Context, via Via, repo string, number i
 // the adding of another name still goes on with it.
 const swapWindow = 10 * time.Minute
 
+// issueEvent is an event of an issue, as far as its labels need it.
+type issueEvent struct {
+	ID        int64     `json:"id"`
+	Event     string    `json:"event"`
+	Label     *label    `json:"label"`
+	CreatedAt time.Time `json:"created_at"`
+	Actor     *author   `json:"actor"`
+	App       *viaApp   `json:"performed_via_github_app"`
+}
+
+// issueEvents returns the events of an issue, the oldest first.
+func (c *Client) issueEvents(ctx context.Context, repo string, number int) ([]issueEvent, error) {
+	all, err := list[issueEvent](ctx, c, repo, "/issues/{n}/events", "/issues/"+strconv.Itoa(number)+"/events?per_page=100")
+	slices.SortStableFunc(all, func(a, b issueEvent) int { return cmp.Compare(a.ID, b.ID) })
+	return all, err
+}
+
 // labelEvent returns the id and time of the event of the issue that set the
 // label under one of its names and since which the issue has had it, 0 when GitHub names
 // none. Adding another name to the label, or exchanging one name for another, is
@@ -76,19 +93,10 @@ const swapWindow = 10 * time.Minute
 // label renamed on GitHub has no event and its older events keep the old name,
 // so a name taken off that no event set is that of the setting so far.
 func (c *Client) labelEvent(ctx context.Context, repo string, number int, names []string) (int64, time.Time, error) {
-	type event struct {
-		ID        int64     `json:"id"`
-		Event     string    `json:"event"`
-		Label     *label    `json:"label"`
-		CreatedAt time.Time `json:"created_at"`
-		Actor     *author   `json:"actor"`
-		App       *viaApp   `json:"performed_via_github_app"`
-	}
-	all, err := list[event](ctx, c, repo, "/issues/{n}/events", "/issues/"+strconv.Itoa(number)+"/events?per_page=100")
+	all, err := c.issueEvents(ctx, repo, number)
 	if err != nil {
 		return 0, time.Time{}, err
 	}
-	slices.SortStableFunc(all, func(a, b event) int { return cmp.Compare(a.ID, b.ID) })
 	set := int64(0)
 	var setAt time.Time
 	on := map[string]bool{}

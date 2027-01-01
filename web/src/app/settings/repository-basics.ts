@@ -115,6 +115,25 @@ import { inherited, missing } from './repository-texts';
               />
             </hx-field>
           }
+          <app-repository-switch [form]="form()" name="accept_by_label" />
+          @if (form().draft().accept_by_label) {
+            <hx-field
+              label="Accepted label"
+              hint="Not the accept label: a person sets it to accept an issue, and partition takes it off"
+              [inherited]="acceptedInherited"
+              [error]="form().errors()['accepted_label']"
+            >
+              <input
+                hx-input
+                name="accepted_label"
+                autocomplete="off"
+                [ngModel]="form().draft().acceptedLabel"
+                [ngModelOptions]="alone"
+                [appFieldError]="form().errors()['accepted_label']"
+                (ngModelChange)="form().edit({ acceptedLabel: $event })"
+              />
+            </hx-field>
+          }
           <hx-field
             label="Items in work"
             hint="0 to 100; with this many in work no new one is started, 0 starts none. One that only waits for its merge does not count, unless the base is red; with those, at most twice as many are in work"
@@ -157,6 +176,7 @@ export class RepositoryBasics {
   protected readonly number = numberOf;
   protected readonly text = textOf;
   protected readonly alone = alone;
+  protected readonly acceptedInherited = inherited('partition:accepted');
   protected readonly noLimit = inherited('no limit');
   /** An own label that also counts under an older name is said so. */
   protected readonly acceptHint = computed(() => {

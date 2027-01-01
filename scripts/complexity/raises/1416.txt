@@ -1,0 +1,1 @@
+settings +1 update.auto: the dispatcher starts the update of partition by itself, which the owner of the machines switches on

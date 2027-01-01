@@ -103,6 +103,7 @@ type refineRun struct {
 	issues                   []RefineTaken
 	ended                    map[int]refineRecord
 	ready, discarded, closed bool
+	outcome                  string
 }
 
 // open says that no other run of the repository may start.
@@ -152,7 +153,7 @@ func refineRuns(ctx context.Context, s repoEventStore) ([]*refineRun, error) {
 			case EventRefineDiscarded:
 				run.discarded = true
 			case EventRefineClosed:
-				run.closed = true
+				run.closed, run.outcome = true, p.Outcome
 			}
 		}
 		if len(runs) == 0 {
@@ -538,10 +539,10 @@ func refineEnd(ctx context.Context, s *store.Store, ref store.ItemRef) (reason, 
 }
 
 // ShowRefine writes the open run of a repository with the state of each issue,
-// and when the next run starts by itself or why none does. file holds the
-// settings, now is the time it is.
+// and when the next run starts by itself or why none does; without an open run
+// also the last one. file holds the settings, now is the time it is.
 func ShowRefine(ctx context.Context, s *store.Store, file *config.File, repo string, now time.Time, w io.Writer) error {
-	run, _, err := openRefineRun(ctx, s, repo)
+	run, runs, err := openRefineRun(ctx, s, repo)
 	if err != nil {
 		return err
 	}
@@ -549,45 +550,69 @@ func ShowRefine(ctx context.Context, s *store.Store, file *config.File, repo str
 	if err != nil {
 		return err
 	}
-	if run == nil {
-		_, err = fmt.Fprintf(w, "No refine run of %s is open.\n%s", repo, next)
-		return err
+	var b strings.Builder
+	switch {
+	case run != nil:
+		if err := describeRefine(ctx, s, run, &b); err != nil {
+			return err
+		}
+		b.WriteString(next)
+	default:
+		fmt.Fprintf(&b, "No refine run of %s is open.\n%s", repo, next)
+		if len(runs) > 0 {
+			b.WriteString("\nThe last run:\n")
+			if err := describeRefine(ctx, s, runs[len(runs)-1], &b); err != nil {
+				return err
+			}
+		}
 	}
+	_, err = io.WriteString(w, b.String())
+	return err
+}
+
+// describeRefine writes a run with the state of each issue.
+func describeRefine(ctx context.Context, s *store.Store, run *refineRun, b *strings.Builder) error {
 	tasks, err := refineTasks(ctx, s, run)
 	if err != nil {
 		return err
 	}
+	log, err := readRefineShown(ctx, s, run.repo, run.number)
+	if err != nil {
+		return err
+	}
 	state := "running"
-	if run.ready {
+	switch {
+	case run.closed:
+		state = "ended: " + run.outcome
+	case run.discarded:
+		state = "discarded"
+	case run.ready:
 		state = "ready to be shown"
-		log, err := readRefineShown(ctx, s, run.repo, run.number)
-		if err != nil {
-			return err
-		}
 		if log.last != nil {
 			state = "shown in #" + strconv.Itoa(log.last.Collecting)
 		}
 	}
-	var b strings.Builder
-	fmt.Fprintf(&b, "Refine %s: %s\n", run.name(), state)
+	fmt.Fprintf(b, "Refine %s: %s\n", run.name(), state)
 	for _, issue := range run.issues {
-		fmt.Fprintf(&b, "#%d  ", issue.Number)
+		fmt.Fprintf(b, "#%d  ", issue.Number)
 		task, started := tasks[run.cause(issue.Number)]
 		end, ended := run.ended[issue.Number]
+		released := ""
+		if log.released[issue.Number] {
+			released = ", released"
+		}
 		switch {
 		case ended && end.Step == flow.StepDone:
-			fmt.Fprintf(&b, "done: %s (%s)\n", oneLine(end.Verdict), end.Task)
+			fmt.Fprintf(b, "done: %s (%s)%s%s\n", oneLine(end.Verdict), end.Task, log.writing[issue.Number].describe(), released)
 		case ended && end.Reason == "":
-			fmt.Fprintf(&b, "%s (%s)\n", end.Step, end.Task)
+			fmt.Fprintf(b, "%s (%s)\n", end.Step, end.Task)
 		case ended:
-			fmt.Fprintf(&b, "%s: %s (%s)\n", end.Step, oneLine(end.Reason), end.Task)
+			fmt.Fprintf(b, "%s: %s (%s)\n", end.Step, oneLine(end.Reason), end.Task)
 		case !started:
 			b.WriteString("not started\n")
 		default:
-			fmt.Fprintf(&b, "%s (%s)\n", task.Step, task.Ref)
+			fmt.Fprintf(b, "%s (%s)\n", task.Step, task.Ref)
 		}
 	}
-	b.WriteString(next)
-	_, err = io.WriteString(w, b.String())
-	return err
+	return nil
 }

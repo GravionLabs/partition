@@ -42,6 +42,7 @@
             }
           }
         },
+        "deploys": { "type": "array", "maxItems": 64, "items": { "$ref": "common.schema.json#/$defs/name" } },
         "preconditions": {
           "type": "array",
           "maxItems": 16,

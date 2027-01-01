@@ -21,6 +21,7 @@ import {
   type HandOutcome,
   type ReadyAnswer,
 } from './handover';
+import { RefinementChanges } from './refinement-changes';
 import { handOverWithin, issueTextStyles } from './handover-dialog';
 
 /** The issues of one repository a person asks to hand over together. */
@@ -49,7 +50,7 @@ const unread = (number: number): Row => ({ number, issue: null, failure: '' });
  */
 @Component({
   selector: 'app-hand-several-to-partition',
-  imports: [HxButton, HxDialog],
+  imports: [HxButton, HxDialog, RefinementChanges],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [
     issueTextStyles,
@@ -92,6 +93,9 @@ const unread = (number: number): Row => ({ number, issue: null, failure: '' });
         <section [attr.data-selected]="row.number">
           <h3>#{{ row.number }}{{ row.issue ? ' ' + show(row.issue.title) : '' }}</h3>
           @if (row.issue; as issue) {
+            @if (issue.refined; as refined) {
+              <app-refinement-changes [refined]="refined" [number]="issue.number" />
+            }
             <pre tabindex="0" [attr.aria-label]="'Text of issue #' + row.number">{{
               show(issue.body)
             }}</pre>
@@ -197,7 +201,11 @@ export class HandSeveralToPartition {
         AbortSignal.timeout(handOverWithin),
       );
       if (response.ok) {
-        return { number, issue: (await response.json()) as ReadOpenIssue, failure: '' };
+        return {
+          number,
+          issue: (await response.json()) as ReadOpenIssue,
+          failure: '',
+        };
       }
       const failure = refusedWords(response.status, await this.errorOf(response));
       return { number, issue: null, failure };
@@ -205,7 +213,11 @@ export class HandSeveralToPartition {
       if (error instanceof SessionEnded) {
         return null;
       }
-      return { number, issue: null, failure: 'The text could not be read. Try again.' };
+      return {
+        number,
+        issue: null,
+        failure: 'The text could not be read. Try again.',
+      };
     }
   }
 
@@ -269,14 +281,23 @@ export class HandSeveralToPartition {
         request.signal,
       );
       if (response.ok) {
-        return { kind: 'ready', answer: (await response.json()) as ReadyAnswer };
+        return {
+          kind: 'ready',
+          answer: (await response.json()) as ReadyAnswer,
+        };
       }
-      return { kind: 'refused', status: response.status, error: await this.errorOf(response) };
+      return {
+        kind: 'refused',
+        status: response.status,
+        error: await this.errorOf(response),
+      };
     } catch (error) {
       if (error instanceof SessionEnded) {
         return null;
       }
-      return { kind: error instanceof TokenNotRenewed ? 'signed_out' : 'unanswered' };
+      return {
+        kind: error instanceof TokenNotRenewed ? 'signed_out' : 'unanswered',
+      };
     } finally {
       clearTimeout(unanswered);
     }
@@ -292,7 +313,9 @@ export class HandSeveralToPartition {
   }
 
   private async errorOf(response: Response): Promise<string> {
-    const body = (await response.json().catch(() => ({}))) as { error?: string };
+    const body = (await response.json().catch(() => ({}))) as {
+      error?: string;
+    };
     if (response.status === 403) {
       // The roles may have changed.
       this.me.forget();

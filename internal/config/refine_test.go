@@ -123,3 +123,27 @@ func TestTheLabelsAReleaseTakesOffAreChecked(t *testing.T) {
 		}
 	}
 }
+
+func TestClearRefinementsAreWrittenUnlessTheRepositorySaysNo(t *testing.T) {
+	on, off := true, false
+	for name, c := range map[string]struct {
+		repo         Repo
+		write, split bool
+	}{
+		"never set":     {Repo{}, true, true},
+		"both on":       {Repo{RefineWrite: &on, RefineSplit: &on}, true, true},
+		"splitting off": {Repo{RefineSplit: &off}, true, false},
+		"writing off":   {Repo{RefineWrite: &off, RefineSplit: &on}, false, false},
+	} {
+		f, err := new(File).WithStored(refineRepo(func(r *Repo) { r.RefineWrite, r.RefineSplit = c.repo.RefineWrite, c.repo.RefineSplit }))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if write, split := f.RefineWrites("O/R"); write != c.write || split != c.split {
+			t.Errorf("%s: write %v, split %v", name, write, split)
+		}
+	}
+	if write, split := new(File).RefineWrites("o/unknown"); write || split {
+		t.Error("an unknown repository is written")
+	}
+}

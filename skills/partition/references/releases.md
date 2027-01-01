@@ -12,6 +12,7 @@ A release takes one commit of the base of a repository with a `release` section 
 | `partition release start <owner/repo>` | the person wants what is on the base released |
 | `partition release approve <user> <owner/repo> <candidate>` | a candidate waits and the person has judged what was tried and what was not; partition then merges it into the default branch |
 | `partition release continue <owner/repo>` | the release is in `asking` and the reason it gives has been dealt with |
+| `partition release redeploy <owner/repo>` | the newest deployment of the repository failed and what made it fail has been dealt with; a worker then runs its command again |
 | `partition release stop <owner/repo>` | the release shall end without being released; its pull request is closed and its branch deleted |
 | `partition release withdraw --reason <text> <owner/repo> <version>` | a published release must not be installed any more ([withdraw a release](https://github.com/GravionLabs/partition/blob/main/docs/releases.md#withdraw-a-release)); on any machine, without the database, with the person's `gh` login |
 

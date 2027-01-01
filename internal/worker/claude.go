@@ -26,7 +26,15 @@ const (
 	modelFlag = "--model"
 	// shellTool is the name of the shell tool of Claude Code.
 	shellTool = "Bash"
+	// settingsFlag is how it takes settings of its own for one session.
+	settingsFlag = "--settings"
+	// leanSettings switch off, for a lean session, the skills and connectors of
+	// claude.ai and the bundled skills.
+	leanSettings = `{"syncClaudeAiSkills":false,"disableClaudeAiConnectors":true,"disableBundledSkills":true}`
 )
+
+// leanArgs are the arguments of a lean session.
+var leanArgs = []string{"--disallowedTools", "Workflow", "ListAgents", "ReportFindings", settingsFlag, leanSettings}
 
 // claudeCode is Claude Code, run with claude -p.
 type claudeCode struct{}
@@ -41,6 +49,19 @@ func (claudeCode) check(h Harness) error {
 		}
 	}
 	return nil
+}
+
+// leanRefusal refuses a lean session beside a --settings of the file: one of
+// the two would not hold.
+func (claudeCode) leanRefusal(h Harness) string {
+	named := namesFlag(h.Args, settingsFlag)
+	for _, tier := range h.Tiers {
+		named = named || namesFlag(tier.Args, settingsFlag)
+	}
+	if named {
+		return "args of worker.yaml hold --settings"
+	}
+	return ""
 }
 
 // efforts are the levels of claude --effort.
@@ -96,6 +117,9 @@ func (s *claudeSession) command() *exec.Cmd {
 	}
 	args = append(args, s.harness.Args...)
 	args = append(args, s.tier.Args...)
+	if s.lean {
+		args = append(args, leanArgs...)
+	}
 	cmd := exec.Command(s.harness.Command, args...)
 	cmd.Dir = s.dir
 	// The prompt goes to stdin: it may be long and stays out of the process list.
@@ -158,7 +182,11 @@ func (s *claudeSession) events(line []byte) []agentEvent {
 
 func (s *claudeSession) usage(started, ended time.Time) *protocol.Usage {
 	s.used.commands.stop(ended)
-	return s.used.report(ended.Sub(started))
+	used := s.used.report(ended.Sub(started))
+	if used != nil {
+		used.LeanSessions = s.lean
+	}
+	return used
 }
 
 func (s *claudeSession) limit(failed bool, errorOutput string) (time.Time, bool) {

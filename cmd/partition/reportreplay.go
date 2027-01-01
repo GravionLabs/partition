@@ -31,8 +31,12 @@ func replayReport(flags *flag.FlagSet, stdout, stderr io.Writer) int {
 		return 2
 	}
 	name, compared, by, format := value("replay"), value("compare-replay"), value("by"), value("format")
-	if flags.NArg() != 0 || name == "" || compared == "" || (format != "markdown" && format != "json") ||
-		(by != "" && by != report.ByFlow && by != report.ByModel) {
+	if err := checkBy(by, true); err != nil {
+		fmt.Fprintf(stderr, "partition: %v\n", err)
+		fmt.Fprintln(stderr, "partition: usage: "+replayReportUsage)
+		return 2
+	}
+	if flags.NArg() != 0 || name == "" || compared == "" || (format != "markdown" && format != "json") {
 		fmt.Fprintln(stderr, "partition: usage: "+replayReportUsage)
 		return 2
 	}

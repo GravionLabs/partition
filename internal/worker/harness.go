@@ -24,6 +24,9 @@ type codingAgent interface {
 	// fixes says whether the arguments of h for a tier already name the model
 	// or the effort, so that a value of the store would not hold.
 	fixes(h Harness, tier string) (model, effort bool)
+	// leanRefusal says why the arguments of h do not allow a lean session;
+	// empty when they do.
+	leanRefusal(h Harness) string
 	// start prepares one session with its prompt, model and directory. Nothing
 	// runs before the worker starts its command.
 	start(s sessionStart) agentSession
@@ -61,6 +64,8 @@ type sessionStart struct {
 	// dir is where the session works, temp a directory it may write to beside it.
 	dir, temp string
 	prompt    string
+	// lean asks for a smaller start context.
+	lean bool
 	// instructions come from the worker, in addition to the prompt.
 	instructions string
 }

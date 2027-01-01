@@ -10,6 +10,7 @@ import {
   input,
   model,
   output,
+  untracked,
   viewChild,
   viewChildren,
 } from '@angular/core';
@@ -18,6 +19,8 @@ import { HxBadge, HxSwitch, HxTooltip } from '@gravionlabs/helix-ui';
 import type { ReadEvent, ReadFlowVersion } from '../data/read';
 import { span } from '../room/time';
 import { runningTag } from '../room/board-view';
+import { nodeSize } from '../flows/kinds';
+import { keepReadable } from '../flows/readable';
 import { diagram, type StepNode } from './diagram';
 
 /** The keys by which `hx-flow` moves and zooms. */
@@ -27,6 +30,7 @@ const moves = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', '+', '
  * The way of an item through its flow, as a diagram with how often the item was in each step and
  * took each way, and whether a session runs in the step it is in. It takes the height that is left
  * to it, and fits the flow anew when its size changes, unless the person zoomed or moved the view.
+ * A flow too wide to be read then is not shrunk further, and shows the step the item is in.
  */
 @Component({
   selector: 'app-flow-diagram',
@@ -167,7 +171,7 @@ export class FlowDiagram {
   /** The name of the step a person chose. */
   readonly chosen = output<string>();
 
-  protected readonly size = { width: 200, height: 80 };
+  protected readonly size = nodeSize;
   protected readonly drawn = computed(
     () =>
       diagram(this.flow(), this.current(), this.events(), this.all()) ?? {
@@ -191,6 +195,7 @@ export class FlowDiagram {
     // with `fit(false)`; its button and key, which the person uses, call `fit()`.
     effect(() => {
       const graph = this.graph();
+      keepReadable(graph, this.frame().nativeElement, () => untracked(this.current));
       const fit = graph.fit.bind(graph);
       graph.fit = (animated = true) => {
         if (animated) {

@@ -25,6 +25,7 @@ import {
   type ReadyAnswer,
   type RefineAnswer,
 } from './handover';
+import { RefinementChanges } from './refinement-changes';
 
 /** A request without an answer after this long is taken as lost. */
 export const handOverWithin = 30_000;
@@ -71,7 +72,7 @@ export interface HandOverTarget {
  */
 @Component({
   selector: 'app-hand-to-partition',
-  imports: [HxButton, HxDialog],
+  imports: [HxButton, HxDialog, RefinementChanges],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [
     issueTextStyles,
@@ -96,6 +97,9 @@ export interface HandOverTarget {
       <p class="notice" role="alert">{{ notice() }}</p>
       @if (issue(); as issue) {
         <h3>{{ show(issue.title) }}</h3>
+        @if (issue.refined; as refined) {
+          <app-refinement-changes [refined]="refined" [number]="issue.number" />
+        }
         <pre tabindex="0" aria-label="Text of the issue">{{ show(issue.body) }}</pre>
         <p>
           <strong>Mark as ready</strong> releases this text: partition starts work on it as soon as
@@ -111,7 +115,15 @@ export interface HandOverTarget {
         <p role="status">Reading the text …</p>
       }
       <div hxDialogFooter class="actions">
-        <button hx-button variant="text" severity="secondary" type="button" (click)="open.set(false)">Cancel</button>
+        <button
+          hx-button
+          variant="text"
+          severity="secondary"
+          type="button"
+          (click)="open.set(false)"
+        >
+          Cancel
+        </button>
         @if (issue()?.refinement) {
           <button
             hx-button

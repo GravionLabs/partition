@@ -41,6 +41,8 @@ func (scriptedAgent) tiers() map[string]Tier { return nil }
 
 func (scriptedAgent) fixes(Harness, string) (bool, bool) { return false, false }
 
+func (scriptedAgent) leanRefusal(Harness) string { return "" }
+
 func (a scriptedAgent) start(s sessionStart) agentSession {
 	if a.started != nil {
 		*a.started = s

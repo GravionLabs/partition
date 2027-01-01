@@ -17,6 +17,8 @@ A worker sends its worker token, a reader its [read token](read.md#read-token), 
 | `POST /v1/events` | a worker token | [`events`](../schema/protocol/events.schema.json)`#request` | [`events`](../schema/protocol/events.schema.json)`#response` |
 | `POST /v1/result` | a worker token | [`result`](../schema/protocol/result.schema.json)`#request` | [`result`](../schema/protocol/result.schema.json)`#response` |
 | `POST /v1/token` | a worker token that holds the lease | [`token`](../schema/protocol/token.schema.json)`#request` | [`token`](../schema/protocol/token.schema.json)`#response` |
+| `POST /v1/deploy` | a worker token | [`deploy`](../schema/protocol/deploy.schema.json)`#request` | [`deploy`](../schema/protocol/deploy.schema.json)`#response` |
+| `POST /v1/deploy-result` | a worker token | [`deploy-result`](../schema/protocol/deploy-result.schema.json)`#request` | [`deploy-result`](../schema/protocol/deploy-result.schema.json)`#response` |
 | `GET /v1/state` | a read token | — | [`read-state`](../schema/protocol/read-state.schema.json) |
 | `GET /v1/events` | a read token | — | a stream of [`read-event`](../schema/protocol/read-event.schema.json) |
 | `GET /v1/findings` | a read token | — | [`read-findings`](../schema/protocol/read-findings.schema.json) |
@@ -25,6 +27,7 @@ A worker sends its worker token, a reader its [read token](read.md#read-token), 
 | `GET /v1/trends` | a read token | — | [`read-trends`](../schema/protocol/read-trends.schema.json) |
 | `GET /v1/activity` | a read token | — | [`read-activity`](../schema/protocol/read-activity.schema.json) |
 | `GET /v1/report` | a read token | — | [`read-report`](../schema/protocol/read-report.schema.json) |
+| `GET /v1/item-figures` | a read token | — | [`read-item-figures`](../schema/protocol/read-item-figures.schema.json) |
 | `GET /v1/flows` | a read token | — | [`read-flows`](../schema/protocol/read-flows.schema.json) |
 | `GET /v1/intake` | a read token | — | [`read-intake`](../schema/protocol/read-intake.schema.json) |
 | `GET /v1/open-issues` | a read token | — | [`read-open-issues`](../schema/protocol/read-open-issues.schema.json) |
@@ -50,6 +53,8 @@ A person sends the access token of their sign-in as `Authorization: Bearer <toke
 | `GET /v1/trends` | a linked person | — | [`read-trends`](../schema/protocol/read-trends.schema.json) |
 | `GET /v1/activity` | a linked person | — | [`read-activity`](../schema/protocol/read-activity.schema.json) |
 | `GET /v1/report` | a linked person | — | [`read-report`](../schema/protocol/read-report.schema.json) |
+| `GET /v1/setting-figures` | a linked person | — | [`read-setting-figures`](../schema/protocol/read-setting-figures.schema.json) |
+| `GET /v1/item-figures` | a linked person | — | [`read-item-figures`](../schema/protocol/read-item-figures.schema.json) |
 | `GET /v1/flows` | a linked person | — | [`read-flows`](../schema/protocol/read-flows.schema.json) |
 | `GET /v1/intake` | a linked person | — | [`read-intake`](../schema/protocol/read-intake.schema.json) |
 | `GET /v1/open-issues` | a linked person | — | [`read-open-issues`](../schema/protocol/read-open-issues.schema.json) |
@@ -71,6 +76,8 @@ A person sends the access token of their sign-in as `Authorization: Bearer <toke
 | `POST /v1/priority` | as `POST /v1/pause` | [`priority`](../schema/protocol/priority.schema.json) | [`priority-response`](../schema/protocol/priority-response.schema.json) |
 | `POST /v1/ready` | as `POST /v1/pause` of a repository, [to mark an issue as ready](read.md#hand-an-issue-over) | [`ready`](../schema/protocol/ready.schema.json) | [`ready-response`](../schema/protocol/ready-response.schema.json) |
 | `POST /v1/refine` | as `POST /v1/ready` | [`refine`](../schema/protocol/refine.schema.json) | [`refine-response`](../schema/protocol/refine-response.schema.json) |
+| `GET /v1/refine-questions` | a linked person; the repositories as `GET /v1/open-issues`, [the questions of refine runs](read.md#questions-of-refine-runs) | — | [`read-refine-questions`](../schema/protocol/read-refine-questions.schema.json) |
+| `POST /v1/refine-answers` | as `POST /v1/ready` | [`refine-answers`](../schema/protocol/refine-answers.schema.json) | [`refine-answers-response`](../schema/protocol/refine-answers-response.schema.json) |
 | `POST /v1/slots` | `partition-operator`, for their own workers; with `partition-admin` too, for every worker | [`slots`](../schema/protocol/slots.schema.json) | [`slots-response`](../schema/protocol/slots-response.schema.json) |
 | `POST /v1/workers` | `partition-admin` | [`worker-change`](../schema/protocol/worker-change.schema.json) | [`worker-change-response`](../schema/protocol/worker-change-response.schema.json), [`worker-refused`](../schema/protocol/worker-refused.schema.json) with 409 for running sessions |
 | `/v1/` | every other path under it answers 404 | — | — |

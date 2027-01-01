@@ -203,3 +203,17 @@ Beside the three options above:
 - **The repository's release workflow deploys**: possible today and stays possible; partition then knows of no environment.
 - **Start on a release, approve on GitHub**: rejected for the reasons in [Who approves](#who-approves).
 - **A setting that deploys an environment without approval**, such as a staging: not now; it would be the first change that reaches a running system without a person.
+
+## Amendment of 2027-01-01: a worker deploys
+
+- Status: Accepted (decided by the owner on 2027-01-01, issue #1417)
+
+This changes the decision of 2026-12-28, not to build what this ADR describes, and this ADR for repositories that use this way: deployment is automatic, and a worker does it.
+
+- A worker names in its configuration, per repository, one command. After a release of such a repository ends as `released`, that worker runs it with the version ([releases.md](../releases.md#deployment)). No agent session runs and no model is called.
+- The approval of the release is the approval of the deployment. There is no approval per environment, and partition knows of no environment.
+- It starts no workflow. A repository that does not use this way is not changed by it.
+- Going back, approvals beyond the release and environments are not part of it.
+
+The command has the rights of the worker's account, where that account may use Docker in effect root. [#848](https://github.com/GravionLabs/partition/issues/848), which moves the worker to an account of its own, has to give that account what each deploy command needs and keep sessions out of those rights ([worker.md](../worker.md#deployment)).
+

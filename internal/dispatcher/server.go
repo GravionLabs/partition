@@ -287,7 +287,7 @@ func New(opts Options) (*Server, error) {
 	s.mux.HandleFunc("POST "+protocol.PathHeartbeat, s.authenticated(s.heartbeat))
 	s.mux.HandleFunc("POST "+protocol.PathEvents, s.authenticated(s.events))
 	s.mux.HandleFunc("POST "+protocol.PathResult, s.authenticated(s.result))
-	s.mux.HandleFunc("POST "+protocol.PathToken, s.authenticated(s.token))
+	s.mountTokenAndDeploy()
 	s.mountRead()
 	// The stream stays open, and http.TimeoutHandler cannot flush: it goes
 	// around it.
@@ -496,7 +496,7 @@ func (s *Server) RunExpiry(ctx context.Context) {
 	var waits sync.WaitGroup
 	waits.Go(func() { s.runWaits(ctx) })
 	waits.Go(func() { s.runReleases(ctx) })
-	waits.Go(func() { s.runSettle(ctx) })
+	waits.Go(func() { s.runPartitionUpdates(ctx) })
 	defer waits.Wait()
 	s.logCost(ctx)
 	for {
@@ -504,7 +504,7 @@ func (s *Server) RunExpiry(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
-			_ = s.ExpireOnce(ctx)
+			s.expireAll(ctx)
 			s.logCost(ctx)
 			if err := s.followIdle(ctx); err != nil && ctx.Err() == nil {
 				s.log.Error("looking for an idle instance failed", "error", err)
@@ -670,7 +670,7 @@ func (s *Server) register(w http.ResponseWriter, r *http.Request) {
 	err = s.store.RegisterWorker(r.Context(), id.WorkerID, store.Registration{
 		Tags: req.Tags, Harnesses: req.Harnesses, Slots: req.Slots, Version: req.Version,
 		Revision: req.Revision, Refused: req.Refused, FollowsVersion: req.FollowsVersion, RefusedVersion: req.RefusedVersion,
-		KeptWorktrees: req.KeptWorktrees, KeptBytes: req.KeptBytes, Kept: keptLeases(req.Kept), Preconditions: req.Preconditions,
+		Deploys: req.Deploys, KeptWorktrees: req.KeptWorktrees, KeptBytes: req.KeptBytes, Kept: keptLeases(req.Kept), Preconditions: req.Preconditions,
 	})
 	if errors.Is(err, store.ErrRevokedToken) {
 		refuse(protocol.ReasonRevokedToken)

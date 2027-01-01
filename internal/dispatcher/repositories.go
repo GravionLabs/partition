@@ -42,6 +42,8 @@ type ReactorRepositories interface {
 	BreakdownIssues(repo string) bool
 	// BreakdownLabel is that of *config.File.
 	BreakdownLabel(repo string) string
+	// AcceptedLabel is that of *config.File.
+	AcceptedLabel(repo string) string
 	// PatternRepositories is that of *config.File.
 	PatternRepositories() []string
 	// Labels are the accept and skip labels of a repository.
@@ -58,6 +60,8 @@ type ReactorRepositories interface {
 	RefineTrigger(repo string) (config.RefineTrigger, bool)
 	// RefineLabels are the labels a release of a refine run takes off.
 	RefineLabels(repo string) (string, []string)
+	// RefineWrites is that of *config.File.
+	RefineWrites(repo string) (write, split bool)
 	// Rhythms are those of a kind of task, of the repositories that start new
 	// tasks.
 	Rhythms(kind string) []config.RepoRhythm
@@ -135,6 +139,9 @@ func (f fixedReactor) Refinement(string) (config.Refinement, bool) {
 func (f fixedReactor) RefineLabels(string) (string, []string) {
 	return config.DefaultRefineLabel, nil
 }
+
+// RefineWrites are off: ReactorOptions set none.
+func (f fixedReactor) RefineWrites(string) (write, split bool) { return false, false }
 func (f fixedReactor) RefineTrigger(string) (config.RefineTrigger, bool) {
 	return config.RefineTrigger{}, false
 }
@@ -160,6 +167,7 @@ func (f fixedReactor) RedBaseRepairs(repo string) bool {
 }
 func (f fixedReactor) ProposalRepositories() []string { return f.r.proposalRepos }
 func (f fixedReactor) BreakdownLabel(string) string   { return "" }
+func (f fixedReactor) AcceptedLabel(string) string    { return "" }
 
 func (f fixedReactor) BreakdownIssues(repo string) bool {
 	return slices.ContainsFunc(f.r.breakdownRepos, func(on string) bool { return strings.EqualFold(on, repo) })

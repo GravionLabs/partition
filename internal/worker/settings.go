@@ -26,15 +26,18 @@ const (
 	keyTimeLimit = "time_limit"
 	keyGrace     = "grace"
 	keyTiers     = "tiers"
+	keyLean      = protocol.SettingLeanSessions
 )
 
 // inForce is what holds at one moment. It is never changed: a session keeps
 // the one it started with.
 type inForce struct {
-	revision         int64
-	slots            int
-	shares           []Share
-	lend             bool
+	revision int64
+	slots    int
+	shares   []Share
+	lend     bool
+	// lean starts sessions with a smaller start context.
+	lean             bool
 	timeLimit, grace time.Duration
 	// tiers are the values of the dispatcher it took, by harness and tier.
 	tiers map[string]map[string]protocol.TierValues
@@ -218,8 +221,28 @@ func (w *Worker) decide(sent protocol.SentSettings, before inForce) inForce {
 		}
 	}
 
+	if v := sent.LeanSessions; v != nil {
+		if reason := w.leanReason(); *v && reason != "" {
+			refuse(keyLean, reason)
+			next.lean = before.lean
+		} else {
+			next.lean, next.sent[keyLean] = *v, true
+		}
+	}
+
 	w.decideTiers(sent.Tiers, before, &next)
 	return next
+}
+
+// leanReason says why a harness of the worker cannot start lean sessions; empty
+// when every one can.
+func (w *Worker) leanReason() string {
+	for _, h := range w.config.Harnesses {
+		if reason := w.agents[h.Harness].leanRefusal(h); reason != "" {
+			return reason
+		}
+	}
+	return ""
 }
 
 // announce registers the worker again after each change of its settings or of

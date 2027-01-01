@@ -1,0 +1,14 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://gravionlabs.github.io/partition/schema/protocol/refine-answers-response.schema.json",
+  "title": "refine answers response",
+  "type": "object",
+  "required": ["version", "repo", "run", "questions"],
+  "properties": {
+    "version": { "type": "integer", "minimum": 1 },
+    "repo": { "$ref": "setting.schema.json#/$defs/repo" },
+    "run": { "type": "integer", "minimum": 1 },
+    "questions": { "type": "array", "minItems": 1, "items": { "type": "integer", "minimum": 1 } }
+  },
+  "additionalProperties": false
+}

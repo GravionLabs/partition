@@ -46,6 +46,9 @@ func readRelease(row store.ReleaseRow) protocol.ReadRelease {
 		release.EndedAt = &at
 	}
 	release.Commit = st.Commit
+	if d := row.Deployment; d != nil {
+		release.Deployment = &protocol.ReadDeployment{State: d.State, Version: d.Version, Worker: d.Worker, Reason: d.Reason}
+	}
 	if m := st.Milestone; m != nil {
 		release.Milestone = &protocol.ReadMilestone{Number: m.Number, Title: m.Title}
 		release.Left = st.Left

@@ -13,6 +13,7 @@ partition release start acme/website
 partition release status acme/website
 partition release approve <user> acme/website 1.4.0
 partition release continue acme/website
+partition release redeploy acme/website
 partition release stop acme/website
 ```
 
@@ -24,6 +25,18 @@ partition release stop acme/website
 - **`approve <user> <owner/repo> <candidate>`** is the one step that lets a release reach the default branch. `<user>` is the user of the repository, `<candidate>` the version `status` shows, or the commit without `--candidate-workflow`. It is refused for any other user or candidate and while no candidate waits. partition then merges with a merge commit, only when the pull request still has the commit of the candidate and the default branch holds nothing the candidate has not; else the approval lapses and the release asks you. Merging the pull request on GitHub approves too; closing it stops the release. No setting of a release lets it reach the default branch without one of the two. A repository whose base is its default branch has no such step: the merges of its items go there directly.
 - **`continue`** lets a release in `asking` go on: after a failed test it tests the candidate again; after the 3rd candidate with faults it allows 3 more and waits for their issues (or `approve` it with its faults); after changes of the default branch, once you brought them into the base, it closes the old pull request and takes a newer commit; after a refused merge it checks again and merges with the approval you gave; after red checks or a refused branch it reads again. It is refused in every other step.
 - **`stop`** ends the running release as `stopped`, closes its pull request and deletes its branch. It is refused while partition merges; one that was accepted just before wins over the approval, and nothing is merged. After the merge it works only while a failed release run waits for you, and ends the release as `failed`, for good. Until then no other release of the repository starts. The commit of a stopped release can be taken again by the next one. A run that was started goes on; cancel it on GitHub if it should not.
+
+### Deployment
+
+A worker with a [`deploy` entry](worker.md#deployment) for a repository runs its command after a release of it ended as `released`. Nothing else is set, and without such an entry nothing changes. The approval of the release is the approval of the deployment ([ADR 0022](adr/0022-a-release-is-brought-to-an-environment-by-a-workflow.md#amendment-of-2027-01-01-a-worker-deploys)).
+
+- A deployment is recorded when the release ends, if a worker of a user with a right to the repository announces it then; that worker may be offline. One that is configured later deploys from the next release on.
+- The version is the one the release run published, else that of the candidate. A release that names no usable version, as one without a release workflow or candidate version, gets a failed deployment and nothing runs.
+- One deployment of a repository runs at a time. Of several that wait, only the newest runs; the others are `superseded`.
+- A pause of the instance or of the repository holds a waiting one back.
+- A deployment succeeds, fails (with the end of the output) or runs into its time limit. A worker that does not report within the limit and 5 minutes makes it failed; its late answer still counts.
+- A failed one asks a person: `partition release status`, the web app and a [notification](watching.md#notifications) say so. It is not run again by itself; `partition release redeploy <owner/repo>` runs the newest one again. A restart of the dispatcher or a worker starts none that ended.
+- The [events](events.md#deployments) are on the release.
 
 ### Withdraw a release
 

@@ -24,6 +24,14 @@ Names: command line `--accept-label` and `settings labels`; protocol `accept_lab
 
 _Avoid_: ready label, approval label
 
+### Accepted label
+
+The accepted label is the label a person with write access sets on an issue to accept its title and text as they are then, or on a collecting issue to release all versions shown there, and which partition takes off again; it is not the accept label, which an accepted issue keeps.
+
+Names: command line `settings repo set --accept-by-label` and `--accepted-label`; protocol `accept_by_label`, `accepted_label` and the events `accepted.labeled`, `accepted.judged` and `accepted.closed`; labels `partition:accepted` unless another one is set; web app "Accepted label".
+
+_Avoid_: approval label, go label
+
 ### Changeover
 
 The changeover is the time in which the old names `agent:<action>` of the labels of a repository count as the new names `partition:<action>`, until a person ends it.
@@ -272,6 +280,22 @@ Names: command line "waiting" and "running" in `partition status`; protocol `job
 
 _Avoid_: task, run, work item
 
+### Lean session
+
+A lean session is a session that a worker with the setting `lean_sessions` starts with a smaller start context: without some tools, the skills and connectors of claude.ai and the bundled skills ([docs/worker.md](docs/worker.md#lean-sessions)).
+
+Names: command line `lean_sessions` in `partition settings`; protocol `lean_sessions` in `settings` and in `usage`; labels none; web app "Lean sessions".
+
+_Avoid_: light session, minimal session
+
+### Start tokens
+
+The start tokens are the input, cache read and cache write tokens of the first answer of a session, added up: how large its start context is ([docs/protocol.md](docs/protocol.md#result)).
+
+Names: command line the column "Start tokens" of `partition report --by`; protocol `usage.start_tokens`; labels none; web app none.
+
+_Avoid_: start context size, initial tokens
+
 ### Kept worktree
 
 A kept worktree is the worktree of a stopped session that stays on the machine of its worker because the session left commits no remote has.
@@ -498,9 +522,9 @@ _Avoid_: release for the ready mark or for a version of partition, deployment (w
 
 ### Deployment
 
-A deployment is the bringing of a published [release](#release) into an [environment](#environment).
+A deployment is the bringing of a published [release](#release) to where it runs: a worker runs the deploy command configured on it; partition starts no workflow into an [environment](#environment) for it.
 
-Names: command line none; protocol none; labels none; web app none; partition does not deploy, and the folder `deploy/` of partition and the flow timer `deploy` are other things.
+Names: command line `release redeploy`; protocol `/v1/deploy`, `deploys` and the events `deployment.*`; labels none; web app "Deployment"; the folder `deploy/` of partition and the flow timer `deploy` are other things.
 
 _Avoid_: release, installation, rollout
 
@@ -668,13 +692,13 @@ _Avoid_: schedule (which is that of the slots of a worker), timer, cron
 
 A refinement is what a `refine` task returns for one issue: a verdict, the title, body and blockers it should have, and the questions a person has to decide.
 
-Names: command line `task start refine`; protocol `refinement`; labels none; web app none.
+Names: command line `task start refine`; protocol `refinement`; labels none; web app Refined.
 
 _Avoid_: plan (which is the comment of a planning task), review
 
 ### Collecting issue
 
-A collecting issue is the one issue of a repository in which the dispatcher shows the results and questions of a refine run, and in whose comments a person answers and releases.
+A collecting issue is the one issue of a repository in which the dispatcher lists the issues of a refine run that wait for a person, with their results and questions, and in whose comments that person answers and releases until none of them waits.
 
 Names: command line none; protocol `refine.listed`, `refine.shown`, `refine.commented`, `refine.answered`, `refine.release_asked`, `refine.released`, `refine.release_answered` and the reason `refinement`; labels `partition:refinement`; web app none.
 
@@ -690,11 +714,19 @@ _Avoid_: reply, feedback
 
 ### Split
 
-A split is the parts, 2 to 6, that a [refinement](#refinement) proposes in place of one issue; a release writes the first into the issue and creates the others beside it.
+A split is the parts, 2 to 6, that a [refinement](#refinement) proposes in place of one issue; a [direct write](#direct-write) or a release writes the first into the issue and creates the others beside it.
 
 Names: command line none; protocol `parts`, `refine.split_planned` and `refine.part_created`; labels none; web app none.
 
 _Avoid_: breakdown (which is that of a Feature)
+
+### Direct write
+
+A direct write puts a [refinement](#refinement) of a [refine run](#refine-run) without an open question into its issue, with a split also into new issues, without a person and without accepting any of them.
+
+Names: command line `settings repo set --refine-write` and `--refine-split`; protocol `refine.write_planned`, `refine.written` and the settings `refine_write` and `refine_split`; labels none; web app the switches "Write clear refinements without a person" and "Split issues without a person", and `written` in the collecting issue.
+
+_Avoid_: release (which accepts the issue), automatic release
 
 ### Refine run
 

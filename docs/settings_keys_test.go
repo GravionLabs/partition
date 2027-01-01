@@ -18,14 +18,16 @@ var fields = map[string][]string{
 	// The JSON of the read side.
 	"read.md": {"repos", "workers", "daily_cost_limit", "accept_label", "skip_labels", "dependency_issues", "old_labels_ended",
 		"refine_issues", "refine_label", "refine_limit",
-		"refine_at", "refine_on_label", "refine_clears", "rhythms",
-		"refine_proposals", "review_proposals_limit", "open_items_limit", "sandbox", "item_user"},
+		"refine_at", "refine_on_label", "refine_clears", "refine_write", "refine_split", "rhythms",
+		"refine_proposals", "review_proposals_limit", "open_items_limit", "sandbox", "item_user",
+		"accept_by_label", "accepted_label"},
 	// The pull of a worker, a result shape and the reason a job waits.
 	"protocol.md": {"repos", "proposals", "daily_cost_limit", "open_items_limit"},
 	// The pull of a worker.
 	"worker.md": {"repos"},
 	// The names of a term in the protocol.
-	"GLOSSARY.md": {"repos", "open_items_limit", "accept_label", "old_labels_ended", "rhythms", "observe_patterns", "sandbox", "item_user"},
+	"GLOSSARY.md": {"repos", "refine_write", "refine_split", "open_items_limit", "accept_label", "old_labels_ended", "rhythms", "observe_patterns", "sandbox", "item_user",
+		"accept_by_label", "accepted_label"},
 	// The reason a job waits and the tool of the MCP server.
 	// The name of a page of the pictures.
 	"running.md": {"workers"},
@@ -34,7 +36,7 @@ var fields = map[string][]string{
 	// The sections of status and the code of a message.
 	"watching.md": {"workers"},
 	// Keys in the store.
-	"configuration.md": {"observe_patterns", "sandbox"},
+	"configuration.md": {"observe_patterns", "sandbox", "accept_by_label"},
 	// A shape of a result.
 	"flow.md": {"proposals"},
 	// A table of the database.

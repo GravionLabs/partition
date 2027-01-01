@@ -80,6 +80,8 @@ It records the release with the SHA-256 of the text. The reader accepts a mark o
 
 **Note of 2026-12-25, proposed** (#576, [ADR 0014](0014-what-a-person-may-do-in-the-web-app.md#what-changes-in-other-adrs)): the same holds after a person handed an issue over in the web app.
 
+**Note of 2027-01-01, accepted** (#1387, [ADR 0025](0025-a-clear-refinement-is-written-without-a-person.md#what-changes-in-other-adrs)): a refined version without open questions is written without a release. It gets no mark by that, whatever `self_release` says, and like a released version it does not follow the template.
+
 **Note of 2026-12-27, proposed** (#941, [ADR 0017](0017-what-partition-starts-and-merges-without-a-person.md#what-changes-in-other-adrs)): for the repair of a red base the dispatcher sets the mark when the setting of the repository is on, whatever `self_release` says, with the record of the release as above.
 
 ### Protected paths
@@ -238,3 +240,10 @@ A change that brings a migration is never merged without a person, since the mig
 - #224 stands: an update is started by a person. Amended on 2026-12-26 (owner, #912): one command of a person may update every machine that allows it, no longer only its own; nothing installs itself still holds.
 
 **Note of 2026-12-28, proposed** (#1217): the person who starts the installation may do so in the web app too, as a signed-in admin, for the whole instance with the dispatcher. It is off until `partition.yaml` says `update.web: true`. The person starts it, and it goes only to the newest release, signed and not withdrawn; the checks, the backup and the way back stay those of the command. Nothing installs itself still holds: neither the dispatcher nor a session starts one. Until the owner accepts this note, the row "Installation" above holds as it is: one command per machine or for every machine, at a shell.
+
+**Amendment of 2027-01-01** (#1416), decided by the owner: partition and its workers are deployed automatically. This changes "nothing installs itself" (#224, and the note of 2026-12-28) for the update of partition alone.
+
+- With `update.auto: true` in `partition.yaml` the dispatcher starts the update of partition itself when there is a newer release: the dispatcher first, then the workers that follow it. It is off by default, and no one can set it in the web app.
+- It goes only to the newest release, signed and not withdrawn. The checks, the backup, the migration and the way back stay those of `partition update`. A version that was taken back, or whose update failed, is not started again by itself.
+- The row "Installation" above holds for every instance without the key, and everything else a person keeps stays as it is.
+- **The risk:** a release of `main` reaches every machine without a further step. The release to `main` stays with a person, and it is now the last step before the code runs.

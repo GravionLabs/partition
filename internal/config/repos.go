@@ -62,8 +62,14 @@ type Repo struct {
 	// It has no effect while RefineIssues is off.
 	RefineOnLabel bool `yaml:"refine_on_label" json:"refine_on_label,omitempty"`
 	// RefineClears are labels of others, such as needs-refinement, that are
-	// taken off an issue when a refine run releases it.
+	// taken off an issue when a refine run releases or writes it.
 	RefineClears []string `yaml:"refine_clears" json:"refine_clears,omitempty"`
+	// RefineWrite makes the dispatcher write a refinement without an open
+	// question into its issue, which accepts nothing (ADR 0025); nil is true.
+	// RefineSplit does so for one that splits the issue, and has no effect
+	// while RefineWrite is off; nil is true.
+	RefineWrite *bool `yaml:"refine_write" json:"refine_write,omitempty"`
+	RefineSplit *bool `yaml:"refine_split" json:"refine_split,omitempty"`
 	// OldLabelsEnded makes the old names agent:<action> of the labels of
 	// partition no longer count in the repository (LabelNames).
 	OldLabelsEnded bool `yaml:"old_labels_ended" json:"old_labels_ended,omitempty"`
@@ -77,6 +83,11 @@ type Repo struct {
 	// BreakdownLabel is the label that starts the breakdown of a Feature where
 	// BreakdownIssues is on; nil is DefaultBreakdownLabel.
 	BreakdownLabel *string `yaml:"breakdown_label" json:"breakdown_label,omitempty"`
+	// AcceptByLabel lets a person accept an issue by setting AcceptedLabel; nil
+	// is true.
+	AcceptByLabel *bool `yaml:"accept_by_label" json:"accept_by_label,omitempty"`
+	// AcceptedLabel is that label; nil is DefaultAcceptedLabel.
+	AcceptedLabel *string `yaml:"accepted_label" json:"accepted_label,omitempty"`
 	// ObservePatterns makes the dispatcher notice a pattern of conflicts, red
 	// bases and idle times, start one observe task about it and write one
 	// proposal from its report.
@@ -183,7 +194,7 @@ func (f *File) checkRepos() (map[string]bool, error) {
 		if err := cmp.Or(r.checkRefine(key, labels), r.checkRefineClears(key, labels)); err != nil {
 			return nil, err
 		}
-		if err := r.checkBreakdownIssues(key, labels); err != nil {
+		if err := cmp.Or(r.checkBreakdownIssues(key, labels), r.checkAcceptedLabel(key, labels)); err != nil {
 			return nil, err
 		}
 		if err := r.checkReviewProposals(key, labels); err != nil {

@@ -36,6 +36,7 @@ A time is a day or a minute in UTC, or RFC 3339 with an offset. Without `--until
 
   The totals have `items_with_parts`, the number of these items, and in `parts` for each part `mean_seconds` and `median_seconds` over them and `share`, between 0 and 1, of the part in the sum of all parts. An item without a part counts with 0 in it. The roles listed are implement, review and fix, and every other role with time in a part. `session_minutes_per_merged_item` is the minutes of these sessions divided by `items_with_parts`, and `session_minutes_per_merged_item_by_role` the same by role. Without such an item the three are `null`. In Markdown one table lists the parts, and the figures have the session minutes.
 - **Command time.** Per role, how long the shell commands of the sessions ran ([protocol.md](protocol.md#result)): the mean command time per session, the mean duration of the same sessions and the share of the command time in it. It is of the ended sessions of issues that started in the period, and of those only of the ones that reported the figure; the number of the others, such as sessions that were lost or ran on a worker of an older version, is named and they are never counted as 0. Without one that reported it, the means and the share are unknown. In JSON it is `command_time`, one entry per role with `role`, `sessions` (that reported it), `sessions_without_command_time`, `mean_duration_seconds`, `mean_command_seconds` and `command_share`, between 0 and 1. In Markdown a table lists the roles; no table means no such session ended.
+- **Lean sessions.** Only when a session of the period was started with the setting [`lean_sessions`](worker.md#lean-sessions): per role, the sessions with and without it and the mean cost per session of those whose cost is known, and the number of the others; per item, the handover rate of the items whose sessions were all with it and of those whose sessions were all without it. Items with sessions of both are counted apart, as are sessions that reported no usage, of which it is not known. It is of the ended sessions of issues that started in the period. In JSON it is `lean_sessions` with `roles` (each `role`, `with` and `without` with `sessions`, `sessions_without_cost` and `mean_cost_usd`), `items_with` and `items_without` (`items`, `handed_over`, `handover_rate`), `mixed_items` and `unknown_sessions`. A comparison of two periods does not have it.
 - **Sessions** count in the period they started in. A review round is a review that ended with a verdict. A conflict is one the dispatcher found before a review or at a merge. Conflicts per merged item are those in the period of the items merged in it, divided by their number (`conflicts_per_merged_item`).
 - **Conflicting files.** A table names the at most 20 files with the most conflicts: the file, its repository, the number of sessions whose [result names it](protocol.md#files-that-conflicted) and the number of items these belong to, the most sessions first, then the most items. It counts the results of the period that succeeded, of sessions of items and also of tasks, such as those that resolve a [conflicting release pull request](flow.md#a-conflicting-release-pull-request); a task counts as an item here. A session of a worker of an older version names no file, so the table can miss conflicts the column Conflicts counts, and no table means none was named. In JSON it is `conflict_files`, one entry per file with `repo`, `path`, `sessions` and `items`.
 - **Repair sessions** are part of the sessions, and their cost is part of the cost. One gave the item back when the item went on after it instead of going to a person.
@@ -146,6 +147,32 @@ In JSON the report has `groups`, with `by` (`flow` or `model`) and the list `flo
 Shares are between 0 and 1. A figure that is not known is `null`.
 
 With `--compare`, each period has its own `groups` (absent for a period without data), and `group_differences` has `by` and `flows` or `models`: one entry per group of either period, with `flow` and `version` or `role` and `model`, and after less before of `items`, `merged_items`, `review_rounds_per_item`, `handover_rate`, `faults_after_merge`, `faults_per_merged_item` and `cost_usd_per_merged_item`, or of `sessions`, `cost_usd`, the four token counts, `duration_seconds` and `first_round_approval_share`. A group that a known period lacks has 0 items or sessions there, and its other figures are unknown. In Markdown a table lists each group with its figures before, after and the difference.
+
+### By the value of a setting
+
+`--by <setting>` puts the items and sessions of one period beside each other by the value that held for them, whenever the setting was changed. The history of the setting is not read: the value comes from the item or from the session.
+
+```sh
+partition report --since 2026-12-15 --by repeat_review
+```
+
+The settings are those an item or a session records, named as [`partition settings`](commands.md) names them: the keys of a flow `budget`, `conflict_budget`, `checks_timeout_minutes`, `base_timeout_minutes`, `repeat_review` and `roles.<role>.tier`, and the worker setting [`lean_sessions`](worker.md#lean-sessions). Any other name is refused, and so is a setting with `--compare` or `--compare-replay`: one period already has the values beside each other.
+
+- **Items.** One row per value, over the items in work in the period, without the ones merged before it. For a key of a flow it is the value in the policy the item was accepted with, so an item accepted before a change stays in the group of the old value. A key the policy does not set has the value `default`, an item without a stored policy `unknown`. For `lean_sessions` it is `on` or `off` when all sessions of the item in the period that reported usage had it, `mixed` with both, and `unknown` without one that reported usage. Review rounds per item, handover rate and cost per merged item are worked out as in `--by flow`.
+- **Sessions by role.** One row per value and role, over the ended sessions of issues that started in the period. For a key of a flow a session has the value of its item, for `lean_sessions` its own. Cost, the four token counts and the start tokens are means per session, each over the sessions it is known for, with the number of the others; a mean without data is `unknown`, never 0.
+- **Few items.** A group with fewer than 10 merged items is marked: its figures say little.
+- **Other work.** The groups of a period can differ in their work and not only in the setting, so a difference can be chance. The report does not judge it; a [replay](#compare-two-replays) is the way to a decision.
+
+In JSON `groups` has `by`, the name of the setting, and two lists:
+
+| List | Fields of an entry |
+| :-- | :-- |
+| `items` | `value`, `items`, `merged_items`, `review_rounds_per_item`, `handover_rate`, `cost_usd_per_merged_item`, `cost_per_merged_item_coverage` (`known_sessions`, `sessions`), `says_little` |
+| `sessions` | `value`, `role`, `sessions`, `mean_cost_usd`, `mean_input_tokens`, `mean_output_tokens`, `mean_cache_read_tokens`, `mean_cache_write_tokens`, `sessions_without_cost`, `sessions_without_input_tokens`, `sessions_without_output_tokens`, `sessions_without_cache_read_tokens`, `sessions_without_cache_write_tokens`, `mean_start_tokens`, `sessions_without_start_tokens` |
+
+A figure that is not known is `null`.
+
+**Start tokens** say how large the start context of a session is: the input, cache read and cache write tokens of its [first answer](protocol.md#result). Their mean is of the sessions that reported them, and `sessions_without_start_tokens` counts the others, such as those of a worker of an older version. Nothing is estimated for those.
 
 ### Compare two periods
 

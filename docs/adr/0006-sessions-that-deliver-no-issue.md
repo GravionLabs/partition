@@ -126,6 +126,8 @@ A new kind adds its row in the pull request that adds it. No task ever sets `rea
 
 **Note of 2026-12-24, proposed** (#507, [ADR 0013](0013-issues-are-refined-together.md#what-changes-in-other-adrs)): this stays true of every task and session. The dispatcher, however, may write the version of an issue that a session made and a person released, with the ready mark and the accept label.
 
+**Note of 2027-01-01, accepted** (#1387, [ADR 0025](0025-a-clear-refinement-is-written-without-a-person.md#what-changes-in-other-adrs)): this stays true of every task and session. The dispatcher also writes a version without open questions that no person released, but then sets neither the ready mark nor the accept label.
+
 ### Order
 
 A task has the priority 4, the last one River has; fix and repair have 1, review 2, implement 3.

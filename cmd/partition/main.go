@@ -235,11 +235,13 @@ Commands:
                                  --breakdown-issues,
                                  --open-items-limit,
                                  --plan-issues, --plan-label,
+                                 --accept-by-label, --accepted-label,
                                  --breakdown-issues, --breakdown-label,
                                  --refine-issues, --refine-label,
                                  --refine-limit, --refine-at,
                                  --refine-on-label,
-                                 --refine-clears, --release,
+                                 --refine-clears, --refine-write,
+                                 --refine-split, --release,
                                  --candidate-workflow, --release-workflow,
                                  --release-check, --release-start, --test, --test-needs,
                                  --inherit,
@@ -270,6 +272,7 @@ Commands:
                                  or commit: partition merges it into the
                                  default branch
   release continue <owner/repo>  let a release that asks a person go on
+  release redeploy <owner/repo>  run a failed deployment again
   release stop <owner/repo>      end the running release as stopped
   release withdraw --reason <text> [--issue <n>] [--yes] <owner/repo> <version>
                                  mark a release as faulty, make the one before

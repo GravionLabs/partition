@@ -104,13 +104,13 @@ func loadExample(t *testing.T, dir, text string) (string, error) {
 	case has("harnesses", "dispatcher_fingerprint"):
 		_, err := worker.LoadConfig(write("worker.yaml", text))
 		return "worker.yaml", err
-	case only("inherit", "follow_version"):
+	case only("inherit", "follow_version", "deploy"):
 		_, err := worker.LoadConfig(write("worker.yaml", text+"slots: 1\nrepositories: /clones/{owner}/{repo}\n"+
 			"dispatcher_fingerprint: sha256:"+strings.Repeat("0", 64)+"\nharnesses: [{harness: claude, accounts: [personal]}]\n"))
 		return "worker.yaml", err
 	case has("schedule"):
 		return "schedule", loadSchedule(text)
-	case only("slots", "shares", "lend", "time_limit", "grace", "repositories", "worktree_dir", "tiers") && !isRepositoriesSection(document):
+	case only("slots", "shares", "lend", "lean_sessions", "time_limit", "grace", "repositories", "worktree_dir", "tiers") && !isRepositoriesSection(document):
 		return "worker settings", loadSettings(text)
 	}
 	flows, _ := document["flows"].(map[string]any)

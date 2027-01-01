@@ -78,6 +78,15 @@ afterEach(() => {
 });
 
 describe('Update partition', () => {
+  it('says why partition does not update itself, once', async () => {
+    const why = 'the dispatcher was started without --pid-file';
+    const { element, set } = await render({ offered: false, auto_refused: why, refused: why });
+    expect(clean(element.querySelector('.auto-refused')!)).toBe(`partition does not update itself: ${why}.`);
+    expect(element.querySelector('.refused')).toBeNull();
+    await set({ update: { offered: false, auto_refused: why, refused: 'it is off' } });
+    expect(element.querySelector('.refused')).not.toBeNull();
+  });
+
   it('is offered to an admin only, and only when the dispatcher offers it', async () => {
     const { fixture, element, set } = await render(offered, ['operator']);
     expect(start(element)).toBeNull();

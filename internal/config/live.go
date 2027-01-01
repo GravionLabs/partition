@@ -72,11 +72,13 @@ func (l *Live) Apply(stored Stored) error {
 func (r Repo) clone() Repo {
 	r.AcceptLabel, r.PlanLabel = clonePointer(r.AcceptLabel), clonePointer(r.PlanLabel)
 	r.BreakdownLabel = clonePointer(r.BreakdownLabel)
+	r.AcceptByLabel, r.AcceptedLabel = clonePointer(r.AcceptByLabel), clonePointer(r.AcceptedLabel)
 	r.RefineLabel, r.RefineLimit = clonePointer(r.RefineLabel), clonePointer(r.RefineLimit)
 	r.ReviewProposalsLimit = clonePointer(r.ReviewProposalsLimit)
 	r.OpenItemsLimit = clonePointer(r.OpenItemsLimit)
 	r.DeleteBranches = clonePointer(r.DeleteBranches)
 	r.RefineAt = clonePointer(r.RefineAt)
+	r.RefineWrite, r.RefineSplit = clonePointer(r.RefineWrite), clonePointer(r.RefineSplit)
 	r.SkipLabels = slices.Clone(r.SkipLabels)
 	r.RefineClears = slices.Clone(r.RefineClears)
 	r.Rhythms = maps.Clone(r.Rhythms)

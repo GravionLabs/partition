@@ -17,6 +17,10 @@ import {
   HxInputNumber,
   HxSelectButton,
 } from '@gravionlabs/helix-ui';
+import type { ReadListedSetting } from '../data/read-key-set';
+import { Ago } from '../room/ago';
+import { injectNow } from '../room/page';
+import { CompareLink } from './compare-link';
 import { alone, FieldError } from './field-error';
 import { columnStyles } from './form-columns';
 import type { ReadSetting, ReadWorker } from '../data/read';
@@ -44,6 +48,7 @@ import {
   workerKeys,
   workerNotes,
   type WorkerValues,
+  isSwitch,
 } from './worker-values';
 
 interface Row {
@@ -66,6 +71,8 @@ interface Row {
 @Component({
   selector: 'app-worker-settings',
   imports: [
+    Ago,
+    CompareLink,
     FormsModule,
     FieldError,
     HxButton,
@@ -132,20 +139,20 @@ interface Row {
             [inherited]="row.inherited"
             [inheritedMessage]="row.set ? 'Without a value of its own: {0} ({1})' : row.hint"
             [error]="errors()[row.key]"
-            [group]="!mayChange() || row.key === 'lend'"
+            [group]="!mayChange() || isSwitch(row.key)"
           >
             @if (!mayChange()) {
               <p class="value">{{ text(row.key) || 'Not set here' }}</p>
-            } @else if (row.key === 'lend') {
+            } @else if (isSwitch(row.key)) {
               <hx-select-button
                 [ariaLabel]="row.label"
-                [options]="lendOptions"
+                [options]="onOffOptions"
                 optionLabel="label"
                 optionValue="value"
-                [ngModel]="draft().lend"
+                [ngModel]="draft()[row.key]"
                 [ngModelOptions]="alone"
                 [appFieldError]="errors()[row.key]"
-                (ngModelChange)="edit('lend', $event ?? '')"
+                (ngModelChange)="edit(row.key, $event ?? '')"
               />
             } @else if (row.key === 'shares') {
               <textarea
@@ -184,6 +191,12 @@ interface Row {
             }
             @for (line of row.applied; track $index) {
               <p class="applied">{{ line }}</p>
+            }
+            @if (row.key === 'lean_sessions') {
+              @if (leanSet(); as set) {
+                <p class="source">Set by {{ set.by }}, <app-ago [at]="set.at" [now]="now()" /></p>
+              }
+              <app-compare-link setting="lean_sessions" [changedAt]="leanSet()?.at" />
             }
           </hx-field>
         }
@@ -241,8 +254,13 @@ export class WorkerSettings {
   private made = 0;
   protected readonly errors = signal<FieldErrors>({});
   protected readonly sending = computed(() => this.save().sending());
+  protected readonly now = injectNow();
+  protected readonly leanSet = computed(
+    () => (this.setting() as ReadListedSetting).lean_sessions_set,
+  );
   protected readonly alone = alone;
-  protected readonly lendOptions = [
+  protected readonly isSwitch = isSwitch;
+  protected readonly onOffOptions = [
     { label: 'On', value: 'true' },
     { label: 'Off', value: 'false' },
   ];

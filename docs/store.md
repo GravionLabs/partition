@@ -129,6 +129,7 @@ Two branches built side by side can take the same number, and git sees no confli
 | `instance_updates` | per [update of every machine](updating.md#update-every-machine-with-one-command) its version, who asked and when, the worker whose turn it is or at which it stopped, since when, and why it stopped; the newest row holds (migration `0028`, compatible from release 0.13.0: a version before does not read it) |
 | `replay_runs` | per [replay run](#replays) its name, set, repository, hash of the configuration, cost limit, who started it, state (`running`, `done`, `stopped`) and reason; only one can be `running` (migration `0026`, compatible from release 0.13.0: a version before reads neither table); when its [clean-up](replay.md#clean-up) was done and why the last try failed (migration `0027`, compatible from release 0.13.0: a version before reads neither) |
 | `replay_items` | per run and issue of its set the old issue, commit, title, text, flow, policy, whether the branch is written, the number of the new issue, the step its item was on when the run ended and whether it is cleaned up (migration `0027`) |
+| `deployments` | per [release that a worker deploys](releases.md#deployment): repository, release, version, state, the worker that has or had it, when it was requested, started and ended, its deadline and why it failed; one of a repository is `running` at a time (migration `0032`, compatible from release 0.20.0: a version before does not read it). The workers' column `deploys` holds the repositories each one announces |
 | `settings` | the current [settings](#settings): repository or user and worker (none for the instance), name, JSON value (migration `0014`) |
 
 How the tables relate. A solid line is a foreign key; a dashed line names a row by a repository and a number, which no constraint holds. `partition_migrations`, `settings`, `viewer_position`, `notify_position`, `expiry_runs`, `wait_judged`, `wait_gaps` and `trains` stand alone: a setting names its user and worker by name.
@@ -159,6 +160,7 @@ erDiagram
     wait_judged
     wait_gaps
     expiry_runs
+    deployments
 ```
 
 ## Replays

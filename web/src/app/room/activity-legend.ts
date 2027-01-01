@@ -1,7 +1,7 @@
 import { booleanAttribute, ChangeDetectionStrategy, Component, input } from '@angular/core';
 import { marks } from './marks';
 
-/** Names the colors and the hatching of the lines of the time grid. */
+/** Names the colors of the lines of the time grid. */
 @Component({
   selector: 'app-activity-legend',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -36,7 +36,7 @@ import { marks } from './marks';
     <ul class="legend" aria-label="Legend">
       <li><span class="swatch" aria-hidden="true"><span class="bar"></span></span>Merged</li>
       @if (idle()) {
-        <li><span class="swatch idle" aria-hidden="true"></span>Idle (hatched)</li>
+        <li><span class="swatch idle" aria-hidden="true"></span>Idle</li>
       }
       <li><span class="swatch" aria-hidden="true"><span class="strip red"></span></span>Red base</li>
       <li>
@@ -46,6 +46,6 @@ import { marks } from './marks';
   `,
 })
 export class ActivityLegend {
-  /** Whether the lines hatch an idle time: those of a repository do not. */
+  /** Whether the lines mark an idle time: those of a repository do not. */
   readonly idle = input(false, { transform: booleanAttribute });
 }

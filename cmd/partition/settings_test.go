@@ -505,3 +505,32 @@ func TestTheBreakdownLabelOfARepository(t *testing.T) {
 	ran(t, 0, []string{"settings", "repo", "set", "o/r", "--inherit", "breakdown-label", "--by", "alice"}, "Changed")
 	shown(false)
 }
+
+// Not parallel: it sets environment variables.
+func TestTheAcceptedLabelOfARepository(t *testing.T) {
+	database(t)
+	set := func(code int, want string, keys ...string) {
+		t.Helper()
+		ran(t, code, append([]string{"settings", "repo", "set", "o/r", "--by", "alice"}, keys...), want)
+	}
+	shown := func(key string, want bool) {
+		t.Helper()
+		var out bytes.Buffer
+		if code := run([]string{"settings", "repo", "show"}, &out, &out); code != 0 || strings.Contains(out.String(), key) != want {
+			t.Errorf("%s shown %t: %q", key, want, out.String())
+		}
+	}
+	ran(t, 0, []string{"settings", "repo", "add", "o/r", "--base", "main", "--user", "alice", "--by", "alice"})
+	shown("accept_by_label", false)
+	shown("accepted_label", false)
+	set(1, "is the accept label", "--accepted-label", "ready")
+	set(1, "is empty", "--accepted-label", "")
+	set(0, "Changed", "--accepted-label", "team:go", "--accept-by-label=false")
+	// Another setting keeps both.
+	set(0, "Changed", "--close-issues")
+	shown(`"accept_by_label":false`, true)
+	shown(`"accepted_label":"team:go"`, true)
+	set(0, "Changed", "--inherit", "accepted-label", "--accept-by-label")
+	shown("accepted_label", false)
+	shown(`"accept_by_label":true`, true)
+}

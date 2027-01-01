@@ -157,6 +157,7 @@ func (i Intake) OpenIssues(_ context.Context, repo string) ([]protocol.ReadListe
 		if o.Repo == repo {
 			out = append(out, protocol.ReadListedIssue{
 				Number: o.Number, Title: o.Title, Labels: append([]string{}, o.Labels...), CreatedAt: o.Created,
+				TextSHA256: protocol.TextSHA256(o.Title, o.Body),
 			})
 		}
 	}

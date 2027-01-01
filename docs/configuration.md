@@ -135,6 +135,8 @@ A repository that is switched off accepts no new item and starts no new task, bu
 | `--proposals` | the dispatcher writes an issue with the label `partition:proposal` for each entry of the report of an observation and each confirmed finding of a [published report](flow.md#the-report-flow) or of a [project review](flow.md#reviewing-a-project), without marking it as ready ([proposals](flow.md#proposals-from-a-report)); default `false`. It needs the `github` section. The accept label may not be `partition:proposal`, nor may the plan label, whether proposals are on or not, since a [`learn`](flow.md#learning-from-findings) task writes proposals without it |
 | `--breakdown-issues` | the dispatcher writes the issues of a done [breakdown](flow.md#the-sub-issues-of-a-breakdown) as sub-issues of its Feature, with the labels `partition:proposal` and `pbi`, and releases none; it also lets the [breakdown label](github-app.md#the-breakdown-label) start a breakdown; default `false`. It needs the `github` section. Refused when `pbi` is the accept label, the plan label with `--plan-issues`, or the refine label with `--refine-issues` |
 | `--breakdown-label` | that label, default `partition:breakdown`, compared without case; an empty one, the accept label, a skip label, the plan label with `--plan-issues`, the label of a proposal, `partition:refinement`, `pbi`, and one without `--breakdown-issues` are refused. A person creates the label on GitHub, and only a person with triage rights there can set it |
+| `--accept-by-label` | a person accepts an issue by setting [the accepted label](github-app.md#the-accepted-label); default `true`, and `--accept-by-label=false` switches it off. It needs the `github` section. In the store it is the key `accept_by_label` |
+| `--accepted-label` | that label, default `partition:accepted`, compared without case, kept while the switch is off; an empty one, the accept label, a skip label, the plan, breakdown or refine label, the label of a proposal, `partition:refinement`, `pbi`, `bug` and `feature` are refused. Where `partition:accepted` is one of these already and no other name is set, the accepted label is off. A person creates the label on GitHub |
 | `--observe-patterns` | a [pattern of disturbances](#patterns-that-start-an-observation) starts one observation and leads to one proposal; default `false`. It needs the `github` section and a repository of the store, but not `--proposals`. In the store it is the key `observe_patterns` |
 | `--review-proposals-limit` | the most open proposals of [project reviews](flow.md#findings-of-a-project-review), 1 to 50, default 10. They count neither for the 10 open proposals of the other sources nor against the start of an observation |
 | `--open-items-limit` | how many items may be in work before [no new one is started](queue.md#limit-the-items-in-work), 0 to 100; an item that only waits for its merge does not count unless the base is red, and all together are at most twice the limit; `0` starts none; default no limit |
@@ -147,7 +149,9 @@ A repository that is switched off accepts no new item and starts no new task, bu
 | `--refine-limit` | the most issues of one run, 1 to 50, default 10; refused without `--refine-issues` |
 | `--refine-at` | a time `HH:MM` and an IANA time zone, such as `"07:00 Europe/Berlin"`: a refine run [starts by itself](flow.md#runs-that-start-by-themselves) once a day at it; default none. Kept without effect while `--refine-issues` is off; `--inherit refine-at` takes it away. `Local` as the zone is refused |
 | `--refine-on-label` | a refine run [starts by itself](flow.md#runs-that-start-by-themselves) 10 minutes after the last refine label was set in the repository; default `false`. Kept without effect while `--refine-issues` is off |
-| `--refine-clears` | labels of others, separated by commas, that are taken off an issue when a [refine run releases it](flow.md#releasing-the-issues-of-a-run), such as `needs-refinement,needs-decision`; default none, and `--refine-clears ""` takes them away. An empty name, the accept label, `partition:refinement`, and labels without `--refine-issues` are refused |
+| `--refine-clears` | labels of others, separated by commas, that are taken off an issue when a [refine run releases it](flow.md#releasing-the-issues-of-a-run) or [writes it](flow.md#writing-clear-versions), such as `needs-refinement,needs-decision`; a direct write takes `needs-refinement` off in any case; default none, and `--refine-clears ""` takes them away. An empty name, the accept label, `partition:refinement`, and labels without `--refine-issues` are refused |
+| `--refine-write` | a version of a refine run without an open question is [written into its issue](flow.md#writing-clear-versions) without a person, which accepts nothing; default `true`. With `--refine-write=false` every version waits for its release. Kept without effect while `--refine-issues` is off |
+| `--refine-split` | a version that splits the issue is carried out so too, and its parts are created; default `true`. With `--refine-split=false` only splits wait for their release. No effect with `--refine-write=false`, and kept while `--refine-issues` is off |
 | `--old-labels-ended` | ends the changeover of the repository: the [old names of the labels](#the-old-names-of-the-labels) count no more; default `false`, and `--old-labels-ended=false` lets them count again |
 | `--review-every` | the [rhythm of project reviews](#rhythm-of-project-reviews): every 1 to 26 weeks; `0` ends it; default none |
 | `--review-at` | the time of day of that rhythm, `HH:MM` |
@@ -160,7 +164,7 @@ A repository that is switched off accepts no new item and starts no new task, bu
 | `--learn-time-zone` | the time zone of `--learn-at`, an IANA name |
 | `--release` | gives the repository the section of [releases](#releases); `--release=false` removes it. Without it `partition release start` is refused |
 | `--candidate-workflow`, `--release-workflow`, `--release-check`, `--release-start`, `--test`, `--test-needs` | the keys of that section |
-| `--inherit` | takes `accept-label`, `skip-labels`, `plan-label`, `breakdown-label`, `refine-label`, `refine-limit`, `refine-at`, `review-proposals-limit` or `open-items-limit` from the instance or the default again |
+| `--inherit` | takes `accept-label`, `skip-labels`, `accepted-label`, `plan-label`, `breakdown-label`, `refine-label`, `refine-limit`, `refine-at`, `review-proposals-limit` or `open-items-limit` from the instance or the default again |
 | `--by` | the user who makes the change, for the event; required |
 
 An issue is accepted only with the accept label of its repository and none of the skip labels ([github-app.md](github-app.md)). With `partition:auto` as the accept label, the label `ready` stays free for your own use:
@@ -267,6 +271,7 @@ Every key of `partition.yaml`. A section, map or list has a row of its own. "req
 | `notify.url_file` | string | required | a file, mode 0600, with the https address that gets the [messages](#notifications); without it nothing is sent |
 | `update` | section | none | the update of partition itself |
 | `update.web` | boolean | none | off without it; whether an admin may [update partition in the web app](updating.md#update-partition-in-the-web-app); without it the web app shows the command |
+| `update.auto` | boolean | none | off without it; whether the dispatcher [updates partition by itself](updating.md#update-partition-by-itself) when there is a newer release: **a release of `main` then reaches every machine without a further step** ([risk](security.md#releases-and-updates)) |
 | `web` | section | none | who signs in to the [web app](#web-app); `partition dispatch --web-listen` is refused without it |
 | `web.issuer` | string | required | the `iss` of the access tokens, an `https` address; the app signs in there, and its content security policy lets it connect to that origin |
 | `web.audience` | string | required | the `aud` an access token must contain |
@@ -485,6 +490,7 @@ slots: 4
 shares:
   - {repo: acme/shop, slots: 2}
 lend: false
+lean_sessions: true    # a smaller start context, default false
 time_limit: 2h
 grace: 5m
 tiers:                 # by harness and tier
@@ -493,7 +499,7 @@ tiers:                 # by harness and tier
     strong: {effort: max}
 ```
 
-A key that is left out is not set. For each key the value of the worker counts before the default; of `tiers`, for each harness, tier, `model` and `effort` on its own. Refused are, with the reason: `slots` below 1; `shares` that are not of `owner/repo`, each once, at least 1 each, or whose sum is above the `slots` of the same file when it has them; a `time_limit` or `grace` that is no positive duration; a harness partition does not know; a `model` that is not [one plain name](worker.md#model-and-effort); and an `effort` the harness does not know. Empty `shares` of a worker divide nothing, also when the defaults have some. A tier of `tiers` names a `model`, an `effort` or both and nothing else. A path, a command or an argument cannot be set: like every unknown key it is refused, as is a worker no token was made for. A refused change writes nothing.
+A key that is left out is not set. For each key the value of the worker counts before the default; of `tiers`, for each harness, tier, `model` and `effort` on its own. Refused are, with the reason: `slots` below 1; `shares` that are not of `owner/repo`, each once, at least 1 each, or whose sum is above the `slots` of the same file when it has them; a `time_limit` or `grace` that is no positive duration; a harness partition does not know; a `model` that is not [one plain name](worker.md#model-and-effort); and an `effort` the harness does not know. [`lean_sessions`](worker.md#lean-sessions) is `true` or `false`. Empty `shares` of a worker divide nothing, also when the defaults have some. A tier of `tiers` names a `model`, an `effort` or both and nothing else. A path, a command or an argument cannot be set: like every unknown key it is refused, as is a worker no token was made for. A refused change writes nothing.
 
 ## Tasks
 
@@ -691,6 +697,7 @@ No title, no finding, no text of a session and no name of a user or worker. The 
 | `idle` | the [instance is idle](watching.md#idle-instance): nothing runs although workers have free slots; `number` and `url` are those of the item that holds up the most, and there is no title |
 | `base_red` | a base has been red for 10 minutes; there is no `number`, and `url` is the branch |
 | `base_green` | a base told with `base_red` is green again; there is no `number`, and `url` is the branch |
+| `deploy_failed` | a [deployment after a release](releases.md#deployment) failed; there is no `number`, and `url` is the releases of the repository |
 | `many` | more than 10 messages in 10 minutes: one message with `count`, their number, and no repository |
 | `test` | `partition notify test` |
 

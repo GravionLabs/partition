@@ -185,6 +185,7 @@ describe('the panel of the timeline of an item', () => {
     expect(roomyFrom).toBe('(min-width: 64rem)');
     await render();
     expect(named()).toBe('Show timeline');
+    expect(button()!.querySelector('i')!.className).toBe('pi pi-angle-double-left');
     expect(button()!.getAttribute('aria-expanded')).toBe('false');
     expect(button()!.getAttribute('aria-controls')).not.toBeNull();
     expect(element.querySelector(`#${button()!.getAttribute('aria-controls')}`)).not.toBeNull();
@@ -193,6 +194,7 @@ describe('the panel of the timeline of an item', () => {
 
     await press();
     expect(named()).toBe('Hide timeline');
+    expect(button()!.querySelector('i')!.className).toBe('pi pi-angle-double-right');
     expect(button()!.getAttribute('aria-expanded')).toBe('true');
     expect(panel()!.contains(button()!)).toBe(false);
     expect(panel()!.hidden).toBe(false);

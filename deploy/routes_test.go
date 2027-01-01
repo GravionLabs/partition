@@ -39,6 +39,8 @@ func routesWithoutPicture(source string, paths []string) []string {
 		}
 		matched := false
 		for _, path := range paths {
+			// A route says nothing about the query of an address.
+			path, _, _ = strings.Cut(path, "?")
 			matched = matched || regexp.MustCompile(pattern+"$").MatchString(path)
 		}
 		if !matched {

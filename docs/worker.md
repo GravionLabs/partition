@@ -162,6 +162,10 @@ A YAML file; an unknown field is refused. Example: [`deploy/worker.example.yaml`
 | `worktree_dir` | string | `.worktrees` | worktree directory inside a clone |
 | `dispatcher_fingerprint` | string | required | `sha256:<64 hex>` of the dispatcher's certificate; no other certificate is trusted |
 | `follow_version` | boolean | none | `true` lets the worker [install the version the dispatcher asks for](#follow-the-version-of-the-dispatcher); needs `--pid-file` |
+| `deploy` | map | none | per repository (`owner/repo`) the command that [deploys a release](#deployment) of it |
+| `deploy.<repo>` | section | none | one repository |
+| `deploy.<repo>.command` | list of strings | none | the program and its arguments, run without a shell; an entry needs it |
+| `deploy.<repo>.time_limit` | duration | none | a command that runs longer is killed; without it `30m`, at most `24h` |
 | `harnesses` | list | required | the coding agents of the machine |
 | `harnesses[].harness` | string | required | a [registered kind](#what-a-harness-has-to-provide): `claude`; another is refused with the list of the known ones |
 | `harnesses[].accounts` | list of strings | required | exactly one: a job names none |
@@ -194,6 +198,27 @@ The file holds what belongs to the machine: who the worker is and which dispatch
 [`partition settings worker <user> <worker> --from <worker.yaml>`](updating.md#take-the-settings-of-a-worker-over) takes the values over. Then delete the keys: the next release no longer reads them.
 
 `max_slots`, `root` and `harnesses[].models` bounded what the store could set. They are gone: for one release a file with them still loads, they do nothing, and the log names them.
+
+## Deployment
+
+With `deploy`, the worker runs a command after a [release of the repository was published](releases.md#deployment). Only this file names commands: the dispatcher learns the names of the repositories, never a command.
+
+```yaml
+deploy:
+  acme/shop:
+    command: [/usr/local/bin/deploy-shop, production]
+    time_limit: 20m
+```
+
+- The command runs without a shell, as the account of the worker, in the worker's working directory, one at a time. No harness starts and no model is called.
+- It gets the environment of the worker without `PARTITION_DATABASE_URL` and the mark of the service, and the version of the release in `PARTITION_VERSION`. A version is letters, digits, `.`, `_`, `+` and `-`, at most 128 characters. Nothing from an issue, a pull request, release notes or the repository is part of the command line.
+- A worker that stops lets a running command finish within its grace time, then kills it and reports the failure. An [exchange of the binary](#exchange-for-the-installed-binary) waits for it.
+- The end of the output of a failed command, at most 4096 bytes, is stored in the event log and shown to whoever may read it. A command must print no secret.
+- No session gets the command, `PARTITION_VERSION` or any variable set for the deployment. partition does not keep a session from reading the configuration file, or from using the rights of the account, while both run under one account.
+
+**The risk.** A deploy command has every right of the worker's account. Where that account may use Docker, that is in effect root on the machine. Name only a command that you would run yourself after each release, and keep it and what it calls where a session cannot change it.
+
+**A worker under an account of its own** ([#848](https://github.com/GravionLabs/partition/issues/848)) loses the rights a person's account has today. Moving it has to give that account exactly what each deploy command needs, and keep sessions, which run under [another account](adr/0015-sessions-run-under-an-account-of-their-own.md), out of those rights, out of the configuration and out of the command's files.
 
 ## What a harness has to provide
 
@@ -256,7 +281,7 @@ At its start the worker logs the names it holds back (`variables held back from 
 
 ## Settings of the dispatcher
 
-Slots, shares and lending, the time limit, the grace and the model and effort of each tier are [settings in the store](configuration.md#settings-of-the-workers), for all workers and for one. You change them in the [web app](web-app-settings.md#all-workers-and-the-settings-of-a-worker) or with `partition settings`. The dispatcher sends them with its answers to `register`, `pull` and `heartbeat`, and the worker applies them while it runs, without a restart.
+Slots, shares and lending, lean sessions, the time limit, the grace and the model and effort of each tier are [settings in the store](configuration.md#settings-of-the-workers), for all workers and for one. You change them in the [web app](web-app-settings.md#all-workers-and-the-settings-of-a-worker) or with `partition settings`. The dispatcher sends them with its answers to `register`, `pull` and `heartbeat`, and the worker applies them while it runs, without a restart.
 
 Without a value in the store the worker has the built-in ones:
 
@@ -265,16 +290,32 @@ Without a value in the store the worker has the built-in ones:
 | slots | 1 |
 | shares | none |
 | lending | on |
+| lean sessions (`lean_sessions`) | off |
 | time limit of a session | 1 hour |
 | grace after SIGINT | 10 minutes |
 | tier `fast` of `claude` | `haiku` with the effort `low` |
 | tier `standard` of `claude` | `sonnet` |
 | tier `strong` of `claude` | `opus` |
 
-- **From the next session on.** A session keeps what was in force at its start: its time limit, its grace and its model and effort. New `shares` and `lend` hold for the next pull. With more `slots` the worker pulls more; with fewer the running sessions end and no new one starts until there is room. `grace` is that of each running session when the worker [stops](#stop).
+- **From the next session on.** A session keeps what was in force at its start: its time limit, its grace, its model and effort and whether it is [lean](#lean-sessions). New `shares` and `lend` hold for the next pull. With more `slots` the worker pulls more; with fewer the running sessions end and no new one starts until there is room. `grace` is that of each running session when the worker [stops](#stop).
 - **Without the dispatcher** the worker keeps the last values. So does one that gets an answer without settings.
 - **The worker checks each value.** A value it cannot use is refused, the one before stays and the other keys still apply, for example `shares` whose sum is above the slots. The log names it, and `refused_settings` of the [state](read.md#settings-of-the-workers) says why. A refused value is checked again with the next change or start. Shares that were in force stay as they are when `slots` get fewer than their sum: they never lead to more sessions than the slots.
 - **It registers again** after a change, with its slots, the applied revision, what it refused and its [kept worktrees](#kept-branches). Its leases stay. A registration that fails is tried again; sessions and pulls go on.
+
+### Lean sessions
+
+With `lean_sessions` on, a session starts with a smaller start context: the worker adds to its command, after the `args` of the harness and the tier,
+
+```
+--disallowedTools Workflow ListAgents ReportFindings
+--settings {"syncClaudeAiSkills":false,"disableClaudeAiConnectors":true,"disableBundledSkills":true}
+```
+
+So the session is without these three tools, without the skills and connectors of claude.ai and without the bundled skills. A session that needs one of them can give a worse result without an error; a worker without a skill `code-review` of its own reviews without one. The setting is off unless you switch it on.
+
+- A worker whose `args` of a harness or of a tier already hold `--settings` refuses the value, since one of the two would not hold.
+- A worker of the release before does not know the key: it ignores it, applies the other settings and starts its sessions as before. It names no refusal, so the [state](read.md#settings-of-the-workers) and the web app show the value as applied. Its sessions count as without the setting in the figures. Update the worker for the setting to hold.
+- The result of a session says in its usage whether it was lean. [`partition report`](report.md) then compares the sessions with and without it, once a session of the period was lean: the mean cost per session by role, and the handover rate of the items whose sessions were all lean or none.
 
 ### Model and effort
 

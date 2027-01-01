@@ -836,7 +836,7 @@ describe('the repositories on the page', () => {
       'main',
       'bob',
       'Accept goSkip none',
-      'Delete the branch of a merged item',
+      'Delete the branch of a merged itemAccept an issue by a label',
     ]);
     // The labels of the instance are not named.
     expect(cells('acme/shop')).toEqual([
@@ -845,7 +845,7 @@ describe('the repositories on the page', () => {
       'main',
       'alice',
       '',
-      'Close the issue of a merged itemDelete the branch of a merged item',
+      'Close the issue of a merged itemDelete the branch of a merged itemAccept an issue by a label',
     ]);
     expect(text()).toContain('docs/configuration.md');
     expect(page().querySelector('[name="faults"], [name="routes"]')).toBeNull();
@@ -1050,6 +1050,8 @@ describe('the repositories on the page', () => {
         'refine_limit',
         'refine_at',
         'refine_clears',
+        'refine_write',
+        'refine_split',
         'refine_on_label',
         'refine_proposals',
       ],
@@ -1254,6 +1256,32 @@ describe('the repositories on the page', () => {
     expect(box('delete_branches').checked).toBe(false);
   });
 
+  it('accepts by a label until a person switches it off, and keeps its name', async () => {
+    dispatcher.settings = [shop({ accepted_label: 'team:go' })];
+    await openShop('intake');
+
+    expect(box('accept_by_label').checked).toBe(true);
+    expect(box('accepted_label').value).toBe('team:go');
+    await type(box('accepted_label'), 'team:yes');
+    await change();
+    expect(posts()[0]).toMatchObject({ value: { accepted_label: 'team:yes' } });
+
+    box('accept_by_label').click();
+    await settle();
+    expect(box('accepted_label')).toBeNull();
+    await change();
+    expect(posts()[1]).toMatchObject({
+      value: { accept_by_label: false, accepted_label: 'team:yes' },
+    });
+
+    await go('After the merge');
+    box('close_issues').click();
+    await change();
+    expect(posts()[2]).toMatchObject({
+      value: { close_issues: true, accept_by_label: false, accepted_label: 'team:yes' },
+    });
+  });
+
   it('switches refine runs on and saves their label and limit', async () => {
     await openShop('planning');
 
@@ -1267,6 +1295,37 @@ describe('the repositories on the page', () => {
       value: { refine_issues: true, refine_label: 'refine-me', refine_limit: 25 },
     });
     expect(text(sheet())).toContain('Overridden, instead of partition:refine (default)');
+  });
+
+  it('has the direct writes of refine runs on until a person switches them off', async () => {
+    dispatcher.settings = [shop({ refine_issues: true })];
+    await openShop('planning');
+    expect([box('refine_write').checked, box('refine_split').checked]).toEqual([true, true]);
+
+    box('refine_split').click();
+    await change();
+    expect(posts()[0].value).toMatchObject({ refine_split: false });
+    expect(posts()[0].value).not.toHaveProperty('refine_write');
+
+    // Without direct writing there is no direct split.
+    box('refine_write').click();
+    await change();
+    expect(posts()[1].value).toMatchObject({ refine_write: false, refine_split: false });
+    expect(box('refine_split')).toBeNull();
+  });
+
+  it('keeps the direct writes as they are when another setting is saved', async () => {
+    dispatcher.settings = [shop({ refine_issues: true, refine_write: false, refine_split: true })];
+    await openShop('planning');
+
+    await type(box('refine_limit'), '5');
+    await change();
+
+    expect(posts()[0].value).toMatchObject({
+      refine_limit: 5,
+      refine_write: false,
+      refine_split: true,
+    });
   });
 
   it('saves the limit and the refinement of the proposals of project reviews', async () => {
@@ -2152,6 +2211,14 @@ describe('the repositories on the page', () => {
 });
 
 describe('the values of a repository', () => {
+  it('names the direct writes as switched on only with refine runs', () => {
+    const shown = (own: Partial<Repository>) =>
+      describeRepository({ ...newRepository('main', 'alice'), ...own }).join('\n');
+    expect(shown({})).toContain('Switched on for it: Delete the branch of a merged item');
+    expect(shown({ refine_issues: true })).toContain('Split issues without a person');
+    expect(shown({ refine_issues: true, refine_write: false })).not.toContain('without a person');
+  });
+
   it('has each key of the setting in exactly one group', () => {
     // Every key, so that a new one does not compile without a place here.
     const all: Required<Repository> = {
@@ -2162,6 +2229,8 @@ describe('the values of a repository', () => {
       dependency_issues: true,
       breakdown_issues: false,
       breakdown_label: null,
+      accept_by_label: true,
+      accepted_label: null,
       observe_patterns: false,
       review_proposals_limit: null,
       open_items_limit: null,
@@ -2172,6 +2241,8 @@ describe('the values of a repository', () => {
       refine_at: null,
       refine_on_label: false,
       refine_clears: null,
+      refine_write: true,
+      refine_split: true,
       old_labels_ended: false,
       sandbox: false,
       rhythms: null,
@@ -3359,6 +3430,18 @@ describe('the settings of the workers', () => {
     await press('Change', dialog()!);
 
     expect(posts()[0].value).toBeNull();
+  });
+
+  it('sets lean sessions for the worker as on or off', async () => {
+    await start();
+    button('On', row('Lean sessions')).click();
+    await settle();
+    await press('Change settings', settingsForm());
+    await press('Change', dialog()!);
+
+    expect(posts().map((p) => p.value)).toEqual([
+      expect.objectContaining({ lean_sessions: true }),
+    ]);
   });
 
   it('sends what was typed with their types, and nothing when nothing changed', async () => {

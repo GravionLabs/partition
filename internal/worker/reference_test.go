@@ -34,8 +34,12 @@ func keyTypes(t reflect.Type, prefix string, types map[string]string) {
 		case typ == reflect.TypeFor[Duration]():
 			types[key] = "duration"
 		case typ.Kind() == reflect.Map:
-			types[key], types[key+".<tier>"] = "map", "section"
-			keyTypes(typ.Elem(), key+".<tier>.", types)
+			entry := ".<tier>"
+			if typ.Elem() == reflect.TypeFor[Deploy]() {
+				entry = ".<repo>"
+			}
+			types[key], types[key+entry] = "map", "section"
+			keyTypes(typ.Elem(), key+entry+".", types)
 		case typ.Kind() == reflect.Slice && typ.Elem().Kind() == reflect.Struct:
 			types[key] = "list"
 			keyTypes(typ.Elem(), key+"[].", types)

@@ -44,6 +44,7 @@ import { type Group, type Place, repositoryPath, repositoryPlace, samePlace } fr
 import { RepositoryList } from './repository-list';
 import { RepositorySettings } from './repository-settings';
 import { LimitsPage } from './limits-page';
+import { NoDefaults } from './no-defaults';
 import { viewPage } from './limits-tabs';
 import { keyOf, newest, readAnew, repositoriesOf } from './setting-entries';
 import { type Card, limitWhy, page, spentToday, type WorkerCard } from './settings-view';
@@ -106,6 +107,7 @@ const tasksPage = 'tasks';
     HxSettingsView,
     LabelForm,
     LimitsPage,
+    NoDefaults,
     Prompts,
     RepositoryAddForm,
     RepositoryList,
@@ -268,10 +270,7 @@ const tasksPage = 'tasks';
                 (answered)="take($event)"
               />
             } @else {
-              <p>
-                Read-only: only an admin is shown the defaults for all workers, and only an admin
-                changes them.
-              </p>
+              <app-no-defaults />
             }
             <app-worker-file-keys />
           } @else if (item.id === 'add-worker') {

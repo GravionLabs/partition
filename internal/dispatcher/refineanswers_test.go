@@ -364,7 +364,7 @@ func TestDecisionsStandUnderTheirHeadingWithThoseBefore(t *testing.T) {
 	}
 }
 
-func TestAnIssueWithoutAVersionGetsOneFromAnAnswerThatNamesIt(t *testing.T) {
+func TestAnAnswerThatNamesAnIssueThatIsNotListedGivesItNoVersion(t *testing.T) {
 	t.Parallel()
 	e := newShownEnv(t, 1, 2)
 	e.finishNext(asking("Which port?"))
@@ -374,13 +374,11 @@ func TestAnIssueWithoutAVersionGetsOneFromAnAnswerThatNamesIt(t *testing.T) {
 	}
 	e.answer(1, "please write #2 too")
 	e.wait()
-	prompt := e.work(protocol.RefinementAnswers{
-		Questions: []protocol.AnsweredQuestion{said(1, "open", "Not said.")},
-		Issues:    []protocol.AnsweredIssue{text(2, refinedBody)},
-	})
-	contains(t, prompt, `"missing": true`)
-	contains(t, e.body(), "| #1 | questions | S | 1 | 1 |  |", "| #2 | changed | S | 1 | 0 |  |", "**Question 1**, about #1:")
-	contains(t, e.comments(), "Version 1 of #2")
+	prompt := e.work(protocol.RefinementAnswers{Questions: []protocol.AnsweredQuestion{said(1, "open", "Not said.")}})
+	contains(t, prompt, `"issue": 1`)
+	if strings.Contains(prompt, `"issue": 2,`) {
+		t.Errorf("the session was given #2:\n%s", prompt)
+	}
 }
 
 func TestQuestionsThatDoNotFitAreWrittenAnewAfterASessionThatGaveAResult(t *testing.T) {
@@ -397,7 +395,7 @@ func TestQuestionsThatDoNotFitAreWrittenAnewAfterASessionThatGaveAResult(t *test
 		{Round: 1, Questions: []answeredQuestion{{Number: 1, State: protocol.QuestionAnswered, Text: "a"}}},
 		{Round: 2, Failed: true},
 	}}
-	body, questions, more := refinementBody("<!-- m -->", run, entries, log)
+	body, questions, more := refinementBody("<!-- m -->", run, entries, log, "")
 	if questions != 99 || len(more) == 0 || !strings.Contains(more[0], "questions round=1 ") ||
 		!strings.Contains(body, "to 100 do not fit here") {
 		t.Errorf("%d questions, %d comments", questions, len(more))

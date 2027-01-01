@@ -57,34 +57,36 @@ const gridMarks = `(() => {
 		}
 	}
 	if (!(heights.red >= 1.5 * heights.person)) wrong.push('red base and needs a person: heights ' + heights.red + ' and ' + heights.person);
-	// The hatching: seen, and quieter than every other mark.
+	// The fill of idle time: seen, quieter than every other mark, and merges stand out of it.
 	const idle = legend.querySelector('.idle');
-	const hatched = lines.flatMap((l) => [...l.querySelectorAll('.area.idle')]);
-	if (!idle || !hatched.length) return [...wrong, 'idle: not drawn'].join('; ');
-	const image = getComputedStyle(idle).backgroundImage;
+	const marked = lines.flatMap((l) => [...l.querySelectorAll('.area.idle')]);
+	if (!idle || !marked.length) return [...wrong, 'idle: not drawn'].join('; ');
+	const fill = getComputedStyle(idle).backgroundColor;
 	const page = behind(idle.parentElement);
-	const line = image.match(/(?:rgba?|color|oklab|oklch)\([^()]*\)/g)?.find((c) => contrast(mix([...page, c]), mix(page)) > 1);
-	const got = line ? contrast(mix([...page, line]), mix(page)) : 1;
-	if (got < 1.3 || got > 2.5) wrong.push('idle: contrast ' + got.toFixed(2) + ' to the page');
-	if (hatched.some((n) => getComputedStyle(n).backgroundImage !== image)) wrong.push('idle: another hatching than in the legend');
-	// Merges in idle time leave the hatching to be seen beside them. The demo has
+	const got = contrast(mix([...page, fill]), mix(page));
+	if (got < 1.4 || got >= 3) wrong.push('idle: contrast ' + got.toFixed(2) + ' to the page');
+	const merged = getComputedStyle(legend.querySelector('.bar')).backgroundColor;
+	const over = contrast(mix([...page, merged]), mix([...page, fill]));
+	if (over < 3) wrong.push('merged: contrast ' + over.toFixed(2) + ' to idle time');
+	if (marked.some((n) => getComputedStyle(n).backgroundColor !== fill)) wrong.push('idle: another color than in the legend');
+	// Merges in idle time leave the fill to be seen beside them. The demo has
 	// no such column, so one gets the highest column of merges for the measure.
 	const bar = lines[0].querySelector('.cell .bar').cloneNode();
 	bar.style.height = '100%';
-	hatched[0].append(bar);
-	const left = bar.getBoundingClientRect().left - hatched[0].getBoundingClientRect().left;
-	const right = hatched[0].getBoundingClientRect().right - bar.getBoundingClientRect().right;
+	marked[0].append(bar);
+	const left = bar.getBoundingClientRect().left - marked[0].getBoundingClientRect().left;
+	const right = marked[0].getBoundingClientRect().right - bar.getBoundingClientRect().right;
 	const width = bar.getBoundingClientRect().width;
 	bar.remove();
 	if (!(left >= 1 && right >= 1 && width >= 3)) {
-		wrong.push('merges in idle time: ' + [left, width, right].map((n) => n.toFixed(1)).join(', ') + ' px of hatching, merges, hatching');
+		wrong.push('merges in idle time: ' + [left, width, right].map((n) => n.toFixed(1)).join(', ') + ' px of fill, merges, fill');
 	}
 	return [...new Set(wrong)].join('; ');
 })()`
 
 // What was merged and both kinds of trouble stand out of the page, light and
 // dark, red base and needs a person differ by more than their color, and the
-// hatching of idle time stays behind them.
+// fill of idle time stays behind them.
 func TestTheMarksOfTheTimeGridStandOut(t *testing.T) {
 	t.Parallel()
 	b := newDemoBrowser(t)

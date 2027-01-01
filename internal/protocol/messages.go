@@ -139,6 +139,8 @@ type RegisterRequest struct {
 	// Kept names the kept worktrees by the job and lease of their session, at
 	// most MaxKeptReported of them; KeptWorktrees counts all of them.
 	Kept []KeptLease `json:"kept,omitempty"`
+	// Deploys are the repositories the worker has a deploy command for.
+	Deploys []string `json:"deploys,omitempty"`
 	// Preconditions are the checks of the machine for fenced sessions; absent
 	// until the worker made them.
 	Preconditions []Precondition `json:"preconditions,omitempty"`
@@ -331,10 +333,16 @@ type Usage struct {
 	// Effort is the effort the worker passed to the harness; empty when the
 	// tier named none.
 	Effort string `json:"effort,omitempty"`
+	// LeanSessions says that the session was started with the setting
+	// lean_sessions.
+	LeanSessions bool `json:"lean_sessions,omitempty"`
 	// Commands are the calls of the shell tool the worker saw, CommandMS the
 	// time they ran, time shared by calls that overlap counted once.
 	Commands  *int64 `json:"commands,omitempty"`
 	CommandMS *int64 `json:"command_ms,omitempty"`
+	// StartTokens are the input, cache read and cache write tokens of the
+	// first answer of the session added up.
+	StartTokens *int64 `json:"start_tokens,omitempty"`
 }
 
 // ModelUsage is the part of one model in a session. A nil value is not known.

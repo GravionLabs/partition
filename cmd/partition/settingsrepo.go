@@ -73,7 +73,7 @@ func inheritedKeys(value string, given map[string]bool) ([]string, bool) {
 	}
 	keys := labelList(value)
 	for _, key := range keys {
-		if !slices.Contains([]string{"accept-label", "skip-labels", "plan-label", "breakdown-label", "refine-label", "refine-limit", "refine-at", "review-proposals-limit", "open-items-limit"}, key) || given[key] {
+		if !slices.Contains(inheritable, key) || given[key] {
 			return nil, false
 		}
 	}
@@ -107,13 +107,7 @@ func repoCommand(args []string, stdout, stderr io.Writer) int {
 	patterns := flags.Bool("observe-patterns", false, "a pattern of disturbances starts an observation and leads to one proposal")
 	reviewLimit := flags.Int("review-proposals-limit", 0, "the most open proposals of project reviews, 1 to 50")
 	openLimit := flags.Int("open-items-limit", 0, "how many items may be in work before no new one is started, 0 to 100; 0 starts none")
-	refineProposals := flags.Bool("refine-proposals", false, "proposals of project reviews get the refine label and pbi")
-	refine := flags.Bool("refine-issues", false, "issues with the refine label are refined together in a run")
-	refineLabel := flags.String("refine-label", "", "the refine label")
-	refineLimit := flags.Int("refine-limit", 0, "the most issues of one refine run, 1 to 50")
-	refineAt := flags.String("refine-at", "", `the time of day a refine run starts at, such as "07:00 Europe/Berlin"`)
-	refineOnLabel := flags.Bool("refine-on-label", false, "a refine run starts 10 minutes after the last refine label was set")
-	refineClears := flags.String("refine-clears", "", "labels a release of a refine run takes off, separated by commas; empty for none")
+	refining := refineFlagsOf(flags)
 	oldEnded := flags.Bool("old-labels-ended", false, "the old label names agent:<action> no longer count")
 	release := flags.Bool("release", false, "make releases; false removes the release section")
 	candidate := flags.String("candidate-workflow", "", "the workflow that builds a candidate")
@@ -138,7 +132,7 @@ func repoCommand(args []string, stdout, stderr io.Writer) int {
 	}
 	var sandbox onOff
 	flags.Var(&sandbox, "sandbox", "on marks the repository as a sandbox of replays, off ends it")
-	inherit := flags.String("inherit", "", "keys to take from the instance or the default again: accept-label, skip-labels, plan-label, breakdown-label, refine-label, refine-limit, refine-at, review-proposals-limit, open-items-limit")
+	inherit := flags.String("inherit", "", "keys to take from the instance or the default again: "+strings.Join(inheritable, ", "))
 	words, err := parseAnywhere(flags, args[1:])
 	if err != nil {
 		return 2
@@ -228,22 +222,8 @@ func repoCommand(args []string, stdout, stderr io.Writer) int {
 		if given["open-items-limit"] {
 			r.OpenItemsLimit = openLimit
 		}
-		boolean("refine-proposals", &r.RefineProposals, *refineProposals)
+		refining.set(r, given)
 		boolean("old-labels-ended", &r.OldLabelsEnded, *oldEnded)
-		boolean("refine-issues", &r.RefineIssues, *refine)
-		if given["refine-label"] {
-			r.RefineLabel = refineLabel
-		}
-		if given["refine-limit"] {
-			r.RefineLimit = refineLimit
-		}
-		if given["refine-at"] {
-			r.RefineAt = refineAt
-		}
-		boolean("refine-on-label", &r.RefineOnLabel, *refineOnLabel)
-		if given["refine-clears"] {
-			r.RefineClears = labelList(*refineClears)
-		}
 		inheritKeys(r, inherited)
 		// rhythm sets the rhythm of one kind: every takes the flag of its number
 		// into the rhythm, and ends says that it is 0.

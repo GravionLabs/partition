@@ -137,6 +137,8 @@ type Item struct {
 	// them into days.
 	handedOverAt  []time.Time
 	open, working []span
+	// starts are the acceptances the time of the item counts from.
+	starts []time.Time
 	// requestedAt is when the merge was first asked for, byTrain whether it
 	// went through a merge train.
 	requestedAt *time.Time
@@ -283,6 +285,9 @@ type Report struct {
 	// CommandTime is that of the sessions of the items that started in the
 	// period and ended in it, by role.
 	CommandTime []CommandTime `json:"command_time"`
+	// Lean compares the sessions started with the setting lean_sessions with
+	// the others, absent without one such session.
+	Lean *LeanFigures `json:"lean_sessions,omitzero"`
 	// Groups are the figures by flow version or model, after GroupBy only.
 	Groups *Groups `json:"groups,omitzero"`
 	// Merges are the figures of the merged items by the way they were merged,
@@ -556,7 +561,7 @@ func build(records store.Records, since, until time.Time, repo string) (Report, 
 	out.Totals.average(out.Items, leads, firstWaits, deliveries, mergedConflicts)
 
 	out.Workers = buildWorkers(records.Workers, workerSessions, period)
-	out.Rates = rates(out)
+	out.Rates, out.Lean = rates(out), leanFigures(out.grouped.sessions, out.Items)
 	return out, nil
 }
 
@@ -620,7 +625,7 @@ func buildItem(ref store.ItemRef, evs []store.Event, sessions []store.SessionRec
 			item.forgetAcceptance(anew, reverted)
 			withdrawn, reverted = false, false
 			if item.AcceptedAt == nil {
-				item.AcceptedAt, since = &at, &at
+				item.AcceptedAt, since, item.starts = &at, &at, append(item.starts, at)
 			}
 		case flow.EventStepChanged:
 			if item.Step == flow.StepMerged && (p.From != flow.StepClosed || p.To == flow.StepMerged) {

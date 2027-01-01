@@ -66,6 +66,7 @@ An AG Grid of the app is an `app-grid`. A page gives it its columns and rows, a 
 - registers only the modules it uses;
 - leaves Tab to the page: `suppressCellFocus`, `suppressHeaderFocus`, `tabIndex` -1, and its headings and cells keep Tab from the grid. A column is moved with Shift and an arrow and widened with Alt and an arrow on the button that sorts it. Rows that a click alone would open are told to take the focus (`focusableRows`) and are picked by Enter or Space too;
 - has `getRowId` and columns that a new state does not replace, so that the place, the focus and the widths stay;
+- hides the columns its page names in `hidden`, also in the block of a narrow page and in the headings above it. A page that offers this has an `hx-multi-select` labeled **Columns** in its header, as the list of items has;
 - below 60rem of its own width has one column with the whole row as a block, each value with the name of its column, and its sorting and filters above the grid;
 - is as high as its rows, unless its page tells it to fill it (`fill`), as the list of items does.
 
@@ -208,20 +209,20 @@ The graphs of a flow, on the page of a flow and on the tab **Flow** of an item, 
 
 The sessions share the blue and differ by their icon: **implement** `pi pi-code`, **review** `pi pi-eye`, **fix** `pi pi-wrench`, **repair** `pi pi-hammer`, any other `pi pi-sparkles`.
 
-The color is that of the kind, so it means the same in every flow. Green, red and the primary color are left to the states of an item. The main way is drawn stronger, and ways back are dashed.
+The color is that of the kind, so it means the same in every flow. Green, red and the primary color are left to the states of an item. The main way is drawn stronger, and ways back are dashed. A step has 240 × 96 px, its name 16 px and its other words 14 px (`web/src/app/flows/flow-graph.css`). A fit does not shrink a graph below 75 % (`web/src/app/flows/readable.ts`): a wider one shows the step the item is in, or else its start.
 
 ## The time grid
 
-The time grid of the control room and of the page **Activity by repository** (`web/src/app/room/activity-lines.ts`) has no chart of Helix: `hx-chart` draws no hatching and no strip and gives the keyboard no column, and `hx-timeline` lists events. It is drawn with tokens of Helix. A legend below it names the marks it draws, and each column says in words what it shows.
+The time grid of the control room and of the page **Activity by repository** (`web/src/app/room/activity-lines.ts`) has no chart of Helix: `hx-chart` draws no background of a column and no strip and gives the keyboard no column, and `hx-timeline` lists events. It is drawn with tokens of Helix. A legend below it names the marks it draws, and each column says in words what it shows.
 
 | Mark | Look |
 | :--- | :--- |
 | Merged | a column of `--h-text-color`, its height the number of merges |
-| Idle | a sparse hatching of `--h-form-field-border-color` at 40 % behind the column; a column of merges in it is narrower, so that the hatching shows on both sides |
+| Idle | a fill of `--h-badge-info-background` at 45 % behind the column; a column of merges in it is narrower, so that the fill shows on both sides |
 | Red base | a high strip (0.5 rem) of `--h-badge-danger-background` |
 | Needs a person | a low strip (0.25 rem), at the lower edge of the place of a strip, of `--h-message-warn-simple-color`; a red base lies on top of it |
 
-The marks are defined once, in `web/src/app/room/marks.ts`, for the columns and the legend. Merged and both strips have a contrast of at least 3 to 1 to the page, light and dark; the hatching stays below them. The two strips differ by height and not by color alone.
+The marks are defined once, in `web/src/app/room/marks.ts`, for the columns and the legend. Merged and both strips have a contrast of at least 3 to 1 to the page, light and dark; the fill of idle time stays below that, and merged has at least 3 to 1 to it. The two strips differ by height and not by color alone.
 
 ## Figures
 
@@ -255,7 +256,7 @@ No control is hardly seen, and the app sets no color of a control. Two checks ho
 - **The lint.** `npm run lint` runs the Stylelint config of `@gravionlabs/helix-lint` over every style of `web/src/`, the CSS files and the inline styles (`web/scripts/lint-styles.mjs`). Among others it fails a declaration of a color of a control. An exception is a `helixAllow` with a reason in `web/stylelint.config.mjs`.
 - **The browser.** `TestEveryPagePassesTheAccessibilityCheck` runs `measureControlContrast` of `@gravionlabs/helix-lint/contrast` on every page it gives to axe-core, in the dialogs and in the open menus, light and dark, wide and at 400 px. A control whose border or background has less than 3 to 1 to what is around it fails, and so does one that cannot be measured. A finding that stays is in `internal/dispatcher/testdata/contrast-baseline.json` with its reason and how often it is found on each screen; an entry that is found less often fails too.
 
-What Helix does not bring for this section is in `web/src/app/accessibility.css`, and the two colors the app gives a control are in `web/src/app/control-colors.css`: the ring of 2 px around a focused field, and the text of an outlined `danger` button on the pages of a worker, of a prompt and of a repository. The colors of the borders of controls are those of Helix, and a filled `secondary` button has at least 3 to 1 on a card, in a dialog and in a popover.
+What Helix does not bring for this section is in `web/src/app/accessibility.css`, and the colors the app gives a control are in `web/src/app/control-colors.css`: the ring of 2 px around a focused field, the text of an outlined `danger` button on the pages of a worker, of a prompt and of a repository, and in the graphs of a flow the borders of the steps, of the words on the lines and of the zoom buttons, which have the color of the lines, and the name of a step in the color of the text. Apart from these, the colors of the borders of controls are those of Helix, and a filled `secondary` button has at least 3 to 1 on a card, in a dialog and in a popover.
 
 ## Secondary text
 

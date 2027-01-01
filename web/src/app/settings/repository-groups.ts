@@ -4,7 +4,17 @@ import { type Repository, repositoryChanges, type RepositoryDraft } from './repo
 /** In the order of the page. Each key that the web app sets is in exactly one. */
 export const groups = [
   { id: 'general', title: 'General', keys: ['on', 'base', 'user', 'item_user', 'sandbox'] },
-  { id: 'intake', title: 'Intake', keys: ['accept_label', 'skip_labels', 'open_items_limit'] },
+  {
+    id: 'intake',
+    title: 'Intake',
+    keys: [
+      'accept_label',
+      'skip_labels',
+      'accept_by_label',
+      'accepted_label',
+      'open_items_limit',
+    ],
+  },
   { id: 'merge', title: 'After the merge', keys: ['close_issues', 'delete_branches'] },
   {
     id: 'disturbances',
@@ -31,6 +41,8 @@ export const groups = [
       'refine_limit',
       'refine_at',
       'refine_clears',
+      'refine_write',
+      'refine_split',
       'refine_on_label',
       'refine_proposals',
     ],

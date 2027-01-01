@@ -74,6 +74,18 @@ import { ItemsView } from './items-view';
           (input)="view.search('pull', $any($event.target).value)"
         />
       }
+      @case ('repo') {
+        <hx-select
+          size="small"
+          inputId="repo"
+          ariaLabel="Filter by repository"
+          optionLabel="label"
+          optionValue="value"
+          [options]="view.options('repo')"
+          [value]="view.selected('repo')"
+          (valueChange)="view.pickOption('repo', $any($event) ?? '')"
+        />
+      }
       @case ('step') {
         <hx-select
           size="small"

@@ -61,7 +61,7 @@ func (r Report) Markdown(w io.Writer) error {
 	r.workersMarkdown(&b)
 	r.mergeFiguresMarkdown(&b)
 	t.partsMarkdown(&b)
-	r.commandMarkdown(&b)
+	r.sessionMarkdown(&b)
 
 	b.WriteString("\n| Item | Outcome | Accepted to merged | Working | Waiting | Sessions | Review rounds | Conflicts | Cost |\n" +
 		"| :-- | :-- | --: | --: | --: | :-- | --: | --: | --: |\n")

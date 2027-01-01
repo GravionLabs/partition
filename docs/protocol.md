@@ -139,6 +139,7 @@ The answers of an accepted `register`, of `pull` and of `heartbeat` (also with `
     "slots": 2,
     "shares": [{ "repo": "acme/shop", "slots": 1 }],
     "lend": false,
+    "lean_sessions": false,
     "time_limit": "2h",
     "grace": "5m",
     "tiers": { "claude": { "standard": { "model": "opus", "effort": "high" } } }
@@ -153,6 +154,7 @@ A key that is left out is not set. `revision` changes with every change of the d
 A worker and a dispatcher of this release and of the one before work together in both directions, as an update needs it:
 
 - **A worker of the release before** also sends `max_slots` and, per harness, `models`, the bounds its file sets. The dispatcher takes the registration and does not read them. Such a worker refuses a value beyond its bounds, keeps that of its file and says so in `refused`. It names `efforts` only for a harness with `models`.
+- **A worker of the release before** does not read `lean_sessions` of the settings and starts its sessions as before.
 - **A dispatcher of the release before** may send `repositories` and `worktree_dir`. The worker does not read them: its paths are those of its file.
 
 ## The version of a worker
@@ -372,7 +374,7 @@ A `partition.quota` only measures: the dispatcher stores it like every event of 
 
 Ends a session. `outcome` is `succeeded`, `failed` or `cancelled`. `result` has the shape named by `result_schema` of the job; it is required when the outcome is `succeeded` and may be left out otherwise. `summary` has at most three sentences; a sentence ends at `.`, `!` or `?` followed by white space or the end of the text. A worker sends the first three sentences of a longer one, and a fixed sentence instead of one that is still refused.
 
-`usage` is optional and says what the session used. A worker that does not send it is accepted, and a value it does not know is left out, never estimated. It holds no content of the session.
+`usage` is optional and says what the session used. `lean_sessions` is `true` there for a session started with the [setting](worker.md#lean-sessions) of that name. A worker that does not send it is accepted, and a value it does not know is left out, never estimated. It holds no content of the session.
 
 | Field of `usage` | Meaning |
 | :-- | :-- |
@@ -382,11 +384,14 @@ Ends a session. `outcome` is `succeeded`, `failed` or `cancelled`. `result` has 
 | `effort` | the effort the worker passed to the harness, when [the tier names one](worker.md#configuration); otherwise left out |
 | `commands` | calls of the shell tool the worker saw in the session, also those of subagents |
 | `command_ms` | how long those calls ran, as the worker read the call and its result; time that calls share counts once, so it is never above `duration_ms`. A command started in the background counts with the time until its answer, a call without a result until the session ended |
+| `start_tokens` | the input, cache read and cache write tokens of the first answer of the session added up; left out when that answer lacks one of the three or no answer was seen |
 | `models` | one entry per model, also those of subagents: `model`, `input_tokens` (without the cache), `output_tokens`, `cache_read_tokens`, `cache_write_tokens`, `cost_usd` |
 
 `commands` and `command_ms` are optional, also for a dispatcher: one that does not know them ignores them, and a result without them is accepted. A worker reports both only when the output of the harness gave usage; a session without shell calls then has 0 in both.
 
-A session that was stopped has no final figures. It then reports the duration, the effort it was started with, the two figures of its commands and, per model, the input and cache tokens of the answers seen so far; output tokens, turns and cost stay out.
+`start_tokens` is optional in both directions. A dispatcher of the release before ignores it and does not keep it, so its report has no start tokens of these sessions. A result of a worker of the release before has none and is taken.
+
+A session that was stopped has no final figures. It then reports the duration, the effort it was started with, the two figures of its commands, its start tokens once an answer was seen and, per model, the input and cache tokens of the answers seen so far; output tokens, turns and cost stay out.
 
 ```json result.request pull_request
 {
@@ -403,6 +408,7 @@ A session that was stopped has no final figures. It then reports the duration, t
     "effort": "medium",
     "commands": 23,
     "command_ms": 121400,
+    "start_tokens": 24200,
     "models": [
       {
         "model": "claude-opus-5-6",
@@ -650,6 +656,12 @@ The field is additive, and the protocol version stays 1: a result of a worker of
 
 The list is in `$defs/kind` of [`result-verdict.schema.json`](../schema/protocol/result-verdict.schema.json) and, like the shape of the evidence, is **not enforced**: a result with another value, also one that is no string, is taken and stored as it is, since a refused result would lose the review. Whoever reads such a finding, or one without a kind, gets no `kind` and counts it as `unknown`, not as `other`. The field is additive, and the protocol version stays 1. No decision of a flow depends on it.
 
+## deploy
+
+A worker with a [`deploy` entry](worker.md#deployment) names those repositories in `deploys` of [register](#register), and beside its pulls asks with `POST /v1/deploy`, whatever its slots are. The request has `repos`, each with `repo` and `time_limit_seconds`; no command leaves the worker. The response has `deployment`: `null`, or `id`, `repo` and `version`. A deployment is handed out once.
+
+`POST /v1/deploy-result` ends it: `id`, `outcome` (`succeeded`, `failed` or `timed_out`) and, when it did not succeed, `reason` (at most 500 characters) and `output`, the end of the output (at most 4096 bytes). The response has `status`: `ok`, also for a result sent again, or `lease_lost` when the deployment is not the worker's or ran again meanwhile. It is no session: there is no job, lease, heartbeat or event of the worker. A dispatcher of an older version answers 404, and the worker tries again.
+
 ## Read side
 
 What a display reads, decided in the amendment [Read side of ADR 0004](adr/0004-events-dispatcher-workers-and-jobs.md#amendment-read-side) (Accepted), which names the visibility of a read token and the resume rule. [read.md](read.md) describes how it behaves, also the [fields of `data` per event type](read.md#data-of-an-event). The shapes are in [`read-state.schema.json`](../schema/protocol/read-state.schema.json), [`read-event.schema.json`](../schema/protocol/read-event.schema.json), [`read-item-events.schema.json`](../schema/protocol/read-item-events.schema.json), [`read-findings.schema.json`](../schema/protocol/read-findings.schema.json), [`read-totals.schema.json`](../schema/protocol/read-totals.schema.json), [`read-trends.schema.json`](../schema/protocol/read-trends.schema.json), [`read-activity.schema.json`](../schema/protocol/read-activity.schema.json), [`read-report.schema.json`](../schema/protocol/read-report.schema.json), [`read-flows.schema.json`](../schema/protocol/read-flows.schema.json), [`read-intake.schema.json`](../schema/protocol/read-intake.schema.json), [`read-open-issues.schema.json`](../schema/protocol/read-open-issues.schema.json), [`read-open-issue.schema.json`](../schema/protocol/read-open-issue.schema.json), [`read-repositories.schema.json`](../schema/protocol/read-repositories.schema.json), [`read-repository-check.schema.json`](../schema/protocol/read-repository-check.schema.json) and [`read-limits.schema.json`](../schema/protocol/read-limits.schema.json). It is not part of the worker protocol: the messages carry `version`, not `protocol_version`.
@@ -674,6 +686,7 @@ Same listener, certificate and pinning as above, with `Authorization: Bearer <re
 | trends | `GET /v1/trends?since=<time>&until=<time>&time_zone=<name>&repo=<owner/repo>` | 200, the [trends of the period](read.md#trends-of-a-period); 400 without `since`, a later `until` in RFC 3339 and a time zone, or for more than 90 days and an hour; `repo` is optional |
 | activity | `GET /v1/activity?since=<time>&until=<time>&repo=<owner/repo>` | 200, the [activity of the period](read.md#activity-of-a-period); 400 without `since` and a later `until` in RFC 3339, or for more than 8 days and an hour; `repo` is optional |
 | report | `GET /v1/report?since=<time>&until=<time>&repo=<owner/repo>` | 200, the [report of the period](read.md#report-of-a-period); 400 without `since` and a later `until` in RFC 3339, or for more than 90 days and an hour; `repo` is optional |
+| item figures | `GET /v1/item-figures`, no body | 200, the [figures of the items](read.md#figures-of-the-items) the reader may see |
 | flows | `GET /v1/flows` | 200, the [flows and the routes to them](read.md#flows-and-routes), the routes by repository only of those the reader may see |
 | intake | `GET /v1/intake` | 200, the [open proposals and the issues that are not accepted](read.md#intake), each with its code, only of repositories the reader may see |
 | open issues | `GET /v1/open-issues?repo=<owner/repo>`, optionally `&refresh=true` | 200, the [open issues partition does not have yet](read.md#open-issues); 400 without `repo` or for a bad value; 404 for no such repository and without a GitHub App; 502 when GitHub could not be read |

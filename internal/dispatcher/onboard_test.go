@@ -242,7 +242,7 @@ func TestPlanOnboardAnswersTheLinesAFileCanAnswer(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []string{lineFile, lineGate, lineLabel, lineWritten}
+	want := []string{lineFile, lineGate, lineLabel, lineAccepted, lineWritten}
 	if !slices.Equal(got.Lines, want) {
 		t.Errorf("lines %q", got.Lines)
 	}
@@ -254,13 +254,14 @@ func TestPlanOnboardAnswersTheLinesAFileCanAnswer(t *testing.T) {
 	// Only the gate is missing.
 	f = newRepoFake()
 	f.files["AGENTS.md"] = "Nothing to run.\n"
+	f.labels = append(f.labels, config.DefaultAcceptedLabel)
 	if got, err = plan(f); err != nil || !slices.Equal(got.Lines, []string{lineGate}) {
 		t.Errorf("lines %q, %v", got.Lines, err)
 	}
 	// Labels alone make no pull request.
 	f = newRepoFake()
 	f.labels = nil
-	if got, err = plan(f); err != nil || len(got.Lines) != 0 || len(got.Labels) != 2 {
+	if got, err = plan(f); err != nil || len(got.Lines) != 0 || len(got.Labels) != 3 {
 		t.Errorf("plan %+v, %v", got, err)
 	}
 	for name, broken := range map[string]func(*repoFake){

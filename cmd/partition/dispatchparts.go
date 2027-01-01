@@ -165,10 +165,10 @@ func newSource(gh *githubSettings, s *store.Store, repos *dispatcher.StoredRepos
 }
 
 // newReleases returns the reader of the releases of partition, nil without the
-// web app. It uses no token. A demo has invented ones.
+// web app and without update.auto. It uses no token. A demo has invented ones.
 func newReleases(files *dispatchFiles, s *dispatchStore) *dispatcher.Releases {
 	switch {
-	case files.web == nil:
+	case files.web == nil && !autoUpdateAllowed(files.settings):
 		return nil
 	case s.demoed:
 		return dispatcher.NewReleases(demo.FindRelease)
@@ -228,7 +228,7 @@ func newDispatchReactor(gh *githubSettings, source *github.Source, s *dispatchSt
 		opts.Dependencies = gh.client
 		opts.Releases, opts.Sync, opts.Onboard = gh.client, gh.client, gh.client
 		opts.Marks, opts.Refine, opts.Refinements = gh.client, gh.client, gh.client
-		opts.Breakdowns = gh.client
+		opts.Breakdowns, opts.AcceptedLabels = gh.client, gh.client
 		opts.RedRepairs, opts.Replays = gh.client, gh.client
 		opts.Rhythms, opts.Writes = gh.client, gh.client
 	}

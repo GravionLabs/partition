@@ -109,3 +109,12 @@ func TestAnUnknownFieldOfTheExchangeIsNotRefused(t *testing.T) {
 		t.Errorf("%+v", resp.Settings)
 	}
 }
+
+// A worker of the version before reads a key it does not know this way.
+func TestASettingAWorkerDoesNotKnowIsLeftOut(t *testing.T) {
+	var got PullResponse
+	body := `{"protocol_version":1,"job":null,"settings":{"revision":7,"slots":2,"not_yet_known":true}}`
+	if err := Decode([]byte(body), &got); err != nil || got.Settings == nil || *got.Settings.Slots != 2 {
+		t.Errorf("%+v, %v", got.Settings, err)
+	}
+}

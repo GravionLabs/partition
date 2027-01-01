@@ -17,6 +17,8 @@ type WorkerValues struct {
 	// Shares that are set and empty divide nothing.
 	Shares *[]Share `yaml:"shares,omitempty" json:"shares,omitempty"`
 	Lend   *bool    `yaml:"lend,omitempty" json:"lend,omitempty"`
+	// LeanSessions starts sessions with a smaller start context; nil is off.
+	LeanSessions *bool `yaml:"lean_sessions,omitempty" json:"lean_sessions,omitempty"`
 	// TimeLimit and Grace are Go durations, "30m".
 	TimeLimit *string `yaml:"time_limit,omitempty" json:"time_limit,omitempty"`
 	Grace     *string `yaml:"grace,omitempty" json:"grace,omitempty"`
@@ -43,6 +45,10 @@ type SentSettings struct {
 
 // MaxReasonLength bounds the reason of a refused setting, in characters.
 const MaxReasonLength = 200
+
+// SettingLeanSessions is the name of the setting of a worker that starts its
+// sessions with a smaller start context.
+const SettingLeanSessions = "lean_sessions"
 
 // RefusedSetting is a key a worker did not apply, and why.
 type RefusedSetting struct {

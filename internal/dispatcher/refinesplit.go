@@ -1,9 +1,9 @@
-// The release of a version with a split (#604). The first part is written into
+// A version with a split (#604), carried out by a release or directly (#1388). The first part is written into
 // the issue; each other part is created as an issue with the label of its kind,
 // the skip labels that hold the issue back and, as a sub-issue, its parent.
 // Then all blockers are set: those of the parts, and each issue the original
-// blocked is also blocked by the parts no other part waits for. Only then are
-// the parts released, the issue itself last. The log holds what was linked to
+// blocked is also blocked by the parts no other part waits for. Only then does a
+// release release the parts, the issue itself last. The log holds what was linked to
 // the issue before the first write and each created issue, and the first line
 // of a created issue finds it again, so an interrupted release is finished
 // later and creates nothing twice.
@@ -37,10 +37,11 @@ const (
 
 // refineSplitRecord is the payload of EventRefineSplitPlanned.
 type refineSplitRecord struct {
-	Repo    string `json:"repo"`
-	Run     int    `json:"run"`
-	Comment int64  `json:"comment"`
-	Issue   int    `json:"issue"`
+	Repo string `json:"repo"`
+	Run  int    `json:"run"`
+	// The source is what released, the zero one without a release.
+	releaseSource
+	Issue int `json:"issue"`
 	// Kind is the label of the parts, pbi or bug, and Hold the labels of the
 	// issue that keep them from starting as they keep it.
 	Kind string   `json:"kind"`
@@ -56,12 +57,13 @@ type refinePartRecord struct {
 	// Part counts from 1, Number is its issue.
 	Part   int `json:"part"`
 	Number int `json:"number"`
+	// TextSHA256 is the hash of the title and body it was given, empty in a
+	// record from before #1388.
+	TextSHA256 string `json:"text_sha256,omitempty"`
 }
 
-const (
-	// partName begins a blocker of a part that names an earlier part.
-	partName = "part "
-)
+// partName begins a blocker of a part that names an earlier part.
+const partName = "part "
 
 // parentLine is the line of a sub-issue that names its parent.
 var parentLine = regexp.MustCompile(`^Parent( [A-Za-z]+)?:`)
@@ -125,44 +127,115 @@ func textSum(body string) string {
 	return hex.EncodeToString(sum[:])
 }
 
-// releaseSplit carries out the split of one issue. It returns the skip labels
-// the issue keeps and the issues of the other parts, also with an error.
-func (r *Reactor) releaseSplit(ctx context.Context, set ReactorRepositories, run *refineRun, collecting int,
-	comment int64, by string, asked int64, i refineReleaseIssue) (skip []string, created []int, err error) {
-	v := i.Text
-	first := v.Parts[0]
-	sum := textSum(first.Body)
-	open, marked, err := r.releaseState(ctx, run.repo, i.Number, sum, asked)
+// releaseSplit carries out the split of one issue and then releases its parts.
+// It returns the skip labels the issue keeps and the issues of the other parts,
+// also with an error.
+func (r *Reactor) releaseSplit(ctx context.Context, set ReactorRepositories, run *refineRun, of refineRelease,
+	i refineReleaseIssue) (skip []string, created []int, err error) {
+	sum := textSum(i.Text.Parts[0].Body)
+	open, marked, err := r.releaseState(ctx, run.repo, i.Number, sum, of.asked)
 	if err != nil {
 		return nil, nil, err
 	}
-	at, err := r.planSplit(ctx, set, run, comment, i)
+	from, same, err := r.writtenOver(ctx, run, i)
 	if err != nil {
 		return nil, nil, err
 	}
-	// The first write checks that the issue is still the one the version was
-	// made from, so nothing is created for another one.
-	if !open && !marked {
-		err := r.refinements.WriteRefined(ctx, run.repo, i.Number, events.RefinedWrite{
-			FromSHA256: v.TextSHA256, Title: strings.TrimSpace(first.Title), Body: first.Body,
-		})
-		if err := splitError(err); err != nil {
-			return nil, nil, err
-		}
+	label, clears := set.RefineLabels(run.repo)
+	at, err := r.planSplit(ctx, set, run, of.releaseSource, i, append([]string{label}, clears...))
+	if err != nil {
+		return nil, nil, err
+	}
+	// An open record says that the first part is written.
+	if open || marked {
+		from = ""
+	}
+	carry := r.carrySplit
+	if same {
+		carry = r.writtenSplit
+	}
+	numbers, sums, err := carry(ctx, run, at, i, from)
+	created = numbers[1:]
+	if err != nil {
+		return nil, created, err
 	}
 
-	numbers, sums := []int{i.Number}, []string{sum}
-	for k := 1; k < len(v.Parts); k++ {
-		number, partSum, err := r.ensurePart(ctx, run, at, k, v.Parts[k])
+	// All exist and all links are made: now the parts are released, the issue
+	// itself last.
+	for k := 1; k < len(numbers); k++ {
+		partOpen, partMarked, err := r.releaseState(ctx, run.repo, numbers[k], sums[k], of.asked)
 		if err != nil {
 			return nil, created, err
 		}
-		numbers, sums, created = append(numbers, number), append(sums, partSum), append(created, number)
+		if !partOpen && !partMarked {
+			if err := r.releaseText(ctx, run, of, numbers[k], sums[k]); err != nil {
+				return nil, created, err
+			}
+		}
+	}
+	if !open && !marked {
+		if err := r.releaseText(ctx, run, of, i.Number, sum); err != nil {
+			return nil, created, err
+		}
+	}
+	skip, err = r.clearRefineLabels(ctx, set, run, i.Number)
+	return skip, created, err
+}
+
+// writeFirstPart writes the first part into the issue, over the title and text
+// with the hash from; an empty one says that it is written.
+func (r *Reactor) writeFirstPart(ctx context.Context, run *refineRun, i refineReleaseIssue, from string) error {
+	if from == "" {
+		return nil
+	}
+	first := i.Text.Parts[0]
+	return splitError(r.refinements.WriteRefined(ctx, run.repo, i.Number, events.RefinedWrite{
+		FromSHA256: from, Title: strings.TrimSpace(first.Title), Body: first.Body,
+	}))
+}
+
+// splitParts returns the issues of all parts, the first of which is the issue
+// itself, and the hashes of their bodies, also with an error.
+func (r *Reactor) splitParts(ctx context.Context, run *refineRun, at refineSplitRecord, i refineReleaseIssue) (numbers []int, sums []string, err error) {
+	numbers, sums = []int{i.Number}, []string{textSum(i.Text.Parts[0].Body)}
+	for k := 1; k < len(i.Text.Parts); k++ {
+		number, sum, err := r.ensurePart(ctx, run, at, k, i.Text.Parts[k])
+		if err != nil {
+			return numbers, sums, err
+		}
+		numbers, sums = append(numbers, number), append(sums, sum)
+	}
+	return numbers, sums, nil
+}
+
+// writtenSplit is carrySplit for a split a direct write has carried out: it
+// only checks that the issue still has the text of its part.
+func (r *Reactor) writtenSplit(ctx context.Context, run *refineRun, at refineSplitRecord, i refineReleaseIssue,
+	from string) (numbers []int, sums []string, err error) {
+	if err := r.writeFirstPart(ctx, run, i, from); err != nil {
+		return []int{i.Number}, nil, err
+	}
+	return r.splitParts(ctx, run, at, i)
+}
+
+// carrySplit writes the first part into the issue, creates the other parts and
+// makes all links. It releases nothing. It returns what splitParts does.
+func (r *Reactor) carrySplit(ctx context.Context, run *refineRun, at refineSplitRecord, i refineReleaseIssue,
+	from string) (numbers []int, sums []string, err error) {
+	v := i.Text
+	// The first write checks that the issue is still the one the version was
+	// made from, so nothing is created for another one.
+	if err := r.writeFirstPart(ctx, run, i, from); err != nil {
+		return []int{i.Number}, nil, err
+	}
+	numbers, sums, err = r.splitParts(ctx, run, at, i)
+	if err != nil {
+		return numbers, sums, err
 	}
 	if at.Parent != "" {
-		for _, n := range created {
+		for _, n := range numbers[1:] {
 			if err := splitError(r.refinements.LinkSubIssue(ctx, at.Parent, run.repo, n)); err != nil {
-				return nil, created, err
+				return numbers, sums, err
 			}
 		}
 	}
@@ -175,7 +248,7 @@ func (r *Reactor) releaseSplit(ctx context.Context, set ReactorRepositories, run
 			if n, ok := strings.CutPrefix(b, partName); ok {
 				earlier, err := strconv.Atoi(n)
 				if err != nil || earlier < 1 || earlier > k {
-					return nil, created, events.Refused(strconv.Quote(b) + " is not an earlier part")
+					return numbers, sums, events.Refused(strconv.Quote(b) + " is not an earlier part")
 				}
 				b, waits = ref(earlier-1), true
 			}
@@ -186,7 +259,7 @@ func (r *Reactor) releaseSplit(ctx context.Context, set ReactorRepositories, run
 			blockers = append(blockers, at.Blockers...)
 		}
 		if err := splitError(r.refinements.AddBlockers(ctx, run.repo, numbers[k], blockers)); err != nil {
-			return nil, created, err
+			return numbers, sums, err
 		}
 	}
 	var last []string
@@ -200,37 +273,17 @@ func (r *Reactor) releaseSplit(ctx context.Context, set ReactorRepositories, run
 		}
 		now, err := r.refinements.RefinedIssue(ctx, of, n)
 		if err != nil {
-			return nil, created, &refineTrackerError{err}
+			return numbers, sums, &refineTrackerError{err}
 		}
 		// One that is closed or gone waits for nothing.
 		if now.Gone || !now.Open {
 			continue
 		}
 		if err := splitError(r.refinements.AddBlockers(ctx, of, n, last)); err != nil {
-			return nil, created, err
+			return numbers, sums, err
 		}
 	}
-
-	// All exist and all links are made: now the parts are released, the issue
-	// itself last.
-	for k := 1; k < len(numbers); k++ {
-		partOpen, partMarked, err := r.releaseState(ctx, run.repo, numbers[k], sums[k], asked)
-		if err != nil {
-			return nil, created, err
-		}
-		if !partOpen && !partMarked {
-			if err := r.releaseText(ctx, run, collecting, by, numbers[k], sums[k]); err != nil {
-				return nil, created, err
-			}
-		}
-	}
-	if !open && !marked {
-		if err := r.releaseText(ctx, run, collecting, by, i.Number, sum); err != nil {
-			return nil, created, err
-		}
-	}
-	skip, err = r.clearRefineLabels(ctx, set, run, i.Number)
-	return skip, created, err
+	return numbers, sums, nil
 }
 
 // splitError tells a write of a split that can never succeed from one that is
@@ -244,12 +297,19 @@ func splitError(err error) error {
 
 // planSplit returns what the split of an issue builds on, which it reads and
 // records before the first write: later the links of the parts would be among
-// those of the issue.
-func (r *Reactor) planSplit(ctx context.Context, set ReactorRepositories, run *refineRun, comment int64,
-	i refineReleaseIssue) (refineSplitRecord, error) {
-	at := refineSplitRecord{Repo: run.repo, Run: run.number, Comment: comment, Issue: i.Number}
-	key := run.key("refine-split_planned") + "/" + strconv.FormatInt(comment, 10) + "/" + strconv.Itoa(i.Number)
-	done, err := r.store.EventByKey(ctx, store.SourceDispatcher, key)
+// those of the issue. off are the labels that come off the issue, which its
+// parts do not get. A release goes on with what a direct split recorded.
+func (r *Reactor) planSplit(ctx context.Context, set ReactorRepositories, run *refineRun, from releaseSource,
+	i refineReleaseIssue, off []string) (refineSplitRecord, error) {
+	at := refineSplitRecord{Repo: run.repo, Run: run.number, releaseSource: from, Issue: i.Number}
+	keyOf := func(from releaseSource) string {
+		return run.key("refine-split_planned") + "/" + from.id() + "/" + strconv.Itoa(i.Number)
+	}
+	key, direct := keyOf(from), releaseSource{}
+	done, err := r.store.EventByKey(ctx, store.SourceDispatcher, keyOf(direct))
+	if err == nil && done == nil && from != direct {
+		done, err = r.store.EventByKey(ctx, store.SourceDispatcher, key)
+	}
 	if err != nil {
 		return at, err
 	}
@@ -289,10 +349,9 @@ func (r *Reactor) planSplit(ctx context.Context, set ReactorRepositories, run *r
 	if hasName(now.Labels, "bug") || strings.HasPrefix(strings.ToLower(now.Title), "[bug]") {
 		at.Kind = "bug"
 	}
-	label, clears := set.RefineLabels(run.repo)
 	holds := append([]string{interactiveLabel}, set.Labels(run.repo).Skip...)
 	for _, l := range now.Labels {
-		if hasName(holds, l) && !hasName(clears, l) && !strings.EqualFold(l, label) {
+		if hasName(holds, l) && !hasName(off, l) {
 			at.Hold = append(at.Hold, l)
 		}
 	}
@@ -309,8 +368,64 @@ func (r *Reactor) planSplit(ctx context.Context, set ReactorRepositories, run *r
 	return at, err
 }
 
+// createdParts are the records of the parts created for an issue of a run.
+func (r *Reactor) createdParts(ctx context.Context, run *refineRun, issue int) ([]refinePartRecord, error) {
+	all, err := r.store.RefineRunEvents(ctx, store.SourceDispatcher, run.repo, run.number, EventRefinePartCreated)
+	if err != nil {
+		return nil, err
+	}
+	var out []refinePartRecord
+	for _, ev := range all {
+		var p refinePartRecord
+		if err := json.Unmarshal(ev.Payload, &p); err != nil {
+			return nil, fmt.Errorf("event %d: %w", ev.Position, err)
+		}
+		if p.Issue == issue {
+			out = append(out, p)
+		}
+	}
+	return out, nil
+}
+
+// leftParts are the issues created for an earlier version of a split that are
+// none of the parts of the version that was released.
+func (r *Reactor) leftParts(ctx context.Context, run *refineRun, issue int, parts []int) ([]int, error) {
+	created, err := r.createdParts(ctx, run, issue)
+	if err != nil {
+		return nil, err
+	}
+	var out []int
+	for _, p := range created {
+		if !slices.Contains(parts, p.Number) && !slices.Contains(out, p.Number) {
+			out = append(out, p.Number)
+		}
+	}
+	return out, nil
+}
+
+// replacePart writes a newer version of part k, counted from 0, over the one an
+// issue was created for, and returns the issue; zero when there is none.
+func (r *Reactor) replacePart(ctx context.Context, run *refineRun, issue, k int, title, body string) (int, error) {
+	created, err := r.createdParts(ctx, run, issue)
+	if err != nil {
+		return 0, err
+	}
+	for _, p := range slices.Backward(created) {
+		if p.Part != k+1 || p.TextSHA256 == "" {
+			continue
+		}
+		err := r.refinements.WriteRefined(ctx, run.repo, p.Number, events.RefinedWrite{FromSHA256: p.TextSHA256, Title: title, Body: body})
+		if errors.Is(err, events.ErrRefineRefused) {
+			return 0, events.Refused(fmt.Sprintf("the issue #%d of its part %d: %s", p.Number, k+1, events.RefusedReason(err)))
+		}
+		return p.Number, splitError(err)
+	}
+	return 0, nil
+}
+
 // ensurePart returns the issue of part k, counted from 0, which it creates
-// unless the log or GitHub holds it, and the hash of its body.
+// unless the log or GitHub holds it, and the hash of its body. The issue of an
+// earlier version of the part gets the new text.
 func (r *Reactor) ensurePart(ctx context.Context, run *refineRun, at refineSplitRecord, k int,
 	p protocol.RefinementPart) (int, string, error) {
 	title := strings.TrimSpace(p.Title)
@@ -341,6 +456,11 @@ func (r *Reactor) ensurePart(ctx context.Context, run *refineRun, at refineSplit
 		return 0, "", &refineTrackerError{err}
 	}
 	if number == 0 {
+		if number, err = r.replacePart(ctx, run, at.Issue, k, title, body); err != nil {
+			return 0, "", err
+		}
+	}
+	if number == 0 {
 		number, err = r.refinements.CreateProposal(ctx, run.repo, events.NewProposal{
 			Title: title, Body: body, Labels: append([]string{at.Kind}, at.Hold...),
 		})
@@ -350,7 +470,8 @@ func (r *Reactor) ensurePart(ctx context.Context, run *refineRun, at refineSplit
 		r.log.Info("issue of a part created", "repo", run.repo, "run", run.number, "issue", at.Issue,
 			"part", k+1, "created", number)
 	}
-	data, err := json.Marshal(refinePartRecord{Repo: run.repo, Run: run.number, Issue: at.Issue, Part: k + 1, Number: number})
+	data, err := json.Marshal(refinePartRecord{Repo: run.repo, Run: run.number, Issue: at.Issue, Part: k + 1, Number: number,
+		TextSHA256: protocol.TextSHA256(title, body)})
 	if err != nil {
 		return 0, "", err
 	}

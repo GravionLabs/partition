@@ -96,7 +96,9 @@ var demoPages = []demoPage{
 	{"taskPages", "/tasks", `document.querySelectorAll('app-tasks-page li[data-task]').length >= 3`, false},
 	// The tasks of a new database are numbered from 1.
 	{"taskPages", "/tasks/acme/shop/1", `document.querySelector('app-tasks-page li.opened') !== null`, false},
-	{"intake", "/intake", `document.querySelectorAll('app-intake-page [data-repo]').length === 2 && document.querySelector('app-intake-page .command') !== null`, false},
+	// With the card of the refine run that waits for two answers.
+	{"intake", "/intake", `document.querySelectorAll('app-intake-page [data-repo]').length === 2 && document.querySelector('app-intake-page .command') !== null
+		&& document.querySelectorAll('app-refine-questions [data-run] [data-question] textarea').length === 2`, false},
 	{"intake", "/intake?repo=acme%2Fshop", `document.querySelector('app-open-issues [data-open]') !== null && document.querySelector('app-intake-page .command .hand-over') !== null`, false},
 	{"items", "/items", `document.querySelectorAll('app-items-page [data-item]').length > 3`, false},
 	{"items", demoPeriod(time.Now()), `document.querySelectorAll('app-period-items [data-item]').length > 3`, false},
@@ -117,6 +119,7 @@ var demoPages = []demoPage{
 	{"dashboard", "/dashboard", dashboardReady + ` && (document.querySelector('app-dashboard-page input[name="details"]').checked ||
 		(document.querySelector('app-dashboard-page input[name="details"]').click(), false))
 		&& document.querySelector('app-dashboard-page app-figure-section .counts') !== null`, false},
+	{"dashboard/setting-figures", demoSettingFigures(time.Now()), `document.querySelectorAll('app-setting-figures-page tbody tr').length > 1`, false},
 	{"settingsPages", "/settings", `document.querySelector('app-settings-page hx-settings-view') !== null`, false},
 	{"settingsPages", "/settings/repositories", `document.querySelector('app-repository-table [data-repo]') !== null`, false},
 	{"settingsPages", "/settings/repositories/" + demo.Shop + "/settings", repositoryReady, false},
@@ -154,6 +157,14 @@ var demoPages = []demoPage{
 func demoPeriod(now time.Time) string {
 	until := now.UTC().Truncate(24*time.Hour).AddDate(0, 0, 2)
 	return "/items?since=" + until.AddDate(0, 0, -30).Format(time.RFC3339) + "&until=" + until.Format(time.RFC3339)
+}
+
+// demoSettingFigures is the address of the figures by a setting over the 90
+// days up to the end of tomorrow, which cover the demo.
+func demoSettingFigures(now time.Time) string {
+	until := now.UTC().Truncate(24*time.Hour).AddDate(0, 0, 2)
+	return "/dashboard/setting-figures?setting=repeat_review&start=" + until.AddDate(0, 0, -90).Format(time.RFC3339) +
+		"&end=" + until.Format(time.RFC3339)
 }
 
 // Every route of web/src/app/app.routes.ts has a page in demoPages, so that a
@@ -378,8 +389,9 @@ func TestEveryPagePassesTheAccessibilityCheck(t *testing.T) {
 					text, _ := json.MarshalIndent(f, "", "  ")
 					t.Errorf("%s at %d px, %s: %s", path, width, theme, text)
 				}
-				// The period of the items goes with the day.
+				// The period of the items and of the figures by a setting goes with the day.
 				screen, _, _ := strings.Cut(path, "?since=")
+				screen, _, _ = strings.Cut(screen, "&start=")
 				contrasts.Add(fmt.Sprintf("%s at %d px", screen, width), theme == "dark", b.MeasureContrast(measure))
 			}
 			for _, d := range demoDialogs {
@@ -683,12 +695,16 @@ func TestTheGraphOfAFlowFillsThePage(t *testing.T) {
 				&& left <= parseFloat(getComputedStyle(main).paddingBottom) + 2
 				&& window.box('app-flow-page .graph').height >= 320;
 		};
-		// Every step is drawn within the graph.
-		window.fitted = () => [...document.querySelectorAll('app-flow-page hx-flow [data-node-id]')].every((n) => {
-			const node = n.getBoundingClientRect();
+		// Every step is drawn within the graph, or, where the flow is too wide for
+		// that at a scale it can be read at, from its first step on across the graph.
+		window.fitted = () => {
 			const graph = window.box('app-flow-page hx-flow');
-			return node.left >= graph.left - 1 && node.right <= graph.right + 1;
-		})`)
+			const steps = [...document.querySelectorAll('app-flow-page hx-flow [data-node-id]')].map((n) => n.getBoundingClientRect());
+			const left = Math.min(...steps.map((s) => s.left)), right = Math.max(...steps.map((s) => s.right));
+			if (left >= graph.left - 1 && right <= graph.right + 1) return true;
+			const scale = new DOMMatrix(getComputedStyle(document.querySelector('app-flow-page hx-flow f-canvas')).transform).a;
+			return Math.abs(scale - 0.75) < 0.01 && left >= graph.left && left <= graph.left + 48 && right >= graph.right - 48;
+		}`)
 	b.Until("the graph to the end of the window", `window.filled()`, 5*time.Second)
 	b.Expect("the panel is on the right", `window.box('#flow-panel').left >= window.box('app-flow-page .graph').right
 		&& window.box('#flow-panel').height <= window.box('app-flow-page .graph').height + 1`)

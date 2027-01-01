@@ -85,13 +85,14 @@ The [image of the dispatcher](container.md#the-dispatcher-in-a-container) has th
 | `partition release status` | show step, commit and items of the release and what it waits for, what holds each open milestone with a Feature, and why a done one is still open after a release | [releases](releases.md#releases) |
 | `partition release approve` | approve the candidate that waits, so partition merges it into the default branch | [releases](releases.md#releases) |
 | `partition release continue` | let a release that asks a person go on | [releases](releases.md#releases) |
+| `partition release redeploy` | run a failed deployment of a release again | [releases](releases.md#deployment) |
 | `partition release stop` | end the running release as stopped | [releases](releases.md#releases) |
 | `partition release withdraw` | mark a release as faulty, make the version before the latest again and open an issue for the correction, with your own `gh` login | [withdraw a release](releases.md#withdraw-a-release) |
 | `partition task start` | start a task, a session that delivers no issue; `learn` proposes rules for findings that come back, `refine` returns a new text of one issue, `project-review` reviews a repository as a project, `breakdown` proposes the issues of a Feature, `onboard` opens a pull request with what a repository lacks | [start a task](tasks.md#start-a-task), [learn from findings](tasks.md#learn-from-findings), [review a project](tasks.md#review-a-project), [refine an issue](tasks.md#refine-an-issue), [onboard a repository](tasks.md#onboard-a-repository) |
 | `partition task show` | print the report of an ended task | [observe a period](tasks.md#observe-a-period), [review a project](tasks.md#review-a-project) |
 | `partition task dismiss` | dismiss a failed task, so that it no longer waits for a person | [failed tasks](flow.md#failed-tasks) |
 | `partition refine start` | start a refine run: one `refine` task for each open PBI or bug with the refine label, or for the named issues | [refine several issues](tasks.md#refine-several-issues) |
-| `partition refine show` | print the open refine run with the state of each issue, and when the next run starts or why none does | [refine several issues](tasks.md#refine-several-issues) |
+| `partition refine show` | print the open refine run with the state of each issue, whether it was written or why not, and when the next run starts or why none does | [refine several issues](tasks.md#refine-several-issues) |
 | `partition refine discard` | discard the open refine run of a repository | [refine several issues](tasks.md#refine-several-issues) |
 | `partition health` | ask a dispatcher whether it works and end with 0, or with 1 and the failing parts; it needs no token | [health](watching.md#health) |
 | `partition status` | print what needs a person, what runs, what waits and which workers live | [read the state](watching.md#read-the-state) |
@@ -363,6 +364,8 @@ Without a flag that changes something it prints every key with its value and `de
 | `--proposals` | write proposals as issues; default `false` |
 | `--breakdown-issues` | write the issues of a done breakdown as proposed sub-issues of its Feature; default `false` |
 | `--breakdown-label <label>` | the label that starts a breakdown, default `partition:breakdown` |
+| `--accept-by-label` | a person accepts an issue by setting the [accepted label](github-app.md#the-accepted-label); default `true`, `--accept-by-label=false` switches it off |
+| `--accepted-label <label>` | the accepted label, default `partition:accepted` |
 | `--observe-patterns` | a pattern of disturbances starts an observation and leads to one proposal; default `false` |
 | `--review-proposals-limit <n>` | the most open proposals of project reviews, 1 to 50, default 10 |
 | `--open-items-limit <n>` | how many items may be in work before no new one is started, 0 to 100; `0` starts none; default no limit |
@@ -374,7 +377,9 @@ Without a flag that changes something it prints every key with its value and `de
 | `--refine-limit <n>` | the most issues of one refine run, 1 to 50, default 10 |
 | `--refine-at <"HH:MM zone">` | the time of day at which a refine run starts by itself, such as `"07:00 Europe/Berlin"`; default none |
 | `--refine-on-label` | a refine run starts 10 minutes after the last refine label was set; default `false` |
-| `--refine-clears <a,b>` | labels of others that a release of a refine run takes off; default none, and empty for none |
+| `--refine-clears <a,b>` | labels of others that come off an issue a refine run releases or writes; default none, and empty for none |
+| `--refine-write` | a refinement without an open question is written into its issue without a person, which accepts nothing; default `true`, `--refine-write=false` switches it off |
+| `--refine-split` | so is one that splits the issue, and its parts are created; default `true`, no effect with `--refine-write=false` |
 | `--release` | make releases; `--release=false` removes the release section |
 | `--candidate-workflow <file>` | the workflow that builds a candidate |
 | `--release-workflow <file>` | the workflow followed after the merge of a release |
@@ -382,7 +387,7 @@ Without a flag that changes something it prints every key with its value and `de
 | `--release-check <file>` | the file with the instructions of the check after a release; empty for none |
 | `--test` | a session tries the candidate; default `true` |
 | `--test-needs <a,b>` | the tags of a worker that tries a candidate |
-| `--inherit <keys>` | take `accept-label`, `skip-labels`, `plan-label`, `breakdown-label`, `refine-label`, `refine-limit`, `refine-at`, `review-proposals-limit` or `open-items-limit` from the instance or the default again |
+| `--inherit <keys>` | take `accept-label`, `skip-labels`, `accepted-label`, `plan-label`, `breakdown-label`, `refine-label`, `refine-limit`, `refine-at`, `review-proposals-limit` or `open-items-limit` from the instance or the default again |
 | `--old-labels-ended` | the [old label names](configuration.md#the-old-names-of-the-labels) `agent:<action>` no longer count; default `false` |
 | `--review-every <weeks>` | the [rhythm of project reviews](configuration.md#rhythm-of-project-reviews): every 1 to 26 weeks; `0` ends it; default none |
 | `--review-at <HH:MM>` | the time of day of a review by that rhythm; required with a new one |
@@ -545,7 +550,7 @@ With and without `--check` the command also warns of what the text of the issue 
 | `--compare-until <time>` | the end of the second period, excluded |
 | `--repo <owner/repo>` | only the items of this repository |
 | `--findings` | also list every finding of the reviews |
-| `--by <group>` | also the figures [by `flow` version or by role and `model`](report.md#by-flow-version-or-model) |
+| `--by <group>` | also the figures [by `flow` version or by role and `model`](report.md#by-flow-version-or-model), or [by the value of a setting](report.md#by-the-value-of-a-setting): `budget`, `conflict_budget`, `checks_timeout_minutes`, `base_timeout_minutes`, `repeat_review`, `roles.<role>.tier` or `lean_sessions` |
 | `--format <format>` | `markdown` or `json`, default `markdown` |
 | `--replay <run>` | an ended [replay run](replay.md) to [compare with another one](report.md#compare-two-replays) |
 | `--compare-replay <run>` | the run of the same set to compare it with |
