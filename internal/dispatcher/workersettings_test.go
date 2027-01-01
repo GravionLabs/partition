@@ -297,3 +297,15 @@ func TestTheWorkerOfTheReleaseBeforeWorksWithThisDispatcher(t *testing.T) {
 		t.Error("no job")
 	}
 }
+
+func TestTheSettingOfAWorkerForLeanSessionsCountsBeforeTheDefault(t *testing.T) {
+	t.Parallel()
+	for own, want := range map[string]bool{`{}`: true, `{"lean_sessions":false}`: false} {
+		sent, err := holdingValues(store.WorkerSettings{
+			Defaults: json.RawMessage(`{"lean_sessions":true}`), Own: json.RawMessage(own),
+		})
+		if err != nil || sent.LeanSessions == nil || *sent.LeanSessions != want {
+			t.Errorf("own %s: %+v, %v", own, sent, err)
+		}
+	}
+}

@@ -116,9 +116,11 @@ func instructions(s protocol.Session, resultFile string, deadline time.Time, use
 // harnessRun is one run of the harness.
 type harnessRun struct {
 	// agent is the coding agent of the harness; nil is Claude Code.
-	agent      codingAgent
-	harness    Harness
-	inherit    Inherit
+	agent   codingAgent
+	harness Harness
+	inherit Inherit
+	// lean starts the session with a smaller start context.
+	lean       bool
 	session    protocol.Session
 	dir        string // the worktree
 	temp       string // holds the result file
@@ -167,6 +169,7 @@ func (h harnessRun) start() (agentSession, *exec.Cmd) {
 	}
 	session := agent.start(sessionStart{
 		harness: h.harness, tier: tier, model: model, dir: h.dir, temp: h.temp,
+		lean:   h.lean,
 		prompt: h.session.Prompt, instructions: instructions(h.session, h.resultFile, h.deadline, h.named()),
 	})
 	cmd := session.command()

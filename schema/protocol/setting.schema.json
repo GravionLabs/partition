@@ -248,6 +248,7 @@
           }
         },
         "lend": { "type": "boolean" },
+        "lean_sessions": { "type": "boolean" },
         "time_limit": { "$ref": "#/$defs/text" },
         "grace": { "$ref": "#/$defs/text" },
         "tiers": {

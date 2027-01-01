@@ -7,7 +7,7 @@ export const workerTabs = [
   {
     id: 'settings',
     title: 'Settings',
-    words: 'paths shares lending time limit grace',
+    words: 'paths shares lending lean sessions time limit grace',
   },
   { id: 'models', title: 'Models', words: 'model effort' },
   { id: 'schedule', title: 'Schedule', words: '' },

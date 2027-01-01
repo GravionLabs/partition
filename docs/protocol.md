@@ -139,6 +139,7 @@ The answers of an accepted `register`, of `pull` and of `heartbeat` (also with `
     "slots": 2,
     "shares": [{ "repo": "acme/shop", "slots": 1 }],
     "lend": false,
+    "lean_sessions": false,
     "time_limit": "2h",
     "grace": "5m",
     "tiers": { "claude": { "standard": { "model": "opus", "effort": "high" } } }
@@ -153,6 +154,7 @@ A key that is left out is not set. `revision` changes with every change of the d
 A worker and a dispatcher of this release and of the one before work together in both directions, as an update needs it:
 
 - **A worker of the release before** also sends `max_slots` and, per harness, `models`, the bounds its file sets. The dispatcher takes the registration and does not read them. Such a worker refuses a value beyond its bounds, keeps that of its file and says so in `refused`. It names `efforts` only for a harness with `models`.
+- **A worker of the release before** does not read `lean_sessions` of the settings and starts its sessions as before.
 - **A dispatcher of the release before** may send `repositories` and `worktree_dir`. The worker does not read them: its paths are those of its file.
 
 ## The version of a worker
@@ -372,7 +374,7 @@ A `partition.quota` only measures: the dispatcher stores it like every event of 
 
 Ends a session. `outcome` is `succeeded`, `failed` or `cancelled`. `result` has the shape named by `result_schema` of the job; it is required when the outcome is `succeeded` and may be left out otherwise. `summary` has at most three sentences; a sentence ends at `.`, `!` or `?` followed by white space or the end of the text. A worker sends the first three sentences of a longer one, and a fixed sentence instead of one that is still refused.
 
-`usage` is optional and says what the session used. A worker that does not send it is accepted, and a value it does not know is left out, never estimated. It holds no content of the session.
+`usage` is optional and says what the session used. `lean_sessions` is `true` there for a session started with the [setting](worker.md#lean-sessions) of that name. A worker that does not send it is accepted, and a value it does not know is left out, never estimated. It holds no content of the session.
 
 | Field of `usage` | Meaning |
 | :-- | :-- |

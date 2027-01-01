@@ -192,7 +192,7 @@ func (w *Worker) session(ctx context.Context, job protocol.Job, in inForce, lost
 	}
 	defer os.RemoveAll(temp)
 	run := harnessRun{
-		agent: w.agents[harness.Harness], harness: w.tune(harness, in), inherit: w.config.Inherit, session: s, dir: tree.Path, temp: temp,
+		agent: w.agents[harness.Harness], harness: w.tune(harness, in), inherit: w.config.Inherit, lean: in.lean, session: s, dir: tree.Path, temp: temp,
 		resultFile: filepath.Join(temp, "result.json"), eventsDir: filepath.Join(temp, "events"),
 		killAfter: w.timing.killAfter, lost: lost, token: credentialOf(ctx), user: job.User,
 	}

@@ -44,6 +44,7 @@ import {
   workerKeys,
   workerNotes,
   type WorkerValues,
+  isSwitch,
 } from './worker-values';
 
 interface Row {
@@ -132,20 +133,20 @@ interface Row {
             [inherited]="row.inherited"
             [inheritedMessage]="row.set ? 'Without a value of its own: {0} ({1})' : row.hint"
             [error]="errors()[row.key]"
-            [group]="!mayChange() || row.key === 'lend'"
+            [group]="!mayChange() || isSwitch(row.key)"
           >
             @if (!mayChange()) {
               <p class="value">{{ text(row.key) || 'Not set here' }}</p>
-            } @else if (row.key === 'lend') {
+            } @else if (isSwitch(row.key)) {
               <hx-select-button
                 [ariaLabel]="row.label"
-                [options]="lendOptions"
+                [options]="onOffOptions"
                 optionLabel="label"
                 optionValue="value"
-                [ngModel]="draft().lend"
+                [ngModel]="draft()[row.key]"
                 [ngModelOptions]="alone"
                 [appFieldError]="errors()[row.key]"
-                (ngModelChange)="edit('lend', $event ?? '')"
+                (ngModelChange)="edit(row.key, $event ?? '')"
               />
             } @else if (row.key === 'shares') {
               <textarea
@@ -242,7 +243,8 @@ export class WorkerSettings {
   protected readonly errors = signal<FieldErrors>({});
   protected readonly sending = computed(() => this.save().sending());
   protected readonly alone = alone;
-  protected readonly lendOptions = [
+  protected readonly isSwitch = isSwitch;
+  protected readonly onOffOptions = [
     { label: 'On', value: 'true' },
     { label: 'Off', value: 'false' },
   ];

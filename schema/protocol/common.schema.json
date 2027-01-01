@@ -47,6 +47,7 @@
           }
         },
         "lend": { "type": "boolean" },
+        "lean_sessions": { "type": "boolean" },
         "time_limit": { "$ref": "#/$defs/name" },
         "grace": { "$ref": "#/$defs/name" },
         "tiers": {

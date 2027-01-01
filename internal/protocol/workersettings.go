@@ -17,6 +17,8 @@ type WorkerValues struct {
 	// Shares that are set and empty divide nothing.
 	Shares *[]Share `yaml:"shares,omitempty" json:"shares,omitempty"`
 	Lend   *bool    `yaml:"lend,omitempty" json:"lend,omitempty"`
+	// LeanSessions starts sessions with a smaller start context; nil is off.
+	LeanSessions *bool `yaml:"lean_sessions,omitempty" json:"lean_sessions,omitempty"`
 	// TimeLimit and Grace are Go durations, "30m".
 	TimeLimit *string `yaml:"time_limit,omitempty" json:"time_limit,omitempty"`
 	Grace     *string `yaml:"grace,omitempty" json:"grace,omitempty"`

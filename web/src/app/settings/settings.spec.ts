@@ -3361,6 +3361,18 @@ describe('the settings of the workers', () => {
     expect(posts()[0].value).toBeNull();
   });
 
+  it('sets lean sessions for the worker as on or off', async () => {
+    await start();
+    button('On', row('Lean sessions')).click();
+    await settle();
+    await press('Change settings', settingsForm());
+    await press('Change', dialog()!);
+
+    expect(posts().map((p) => p.value)).toEqual([
+      expect.objectContaining({ lean_sessions: true }),
+    ]);
+  });
+
   it('sends what was typed with their types, and nothing when nothing changed', async () => {
     await start();
     await press('Change settings', settingsForm());

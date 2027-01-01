@@ -272,6 +272,14 @@ Names: command line "waiting" and "running" in `partition status`; protocol `job
 
 _Avoid_: task, run, work item
 
+### Lean session
+
+A lean session is a session that a worker with the setting `lean_sessions` starts with a smaller start context: without some tools, the skills and connectors of claude.ai and the bundled skills ([docs/worker.md](docs/worker.md#lean-sessions)).
+
+Names: command line `lean_sessions` in `partition settings`; protocol `lean_sessions` in `settings` and in `usage`; labels none; web app "Lean sessions".
+
+_Avoid_: light session, minimal session
+
 ### Kept worktree
 
 A kept worktree is the worktree of a stopped session that stays on the machine of its worker because the session left commits no remote has.
