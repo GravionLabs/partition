@@ -68,7 +68,7 @@ func (w *Worker) runJob(ctx context.Context, job protocol.Job, in inForce) {
 	// gone is closed once the lease is lost.
 	gone := make(chan struct{})
 	l := &lease{
-		client: w.client, asking: w.asking,
+		client: w.client, asking: w.asking, ordered: w.orderKept,
 		ref: protocol.Lease{LeaseID: job.LeaseID, FencingToken: job.FencingToken},
 		onLost: func() {
 			log.Warn("lease lost, the session is stopped and nothing more is sent")

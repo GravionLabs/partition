@@ -709,6 +709,7 @@ func (w *Worker) pull(free int, repos ...string) (*protocol.Job, error) {
 		return nil, err
 	}
 	answered(resp.Settings, resp.WantedVersion)
+	w.orderKept(resp.KeptOrders)
 	// An older dispatcher ignores repos. Its job is leased, so it runs.
 	if job := resp.Job; job != nil && len(repos) > 0 &&
 		!slices.ContainsFunc(repos, func(r string) bool { return strings.EqualFold(r, job.Session.Repo) }) {

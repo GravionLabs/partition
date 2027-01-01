@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://gravionlabs.github.io/partition/schema/protocol/kept-remove.schema.json",
+  "title": "removal of kept worktrees",
+  "type": "object",
+  "required": ["user", "worker"],
+  "properties": {
+    "user": { "$ref": "setting-change.schema.json#/$defs/name" },
+    "worker": { "$ref": "setting-change.schema.json#/$defs/name" },
+    "job": { "type": "string", "pattern": "^job-[0-9]{1,18}$" },
+    "lease": { "type": "string", "pattern": "^lease-[0-9]{1,18}$" },
+    "all_safe": { "const": true }
+  },
+  "oneOf": [
+    { "required": ["job", "lease"], "not": { "required": ["all_safe"] } },
+    { "required": ["all_safe"], "not": { "anyOf": [{ "required": ["job"] }, { "required": ["lease"] }] } }
+  ],
+  "additionalProperties": false
+}

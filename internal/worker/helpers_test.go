@@ -66,6 +66,10 @@ type fakeDispatcher struct {
 	deployment     *protocol.Deployment
 	deployRequests int
 	deployed       []protocol.DeployResultRequest
+	// orders go with the answers of register, pull and heartbeat; removed are the reports
+	// of removals of kept worktrees.
+	orders  protocol.KeptOrders
+	removed []protocol.KeptResult
 }
 
 func newFakeDispatcher(t *testing.T) *fakeDispatcher {
@@ -122,7 +126,15 @@ func (d *fakeDispatcher) serve(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		d.registrations = append(d.registrations, req)
-		reply(&protocol.RegisterResponse{Header: header, Accepted: true, User: "owner", Worker: "server", Settings: d.settings, WantedVersion: d.wants(r)})
+		reply(&protocol.RegisterResponse{Header: header, Accepted: true, User: "owner", Worker: "server", Settings: d.settings, WantedVersion: d.wants(r), KeptOrders: d.orders})
+	case protocol.PathKeptRemoved:
+		var req protocol.KeptRemovedRequest
+		if err := protocol.Decode(body, &req); err != nil {
+			d.t.Errorf("%s: %v", body, err)
+		}
+		d.removed = append(d.removed, req.Results...)
+		d.orders = protocol.KeptOrders{}
+		reply(&protocol.KeptRemovedResponse{Header: header, Status: protocol.StatusOK})
 	case protocol.PathDeploy:
 		var req protocol.DeployRequest
 		if !decode(&req) {
@@ -144,7 +156,7 @@ func (d *fakeDispatcher) serve(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		d.pulls = append(d.pulls, req)
-		resp := &protocol.PullResponse{Header: header, Settings: d.settings, WantedVersion: d.wants(r)}
+		resp := &protocol.PullResponse{Header: header, Settings: d.settings, WantedVersion: d.wants(r), KeptOrders: d.orders}
 		// The first job in the order of priority that the pull asks for.
 		i := slices.IndexFunc(d.jobs, func(j protocol.Job) bool {
 			return d.older || req.Repos == nil ||
@@ -167,7 +179,7 @@ func (d *fakeDispatcher) serve(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		expires := time.Now().Add(2 * time.Minute)
-		reply(&protocol.HeartbeatResponse{Header: header, Status: protocol.StatusOK, LeaseExpiresAt: &expires, Settings: d.settings, WantedVersion: d.wants(r)})
+		reply(&protocol.HeartbeatResponse{Header: header, Status: protocol.StatusOK, LeaseExpiresAt: &expires, Settings: d.settings, WantedVersion: d.wants(r), KeptOrders: d.orders})
 	case protocol.PathEvents:
 		var req protocol.EventsRequest
 		if !decode(&req) {

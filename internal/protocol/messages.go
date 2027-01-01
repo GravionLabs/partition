@@ -173,6 +173,7 @@ type RegisterResponse struct {
 	// WantedVersion is the version the worker is to go on as, a number only
 	// (wanted.go); empty for none.
 	WantedVersion string `json:"wanted_version,omitempty"`
+	KeptOrders
 }
 
 // Account is the limit state of one harness account.
@@ -202,6 +203,7 @@ type PullResponse struct {
 	// WantedVersion is the version the worker is to go on as, a number only
 	// (wanted.go); empty for none.
 	WantedVersion string `json:"wanted_version,omitempty"`
+	KeptOrders
 }
 
 // Job is a leased session.
@@ -287,6 +289,7 @@ type HeartbeatResponse struct {
 	// WantedVersion is the version the worker is to go on as, a number only
 	// (wanted.go); empty for none.
 	WantedVersion string `json:"wanted_version,omitempty"`
+	KeptOrders
 }
 
 // EventEntry is one agent-events event with an id unique within the lease.

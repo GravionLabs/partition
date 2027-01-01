@@ -56,6 +56,7 @@ func holdingValues(stored store.WorkerSettings) (*protocol.SentSettings, error) 
 		out.LeanSessions = cmp.Or(v.LeanSessions, out.LeanSessions)
 		out.TimeLimit = cmp.Or(v.TimeLimit, out.TimeLimit)
 		out.Grace = cmp.Or(v.Grace, out.Grace)
+		out.RemoveKeptAfter = cmp.Or(v.RemoveKeptAfter, out.RemoveKeptAfter)
 		out.Tiers = mergeTiers(out.Tiers, v.Tiers)
 	}
 	return sent, nil

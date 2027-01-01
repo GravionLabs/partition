@@ -287,7 +287,7 @@ func readState(st store.State, now time.Time) protocol.ReadState {
 		for _, k := range w.Kept {
 			kept := protocol.ReadKept{
 				Job: jobPrefix + strconv.FormatInt(k.JobID, 10), Lease: leasePrefix + strconv.FormatInt(k.LeaseID, 10),
-				Title: k.Title, Ended: k.Ended,
+				Title: k.Title, Ended: k.Ended, Waiting: k.Waiting,
 			}
 			if k.Item != nil {
 				kept.Repo, kept.Number = k.Item.Repo, k.Item.Number

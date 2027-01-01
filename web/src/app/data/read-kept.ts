@@ -6,8 +6,10 @@ export interface ReadKept {
   repo?: string;
   number?: number;
   /** Of an item that is no issue. */
-  kind?: 'task' | 'release';
+  kind?: "task" | "release";
   title?: string;
   /** Set when the kept commits are of no use: its item is merged or ended with its issue closed. */
-  ended?: 'merged' | 'closed';
+  ended?: "merged" | "closed";
+  /** A removal a person asked for waits for the worker. */
+  waiting?: boolean;
 }

@@ -16,6 +16,7 @@ A worker sends its worker token, a reader its [read token](read.md#read-token), 
 | `POST /v1/heartbeat` | a worker token | [`heartbeat`](../schema/protocol/heartbeat.schema.json)`#request` | [`heartbeat`](../schema/protocol/heartbeat.schema.json)`#response` |
 | `POST /v1/events` | a worker token | [`events`](../schema/protocol/events.schema.json)`#request` | [`events`](../schema/protocol/events.schema.json)`#response` |
 | `POST /v1/result` | a worker token | [`result`](../schema/protocol/result.schema.json)`#request` | [`result`](../schema/protocol/result.schema.json)`#response` |
+| `POST /v1/kept-removed` | a worker token | [`kept-removed`](../schema/protocol/kept-removed.schema.json)`#request` | [`kept-removed`](../schema/protocol/kept-removed.schema.json)`#response` |
 | `POST /v1/token` | a worker token that holds the lease | [`token`](../schema/protocol/token.schema.json)`#request` | [`token`](../schema/protocol/token.schema.json)`#response` |
 | `POST /v1/deploy` | a worker token | [`deploy`](../schema/protocol/deploy.schema.json)`#request` | [`deploy`](../schema/protocol/deploy.schema.json)`#response` |
 | `POST /v1/deploy-result` | a worker token | [`deploy-result`](../schema/protocol/deploy-result.schema.json)`#request` | [`deploy-result`](../schema/protocol/deploy-result.schema.json)`#response` |
@@ -80,6 +81,7 @@ A person sends the access token of their sign-in as `Authorization: Bearer <toke
 | `POST /v1/refine-answers` | as `POST /v1/ready` | [`refine-answers`](../schema/protocol/refine-answers.schema.json) | [`refine-answers-response`](../schema/protocol/refine-answers-response.schema.json) |
 | `POST /v1/slots` | `partition-operator`, for their own workers; with `partition-admin` too, for every worker | [`slots`](../schema/protocol/slots.schema.json) | [`slots-response`](../schema/protocol/slots-response.schema.json) |
 | `POST /v1/workers` | `partition-admin` | [`worker-change`](../schema/protocol/worker-change.schema.json) | [`worker-change-response`](../schema/protocol/worker-change-response.schema.json), [`worker-refused`](../schema/protocol/worker-refused.schema.json) with 409 for running sessions |
+| `POST /v1/kept-remove` | `partition-admin` | [`kept-remove`](../schema/protocol/kept-remove.schema.json) | `version`, `user`, `worker`, `asked`, see [read.md](read.md#remove-kept-worktrees) |
 | `/v1/` | every other path under it answers 404 | — | — |
 | `/` | anyone | — | the web app |
 

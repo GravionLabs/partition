@@ -9,4 +9,6 @@ type KeptWorktree struct {
 	Title string
 	// Ended is protocol.EndedMerged, protocol.EndedClosed or empty.
 	Ended string
+	// Waiting is set while a removal of it waits for the worker.
+	Waiting bool
 }

@@ -300,7 +300,7 @@ _Avoid_: start context size, initial tokens
 
 A kept worktree is the worktree of a stopped session that stays on the machine of its worker because the session left commits no remote has.
 
-Names: command line `partition worker kept` and "kept worktrees" in `partition status`; protocol `kept_worktrees`, `kept_bytes` and `kept`; labels none; web app "kept worktree".
+Names: command line `partition worker kept` and "kept worktrees" in `partition status`; protocol `kept_worktrees`, `kept_bytes` and `kept`; labels none; web app "kept worktree". A **safe** one is of an item that is merged or ended with its issue closed.
 
 _Avoid_: leftover, orphaned worktree
 

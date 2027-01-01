@@ -5,30 +5,40 @@ import {
   inject,
   input,
   untracked,
-} from '@angular/core';
-import { RouterLink } from '@angular/router';
-import { HxCard, HxEmptyState, HxTag } from '@gravionlabs/helix-ui';
-import { isAdmin, Me } from '../data/me';
-import type { ReadLease, ReadTask, ReadWorker } from '../data/read';
-import type { ReadVersions } from '../data/read-instance';
-import { StateStore } from '../data/state.store';
-import { limitLine, slotCount } from '../settings/slots';
-import { Ago } from './ago';
-import { bytes, number } from './format';
-import { GitHubLink } from './github-link';
-import { workerPage } from './needs';
-import { versionLine } from './update-rules';
-import { health, itemPage } from './view';
+} from "@angular/core";
+import { RouterLink } from "@angular/router";
+import { HxButton, HxCard, HxEmptyState, HxTag } from "@gravionlabs/helix-ui";
+import { isAdmin, Me } from "../data/me";
+import type { ReadLease, ReadTask, ReadWorker } from "../data/read";
+import type { ReadVersions } from "../data/read-instance";
+import { StateStore } from "../data/state.store";
+import { limitLine, slotCount } from "../settings/slots";
+import { Ago } from "./ago";
+import { bytes, number } from "./format";
+import { GitHubLink } from "./github-link";
+import { KeptRemoval, keptName } from "./kept-removal";
+import { workerPage } from "./needs";
+import { versionLine } from "./update-rules";
+import { health, itemPage } from "./view";
 
-type Slot = 'used' | 'free' | 'held';
+type Slot = "used" | "free" | "held";
 
 /**
  * The workers of the page of the workers: of each a card with its health, its slots, its sessions
  * and tasks, its version, what it refused and the link to its settings.
  */
 @Component({
-  selector: 'app-worker-cards',
-  imports: [Ago, GitHubLink, HxCard, HxEmptyState, HxTag, RouterLink],
+  selector: "app-worker-cards",
+  imports: [
+    Ago,
+    GitHubLink,
+    HxButton,
+    HxCard,
+    HxEmptyState,
+    HxTag,
+    KeptRemoval,
+    RouterLink,
+  ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: `
     .cards {
@@ -98,15 +108,22 @@ type Slot = 'used' | 'free' | 'held';
     }
   `,
   template: `
+    <app-kept-removal #removal />
     @if (workers().length) {
       <ul class="cards">
-        @for (w of workers(); track w.user + '/' + w.name) {
+        @for (w of workers(); track w.user + "/" + w.name) {
           @let state = healthOf(w);
           @let work = workOf(w);
           <li>
             <hx-card [title]="w.name" [headingLevel]="2">
-              <hx-tag [severity]="state.severity" [icon]="state.icon" [value]="state.value" />
-              <p class="muted">User {{ w.user }} · Tags: {{ w.tags.join(', ') || 'none' }}</p>
+              <hx-tag
+                [severity]="state.severity"
+                [icon]="state.icon"
+                [value]="state.value"
+              />
+              <p class="muted">
+                User {{ w.user }} · Tags: {{ w.tags.join(", ") || "none" }}
+              </p>
               <p class="muted">
                 @if (w.last_seen) {
                   Last heartbeat <app-ago [at]="w.last_seen" [now]="now()" />
@@ -115,7 +132,7 @@ type Slot = 'used' | 'free' | 'held';
                 }
               </p>
               <p class="muted">
-                Version {{ w.version || 'unknown' }}
+                Version {{ w.version || "unknown" }}
                 @if (version(w, versions()); as line) {
                   · {{ line }}
                 }
@@ -126,8 +143,8 @@ type Slot = 'used' | 'free' | 'held';
                 }
               </div>
               <p>
-                {{ number(w.used) }} of {{ count(w.slots) }} in use · {{ number(w.free) }} free ·
-                {{ number(heldBack(w)) }} held back
+                {{ number(w.used) }} of {{ count(w.slots) }} in use ·
+                {{ number(w.free) }} free · {{ number(heldBack(w)) }} held back
               </p>
               @if (limit(w); as line) {
                 <p>{{ line }}</p>
@@ -135,12 +152,15 @@ type Slot = 'used' | 'free' | 'held';
               @if (w.kept_worktrees) {
                 <p class="kept">
                   {{ number(w.kept_worktrees) }} kept
-                  {{ w.kept_worktrees === 1 ? 'worktree' : 'worktrees' }},
+                  {{ w.kept_worktrees === 1 ? "worktree" : "worktrees" }},
                   {{ size(w.kept_bytes ?? 0) }} on disk
                 </p>
               }
               @if (w.kept?.length) {
-                <ul class="worktrees" [attr.aria-label]="'Kept worktrees of ' + w.name">
+                <ul
+                  class="worktrees"
+                  [attr.aria-label]="'Kept worktrees of ' + w.name"
+                >
                   @for (k of w.kept; track k.job + k.lease) {
                     <li>
                       @if (k.repo && !k.kind) {
@@ -163,11 +183,44 @@ type Slot = 'used' | 'free' | 'held';
                           "
                         />
                       }
+                      @if (k.waiting) {
+                        <hx-tag
+                          severity="info"
+                          value="Removal waits for the worker"
+                        />
+                      } @else if (mayRemove()) {
+                        <button
+                          hx-button
+                          variant="text"
+                          severity="danger"
+                          type="button"
+                          [attr.aria-label]="'Remove ' + nameOf(k)"
+                          (click)="removal.ask(w, k)"
+                        >
+                          Remove
+                        </button>
+                      }
                     </li>
                   }
                 </ul>
+                @if (mayRemove() && removable(w)) {
+                  <p>
+                    <button
+                      hx-button
+                      variant="outlined"
+                      severity="secondary"
+                      type="button"
+                      (click)="removal.ask(w)"
+                    >
+                      Remove all safe
+                    </button>
+                  </p>
+                }
               }
-              @for (at of w.accounts_at_limit; track at.harness + '/' + at.account) {
+              @for (
+                at of w.accounts_at_limit;
+                track at.harness + "/" + at.account
+              ) {
                 <p>
                   At its limit: {{ at.harness }} account {{ at.account }},
                   @if (at.resets_at) {
@@ -184,7 +237,8 @@ type Slot = 'used' | 'free' | 'held';
                       [routerLink]="page(s)"
                       queryParamsHandling="preserve"
                       [attr.data-key]="s.repo + '#' + s.number"
-                      >{{ repos() ? s.repo : '' }}#{{ s.number }} {{ s.role }}</a
+                      >{{ repos() ? s.repo : "" }}#{{ s.number }}
+                      {{ s.role }}</a
                     >, since <app-ago [at]="s.since" [now]="now()" />
                   </span>
                   <app-github-link [repo]="s.repo" [number]="s.number" />
@@ -199,7 +253,11 @@ type Slot = 'used' | 'free' | 'held';
               @if (work.others) {
                 <p class="muted">
                   {{ count(work.others) }} used
-                  {{ repo() ? 'outside this filter' : 'by work that is not listed' }}
+                  {{
+                    repo()
+                      ? "outside this filter"
+                      : "by work that is not listed"
+                  }}
                 </p>
               } @else if (!work.sessions.length && !work.tasks.length) {
                 <p class="muted">No session.</p>
@@ -207,7 +265,7 @@ type Slot = 'used' | 'free' | 'held';
               @for (r of w.refused_settings ?? []; track r.key) {
                 <p>
                   Refused setting <code>{{ r.key }}</code>{{
-                    w.settings_current === false ? ' of earlier settings' : ''
+                    w.settings_current === false ? " of earlier settings" : ""
                   }}: {{ r.reason }}
                 </p>
               }
@@ -247,7 +305,7 @@ export class WorkerCards {
   /** The tasks; those with a lease run on a worker. */
   readonly tasks = input.required<ReadTask[]>();
   /** The repository whose work is listed, "" for every one. */
-  readonly repo = input('');
+  readonly repo = input("");
   /** Whether each session names its repository. */
   readonly repos = input(false);
 
@@ -261,16 +319,31 @@ export class WorkerCards {
     });
   }
 
+  protected readonly nameOf = keptName;
+
+  /** The dispatcher takes a removal from an admin only. */
+  protected mayRemove(): boolean {
+    return isAdmin(this.me.me());
+  }
+
+  protected removable(worker: ReadWorker): boolean {
+    return !!worker.kept?.some((k) => k.ended && !k.waiting);
+  }
+
   protected healthOf(worker: ReadWorker) {
     return health(worker, this.now());
   }
 
   /** The sessions and tasks listed on a worker, and the slots it uses for what is not listed. */
   protected workOf(worker: ReadWorker) {
-    const on = (l: ReadLease) => l.user === worker.user && l.worker === worker.name;
-    const shown = (e: { repo: string }) => !this.repo() || e.repo === this.repo();
+    const on = (l: ReadLease) =>
+      l.user === worker.user && l.worker === worker.name;
+    const shown = (e: { repo: string }) =>
+      !this.repo() || e.repo === this.repo();
     const sessions = this.sessions().filter((s) => on(s) && shown(s));
-    const tasks = this.tasks().filter((t) => t.lease && on(t.lease) && shown(t));
+    const tasks = this.tasks().filter(
+      (t) => t.lease && on(t.lease) && shown(t),
+    );
     return {
       sessions,
       tasks,
@@ -286,7 +359,7 @@ export class WorkerCards {
   protected slots(worker: ReadWorker): Slot[] {
     const held = this.heldBack(worker);
     return Array.from({ length: worker.slots }, (_, i) =>
-      i < worker.used ? 'used' : i < worker.slots - held ? 'free' : 'held',
+      i < worker.used ? "used" : i < worker.slots - held ? "free" : "held",
     );
   }
 

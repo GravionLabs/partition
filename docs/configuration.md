@@ -493,13 +493,14 @@ lend: false
 lean_sessions: true    # a smaller start context, default false
 time_limit: 2h
 grace: 5m
+remove_kept_after: 72h   # or off, default 168h
 tiers:                 # by harness and tier
   claude:
     standard: {model: opus, effort: high}
     strong: {effort: max}
 ```
 
-A key that is left out is not set. For each key the value of the worker counts before the default; of `tiers`, for each harness, tier, `model` and `effort` on its own. Refused are, with the reason: `slots` below 1; `shares` that are not of `owner/repo`, each once, at least 1 each, or whose sum is above the `slots` of the same file when it has them; a `time_limit` or `grace` that is no positive duration; a harness partition does not know; a `model` that is not [one plain name](worker.md#model-and-effort); and an `effort` the harness does not know. [`lean_sessions`](worker.md#lean-sessions) is `true` or `false`. Empty `shares` of a worker divide nothing, also when the defaults have some. A tier of `tiers` names a `model`, an `effort` or both and nothing else. A path, a command or an argument cannot be set: like every unknown key it is refused, as is a worker no token was made for. A refused change writes nothing.
+A key that is left out is not set. For each key the value of the worker counts before the default; of `tiers`, for each harness, tier, `model` and `effort` on its own. Refused are, with the reason: `slots` below 1; `shares` that are not of `owner/repo`, each once, at least 1 each, or whose sum is above the `slots` of the same file when it has them; a `time_limit` or `grace` that is no positive duration; a `remove_kept_after` that is neither a positive duration nor `off`; a harness partition does not know; a `model` that is not [one plain name](worker.md#model-and-effort); and an `effort` the harness does not know. [`lean_sessions`](worker.md#lean-sessions) is `true` or `false`. Empty `shares` of a worker divide nothing, also when the defaults have some. A tier of `tiers` names a `model`, an `effort` or both and nothing else. A path, a command or an argument cannot be set: like every unknown key it is refused, as is a worker no token was made for. A refused change writes nothing.
 
 ## Tasks
 

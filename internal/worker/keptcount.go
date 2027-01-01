@@ -48,6 +48,8 @@ type keptReport struct {
 	last *keptFigures
 	// again asks for another count.
 	again chan struct{}
+	// orders are the removals the dispatcher named last.
+	orders protocol.KeptOrders
 }
 
 func newKeptReport() *keptReport { return &keptReport{again: make(chan struct{}, 1)} }
@@ -86,6 +88,7 @@ func (w *Worker) startCounting(ctx context.Context, ready <-chan struct{}) (stop
 		case <-ready:
 		}
 		for {
+			w.removeOrdered(ctx)
 			w.countAndTell(ctx)
 			var tick <-chan time.Time
 			if w.timing.recount > 0 {
