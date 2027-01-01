@@ -682,7 +682,7 @@ _Avoid_: plan (which is the comment of a planning task), review
 
 ### Collecting issue
 
-A collecting issue is the one issue of a repository in which the dispatcher shows the results and questions of a refine run, and in whose comments a person answers and releases.
+A collecting issue is the one issue of a repository in which the dispatcher lists the issues of a refine run that wait for a person, with their results and questions, and in whose comments that person answers and releases until none of them waits.
 
 Names: command line none; protocol `refine.listed`, `refine.shown`, `refine.commented`, `refine.answered`, `refine.release_asked`, `refine.released`, `refine.release_answered` and the reason `refinement`; labels `partition:refinement`; web app none.
 

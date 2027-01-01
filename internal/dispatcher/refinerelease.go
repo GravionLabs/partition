@@ -339,10 +339,13 @@ func (r *Reactor) releaseRefine(ctx context.Context, run *refineRun) error {
 	return nil
 }
 
+// releaseKey is the key of an event of the release by a comment.
+func releaseKey(run *refineRun, typ string, comment int64) string {
+	return run.key(strings.ReplaceAll(typ, ".", "-")) + "/" + strconv.FormatInt(comment, 10)
+}
+
 func (r *Reactor) releaseByComment(ctx context.Context, set ReactorRepositories, run *refineRun, collecting int, c releaseComment) error {
-	of := func(typ string) string {
-		return run.key(strings.ReplaceAll(typ, ".", "-")) + "/" + strconv.FormatInt(c.ID, 10)
-	}
+	of := func(typ string) string { return releaseKey(run, typ, c.ID) }
 	if done, err := r.store.EventByKey(ctx, store.SourceDispatcher, of(EventRefineReleaseAnswered)); err != nil || done != nil {
 		return err
 	}
@@ -371,7 +374,7 @@ func (r *Reactor) releaseByComment(ctx context.Context, set ReactorRepositories,
 		if err != nil {
 			return err
 		}
-		record = planRelease(run, log, entries, c)
+		record = planRelease(run, log, listedEntries(entries), c)
 		if position, err = r.appendRelease(ctx, EventRefineReleaseAsked, of(EventRefineReleaseAsked), record); err != nil {
 			return err
 		}
@@ -542,6 +545,8 @@ func planRelease(run *refineRun, log refineShown, entries []refineEntry, c relea
 		}
 		shown := shownVersion(log, n, e.first != nil, c)
 		switch {
+		case i < 0 && slices.ContainsFunc(run.issues, func(t RefineTaken) bool { return t.Number == n }):
+			reason = "the collecting issue does not list it"
 		case i < 0:
 			reason = "it is not an issue of the run"
 		case e.released:
@@ -685,22 +690,22 @@ func nothingLeft(entries []refineEntry, log refineShown) bool {
 	})
 }
 
-// closeReleased closes the collecting issue of a run of which nothing is left
-// and ends the run.
-func (r *Reactor) closeReleased(ctx context.Context, run *refineRun, collecting int) error {
+// closeOver closes the collecting issue of a run that is over and ends the run.
+func (r *Reactor) closeOver(ctx context.Context, run *refineRun, collecting int, outcome string) error {
 	if err := r.refinements.CloseRefinement(ctx, run.repo, collecting); err != nil {
 		return &refineTrackerError{err}
 	}
-	return r.endRefine(ctx, run, refineAllReleased)
+	return r.endRefine(ctx, run, outcome)
 }
 
 // discardClosed discards what is left of a run whose collecting issue a person
-// closed: the refine labels come off and no text is changed.
+// closed: the refine labels come off the listed issues that are neither written
+// nor released, and no text is changed. One that was left out keeps its label.
 func (r *Reactor) discardClosed(ctx context.Context, run *refineRun, log refineShown) error {
 	_, set := r.pin(ctx)
 	label, _ := set.RefineLabels(run.repo)
 	for _, t := range run.issues {
-		if log.released[t.Number] {
+		if !log.lists(t.Number) || log.released[t.Number] || log.writing[t.Number].done != nil {
 			continue
 		}
 		if _, err := r.refinements.RemoveIssueLabels(ctx, run.repo, t.Number, []string{label}); err != nil {
