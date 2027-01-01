@@ -27,4 +27,11 @@ export interface ReadRelease {
   released_version?: string;
   /** The commands of `partition release` that apply to an open release now. */
   commands?: ('approve' | 'continue' | 'stop')[];
+  /** The deployment of a released release by a worker; a failed one asks a person. */
+  deployment?: {
+    state: 'waiting' | 'running' | 'succeeded' | 'failed' | 'superseded';
+    version?: string;
+    worker?: string;
+    reason?: string;
+  };
 }

@@ -200,6 +200,19 @@ Source `dispatcher` ([releases](flow.md#releases)). A request is written before 
 | `release.sync_checked` | `dispatcher` | `sync-checked/<task>` | none | the reactor, once it has judged an ended sync task | the reactor |
 | `onboard.checked` | `dispatcher` | `onboard-checked/<task>` | `pull`, `gate`, `problems` | the reactor, once it has read the pull request of a done onboard task | the reactor, `partition task show` |
 
+## Deployments
+
+Source `dispatcher`, on the release ([deployment](releases.md#deployment)). Each payload has `deployment`, `repo`, `release`, `version` and, where known, `worker` and `reason`. No flow subscribes to them.
+
+| Type | Source | Key | Payload | Written by | Read by |
+| :-- | :-- | :-- | :-- | :-- | :-- |
+| `deployment.requested` | `dispatcher` | `deployment/<id>/requested` | as above | the store, when a release ends as `released` | web app |
+| `deployment.started` | `dispatcher` | `deployment/<id>/started/<time>` | as above | the store, when a worker takes it | web app |
+| `deployment.succeeded` | `dispatcher` | `deployment/<id>/ended/<start>` | as above | the store, with the worker's result | web app |
+| `deployment.failed` | `dispatcher` | `deployment/<id>/requested`, `ended/<start>` or `lost/<time>` | also `output`, the end of the output | the store | notifications, web app |
+| `deployment.superseded` | `dispatcher` | `deployment/<id>/superseded` | as above | the store, when a newer release waits | web app |
+| `deployment.retry_requested` | `dispatcher` | `deployment/<id>/retry/<time>` | as above | `partition release redeploy` | web app |
+
 ## Tasks
 
 Source `dispatcher` ([tasks](flow.md#tasks)). Tasks are items of the kind task.

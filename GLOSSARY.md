@@ -522,9 +522,9 @@ _Avoid_: release for the ready mark or for a version of partition, deployment (w
 
 ### Deployment
 
-A deployment is the bringing of a published [release](#release) into an [environment](#environment).
+A deployment is the bringing of a published [release](#release) to where it runs: a worker runs the deploy command configured on it; partition starts no workflow into an [environment](#environment) for it.
 
-Names: command line none; protocol none; labels none; web app none; partition does not deploy, and the folder `deploy/` of partition and the flow timer `deploy` are other things.
+Names: command line `release redeploy`; protocol `/v1/deploy`, `deploys` and the events `deployment.*`; labels none; web app "Deployment"; the folder `deploy/` of partition and the flow timer `deploy` are other things.
 
 _Avoid_: release, installation, rollout
 

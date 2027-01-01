@@ -142,6 +142,8 @@ type Worker struct {
 	fence         *Fence
 	preconditions fenceReport
 	measure       func(context.Context, string) int64
+	// gate is held while a deployment runs.
+	gate deployGate
 	// pulling is held during a pull. A session that met the limit waits for it
 	// before it marks the account and reports, so no pull that still calls the
 	// account available can take the job its result frees.
@@ -302,12 +304,7 @@ func (w *Worker) Run(ctx context.Context, now <-chan struct{}) error {
 	// must not leave its git behind.
 	swept := make(chan struct{})
 	start := w.config.places()
-	running.Go(func() {
-		defer close(swept)
-		// Processes first: they may hold the worktrees and start containers.
-		w.sweepProcesses(start)
-		w.repos.sweep(sessions, start)
-	})
+	w.startBeside(ctx, sessions, &running, start, swept)
 	// The announcer and the count say what this process knows. They rest while
 	// another one registers in its place.
 	var stopAnnouncing, stopCounting func()
@@ -416,7 +413,8 @@ func (w *Worker) Run(ctx context.Context, now <-chan struct{}) error {
 		if leaving && len(live) == 0 {
 			break
 		}
-		if exchanging && len(live) == 0 && isClosed(swept) {
+		// No deployment starts during an exchange, and it waits for one that runs.
+		if w.gate.hold(exchanging) && exchanging && len(live) == 0 && isClosed(swept) {
 			switch {
 			case other != nil && !drainAsked:
 				// The helper stops pulling before the new main process starts.
@@ -589,6 +587,21 @@ func (w *Worker) Run(ctx context.Context, now <-chan struct{}) error {
 	stopSessions(errShutdown)
 	<-done
 	return failure
+}
+
+// startBeside starts what runs beside the sessions: the cleanup of what a
+// worker before left, which closes swept, and the deployments.
+func (w *Worker) startBeside(ctx, sessions context.Context, running *sync.WaitGroup, start places, swept chan<- struct{}) {
+	running.Go(func() {
+		defer close(swept)
+		// Processes first: they may hold the worktrees and start containers.
+		w.sweepProcesses(start)
+		w.repos.sweep(sessions, start)
+	})
+	// A helper deploys nothing: the process it helps does.
+	if len(w.config.Deploy) > 0 && w.helps == nil {
+		running.Go(func() { w.runDeployments(ctx, sessions) })
+	}
 }
 
 // handedOver is what the binary that follows gets; theirs counts the sessions

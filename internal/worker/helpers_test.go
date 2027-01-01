@@ -60,6 +60,10 @@ type fakeDispatcher struct {
 	// afterLoss counts the requests that came after a lease_lost answer.
 	lost      bool
 	afterLoss int
+	// deployment is handed out once; deployed are the results.
+	deployment     *protocol.Deployment
+	deployRequests int
+	deployed       []protocol.DeployResultRequest
 }
 
 func newFakeDispatcher(t *testing.T) *fakeDispatcher {
@@ -117,6 +121,21 @@ func (d *fakeDispatcher) serve(w http.ResponseWriter, r *http.Request) {
 		}
 		d.registrations = append(d.registrations, req)
 		reply(&protocol.RegisterResponse{Header: header, Accepted: true, User: "owner", Worker: "server", Settings: d.settings, WantedVersion: d.wants(r)})
+	case protocol.PathDeploy:
+		var req protocol.DeployRequest
+		if !decode(&req) {
+			return
+		}
+		d.deployRequests++
+		reply(&protocol.DeployResponse{Header: header, Deployment: d.deployment})
+		d.deployment = nil
+	case protocol.PathDeployResult:
+		var req protocol.DeployResultRequest
+		if !decode(&req) {
+			return
+		}
+		d.deployed = append(d.deployed, req)
+		reply(&protocol.DeployResultResponse{Header: header, Status: protocol.StatusOK})
 	case protocol.PathPull:
 		var req protocol.PullRequest
 		if !decode(&req) {

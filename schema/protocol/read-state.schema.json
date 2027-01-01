@@ -937,6 +937,17 @@
           "reason": { "type": "string" },
           "ended_at": { "type": "string", "format": "date-time" },
           "released_version": { "type": "string" },
+          "deployment": {
+            "type": "object",
+            "required": ["state"],
+            "properties": {
+              "state": { "enum": ["waiting", "running", "succeeded", "failed", "superseded"] },
+              "version": { "type": "string" },
+              "worker": { "type": "string" },
+              "reason": { "type": "string" }
+            },
+            "additionalProperties": false
+          },
           "commands": { "type": "array", "items": { "enum": ["approve", "continue", "stop"] } }
         },
         "additionalProperties": false

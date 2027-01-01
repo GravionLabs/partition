@@ -17,6 +17,8 @@ A worker sends its worker token, a reader its [read token](read.md#read-token), 
 | `POST /v1/events` | a worker token | [`events`](../schema/protocol/events.schema.json)`#request` | [`events`](../schema/protocol/events.schema.json)`#response` |
 | `POST /v1/result` | a worker token | [`result`](../schema/protocol/result.schema.json)`#request` | [`result`](../schema/protocol/result.schema.json)`#response` |
 | `POST /v1/token` | a worker token that holds the lease | [`token`](../schema/protocol/token.schema.json)`#request` | [`token`](../schema/protocol/token.schema.json)`#response` |
+| `POST /v1/deploy` | a worker token | [`deploy`](../schema/protocol/deploy.schema.json)`#request` | [`deploy`](../schema/protocol/deploy.schema.json)`#response` |
+| `POST /v1/deploy-result` | a worker token | [`deploy-result`](../schema/protocol/deploy-result.schema.json)`#request` | [`deploy-result`](../schema/protocol/deploy-result.schema.json)`#response` |
 | `GET /v1/state` | a read token | — | [`read-state`](../schema/protocol/read-state.schema.json) |
 | `GET /v1/events` | a read token | — | a stream of [`read-event`](../schema/protocol/read-event.schema.json) |
 | `GET /v1/findings` | a read token | — | [`read-findings`](../schema/protocol/read-findings.schema.json) |

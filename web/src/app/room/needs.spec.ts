@@ -140,6 +140,20 @@ describe('needsYou', () => {
     ]);
   });
 
+  it('lists a failed deployment of an ended release, and no other one', () => {
+    const releases = (['failed', 'succeeded'] as const).map((s, i) =>
+      release(i + 1, {
+        open: false,
+        step: 'released',
+        needs_person: false,
+        deployment: { state: s, version: 'v1.4.0', reason: 'the command failed' },
+      }),
+    );
+    expect(rows({ releases }).map((r) => [r.tag, r.title])).toEqual([
+      ['Deployment', 'Deployment of v1.4.0'],
+    ]);
+  });
+
   it('leaves out a failed task that is overtaken, dismissed or settled', () => {
     const found = rows({
       tasks: [

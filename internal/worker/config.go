@@ -64,6 +64,9 @@ type Config struct {
 	// FollowVersion lets the worker install the release the dispatcher asks for
 	// and go on as it (follow.go). Only this file can allow it.
 	FollowVersion bool `yaml:"follow_version"`
+	// Deploy names, per repository (owner/repo), the command that deploys a
+	// release of it (deploy.go). Only this file can name one.
+	Deploy map[string]Deploy `yaml:"deploy"`
 	// Harnesses are the coding agents of this machine.
 	Harnesses []Harness `yaml:"harnesses"`
 	// Fingerprint pins the certificate of the dispatcher, "sha256:<64 hex>".
@@ -191,6 +194,9 @@ func (c *Config) complete() error {
 		return errors.New("slots must be at least 1")
 	}
 	if err := c.checkShares(); err != nil {
+		return err
+	}
+	if err := c.checkDeploy(); err != nil {
 		return err
 	}
 	if err := c.Inherit.check(); err != nil {

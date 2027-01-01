@@ -696,6 +696,7 @@ No title, no finding, no text of a session and no name of a user or worker. The 
 | `idle` | the [instance is idle](watching.md#idle-instance): nothing runs although workers have free slots; `number` and `url` are those of the item that holds up the most, and there is no title |
 | `base_red` | a base has been red for 10 minutes; there is no `number`, and `url` is the branch |
 | `base_green` | a base told with `base_red` is green again; there is no `number`, and `url` is the branch |
+| `deploy_failed` | a [deployment after a release](releases.md#deployment) failed; there is no `number`, and `url` is the releases of the repository |
 | `many` | more than 10 messages in 10 minutes: one message with `count`, their number, and no repository |
 | `test` | `partition notify test` |
 

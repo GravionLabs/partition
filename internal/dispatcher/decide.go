@@ -219,15 +219,8 @@ func (r *Reactor) decide(ctx context.Context, tx store.Tx, f flow.Flow, policy f
 	if err := flow.Check(in, policy, d); err != nil {
 		return err
 	}
-	if f.Name() == flow.KindObserve && ev.Type == store.EventJobResult && d.Step == flow.StepDone {
-		if err := r.checkReport(ctx, tx, item.Ref, ev); err != nil {
-			return err
-		}
-	}
-	if f.Name() == flow.KindLearn && ev.Type == store.EventJobResult && d.Step == flow.StepDone {
-		if err := r.checkRules(ctx, tx, item.Ref, ev); err != nil {
-			return err
-		}
+	if err := r.checkTaskResult(ctx, tx, f, item.Ref, ev, d); err != nil {
+		return err
 	}
 	if flow.Subscribed(f, flow.EventItemTakenOver) && ev.Type != flow.EventItemTakenOver {
 		taken, err := r.takenOverAfter(ctx, tx, item.Ref, ev.Position)
@@ -242,6 +235,9 @@ func (r *Reactor) decide(ctx context.Context, tx store.Tx, f flow.Flow, policy f
 		if err := r.nameRepair(ctx, tx, f, item, ev); err != nil {
 			return err
 		}
+	}
+	if err := r.requestDeployment(ctx, tx, item.Ref, in.Step, d); err != nil {
+		return err
 	}
 	out := flow.Apply(in, d)
 	item.Step, item.State, item.SessionsUsed = out.Step, out.State, out.SessionsUsed
@@ -425,4 +421,34 @@ func (r *Reactor) lastAcceptance(ctx context.Context, tx store.Tx, ref store.Ite
 		break
 	}
 	return item, nil
+}
+
+// requestDeployment records the deployment of a release that ends as released.
+func (r *Reactor) requestDeployment(ctx context.Context, tx store.Tx, ref store.ItemRef, before string, d flow.Decision) error {
+	if ref.Kind != store.KindRelease || before == flow.StepReleased || d.Step != flow.StepReleased {
+		return nil
+	}
+	var st flow.ReleaseState
+	if err := json.Unmarshal(d.State, &st); err != nil {
+		return fmt.Errorf("the state of %s: %w", ref, err)
+	}
+	version := st.Version
+	if version == "" && st.Candidate != nil {
+		version = st.Candidate.Version
+	}
+	return r.store.RequestDeploymentTx(ctx, tx, ref, version)
+}
+
+// checkTaskResult checks what the session of a task that ends as done reported.
+func (r *Reactor) checkTaskResult(ctx context.Context, tx store.Tx, f flow.Flow, ref store.ItemRef, ev *store.Event, d flow.Decision) error {
+	if ev.Type != store.EventJobResult || d.Step != flow.StepDone {
+		return nil
+	}
+	switch f.Name() {
+	case flow.KindObserve:
+		return r.checkReport(ctx, tx, ref, ev)
+	case flow.KindLearn:
+		return r.checkRules(ctx, tx, ref, ev)
+	}
+	return nil
 }
