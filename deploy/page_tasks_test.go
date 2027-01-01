@@ -8,7 +8,7 @@ func init() {
 			{"tasks", "/tasks", tasksData},
 		},
 		check: func(d demoBrowser) {
-			d.open("/tasks", "the tasks", `document.querySelectorAll('app-tasks-page li[data-task]').length === 3`)
+			d.open("/tasks", "the tasks", `document.querySelectorAll('app-tasks-page li[data-task]').length === 5`)
 		},
 	})
 }
