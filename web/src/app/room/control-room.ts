@@ -15,6 +15,7 @@ import { StateStore } from "../data/state.store";
 import { Me } from "../data/me";
 import { Checklist } from "./checklist";
 import { GiveBack } from "../item/give-back";
+import { Solve } from "../item/solve";
 import { DismissTask } from "../tasks/dismiss";
 import { DayCost } from "./day-cost";
 import { number } from "./format";
@@ -46,6 +47,7 @@ import { Workers } from "./workers";
     DayCost,
     DismissTask,
     GiveBack,
+    Solve,
     HxPageHeader,
     KeepFocus,
     NgTemplateOutlet,
@@ -211,12 +213,15 @@ import { Workers } from "./workers";
           [repos]="filter.named()"
           [sending]="giving.sending()"
           (giveBack)="giving.ask($event)"
+          [trying]="trier.sending()"
+          (trySolve)="trier.ask($event)"
           [dismissing]="dismissing.sending('row')"
           (dismiss)="dismissing.ask($event)"
           solving
         />
       </div>
       <app-give-back #giving />
+      <app-solve #trier />
     </section>
     </ng-template>
     @if (checklist()) {

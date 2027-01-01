@@ -37,6 +37,8 @@ export type ReadEventData = {
   feature?: ReadValue;
   issues?: ReadValue;
   notes?: ReadValue;
+  /** Of item.solve_requested: what the person knows about the cause. */
+  note?: ReadValue;
   cause?: ReadValue;
   name?: ReadValue;
   repo?: ReadValue;

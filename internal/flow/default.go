@@ -75,15 +75,6 @@ type TakenOver struct {
 // user follows.
 const TakenOverReason = "taken over by "
 
-// Resumed is the payload of EventItemResumed.
-type Resumed struct {
-	// By is the user who gave the item back.
-	By string `json:"by"`
-	// Owner and Via are as those of a TakenOver.
-	Owner string `json:"owner,omitempty"`
-	Via   string `json:"via,omitempty"`
-}
-
 // SourceDispatcher is the source of the events the dispatcher writes itself,
 // among them every job.result. A verdict counts only from there.
 const SourceDispatcher = "dispatcher"
@@ -264,7 +255,7 @@ func (Default) Subscribes() []string {
 		EventItemAccepted, EventJobResult, EventJobLeaseLost,
 		EventPullHeadChanged, EventChecksCompleted, EventPullClosed, EventPullMerged,
 		EventTimerFired, EventMergeDone, EventMergeRefused, EventMergeFailed,
-		EventPullRead, EventPullOpened, EventItemResumed, EventItemWithdrawn, EventJobDropped,
+		EventPullRead, EventPullOpened, EventItemResumed, EventSolveRequested, EventItemWithdrawn, EventJobDropped,
 		EventClaimed, EventClaimRefused, EventItemTakenOver, EventPathsAllowed, EventBaseMoved,
 	}
 }
@@ -446,6 +437,7 @@ type decider struct {
 	st     defaultState
 	// reset says that the sessions used are counted anew from this decision.
 	reset bool
+	solveAttempt
 }
 
 // Decide implements Flow.
@@ -467,6 +459,7 @@ func (d *decider) decide() Decision {
 			return d.handover(CodeStateUnreadable, "the state of the item cannot be read: "+err.Error())
 		}
 	}
+	d.trackSolve()
 	extended := d.skipPauses()
 	dec := d.next()
 	if extended {
@@ -582,6 +575,7 @@ func (d *decider) to(step string, jobs []Job, actions ...Action) Decision {
 		}
 		dec.Events = append(dec.Events, NewEvent{Type: EventStepChanged, Key: "step_changed", Payload: payload})
 	}
+	d.solveEnds(step, &dec)
 	return dec
 }
 
@@ -753,7 +747,7 @@ func (d *decider) leaseLost() Decision {
 	if d.st.Job == nil {
 		return d.stay()
 	}
-	if d.st.Job.Role == RoleRepair && d.st.Repair != nil {
+	if d.st.Job.Role == RoleRepair && d.st.Repair != nil && d.st.Repair.Cause != causeSolve {
 		return d.repairLost()
 	}
 	if d.st.Solving {
@@ -1238,6 +1232,8 @@ func (d *decider) handedOver() Decision {
 			return d.stay()
 		}
 		return d.startAgain()
+	case EventSolveRequested:
+		return d.solveRequested()
 	case EventPathsAllowed:
 		return d.pathsAllowed()
 	case EventMergeDone:

@@ -44,6 +44,16 @@ The dispatcher reads the pull request of a handed-over item every 15 seconds, be
 
 An item whose issue was taken back and is released again (its accept label, a ready mark for its current text, no skip label) while an issue that blocks it is open asks nothing of you. The label `agent:handover` goes, without a comment. The web app and `partition status` list it with the issues that [wait for a blocker](read.md#issues-that-wait-for-a-blocker), as "waits for #796", not under **Needs you** or **Handed over**, and it starts anew once the last blocker is closed. Take the accept label off again before that and it is a handover again, with its label. `partition issue ready --check <owner/repo#n>` names the open blockers.
 
+## Try to solve
+
+A handed-over item of the flow `default` has **Try to solve** beside **Give back to partition**: on the [page of the item](web-app-items.md#try-to-solve), in its row under **Needs you** and on its card of the board, for who may give it back. You can add a note with what you know about the cause. A session gets the reason of the handover, the findings of the latest review and your note, each as quoted data, and works on the cause. It runs with the role `repair` and the text [`solve`](flow.md#the-texts-the-flow-adds), counts against the budget and the cost limit of the item, and releases and merges nothing.
+
+- **The cause is gone:** the item goes on in its flow, without a new budget: a head no review approved is reviewed, an approved one is merged as its rules allow, and without a pull request it is implemented.
+- **Only a person can remove it,** such as a payment, a secret, a right or a decision: the item is handed over again with the code [`needs_person`](#needs_person) and the step to take.
+- **No session may start,** as the budget or the cost limit is used: the item is handed over with that code.
+
+The request, who made it and how it ended are the events `item.solve_requested` and `item.solve_ended` and stand in the timeline. Per handover the dispatcher takes one of Try to solve and Give back.
+
 ## Other ways out
 
 `partition item` commands run on the machine of the dispatcher, with `PARTITION_DATABASE_URL` set.
@@ -162,6 +172,11 @@ Only for items on `default` ([fixes that change nothing](flow.md#fixes-that-chan
 
 - The reason says: `a repair session looked at it and a person has to decide`
 - What to do: read the findings at the end of the reason and do what they ask, then give back, merge or close.
+
+### `needs_person`
+
+- The reason says: `only a person can solve this; the step to take:`
+- What to do: take the step it names, then give the item back or [ask to solve it](#try-to-solve) again.
 
 ### `checks_timeout`
 

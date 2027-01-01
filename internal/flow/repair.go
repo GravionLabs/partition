@@ -69,6 +69,9 @@ type repairState struct {
 	Solving bool `json:"solving,omitempty"`
 	// Waiting says that the merge waited for a red base.
 	Waiting bool `json:"waiting,omitempty"`
+	// Code is that of the handover and By the person who asked, with causeSolve.
+	Code string `json:"code,omitempty"`
+	By   string `json:"by,omitempty"`
 }
 
 // repairCode is the code of a handover for the reason an item had stopped for,
@@ -184,6 +187,10 @@ func (d *decider) disturbance() string {
 // instead, as without a repair, and the next item may look at the base.
 func (d *decider) unrepaired(how string) Decision {
 	rep := d.st.Repair
+	if rep.Cause == causeSolve {
+		d.solveOutcome = SolveFailed
+		return d.handover(solveCode(rep), rep.Reason+"; "+how)
+	}
 	if rep.Cause != causeBase {
 		return d.handover(repairCode(rep.Cause), rep.Reason+"; "+how)
 	}
@@ -235,9 +242,13 @@ func (d *decider) repairVerdict(r sessionResult, summary string) Decision {
 	switch r.Verdict {
 	case "approve":
 		d.st.Repair = nil
-		d.st.RepairNote = "a repair session had given the item back before"
-		if summary != "" {
-			d.st.RepairNote += ": " + strings.TrimSuffix(summary, ".")
+		if rep.Cause == causeSolve {
+			d.solveOutcome = SolveGoesOn
+		} else {
+			d.st.RepairNote = "a repair session had given the item back before"
+			if summary != "" {
+				d.st.RepairNote += ": " + strings.TrimSuffix(summary, ".")
+			}
 		}
 		dec = d.goOn(rep, r.Commit)
 	case "changes":
@@ -248,6 +259,10 @@ func (d *decider) repairVerdict(r sessionResult, summary string) Decision {
 			text = "it named no finding"
 		}
 		text = cut(text, maxDiagnosis)
+		if rep.Cause == causeSolve {
+			dec = d.needsPerson(rep, strings.TrimSuffix(text, "."))
+			break
+		}
 		dec = d.handover(CodeRepairEscalated, rep.Reason+"; a repair session looked at it and a person has to decide: "+strings.TrimSuffix(text, "."))
 	default:
 		return d.unrepaired("the repair session gave no verdict")
@@ -261,6 +276,10 @@ func (d *decider) repairVerdict(r sessionResult, summary string) Decision {
 // goOn returns the item to where it stopped.
 func (d *decider) goOn(rep *repairState, commit string) Decision {
 	if d.st.Pull == 0 && !d.adoptOpened() {
+		if rep.Cause == causeSolve {
+			d.forgetPull()
+			return d.start(StepImplement, RoleImplement, d.st.Branch, resultPullRequest, "")
+		}
 		// Only an implement session stops without a pull request.
 		if rep.Stopped == nil {
 			return d.handover(repairCode(rep.Cause), rep.Reason)

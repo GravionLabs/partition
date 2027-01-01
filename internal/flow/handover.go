@@ -32,6 +32,9 @@ const (
 	CodeNothingFixed = "nothing_fixed"
 	// CodeRepairEscalated: a repair session says that a person has to decide.
 	CodeRepairEscalated = "repair_escalated"
+	// CodeNeedsPerson: a session asked to solve the handover says that only a
+	// person can, and with which step.
+	CodeNeedsPerson = "needs_person"
 	// CodeChecksTimeout: the checks did not finish in time.
 	CodeChecksTimeout = "checks_timeout"
 	// CodeChecksNotStarted: GitHub did not start a check of the head.
@@ -80,6 +83,7 @@ var HandoverCodes = []string{
 	CodeCriteriaUnproven,
 	CodeNothingFixed,
 	CodeRepairEscalated,
+	CodeNeedsPerson,
 	CodeChecksTimeout,
 	CodeChecksNotStarted,
 	CodeBaseRed,
