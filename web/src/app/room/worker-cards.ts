@@ -7,7 +7,7 @@ import {
   untracked,
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { HxCard, HxEmptyState, HxTag } from '@gravionlabs/helix-ui';
+import { HxButton, HxCard, HxEmptyState, HxTag } from '@gravionlabs/helix-ui';
 import { isAdmin, Me } from '../data/me';
 import type { ReadLease, ReadTask, ReadWorker } from '../data/read';
 import type { ReadVersions } from '../data/read-instance';
@@ -16,6 +16,7 @@ import { limitLine, slotCount } from '../settings/slots';
 import { Ago } from './ago';
 import { bytes, number } from './format';
 import { GitHubLink } from './github-link';
+import { KeptRemoval, keptName } from './kept-removal';
 import { workerPage } from './needs';
 import { versionLine } from './update-rules';
 import { health, itemPage } from './view';
@@ -28,7 +29,7 @@ type Slot = 'used' | 'free' | 'held';
  */
 @Component({
   selector: 'app-worker-cards',
-  imports: [Ago, GitHubLink, HxCard, HxEmptyState, HxTag, RouterLink],
+  imports: [Ago, GitHubLink, HxButton, HxCard, HxEmptyState, HxTag, KeptRemoval, RouterLink],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: `
     .cards {
@@ -98,6 +99,7 @@ type Slot = 'used' | 'free' | 'held';
     }
   `,
   template: `
+    <app-kept-removal #removal />
     @if (workers().length) {
       <ul class="cards">
         @for (w of workers(); track w.user + '/' + w.name) {
@@ -163,9 +165,36 @@ type Slot = 'used' | 'free' | 'held';
                           "
                         />
                       }
+                      @if (k.waiting) {
+                        <hx-tag severity="info" value="Removal waits for the worker" />
+                      } @else if (mayRemove()) {
+                        <button
+                          hx-button
+                          variant="text"
+                          severity="danger"
+                          type="button"
+                          [attr.aria-label]="'Remove ' + nameOf(k)"
+                          (click)="removal.ask(w, k)"
+                        >
+                          Remove
+                        </button>
+                      }
                     </li>
                   }
                 </ul>
+                @if (mayRemove() && removable(w)) {
+                  <p>
+                    <button
+                      hx-button
+                      variant="outlined"
+                      severity="secondary"
+                      type="button"
+                      (click)="removal.ask(w)"
+                    >
+                      Remove all safe
+                    </button>
+                  </p>
+                }
               }
               @for (at of w.accounts_at_limit; track at.harness + '/' + at.account) {
                 <p>
@@ -259,6 +288,17 @@ export class WorkerCards {
       store.state();
       untracked(() => void this.me.read());
     });
+  }
+
+  protected readonly nameOf = keptName;
+
+  /** The dispatcher takes a removal from an admin only. */
+  protected mayRemove(): boolean {
+    return isAdmin(this.me.me());
+  }
+
+  protected removable(worker: ReadWorker): boolean {
+    return !!worker.kept?.some((k) => k.ended && !k.waiting);
   }
 
   protected healthOf(worker: ReadWorker) {

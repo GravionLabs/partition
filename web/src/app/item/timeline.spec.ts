@@ -467,6 +467,7 @@ const elsewhere = [
   ...['dispatcher.started', 'backup.started', 'backup.finished', 'worker.version'],
   ...['backup_command.configured'],
   ...['worker.added', 'worker.token_replaced'],
+  ...['worker.kept_removal_requested', 'worker.kept_removed', 'worker.kept_refused'],
   ...['update.requested', 'update.asked', 'update.stopped'],
   ...['update.started', 'update.ended'],
   ...['user.grant_revoked', 'user.disabled', 'user.enabled', 'user.renamed'],

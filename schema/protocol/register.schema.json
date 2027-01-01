@@ -82,6 +82,8 @@
         "worker": { "$ref": "common.schema.json#/$defs/name" },
         "reason": { "enum": ["unknown_token", "revoked_token", "protocol_version"] },
         "settings": { "$ref": "common.schema.json#/$defs/sentSettings" },
+        "remove_kept": { "$ref": "common.schema.json#/$defs/keptLeases" },
+        "safe_kept": { "$ref": "common.schema.json#/$defs/keptLeases" },
         "wanted_version": { "$ref": "common.schema.json#/$defs/wantedVersion" }
       },
       "if": { "properties": { "accepted": { "const": true } }, "required": ["accepted"] },

@@ -56,6 +56,7 @@ func (w *Worker) register(ctx context.Context) error {
 			w.repos.worker = workerID(w.client.base, resp.User, resp.Worker)
 			w.log.Info("registered", "user", resp.User, "worker", resp.Worker)
 			answered(resp.Settings, resp.WantedVersion)
+			w.orderKept(resp.KeptOrders)
 			w.wanted.tell(req.RefusedVersion)
 			return nil
 		case err == nil:
@@ -83,6 +84,7 @@ func (w *Worker) registerAgain(ctx context.Context) error {
 		return fmt.Errorf("the dispatcher refused the worker: %s", resp.Reason)
 	}
 	answered(resp.Settings, resp.WantedVersion)
+	w.orderKept(resp.KeptOrders)
 	w.wanted.tell(req.RefusedVersion)
 	return nil
 }

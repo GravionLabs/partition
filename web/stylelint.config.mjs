@@ -9,7 +9,7 @@ export default {
       files: ['**/app/control-colors.css'],
       rules: ['property-disallowed-list'],
       reason:
-        'Helix paints no ring around a focused field, its red is too light as the text of an outlined button, and the borders in its flow graph are hardly to be seen on a dark page: each color has its reason in the file',
+        'Helix paints no ring around a focused field, its red is too light as the text of an outlined or a text button, and the borders in its flow graph are hardly to be seen on a dark page: each color has its reason in the file',
     }),
     // The selectors below only place or size a control, or take its browser look away; they give it
     // no color of its own. The colors of a control are checked by the other rules in these files too.

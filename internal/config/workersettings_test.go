@@ -31,6 +31,10 @@ func TestTheSettingsOfWorkersAreChecked(t *testing.T) {
 		"share twice":        {values: protocol.WorkerValues{Shares: shares(a, protocol.Share{Repo: "Acme/Shop", Slots: 1})}, want: "twice"},
 		"empty share":        {values: protocol.WorkerValues{Shares: shares(protocol.Share{Repo: "acme/shop"})}, want: "at least 1"},
 		"time limit":         {values: protocol.WorkerValues{TimeLimit: text("soon")}, want: "time_limit"},
+		"kept after":         {values: protocol.WorkerValues{RemoveKeptAfter: text("168h")}},
+		"kept never":         {values: protocol.WorkerValues{RemoveKeptAfter: text(protocol.KeptOff)}},
+		"kept after soon":    {values: protocol.WorkerValues{RemoveKeptAfter: text("soon")}, want: "remove_kept_after"},
+		"kept after nothing": {values: protocol.WorkerValues{RemoveKeptAfter: text("0s")}, want: "remove_kept_after"},
 		"grace of nothing":   {values: protocol.WorkerValues{Grace: text("0s")}, want: "grace"},
 	} {
 		check(t, name, CheckWorkerValues(tt.values), tt.want)

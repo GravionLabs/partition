@@ -18,6 +18,7 @@ export interface WorkerValues {
   lean_sessions?: boolean;
   time_limit?: string;
   grace?: string;
+  remove_kept_after?: string;
   /** Changed in a form of its own (worker-tiers.ts). */
   tiers?: Tiers;
 }
@@ -52,6 +53,11 @@ export const workerKeys: { key: WorkerKey; label: string; help: string }[] = [
     label: 'Grace time',
     help: 'For sessions when the worker stops, such as 5m',
   },
+  {
+    key: 'remove_kept_after',
+    label: 'Remove safe worktrees after',
+    help: 'Age of the last commit, such as 168h, or off',
+  },
 ];
 
 /** What holds without a value in the store (docs/worker.md, "Settings of the dispatcher"). */
@@ -62,6 +68,7 @@ const builtIn: Record<WorkerKey, string> = {
   lean_sessions: 'off',
   time_limit: '1h',
   grace: '10m',
+  remove_kept_after: '168h',
 };
 
 /** Where that comes from. For one release a worker.yaml may still have the key. */
@@ -307,7 +314,7 @@ export function describeWorkerValues(value: WorkerValues | null): string[] {
 }
 
 export function refusedKey(message: string): string {
-  return /^(slots|shares|lend|lean_sessions|time_limit|grace|tiers)\b/.exec(message)?.[1] ?? '';
+  return /^(slots|shares|lend|lean_sessions|time_limit|grace|remove_kept_after|tiers)\b/.exec(message)?.[1] ?? '';
 }
 
 /** A worker and the values of its own. */

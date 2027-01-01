@@ -29,6 +29,18 @@
         "reason": { "type": "string", "maxLength": 300, "pattern": "^\\P{Cc}*$" }
       }
     },
+    "keptLeases": {
+      "type": "array",
+      "maxItems": 1000,
+      "items": {
+        "type": "object",
+        "required": ["job", "lease"],
+        "properties": {
+          "job": { "type": "string", "pattern": "^job-[0-9]{1,18}$" },
+          "lease": { "type": "string", "pattern": "^lease-[0-9]{1,18}$" }
+        }
+      }
+    },
     "sentSettings": {
       "type": "object",
       "required": ["revision"],
@@ -50,6 +62,7 @@
         "lean_sessions": { "type": "boolean" },
         "time_limit": { "$ref": "#/$defs/name" },
         "grace": { "$ref": "#/$defs/name" },
+        "remove_kept_after": { "$ref": "#/$defs/name" },
         "tiers": {
           "type": "object",
           "additionalProperties": {

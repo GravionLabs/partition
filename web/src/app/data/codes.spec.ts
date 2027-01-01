@@ -21,6 +21,7 @@ import { notListed } from "../settings/repository-add-form";
 import { promptRefusals } from "../settings/prompt-change";
 import { partitionRefusals, updateRefusals } from "../room/update-rules";
 import { refusals as settingRefusals } from "../settings/setting-save";
+import { keptRefusals } from "../room/kept-removal";
 import { workerRefusals } from "../settings/workers";
 
 // `ng test` runs in web/.
@@ -308,6 +309,15 @@ const writes: Record<string, Write> = {
     ],
     app: "settings/workers.ts",
     sentences: workerRefusals,
+  },
+  "/v1/kept-remove": {
+    from: [
+      "keptremove.go:keptRemoveHandler",
+      "webwrites.go:decodeBody",
+      "webwrites.go:decodeBodyUpTo",
+    ],
+    app: "room/kept-removal.ts",
+    sentences: keptRefusals,
   },
   // A read that is refused in words too.
   "/v1/limits": {

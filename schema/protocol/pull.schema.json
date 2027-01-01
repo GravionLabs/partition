@@ -38,6 +38,8 @@
         "protocol_version": { "$ref": "common.schema.json#/$defs/protocolVersion" },
         "job": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/job" }] },
         "settings": { "$ref": "common.schema.json#/$defs/sentSettings" },
+        "remove_kept": { "$ref": "common.schema.json#/$defs/keptLeases" },
+        "safe_kept": { "$ref": "common.schema.json#/$defs/keptLeases" },
         "wanted_version": { "$ref": "common.schema.json#/$defs/wantedVersion" }
       }
     },

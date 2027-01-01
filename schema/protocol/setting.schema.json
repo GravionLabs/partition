@@ -268,6 +268,7 @@
         "lean_sessions": { "type": "boolean" },
         "time_limit": { "$ref": "#/$defs/text" },
         "grace": { "$ref": "#/$defs/text" },
+        "remove_kept_after": { "$ref": "#/$defs/text" },
         "tiers": {
           "type": "object",
           "additionalProperties": {

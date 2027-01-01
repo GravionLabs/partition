@@ -506,3 +506,30 @@ func TestAfterAnExchangeTheSettingsAreAskedForAnew(t *testing.T) {
 	stop()
 	finish(t, done)
 }
+
+func TestTheAgeOfKeptWorktreesIsOnByDefaultAndChecked(t *testing.T) {
+	f := newFixture(t)
+	f.with("")
+	const week = 168 * time.Hour
+	if got := f.worker.inForce().removeKept; got != week {
+		t.Errorf("without settings of the dispatcher: %v", got)
+	}
+	for i, tt := range []struct {
+		value   *string
+		want    time.Duration
+		refused []string
+	}{
+		{nil, week, nil},
+		{ptr("2h"), 2 * time.Hour, nil},
+		// A refused value leaves the one before.
+		{ptr("soon"), 2 * time.Hour, []string{keyKept}},
+		{ptr(protocol.KeptOff), 0, nil},
+		{ptr("-1h"), 0, []string{keyKept}},
+		{nil, week, nil},
+	} {
+		in := f.apply(int64(i+1), protocol.WorkerValues{RemoveKeptAfter: tt.value})
+		if in.removeKept != tt.want || !slices.Equal(refusedKeys(in), tt.refused) {
+			t.Errorf("step %d: %v, refused %v", i, in.removeKept, refusedKeys(in))
+		}
+	}
+}

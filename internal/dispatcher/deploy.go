@@ -11,11 +11,13 @@ import (
 	"github.com/GravionLabs/partition/internal/store"
 )
 
-// mountTokenAndDeploy mounts the exchanges beside those of a session's course.
+// mountTokenAndDeploy mounts the exchanges beside those of a session's course:
+// tokens, deployments and removals of kept worktrees.
 func (s *Server) mountTokenAndDeploy() {
 	s.mux.HandleFunc("POST "+protocol.PathToken, s.authenticated(s.token))
 	s.mux.HandleFunc("POST "+protocol.PathDeploy, s.authenticated(s.deploy))
 	s.mux.HandleFunc("POST "+protocol.PathDeployResult, s.authenticated(s.deployResult))
+	s.mux.HandleFunc("POST "+protocol.PathKeptRemoved, s.authenticated(s.keptRemoved))
 }
 
 // expireAll expires the leases and the deployments that are past their time.

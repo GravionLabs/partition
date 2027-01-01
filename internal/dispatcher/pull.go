@@ -20,7 +20,7 @@ func (s *Server) pull(w http.ResponseWriter, r *http.Request, id store.Identity)
 	// them.
 	answer := func(job *protocol.Job) {
 		s.reply(w, r, http.StatusOK, &protocol.PullResponse{Header: header, Job: job, Settings: s.workerSettings(r, id),
-			WantedVersion: s.wantedVersion(r, id)})
+			WantedVersion: s.wantedVersion(r, id), KeptOrders: s.keptOrders(r, id)})
 	}
 	if s.draining.Load() {
 		rec.set(func(r *record) { r.outcome = "draining" })

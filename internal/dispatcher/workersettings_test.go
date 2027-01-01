@@ -71,6 +71,24 @@ func TestTheAnswersCarryTheSettingsOfTheWorkerKeyByKey(t *testing.T) {
 	want(`{"revision":` + string(raw) + `,"slots":3,"time_limit":"2h","grace":"1m"}`)
 }
 
+func TestTheAgeOfKeptWorktreesOfTheWorkerGoesBeforeTheDefault(t *testing.T) {
+	t.Parallel()
+	for _, tt := range []struct{ defaults, own, want string }{
+		{`"48h"`, "", "48h"},
+		{`"48h"`, `"off"`, "off"},
+		{`"off"`, `"24h"`, "24h"},
+	} {
+		stored := store.WorkerSettings{Defaults: json.RawMessage(`{"remove_kept_after":` + tt.defaults + `}`)}
+		if tt.own != "" {
+			stored.Own = json.RawMessage(`{"remove_kept_after":` + tt.own + `}`)
+		}
+		sent, err := holdingValues(stored)
+		if err != nil || sent.RemoveKeptAfter == nil || *sent.RemoveKeptAfter != tt.want {
+			t.Errorf("%+v: %+v, %v", tt, sent, err)
+		}
+	}
+}
+
 func TestSettingsThatCannotBeReadFailNoExchange(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t, Options{})
