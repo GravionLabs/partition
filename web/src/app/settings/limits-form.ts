@@ -34,6 +34,7 @@ import {
   setText,
   without,
 } from './limits';
+import { CompareLink } from './compare-link';
 import { alone, FieldError } from './field-error';
 import { columnStyles } from './form-columns';
 import { inherited } from './repository-texts';
@@ -50,6 +51,7 @@ import { TimePickerRole } from './time-picker-role';
   selector: 'app-limits-form',
   imports: [
     Ago,
+    CompareLink,
     FieldError,
     FormsModule,
     HxButton,
@@ -219,6 +221,10 @@ import { TimePickerRole } from './time-picker-role';
                 <p class="source">Set by {{ key.by }}, <app-ago [at]="key.at" [now]="now()" /></p>
               } @else if (!mayChange() || key.unused) {
                 <p class="source">Default</p>
+              }
+              <!-- A limit of a flow is recorded with each item, so its values can be compared. -->
+              @if (subject().name.startsWith('flow:') && !key.unused) {
+                <app-compare-link [setting]="key.key" [changedAt]="key.at" />
               }
               @if (mayChange() && key.unused) {
                 <button

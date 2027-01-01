@@ -1,6 +1,7 @@
 /** The rules of the pages of the limits: what a key holds, and what a change of them sends. */
 import type { ReadLimitKey } from '../data/read-limits';
 import type { FieldErrors } from './values';
+import { workerKeys } from './worker-values';
 
 export type LimitsValue = Record<string, unknown> | null;
 
@@ -148,7 +149,8 @@ export function labelOf(key: string, setting = ''): string {
     return 'Sessions per task';
   }
   const of = role(key);
-  return of === null ? (labels[key] ?? key) : `Tier of ${of}`;
+  const named = labels[key] ?? workerKeys.find((k) => k.key === key)?.label;
+  return of === null ? (named ?? key) : `Tier of ${of}`;
 }
 
 export interface LimitGroup {

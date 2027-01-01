@@ -23,6 +23,7 @@ const manual: Record<string, { section: string; pictures: string[] }> = {
   flows: { section: 'The flows', pictures: ['flow-list'] },
   flowPage: { section: 'The flows', pictures: ['flows'] },
   dashboard: { section: 'The dashboard', pictures: ['dashboard'] },
+  'dashboard/setting-figures': { section: 'The figures by a setting', pictures: ['setting-figures'] },
   settingsPages: {
     section: 'Settings',
     pictures: [

@@ -107,6 +107,12 @@ export const routes: Routes = [
         loadComponent: () => import('./dashboard/dashboard-page').then((m) => m.DashboardPage),
         title: 'Dashboard',
       },
+      {
+        path: 'dashboard/setting-figures',
+        loadComponent: () =>
+          import('./dashboard/setting-figures-page').then((m) => m.SettingFiguresPage),
+        title: 'Compare figures',
+      },
       // One route for every page of the settings, so that the component stays when the page changes.
       {
         matcher: settingsPages,
