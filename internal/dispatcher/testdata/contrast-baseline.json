@@ -19,34 +19,6 @@
       "the dialog Hand over to poimen at 1280 px": [6, 6]
     }
   },
-  "#number": {
-    "reason": "Helix draws a pseudo-element behind the field, whose place a script cannot read, so the function cannot measure it; its border is that of Helix",
-    "found": {
-      "/items at 1280 px": [1, 1],
-      "the menu of the repositories at 1280 px": [1, 1]
-    }
-  },
-  "#pull": {
-    "reason": "Helix draws a pseudo-element behind the field, whose place a script cannot read, so the function cannot measure it; its border is that of Helix",
-    "found": {
-      "/items at 1280 px": [1, 1],
-      "the menu of the repositories at 1280 px": [1, 1]
-    }
-  },
-  "#search": {
-    "reason": "Helix draws a pseudo-element behind the field, whose place a script cannot read, so the function cannot measure it; its border is that of Helix",
-    "found": {
-      "/items at 1280 px": [1, 1],
-      "the menu of the repositories at 1280 px": [1, 1]
-    }
-  },
-  "#sessions": {
-    "reason": "Helix draws a pseudo-element behind the field, whose place a script cannot read, so the function cannot measure it; its border is that of Helix",
-    "found": {
-      "/items at 1280 px": [1, 1],
-      "the menu of the repositories at 1280 px": [1, 1]
-    }
-  },
   "a.helix-nav-rail-link.active": {
     "reason": "The fill marks the current entry of a list of Helix, which its text identifies; the app gives it no color",
     "found": {
@@ -101,6 +73,7 @@
       "the dialog Hand over to poimen at 1280 px": [1, 1],
       "the dialog Pause at 1280 px": [1, 1],
       "the menu of a priority at 1280 px": [1, 1],
+      "the menu of the number filter at 1280 px": [1, 1],
       "the menu of the repositories at 1280 px": [1, 1],
       "the menu of your account at 1280 px": [1, 1]
     }
@@ -131,6 +104,13 @@
       "the dialog Hand over to poimen at 1280 px": [3, 3]
     }
   },
+  "button.hx-button.hx-button-text.hx-button-secondary": {
+    "reason": "The fill marks the button of a heading whose filter menu is open; its icon identifies it, and the menu stands below it",
+    "found": {
+      "the menu of the number filter at 1280 px": [1, 1],
+      "the menu of the repositories at 1280 px": [1, 1]
+    }
+  },
   "button.hx-grouped-row.hx-list-row.hx-grouped-row-chevron": {
     "reason": "A row of a grouped list of Helix, told apart by its place in the list; the app gives it no color",
     "found": {
@@ -151,19 +131,10 @@
       "/settings/prompts/implement at 400 px": [2, 2]
     }
   },
-  "div.hx-select-panel": {
-    "reason": "The panel of an open select of Helix lies over the page and not on an ancestor of it, so the function cannot measure it",
-    "found": {
-      "the menu of the repositories at 1280 px": [1, 1],
-      "the menu of the repositories at 400 px": [1, 1]
-    }
-  },
   "hx-select.hx-select.hx-select-sm.hx-filled": {
     "reason": "Helix draws a pseudo-element behind the field, whose place a script cannot read, so the function cannot measure it; its border is that of Helix",
     "found": {
-      "/items at 1280 px": [4, 4],
-      "/releases/all at 1280 px": [1, 1],
-      "the menu of the repositories at 1280 px": [4, 4]
+      "/releases/all at 1280 px": [1, 1]
     }
   }
 }

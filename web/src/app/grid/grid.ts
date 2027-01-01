@@ -155,6 +155,9 @@ export class Grid<T extends object = object> extends GridView {
   protected readonly theme = helixGridTheme.withParams({
     browserColorScheme: 'inherit',
     cellHorizontalPadding: 8,
+    // The fields of a filter menu stand out of it by their border, in both themes.
+    inputBorder: '1px solid var(--h-text-muted-color)',
+    pickerButtonBorder: '1px solid var(--h-text-muted-color)',
   });
   /** The style elements the grid adds carry the nonce of the content security policy. */
   protected readonly nonce = inject(CSP_NONCE, { optional: true }) ?? undefined;
