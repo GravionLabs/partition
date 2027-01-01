@@ -53,6 +53,7 @@ A person sends the access token of their sign-in as `Authorization: Bearer <toke
 | `GET /v1/trends` | a linked person | — | [`read-trends`](../schema/protocol/read-trends.schema.json) |
 | `GET /v1/activity` | a linked person | — | [`read-activity`](../schema/protocol/read-activity.schema.json) |
 | `GET /v1/report` | a linked person | — | [`read-report`](../schema/protocol/read-report.schema.json) |
+| `GET /v1/setting-figures` | a linked person | — | [`read-setting-figures`](../schema/protocol/read-setting-figures.schema.json) |
 | `GET /v1/item-figures` | a linked person | — | [`read-item-figures`](../schema/protocol/read-item-figures.schema.json) |
 | `GET /v1/flows` | a linked person | — | [`read-flows`](../schema/protocol/read-flows.schema.json) |
 | `GET /v1/intake` | a linked person | — | [`read-intake`](../schema/protocol/read-intake.schema.json) |

@@ -264,6 +264,31 @@ The report has the quality and disturbance figures of [`partition report`](repor
 - **Targets.** `targets` are those of the [report](report.md#targets): per figure with a target `figure`, `target`, `value` (not rounded, `null` without data), `result` (`met`, `missed`, `no_data` or `too_few_items`) and for the success rate `releases`. Without a target, and from a dispatcher of an older version of partition, the field is absent. A kept answer is not given once the targets changed.
 - **Releases.** `release_figures` are those of the [report](report.md#report) for the releases that ended in the period, and `releases` lists these, the newest first: `repo`, `number`, `step` (`released`, `failed`, `stopped` or `empty`), `version` where the release run published one, `requested_at`, `ended_at`, `duration_seconds` and, for a release with a version, `url`, its release on GitHub. A reader gets those of the repositories whose [releases](#releases) they see in the state, and `repo` narrows them. A dispatcher of an older version of partition sends neither field.
 
+## Figures by a setting
+
+`GET /v1/setting-figures?setting=<key>&since=<time>&until=<time>`, with an optional `repo=<owner/repo>`, is on the [web listener](web-setup.md#web-listener) only. It answers, to a [signed-in person](#a-signed-in-person), with the groups of [`partition report --by <key>`](report.md#by-the-value-of-a-setting) for the same period: `items`, the figures of the items by the value of the setting, and `sessions`, the means of their ended sessions by value and role. `<key>` is a setting that `--by` takes. The groups are of the items the person sees in the state only. The period, `repo` and [how old an answer can be](#figures-of-a-period) are those of the totals. Another `setting`, and a period the report refuses, are answered with 400. The shape is [`read-setting-figures.schema.json`](../schema/protocol/read-setting-figures.schema.json).
+
+```js
+{
+  "version": 1, "setting": "lean_sessions",
+  "since": "2030-03-01T00:00:00Z", "until": "2030-03-08T00:00:00Z", "read_at": "2030-03-08T09:00:00Z",
+  "items": [{
+    "value": "on", "items": 3, "merged_items": 2, "review_rounds_per_item": 1.5, "handover_rate": 0,
+    "cost_usd_per_merged_item": 0.75, "cost_per_merged_item_coverage": {"known_sessions": 3, "sessions": 4},
+    "says_little": true
+  }],
+  "sessions": [{
+    "value": "on", "role": "implement", "sessions": 3, "mean_cost_usd": 0.5, "mean_input_tokens": 1200,
+    "mean_output_tokens": 300, "mean_cache_read_tokens": 5000, "mean_cache_write_tokens": null,
+    "mean_start_tokens": 14000, "sessions_without_cost": 0, "sessions_without_input_tokens": 0,
+    "sessions_without_output_tokens": 0, "sessions_without_cache_read_tokens": 0,
+    "sessions_without_cache_write_tokens": 3, "sessions_without_start_tokens": 1
+  }]
+}
+```
+
+A figure that is not known is `null`, never 0. `says_little` marks a value with fewer than 10 merged items. The means are of the sessions the figure is known for; `sessions_without_<figure>` counts the others.
+
 ## Figures of the items
 
 `GET /v1/item-figures` answers with one entry for every item the reader may see that partition ever had, by repository and number ([`read-item-figures`](../schema/protocol/read-item-figures.schema.json)). It takes no period: the figures of an item are of its whole time. A task and an issue that was never accepted have no entry.
@@ -573,7 +598,7 @@ A refusal writes nothing, but for `release_ended`:
 
 A repository is a person's own when its `user` is the user of their account. An account without a link to a user reads and changes nothing (403 `account_not_linked`).
 
-The answer of `GET` is `{"version":1,"settings":[...]}` with the settings the person may see that the store holds. Each has `name` (`daily_cost_limit`, `schedule`, `repository`, `accept_label`, `skip_labels`, `worker_defaults`, `worker`, `flow:<policy>`, `task:<kind>` or `backup`), for a schedule and for `worker` `user` and `worker`, for a repository `repo`, then `value`, `revision`, `by` and `at` of its last change. `value` is `null` for a limit or schedule that was removed, else `{"usd":10,"time_zone":"UTC"}` or `{"time_zone":"Europe/Berlin","schedule":[{"days":["mon"],"from":"22:00","to":"06:00","slots":1}]}`. The value of `worker_defaults` and of `worker` is an object with any of the [keys of the settings of workers](configuration.md#settings-of-the-workers), `shares` in `worker` only, such as `{"slots":2,"time_limit":"2h"}`, and `null` after a removal. The value of `flow:<policy>` is an object with any of the [limits of a flow](configuration.md#limits-of-a-flow), the tiers below `roles`, such as `{"budget":8,"repeat_review":"changes","roles":{"review":{"tier":"strong"}}}`; a key that is left out has its default. A change replaces the whole object, `null` sets every key back, and it applies to the items accepted after it. The dispatcher checks it against its `partition.yaml`, so what the flow of a policy it names does not know is refused. The value of `task:<kind>` is an object with any of `tier`, `budget`, `run_cost_usd` and `week_cost_usd` ([tasks](configuration.md#tasks)), that of `backup` one with any of `at`, `time_zone` and `warn_after` ([backup](configuration.md#backup)); both are replaced whole by a change. A setting that was never set is not listed; its revision is 0. The workers are in the [state](#exchanges).
+The answer of `GET` is `{"version":1,"settings":[...]}` with the settings the person may see that the store holds. Each has `name` (`daily_cost_limit`, `schedule`, `repository`, `accept_label`, `skip_labels`, `worker_defaults`, `worker`, `flow:<policy>`, `task:<kind>` or `backup`), for a schedule and for `worker` `user` and `worker`, for a repository `repo`, then `value`, `revision`, `by` and `at` of its last change. `worker` and `worker_defaults` also have `lean_sessions_set`, with `by` and `at` of the change that set the value `lean_sessions` has, not of a later change of another key; it is absent when the key is not set. `value` is `null` for a limit or schedule that was removed, else `{"usd":10,"time_zone":"UTC"}` or `{"time_zone":"Europe/Berlin","schedule":[{"days":["mon"],"from":"22:00","to":"06:00","slots":1}]}`. The value of `worker_defaults` and of `worker` is an object with any of the [keys of the settings of workers](configuration.md#settings-of-the-workers), `shares` in `worker` only, such as `{"slots":2,"time_limit":"2h"}`, and `null` after a removal. The value of `flow:<policy>` is an object with any of the [limits of a flow](configuration.md#limits-of-a-flow), the tiers below `roles`, such as `{"budget":8,"repeat_review":"changes","roles":{"review":{"tier":"strong"}}}`; a key that is left out has its default. A change replaces the whole object, `null` sets every key back, and it applies to the items accepted after it. The dispatcher checks it against its `partition.yaml`, so what the flow of a policy it names does not know is refused. The value of `task:<kind>` is an object with any of `tier`, `budget`, `run_cost_usd` and `week_cost_usd` ([tasks](configuration.md#tasks)), that of `backup` one with any of `at`, `time_zone` and `warn_after` ([backup](configuration.md#backup)); both are replaced whole by a change. A setting that was never set is not listed; its revision is 0. The workers are in the [state](#exchanges).
 
 `accept_label` and `skip_labels` are the labels of the instance: a string and a list, `null` for the default, and an empty list skips nothing. The `value` of a `repository` is everything the store holds of it, and a change sends all of these keys:
 

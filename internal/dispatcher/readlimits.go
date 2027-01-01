@@ -30,6 +30,12 @@ func KeySetters(ctx context.Context, s *store.Store, name string,
 	if err != nil {
 		return nil, nil, err
 	}
+	return keySettersOf(name, history, valuesOf)
+}
+
+// keySettersOf does the same from the changes of a setting, the oldest first.
+func keySettersOf(name string, history []store.SettingChange,
+	valuesOf func(json.RawMessage) (map[string]string, error)) (map[string]string, map[string]SetBy, error) {
 	values, setBy := map[string]string{}, map[string]SetBy{}
 	for _, c := range history {
 		next, err := valuesOf(c.Value)
