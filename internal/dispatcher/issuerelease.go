@@ -14,6 +14,8 @@ import (
 	"strings"
 
 	"github.com/GravionLabs/partition/internal/events"
+	"github.com/GravionLabs/partition/internal/github"
+	"github.com/GravionLabs/partition/internal/protocol"
 	"github.com/GravionLabs/partition/internal/store"
 )
 
@@ -44,10 +46,15 @@ func (r *Reactor) ReleaseIssue(ctx context.Context, release events.Release) erro
 	if release.Repo == "" || release.Issue <= 0 || release.By == "" || release.Reason == "" {
 		return errors.New("dispatcher: a release needs an issue, the person who released it and a reason")
 	}
-	release.Ended = ""
-
 	r.releaseMu.Lock()
 	defer r.releaseMu.Unlock()
+	return r.releaseLocked(ctx, release)
+}
+
+// releaseLocked is ReleaseIssue of a checked release. The caller holds
+// releaseMu.
+func (r *Reactor) releaseLocked(ctx context.Context, release events.Release) error {
+	release.Ended = ""
 	record, err := r.recordRelease(ctx, release)
 	if err != nil {
 		return err
@@ -102,7 +109,10 @@ func (r *Reactor) writeRelease(ctx context.Context, record store.Event) error {
 	if release.NoAccept {
 		accept = nil
 	}
-	written := r.marks.WriteReleaseMark(ctx, item, release.BodySHA256, accept, record.Position)
+	written := r.textStands(ctx, item, release.TextSHA256)
+	if written == nil {
+		written = r.marks.WriteReleaseMark(ctx, item, release.BodySHA256, accept, record.Position)
+	}
 	outcome := events.IssueReleaseMarked
 	if errors.Is(written, events.ErrReleaseEnded) {
 		outcome, release.Ended = events.IssueReleaseEnded, written.Error()
@@ -126,6 +136,27 @@ func (r *Reactor) writeRelease(ctx context.Context, record store.Event) error {
 	delete(r.markRetries, record.Key)
 	r.mu.Unlock()
 	return written
+}
+
+// textStands is events.ErrReleaseEnded when the issue has another title or text
+// than the one with the hash; without a hash only WriteReleaseMark looks.
+func (r *Reactor) textStands(ctx context.Context, item store.ItemRef, textSHA256 string) error {
+	if textSHA256 == "" {
+		return nil
+	}
+	if r.writes == nil {
+		return errors.New("dispatcher: nothing reads the title of an issue")
+	}
+	i, err := r.writes.RefineIssue(ctx, item.Repo, item.Number)
+	switch {
+	case errors.Is(err, github.ErrNotFound):
+		return fmt.Errorf("%w: the issue is gone", events.ErrReleaseEnded)
+	case err != nil:
+		return err
+	case protocol.TextSHA256(i.Title, i.Body) != textSHA256:
+		return fmt.Errorf("%w: the title or the text changed", events.ErrReleaseEnded)
+	}
+	return nil
 }
 
 // finishReleases writes the marks of the releases that have no outcome, after a

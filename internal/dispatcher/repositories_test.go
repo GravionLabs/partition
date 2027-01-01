@@ -78,6 +78,7 @@ func (h *hub) ready(name string, numbers ...int) {
 		h.set(of+"/dependencies/blocked_by?per_page=100", []object{})
 	}
 	h.set(base+"/issues?state=open&labels=ready&per_page=100", listed)
+	h.set(base+"/issues?state=open&labels=partition%3Aaccepted&per_page=100", []object{})
 	h.set(base+"/issues?state=open&per_page=100", listed)
 	h.set(base+"/collaborators/owner/permission", object{"permission": "admin"})
 	h.set(base+"/pulls?state=open&per_page=100", []object{})

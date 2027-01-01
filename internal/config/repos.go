@@ -83,6 +83,11 @@ type Repo struct {
 	// BreakdownLabel is the label that starts the breakdown of a Feature where
 	// BreakdownIssues is on; nil is DefaultBreakdownLabel.
 	BreakdownLabel *string `yaml:"breakdown_label" json:"breakdown_label,omitempty"`
+	// AcceptByLabel lets a person accept an issue by setting AcceptedLabel; nil
+	// is true.
+	AcceptByLabel *bool `yaml:"accept_by_label" json:"accept_by_label,omitempty"`
+	// AcceptedLabel is that label; nil is DefaultAcceptedLabel.
+	AcceptedLabel *string `yaml:"accepted_label" json:"accepted_label,omitempty"`
 	// ObservePatterns makes the dispatcher notice a pattern of conflicts, red
 	// bases and idle times, start one observe task about it and write one
 	// proposal from its report.
@@ -189,7 +194,7 @@ func (f *File) checkRepos() (map[string]bool, error) {
 		if err := cmp.Or(r.checkRefine(key, labels), r.checkRefineClears(key, labels)); err != nil {
 			return nil, err
 		}
-		if err := r.checkBreakdownIssues(key, labels); err != nil {
+		if err := cmp.Or(r.checkBreakdownIssues(key, labels), r.checkAcceptedLabel(key, labels)); err != nil {
 			return nil, err
 		}
 		if err := r.checkReviewProposals(key, labels); err != nil {

@@ -235,6 +235,7 @@ Commands:
                                  --breakdown-issues,
                                  --open-items-limit,
                                  --plan-issues, --plan-label,
+                                 --accept-by-label, --accepted-label,
                                  --breakdown-issues, --breakdown-label,
                                  --refine-issues, --refine-label,
                                  --refine-limit, --refine-at,

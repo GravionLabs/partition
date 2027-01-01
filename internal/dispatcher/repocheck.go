@@ -556,10 +556,10 @@ func (l *repositoryList) labels() {
 		}
 	}
 	if why != "" {
-		if name := l.Settings.BreakdownLabel(l.Repo.Repo); name != "" {
-			l.line(false, "the breakdown label "+name+" exists", CheckUnknown, why, doRetry, docLabels)
-		}
 		l.line(false, acceptName, CheckUnknown, why, doRetry, docLabels)
+		for _, name := range l.askingLabels() {
+			l.line(false, "the "+name[0]+" label "+name[1]+" exists", CheckUnknown, why, doRetry, docLabels)
+		}
 		l.line(false, writtenName, CheckUnknown, why, doRetry, docLabels)
 		return
 	}
@@ -573,12 +573,12 @@ func (l *repositoryList) labels() {
 	} else {
 		l.line(false, acceptName, CheckNo, "the repository has no such label", "create the label "+accept[0], docLabels)
 	}
-	if name := l.Settings.BreakdownLabel(l.Repo.Repo); name != "" {
-		line := "the breakdown label " + name + " exists"
-		if exists([]string{name}) {
+	for _, name := range l.askingLabels() {
+		line := "the " + name[0] + " label " + name[1] + " exists"
+		if exists(name[1:]) {
 			l.line(false, line, CheckYes, "", "", "")
 		} else {
-			l.line(false, line, CheckNo, "the repository has no such label", "create the label "+name, docLabels)
+			l.line(false, line, CheckNo, "the repository has no such label", "create the label "+name[1], docLabels)
 		}
 	}
 	var missing []string
