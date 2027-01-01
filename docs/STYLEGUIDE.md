@@ -218,11 +218,11 @@ The time grid of the control room and of the page **Activity by repository** (`w
 | Mark | Look |
 | :--- | :--- |
 | Merged | a column of `--h-text-color`, its height the number of merges |
-| Idle | a fill of `--h-badge-info-background` at 45 % behind the column; a column of merges in it is narrower, so that the fill shows on both sides |
-| Red base | a high strip (0.5 rem) of `--h-badge-danger-background` |
+| Idle | a fill of `--h-badge-info-background` at 45 %, in the dark theme at 60 %, behind the column; a column of merges in it is narrower, so that the fill shows on both sides |
+| Red base | a high strip (0.5 rem) of `--h-badge-danger-background`, in the dark theme of `--h-red-300` |
 | Needs a person | a low strip (0.25 rem), at the lower edge of the place of a strip, of `--h-message-warn-simple-color`; a red base lies on top of it |
 
-The marks are defined once, in `web/src/app/room/marks.ts`, for the columns and the legend. Merged and both strips have a contrast of at least 3 to 1 to the page, light and dark; the fill of idle time stays below that, and merged has at least 3 to 1 to it. The two strips differ by height and not by color alone.
+The marks are defined once, in `web/src/app/room/marks.ts`, for the columns and the legend. Merged and both strips have a contrast of at least 3 to 1 to the page, light and dark. The fill of idle time stays below that on a light page and has at least 3 to 1 on a dark one; merged has at least 3 to 1 to it in both. The two strips differ by height and not by color alone.
 
 ## Figures
 

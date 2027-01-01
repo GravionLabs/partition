@@ -25,6 +25,13 @@ export const marks = `
     height: 0.25rem;
     margin-top: calc(0.25rem + 1px);
   }
+  /* On a dark page the muted blue and red are hard to tell from it: both are lighter there. */
+  :host-context(.app-dark) .idle {
+    background: color-mix(in srgb, var(--h-badge-info-background) 60%, transparent);
+  }
+  :host-context(.app-dark) .red {
+    background: var(--h-red-300);
+  }
   /* Merges in idle time leave the fill to be seen beside them. */
   .idle > .bar {
     margin-inline: 20%;
