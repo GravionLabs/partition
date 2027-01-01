@@ -336,7 +336,7 @@ const branches: Record<string, (app: string) => string> = {
 };
 
 /** Files that refuse requests no page makes yet; the page brings their sentences. */
-const notRead = ["repocheckweb.go", "refineweb.go"];
+const notRead = ["repocheckweb.go", "refineweb.go", "readsettingfigures.go"];
 
 describe("the codes of the dispatcher", () => {
   const waits = constants("internal/protocol", "Wait[A-Z]\\w*");

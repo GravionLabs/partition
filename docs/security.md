@@ -35,7 +35,7 @@ Text and events come from GitHub into partition, and partition writes there with
 
 ### Not enforced
 
-- The [accepted label](github-app.md#the-accepted-label) releases a text with one click of a person with write access, and is easier to set than a ready mark, also by mistake. A label set by a session or another program with the login of a person counts as that of the person. `accepted.labeled` and `accepted.judged` in the log say who set it and what it did; `--accept-by-label=false` switches it off for a repository.
+- The [accepted label](github-app.md#the-accepted-label) releases a text with one click of a person with write access, and is easier to set than a ready mark, also by mistake. A label set by a session or another program with the login of a person counts as that of the person. On a [collecting issue](github-app.md#the-collecting-issue) that click releases every version shown there, read or not, as the line `/release all` does; a version with an open question and one that changed since are left out. `accepted.labeled` and `accepted.judged` in the log say who set it and what it did; `--accept-by-label=false` switches it off for a repository.
 - The ready mark covers the body only. The title and the comments of an issue are not hashed, can change after the mark, and a session may read them.
 - Who may set the ready mark is what GitHub says about write access, not a list of partition users.
 - The [plan label](github-app.md#the-plan-label) asks for a session without a ready mark, as the [breakdown label](github-app.md#the-breakdown-label) does.

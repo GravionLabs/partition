@@ -24,8 +24,11 @@ func TestASettingOfTheAcceptedLabelIsJudged(t *testing.T) {
 		"set before the switch":        {func(s *LabelSetting) { s.Since = at.Add(time.Hour) }, WhySetBefore},
 		"set in the same second":       {func(s *LabelSetting) { s.Since = at.Add(time.Millisecond) }, WhySetBefore},
 		"set after the switch":         {func(s *LabelSetting) { s.Since = at.Add(-time.Millisecond) }, ""},
-		"a collecting issue":           {func(s *LabelSetting) { s.Kind = LabeledCollecting }, WhyCollecting},
-		"a collecting issue, by a bot": {func(s *LabelSetting) { s.Kind, s.Person = LabeledCollecting, false }, WhyCollecting},
+		"a collecting issue, edited":   {func(s *LabelSetting) { s.Kind, s.EditedAt, s.RenamedAt = LabeledCollecting, at, at }, ""},
+		"a collecting issue, by a bot": {func(s *LabelSetting) { s.Kind, s.Person = LabeledCollecting, false }, WhyNotPerson},
+		"a collecting issue, no write": {func(s *LabelSetting) { s.Kind, s.WriteAccess = LabeledCollecting, false }, WhyNoAccess},
+		"of a run that is over":        {func(s *LabelSetting) { s.Kind = LabeledOver }, WhyRunOver},
+		"of no known run":              {func(s *LabelSetting) { s.Kind = LabeledNoRun }, WhyCollecting},
 		"a pull request":               {func(s *LabelSetting) { s.Kind = LabeledPull }, WhyPull},
 		"without access and changed":   {func(s *LabelSetting) { s.WriteAccess, s.EditedAt = false, at }, WhyNoAccess},
 	} {

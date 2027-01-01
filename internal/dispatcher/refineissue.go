@@ -135,7 +135,7 @@ type refineShown struct {
 func readRefineShown(ctx context.Context, s *store.Store, repo string, run int) (refineShown, error) {
 	out := refineShown{versions: map[int]refineShowRecord{}, released: map[int]bool{}, asked: map[int]bool{},
 		writing: map[int]refineWriting{}, direct: map[int]bool{}}
-	open := map[int64][]int{}
+	open := map[string][]int{}
 	all, err := s.RefineRunEvents(ctx, store.SourceDispatcher, repo, run,
 		EventRefineVersion, EventRefineListed, EventRefineShown,
 		EventRefineAnswered, EventRefineReleaseAsked, EventRefineReleased, EventRefineReleaseAnswered,
@@ -169,11 +169,11 @@ func readRefineShown(ctx context.Context, s *store.Store, repo string, run int) 
 			switch {
 			case ev.Type == EventRefineReleaseAsked:
 				for _, i := range p.Issues {
-					open[p.Comment] = append(open[p.Comment], i.Number)
+					open[p.id()] = append(open[p.id()], i.Number)
 				}
 				out.unanswered++
 			case ev.Type == EventRefineReleaseAnswered:
-				delete(open, p.Comment)
+				delete(open, p.id())
 				out.unanswered--
 			case p.Reason == "":
 				out.released[p.Issue] = true
@@ -394,7 +394,7 @@ func (r *Reactor) showRefine(ctx context.Context, run *refineRun, read time.Time
 	}
 
 	mark := refinementMark(run)
-	body, questions, more := refinementBody(mark, run, entries, log)
+	body, questions, more := refinementBody(mark, run, entries, log, r.shownLabel(ctx, run.repo))
 	rounds := len(log.answered)
 	sum := sha256.Sum256([]byte(body))
 	hash := hex.EncodeToString(sum[:])
@@ -594,16 +594,17 @@ func versionComments(run, version int, e refineEntry) []string {
 		"Version "+strconv.Itoa(version)+" of #"+strconv.Itoa(e.number), blocks)
 }
 
-// refinementFoot says how a person answers and releases.
-func refinementFoot(entries []refineEntry, log refineShown) string {
+// refinementFoot says how a person answers and releases. label is the accepted
+// label, empty while it is off.
+func refinementFoot(entries []refineEntry, log refineShown, label string) string {
 	answering := "Answer in a comment of this issue in your own words, such as `1 yes, 2 rather B, the rest as recommended`. " +
 		"A session works the answers in about 2 minutes after your last one; name an issue as `#12` to change it without a question."
 	if len(log.answered) >= answerSessions {
 		answering = "This run takes no more answers."
 	}
 	foot := "## How to answer and to release\n\n" + answering + " " +
-		"Release with a line of its own in a new comment: `/release all`, or `/release` and the numbers, such as `/release #12 #14`.\n\n" +
-		"The dispatcher writes the version that was shown when you wrote the comment into the issue and releases it. " +
+		"Release with a line of its own in a new comment: `/release all`, or `/release` and the numbers, such as `/release #12 #14`." + labelNote(label) + "\n\n" +
+		"The dispatcher writes the version that was shown at that moment into the issue and releases it. " +
 		"Closing this issue discards what is neither written nor released.\n" +
 		"\nWhere the settings of the repository allow it, an issue whose questions are all answered is written without a release, " +
 		"and nothing is accepted by that. This issue is closed once nothing in it waits for you.\n"
@@ -613,9 +614,10 @@ func refinementFoot(entries []refineEntry, log refineShown) string {
 	return foot
 }
 
-// refinementBody is the body of the collecting issue, the number of open
+// refinementBody is the body of the collecting issue, with the accepted label
+// unless it is empty, the number of open
 // questions and the comments for the questions that do not fit into the body.
-func refinementBody(mark string, run *refineRun, entries []refineEntry, log refineShown) (string, int, []string) {
+func refinementBody(mark string, run *refineRun, entries []refineEntry, log refineShown, label string) (string, int, []string) {
 	var head, failed strings.Builder
 	var questions []string
 	// numbers are those of the questions; open counts them per issue.
@@ -645,9 +647,9 @@ func refinementBody(mark string, run *refineRun, entries []refineEntry, log refi
 		head.WriteString(refineDiscardNote)
 	}
 	// longer is what the text above the questions can still grow by.
-	longer := 0
+	longer := labelNoteRoom(label)
 	if !run.discarded {
-		longer = length(refineDiscardNote)
+		longer += length(refineDiscardNote)
 	}
 	head.WriteString("\n## Issues\n\n| Issue | Verdict | Size | Version | Open questions | Meanwhile |\n| :-- | :-- | :-- | :-- | :-- | :-- |\n")
 	for _, e := range entries {
@@ -673,7 +675,7 @@ func refinementBody(mark string, run *refineRun, entries []refineEntry, log refi
 	if failed.Len() > 0 {
 		head.WriteString("\n## Failed\n" + failed.String())
 	}
-	foot := refinementFoot(entries, log)
+	foot := refinementFoot(entries, log, label)
 
 	b := head.String() + "\n## Questions\n\n"
 	if len(questions) == 0 {
