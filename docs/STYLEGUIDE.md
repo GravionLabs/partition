@@ -23,7 +23,7 @@ The two button rules do not read a bound `[variant]` or `[severity]`. An excepti
 | :----------------------- | :--------------------------------------------------------------------- | :-------------- |
 | A list of items          | `hx-list` with `hx-list-row` ([lists][lists])                          | A row that is an item opens its page. In the control room [an entry is one line](#the-lists-of-the-control-room). |
 | A table of figures       | by default `app-grid` for a list of records; `table[hx-table]` for the values of a chart | A figure that is not known says so in words, never `0` or an empty cell. |
-| A list of records, whatever its length | by default `app-grid` (`web/src/app/grid/`): AG Grid (Community) with `helixGridTheme` of `@gravionlabs/helix-ag-grid` | [Below](#ag-grid-or-another-table). The list of items, the items of a period, the figures per repository, the repositories, the workers and all releases. |
+| A list of records, whatever its length | by default `app-grid` (`web/src/app/grid/`): AG Grid (Community) with `helixGridTheme` of `@gravionlabs/helix-ag-grid` | [Below](#ag-grid-or-another-table). The list of items, the items of a period, the figures per repository, the repositories and all releases. |
 | A long text with a syntax, such as a prompt | `hx-code-editor` of `@gravionlabs/helix-code`, `hx-diff-view` for what changed | [Below](#an-editor-of-code). |
 | A card                   | `hx-stat-card` for one figure, `hx-card` for grouped content           | A card is not a link as a whole. |
 | A banner                 | `hx-message` ([status][status])                                        | What holds for the whole page stands below its header, across its width: a pause, a lost connection, "Needs you". |
@@ -218,11 +218,11 @@ The time grid of the control room and of the page **Activity by repository** (`w
 | Mark | Look |
 | :--- | :--- |
 | Merged | a column of `--h-text-color`, its height the number of merges |
-| Idle | a fill of `--h-badge-info-background` at 45 % behind the column; a column of merges in it is narrower, so that the fill shows on both sides |
-| Red base | a high strip (0.5 rem) of `--h-badge-danger-background` |
+| Idle | a fill of `--h-badge-info-background` at 45 %, in the dark theme at 60 %, behind the column; a column of merges in it is narrower, so that the fill shows on both sides |
+| Red base | a high strip (0.5 rem) of `--h-badge-danger-background`, in the dark theme of `--h-red-300` |
 | Needs a person | a low strip (0.25 rem), at the lower edge of the place of a strip, of `--h-message-warn-simple-color`; a red base lies on top of it |
 
-The marks are defined once, in `web/src/app/room/marks.ts`, for the columns and the legend. Merged and both strips have a contrast of at least 3 to 1 to the page, light and dark; the fill of idle time stays below that, and merged has at least 3 to 1 to it. The two strips differ by height and not by color alone.
+The marks are defined once, in `web/src/app/room/marks.ts`, for the columns and the legend. Merged and both strips have a contrast of at least 3 to 1 to the page, light and dark. The fill of idle time stays below that on a light page and has at least 3 to 1 on a dark one; merged has at least 3 to 1 to it in both. The two strips differ by height and not by color alone.
 
 ## Figures
 

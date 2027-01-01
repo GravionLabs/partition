@@ -34,6 +34,7 @@ const gridMarks = `(() => {
 		return found;
 	};
 	const wrong = [];
+	const dark = document.documentElement.classList.contains('app-dark');
 	const legend = document.querySelector('app-activity-grid .legend');
 	const lines = [...document.querySelectorAll('app-activity-lines')];
 	const heights = {};
@@ -64,7 +65,20 @@ const gridMarks = `(() => {
 	const fill = getComputedStyle(idle).backgroundColor;
 	const page = behind(idle.parentElement);
 	const got = contrast(mix([...page, fill]), mix(page));
-	if (got < 1.4 || got >= 3) wrong.push('idle: contrast ' + got.toFixed(2) + ' to the page');
+	// Quiet on a light page; a dark one would swallow it so.
+	if (dark ? got < 3 : got < 1.4 || got >= 3) wrong.push('idle: contrast ' + got.toFixed(2) + ' to the page');
+	// The light theme keeps its colors; the blue and the red of the dark one are
+	// lighter than the muted ones it had.
+	const painted = (mark) => mix([...page, getComputedStyle(legend.querySelector(mark)).backgroundColor]);
+	if (dark) {
+		for (const [mark, before] of [['.idle', [70, 97, 114]], ['.strip.red', [213, 139, 136]]]) {
+			if (!(luminance(painted(mark)) > luminance(before))) wrong.push(mark + ': not lighter than ' + before + ': ' + painted(mark));
+		}
+	} else {
+		for (const [mark, want] of [['.bar', '60,60,67'], ['.idle', '186,213,229'], ['.strip.red', '199,110,103'], ['.strip.person', '141,107,72']]) {
+			if (String(painted(mark)) !== want) wrong.push(mark + ': painted ' + painted(mark) + ', not ' + want);
+		}
+	}
 	const merged = getComputedStyle(legend.querySelector('.bar')).backgroundColor;
 	const over = contrast(mix([...page, merged]), mix([...page, fill]));
 	if (over < 3) wrong.push('merged: contrast ' + over.toFixed(2) + ' to idle time');
@@ -86,7 +100,8 @@ const gridMarks = `(() => {
 
 // What was merged and both kinds of trouble stand out of the page, light and
 // dark, red base and needs a person differ by more than their color, and the
-// fill of idle time stays behind them.
+// fill of idle time stays behind them: below 3 to 1 on a light page, at least
+// that on a dark one.
 func TestTheMarksOfTheTimeGridStandOut(t *testing.T) {
 	t.Parallel()
 	b := newDemoBrowser(t)

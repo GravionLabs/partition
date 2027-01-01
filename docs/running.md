@@ -299,7 +299,7 @@ Each worker needs its own `worker.yaml`, copied from `deploy/worker.example.yaml
 - `harnesses[].accounts`: exactly one account name of this machine's `claude` login.
 - `inherit` (optional): the variables a session takes over beyond the [default](worker.md#environment-of-a-session), such as `CARGO_HOME` or `GH_TOKEN`; `partition worker --check` prints those held back.
 
-Without more, a worker runs one session at a time, with the [built-in models](worker.md#settings-of-the-dispatcher). Slots, shares, the time limit and the model and effort of each tier are settings in the store: change them on the [page of the worker](web-app-settings.md#all-workers-and-the-settings-of-a-worker) or on `server` with [`partition settings worker`](configuration.md#settings-of-the-workers). A running worker applies them without a restart.
+Without more, a worker runs one session at a time, with the [built-in models](worker.md#settings-of-the-dispatcher). Slots, shares, the time limit and the model and effort of each tier are settings in the store: change them on the [page of the worker](web-app-settings.md#the-defaults-and-the-settings-of-a-worker) or on `server` with [`partition settings worker`](configuration.md#settings-of-the-workers). A running worker applies them without a restart.
 
 To divide the slots of a worker among repositories, set `shares` and, to keep idle slots free, `lend: false` ([worker.md](worker.md#shares)):
 
