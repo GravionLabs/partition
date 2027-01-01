@@ -36,6 +36,9 @@ func (u *usageCount) read(lineType string, line []byte) {
 		if u.messages == nil {
 			u.messages = map[string]messageUsage{}
 		}
+		if !u.answered {
+			u.answered, u.start = true, tokenUsage(*msg.Message.Usage)
+		}
 		// A message comes in several lines, one per block, each with its usage.
 		u.messages[msg.Message.ID] = messageUsage{msg.Message.Model, tokenUsage(*msg.Message.Usage)}
 	case "result":

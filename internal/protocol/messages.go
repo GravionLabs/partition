@@ -338,6 +338,9 @@ type Usage struct {
 	// time they ran, time shared by calls that overlap counted once.
 	Commands  *int64 `json:"commands,omitempty"`
 	CommandMS *int64 `json:"command_ms,omitempty"`
+	// StartTokens are the input, cache read and cache write tokens of the
+	// first answer of the session added up.
+	StartTokens *int64 `json:"start_tokens,omitempty"`
 }
 
 // ModelUsage is the part of one model in a session. A nil value is not known.
