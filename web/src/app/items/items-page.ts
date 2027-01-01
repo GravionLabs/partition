@@ -45,11 +45,11 @@ const own = '\0mine';
  */
 const widths: Record<SortField, { flex: number; minWidth: number }> = {
   number: { flex: 1, minWidth: 88 },
-  title: { flex: 3, minWidth: 144 },
+  title: { flex: 3, minWidth: 136 },
   repo: { flex: 2, minWidth: 112 },
   user: { flex: 1, minWidth: 104 },
   step: { flex: 1, minWidth: 104 },
-  level: { flex: 1, minWidth: 128 },
+  level: { flex: 1, minWidth: 120 },
   sessions: { flex: 1, minWidth: 96 },
   pull: { flex: 1, minWidth: 100 },
   started: { flex: 1, minWidth: 104 },

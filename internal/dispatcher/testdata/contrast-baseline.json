@@ -160,9 +160,9 @@
   "hx-select.hx-select.hx-select-sm.hx-filled": {
     "reason": "Helix draws a pseudo-element behind the field, whose place a script cannot read, so the function cannot measure it; its border is that of Helix",
     "found": {
-      "/items at 1280 px": [3, 3],
+      "/items at 1280 px": [4, 4],
       "/releases/all at 1280 px": [1, 1],
-      "the menu of the repositories at 1280 px": [3, 3]
+      "the menu of the repositories at 1280 px": [4, 4]
     }
   }
 }

@@ -170,6 +170,8 @@ export class Grid<T extends object = object> extends GridView {
       flex,
       minWidth,
       sortable,
+      // Never drawn, not even until the grid is ready; later changes are the effect's.
+      initialHide: untracked(() => this.hidden().includes(field)),
     })),
     // Its heading is not shown: the headings stand above the grid.
     {
