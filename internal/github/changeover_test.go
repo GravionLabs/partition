@@ -72,6 +72,7 @@ func TestTheReaderListsBothNamesUntilTheChangeoverEnds(t *testing.T) {
 		f.set("/issues/7/events?per_page=100", []m{})
 		f.set(list("partition%3Aauto"), []m{})
 		f.set(list("partition%3Aplan"), []m{})
+		f.set(list("partition%3Aaccepted"), []m{})
 		if !ended {
 			f.set(list("agent%3Aauto"), []m{{"number": 7}})
 			f.set(list("agent%3Aplan"), []m{})

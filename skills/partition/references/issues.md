@@ -1,9 +1,10 @@
 # Accept an issue, check it, refine
 
-partition delivers an issue only with the accept label of its repository and a ready mark for its current text ([why and how](https://github.com/GravionLabs/partition/blob/main/docs/github-app.md#the-ready-mark)). Both are set by one command, `partition issue ready`. No tool of the [MCP server](../SKILL.md#mcp-tools) accepts or refines.
+partition delivers an issue only with the accept label of its repository and a ready mark for its current text ([why and how](https://github.com/GravionLabs/partition/blob/main/docs/github-app.md#the-ready-mark)). Both are set by one command, `partition issue ready`, or by the dispatcher after a person set the accepted label on GitHub. No tool of the [MCP server](../SKILL.md#mcp-tools) accepts or refines.
 
 - **The accept label comes from the store**, with `PARTITION_DATABASE_URL` set: it is that of the repository, and may be another than `ready`. Do not guess it.
-- **Set no label and no ready mark by hand**, neither on GitHub nor with `gh`. A label alone accepts nothing, and a wrong one leaves the issue lying.
+- **Set no label and no ready mark by hand**, neither on GitHub nor with `gh`. The accept label alone accepts nothing, and a wrong label leaves the issue lying. The accepted label, `partition:accepted` by default, accepts the issue as the act of the person whose login set it: never set it for them, also not when asked to accept an issue.
+- **The person can accept on GitHub** by setting that label with write access ([the accepted label](https://github.com/GravionLabs/partition/blob/main/docs/github-app.md#the-accepted-label)). The dispatcher takes it off, and a comment says why when it accepted nothing: read that comment to them.
 - **An edit of the issue text voids the mark.** An accepted issue is then withdrawn: a person reads the new text and accepts it again.
 
 ## Why is an issue not taken?
@@ -48,7 +49,7 @@ partition refine show <owner/repo>
 partition refine discard <owner/repo>
 ```
 
-The person answers the questions in a comment on the collecting issue and releases issues there, also those that say `written`, which a release only accepts ([releasing](https://github.com/GravionLabs/partition/blob/main/docs/flow.md#releasing-the-issues-of-a-run)). Releasing is the person's act: do not write that comment for them. For one issue only, without a run: `partition task start refine <owner/repo> --issue <n>`, then `partition task show <owner/repo#task-n>` ([refine an issue](https://github.com/GravionLabs/partition/blob/main/docs/tasks.md#refine-an-issue)).
+A collecting issue is written only when an issue waits for a person: its version has an open question, or the settings do not let it be written. It lists those issues, and the run ends, closing it, once none of them waits; a run without one ends by itself, and `refine show` then prints it as the last run, with the reason of each failed task ([how a run ends](https://github.com/GravionLabs/partition/blob/main/docs/flow.md#refine-runs)). The person answers the questions in a comment there and releases listed issues, also those that say `written`, which a release only accepts ([releasing](https://github.com/GravionLabs/partition/blob/main/docs/flow.md#releasing-the-issues-of-a-run)). Releasing is the person's act: do not write that comment for them. For one issue only, without a run: `partition task start refine <owner/repo> --issue <n>`, then `partition task show <owner/repo#task-n>` ([refine an issue](https://github.com/GravionLabs/partition/blob/main/docs/tasks.md#refine-an-issue)).
 
 ## From another machine
 

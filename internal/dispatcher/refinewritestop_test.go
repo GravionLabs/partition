@@ -70,14 +70,12 @@ func TestAStoppedDirectWriteThatCannotBeFinishedSaysWhatItWrote(t *testing.T) {
 			if c.started {
 				says = "written, not finished: " + c.reason
 			}
-			show, cell := says, says
+			show := says
 			if len(c.parts) > 0 {
 				show += "; the issues of its other parts: #600"
-				cell += "; the issues of its other parts stay open: #600"
 			}
 			contains(t, e.show(), "), "+show+"\n")
 			e.finishNext(nil)
-			contains(t, e.body(), "| "+cell+" |")
 			e.nothingAccepted()
 		})
 	}

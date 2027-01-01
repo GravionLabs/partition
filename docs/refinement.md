@@ -67,17 +67,17 @@ sequenceDiagram
   S->>G: reads the issue, writes nothing
   S-->>D: verdict, new text, questions
   D->>G: without a question: writes text, blockers and parts, takes the labels off
-  D->>G: writes the collecting issue and the versions
+  D->>G: something waits for you: writes the collecting issue and the versions
   Note over P: YOU DECIDE: the answers to the questions
   P->>G: answers in a comment
   D->>G: reads the comment
   D->>S: one refine-answers task, 2 minutes after the last answer
   S-->>D: decisions and new texts
-  D->>G: writes the new versions
-  Note over P: YOU DECIDE: what is released, also of the written issues
+  D->>G: writes the new versions, and into the issue those without a question
+  Note over P: YOU DECIDE: what is released of what is not written
   P->>G: comments a release line
-  D->>G: writes text and blockers where they are not written yet, marks as ready
-  D->>G: closes the collecting issue when nothing is left
+  D->>G: writes text and blockers, marks as ready
+  D->>G: closes the collecting issue when no listed issue waits
 ```
 
 ## Refinement, step by step
@@ -115,7 +115,9 @@ A version that a collecting issue showed while the setting was off waits for its
 
 ### 4. Collecting issue
 
-When all tasks have ended, the dispatcher writes one [collecting issue](github-app.md#the-collecting-issue) in the repository: a table of the run, the failed tasks with their reasons, the open questions numbered through the run, and a comment for each new text with its difference to the issue, for a written one to the text before. The table says `written` for an issue that has its text already. It never becomes work. What you add to its body is lost: write comments.
+An issue waits for you when its refinement has an open question, or when the settings do not let it be written: `--refine-write=false`, or `--refine-split=false` for a split. When all tasks have ended and at least one issue waits, the dispatcher writes one [collecting issue](github-app.md#the-collecting-issue) in the repository. It lists the issues that wait then, and no others: a table of them, the open questions numbered through the run, and a comment for each new text with its difference to the issue. A failed task is not in it; `partition refine show` names it with the reason. It never becomes work. What you add to its body is lost: write comments.
+
+When no issue waits, there is no collecting issue and no message to you: the run ends once the clear refinements are written, and `partition refine show` prints it as the last run.
 
 ### 5. Answer
 
@@ -123,17 +125,17 @@ Write a comment in the collecting issue, in your own words. Name an issue as `#1
 
 ### 6. New version
 
-The dispatcher raises the version of each text that changed, comments it, and writes the table and the open questions anew. A new version that the answers made waits for your release, also when its issue was written before. Your decisions stand in the text under `## Decisions`, with the date and without your name. An answer that stays unclear leaves its question open with what is unclear, and an answer may lead to new questions.
+The dispatcher raises the version of each text that changed, comments it, and writes the table and the open questions anew. An issue that your answers leave without a question is written as any clear one, also while others still have questions, and its row says `written`. Nothing is accepted by that. Where the settings do not let it be written, the version waits for your release. Your decisions stand in the text under `## Decisions`, with the date and without your name. An answer that stays unclear leaves its question open with what is unclear, and an answer may lead to new questions.
 
 A new text of an issue that adds more than a few lines also has a line `Design:`: where the new code belongs and which boundary holds. A review of the delivery judges the [design of the change](flow.md#design-of-a-change).
 
 ### 7. Release
 
-Comment a line of its own: `/release all`, or `/release` and the numbers, such as `/release #12 #14`. A line in a quote or in code releases nothing, nor does an edited comment. It releases the versions that were shown when you wrote the comment.
+Comment a line of its own: `/release all`, or `/release` and the numbers, such as `/release #12 #14`. A line in a quote or in code releases nothing, nor does an edited comment. It releases the versions that were shown when you wrote the comment, of the issues the collecting issue lists. The run ends, and the dispatcher closes the collecting issue, once no listed issue waits for you: each is written, released, left out, closed or gone. A comment of yours that is not dealt with yet holds that back.
 
 ### 8. Taken over
 
-For each released issue the dispatcher writes the title and the text into the issue, adds the missing blockers, marks it as [ready](../GLOSSARY.md#ready-mark), sets the accept label, and takes off the refine label and those of `--refine-clears`. From here partition [delivers it](flow.md#the-default-flow) like any accepted issue, once no blocker is open. An issue with the label `interactive` gets the ready mark but no accept label. An issue that says `written` is only accepted, and a written split with all its parts; when you changed its text since, it is not released. A split, parts in place of one issue, is released as a whole: the first part into the issue, the others as new issues. An issue that is not released is named in a comment with the reason.
+For each released issue the dispatcher writes the title and the text into the issue, adds the missing blockers, marks it as [ready](../GLOSSARY.md#ready-mark), sets the accept label, and takes off the refine label and those of `--refine-clears`. From here partition [delivers it](flow.md#the-default-flow) like any accepted issue, once no blocker is open. An issue with the label `interactive` gets the ready mark but no accept label. An issue that says `written` is only accepted, and a written split with all its parts; when you changed its text since, it is not released. Once the run has ended, accept a written issue with [`partition issue ready`](items.md#mark-an-issue-as-ready) or in the web app. A split, parts in place of one issue, is released as a whole: the first part into the issue, the others as new issues. An issue that is not released is named in a comment with the reason.
 
 ## An example
 
@@ -178,7 +180,7 @@ Yes to the first, people look for both days. For the second I rather want everyt
 since the start date, anything else surprises. The export is fine as you recommend.
 ```
 
-The session works this in. Both issues get version 2, the verdict turns to `changed` and no question is left. The text of #12 now ends so:
+The session works this in. Both issues get version 2 and no question is left. The dispatcher writes both texts into their issues, the table says `written`, and it closes #20: the run is over. Neither issue is accepted yet. The text of #12 now ends so:
 
 ```markdown
 ## Decisions
@@ -187,7 +189,9 @@ The session works this in. Both issues get version 2, the verdict turns to `chan
 - 2026-12-20: A search without an end date shows all orders since the start date.
 ```
 
-Alice reads the comments "Version 2 of #12" and "Version 2 of #14" and releases both:
+Alice reads both issues and accepts them in the web app or with `partition issue ready`.
+
+With `--refine-write=false` the texts are not written: #20 stays open, and Alice reads the comments "Version 2 of #12" and "Version 2 of #14" and releases both there:
 
 <!-- example: release all -->
 
@@ -252,8 +256,10 @@ flowchart TD
   release{{"You decide: accept, with a line /release or issue by issue"}}
   deliver["Delivery: implement, review, merge"]
   person{{"You decide: what a handed-over item needs"}}
-  start --> review --> report --> choose --> refine --> answer --> release --> deliver
+  start --> review --> report --> choose --> refine
+  refine -- questions --> answer --> release --> deliver
   refine -- no questions --> write --> release
+  answer -- no question left --> write
   deliver -. only when partition cannot finish .-> person
 ```
 
@@ -263,21 +269,22 @@ With `--refine-proposals` partition labels the proposals itself; you still decid
 
 | Label | What it says | Who sets it | Who removes it |
 | :-- | :-- | :-- | :-- |
-| `partition:refine`, the refine label | asks partition to refine the issue | you, on GitHub or with [`POST /v1/refine`](read.md#hand-an-issue-over); partition on a proposal of a project review with `--refine-proposals` | partition when the issue is written or released, and from the issues not released when you close the collecting issue; you |
+| `partition:refine`, the refine label | asks partition to refine the issue | you, on GitHub or with [`POST /v1/refine`](read.md#hand-an-issue-over); partition on a proposal of a project review with `--refine-proposals` | partition when the issue is written or released, and from the listed issues that are neither when you close the collecting issue; you |
 | `needs-refinement` | that a text is not ready; a default skip label. It starts and collects nothing, unless it is the refine label; a released issue that keeps it does not start | you or another tool; partition never | you or that tool; partition when it writes a refinement without an open question, and at a release when it is the refine label or `--refine-clears` names it |
 | `ready`, the default accept label | asks for the delivery; counts only with a [ready mark](github-app.md#the-ready-mark) | you, with [`partition issue ready`](items.md#mark-an-issue-as-ready) or [`POST /v1/ready`](read.md#hand-an-issue-over); partition when you release an issue of a refine run | you; [`partition item revert`](github-app.md#taking-a-merge-back) |
+| `partition:accepted`, the [accepted label](github-app.md#the-accepted-label) | accepts the issue with the title and text it has then, without a refine run; on the collecting issue it accepts nothing | you, on GitHub, with write access | partition, once it is worked; you |
 
 A repository can name its [accept label](configuration.md#repositories-and-labels) and its refine label differently. partition also marks the collecting issue with `partition:refinement`; [every label](issues.md#labels) is in one table.
 
 ## When something goes wrong or waits
 
-- **An issue changed meanwhile.** The table of the collecting issue says `text changed`, `closed` or `gone`, or `not written` with the reason; `written, not finished` says that the new text was written, and names the parts of a split that exist. partition does not release a version over a text it was not made from: it says so in a comment. To refine the new text, end the run and start another.
+- **An issue changed meanwhile.** The table of the collecting issue says `closed` or `gone`, or `not written` with the reason, and a comment names an issue that is left out because its title or text changed; it keeps the refine label for the next run. `written, not finished` says that the new text was written, and names the parts of a split that exist. partition writes no version over a text it was not made from. To refine the new text, start another run once this one has ended.
 - **A written text is not what you want.** Nothing starts from it. Edit the issue, or say in a comment of the collecting issue what should change. The text from before is in the history of edits on GitHub and in the log; partition puts none back. Of an unwanted split, close the other parts and take their blockers off.
 - **A question stays open.** Its issue is not released; the others can be. The question stays in the list and the run stays open, so no new run starts until you answer it, close the collecting issue or discard the run.
-- **A refine session fails.** The collecting issue names the issue and the reason; the other issues go on. The session is not run again by itself; the next run takes the issue again. When every task of a run fails, no collecting issue is written and `partition refine show` has no open run.
+- **A refine session fails.** `partition refine show` names the issue and the reason; the other issues go on. The session is not run again by itself; the next run takes the issue again. When every task of a run fails, no collecting issue is written and `partition refine show` prints the run as the last one.
 - **A session on your answers fails.** The versions stay and a comment says so. Your next answer starts a session with the earlier answers too. After 10 such sessions the run takes no more answers; you can still release.
 - **A review session fails.** The task is `failed`, and `task show` prints a report given before the failure as not checked. No proposal is written.
-- **You close the collecting issue.** What is not released is discarded within 5 minutes: the refine labels come off and no text is changed. Setting the label again is not enough to refine such an issue later: a run without `--issue` leaves out an issue whose title and text are those of its last refinement. Change the issue and set the label, or name it with `partition refine start acme/website --issue 12`.
+- **You close the collecting issue.** What is neither written nor released is discarded within 5 minutes: the refine labels come off the listed issues and no text is changed. Setting the label again is not enough to refine such an issue later: a run without `--issue` leaves out an issue whose title and text are those of its last refinement. Change the issue and set the label, or name it with `partition refine start acme/website --issue 12`.
 - **You discard the run** with `partition refine discard acme/website`: the run ends, a written collecting issue stays open and says so, and the labels stay. A new run without `--issue` still leaves out an issue that has a result and did not change: change it, or name it with `--issue`.
 - **The repository is paused or switched off.** A [pause](queue.md#pause) holds the sessions. A repository that is switched off also writes and releases nothing until it is switched on; refinements and your comments wait.
 
@@ -285,7 +292,7 @@ A repository can name its [accept label](configuration.md#repositories-and-label
 
 - It starts no refine run and no review unless you start it or switched on its time, label or rhythm.
 - It accepts no refined issue and no part of a split: what it writes without you gets no ready mark and no accept label, and nothing starts from it.
-- It writes no version with an open question, none that your answers made, and, with `--refine-write=false`, none at all before a release line of a person with write access. With `--refine-split=false` that holds for a split.
+- It writes no version with an open question and, with `--refine-write=false`, none at all before a release line of a person with write access. With `--refine-split=false` that holds for a split.
 - It writes over no title or text that changed since the session read it, and removes no blocker.
 - It marks no refined issue and no proposal as ready, and sets no accept label on them, before you release it or mark it yourself.
 - It decides no open question: a recommendation stays a recommendation until you answer, and an issue with an open question is not released.

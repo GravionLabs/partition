@@ -198,6 +198,8 @@
         "proposals": { "type": "boolean" },
         "breakdown_issues": { "type": "boolean" },
         "breakdown_label": { "$ref": "#/$defs/label" },
+        "accept_by_label": { "type": ["boolean", "null"] },
+        "accepted_label": { "$ref": "#/$defs/label" },
         "observe_patterns": { "type": "boolean" },
         "review_proposals_limit": { "anyOf": [{ "type": "null" }, { "type": "integer", "minimum": 1, "maximum": 50 }] },
         "open_items_limit": { "anyOf": [{ "type": "null" }, { "type": "integer", "minimum": 0, "maximum": 100 }] },

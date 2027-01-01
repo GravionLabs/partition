@@ -137,6 +137,8 @@ type Item struct {
 	// them into days.
 	handedOverAt  []time.Time
 	open, working []span
+	// starts are the acceptances the time of the item counts from.
+	starts []time.Time
 	// requestedAt is when the merge was first asked for, byTrain whether it
 	// went through a merge train.
 	requestedAt *time.Time
@@ -623,7 +625,7 @@ func buildItem(ref store.ItemRef, evs []store.Event, sessions []store.SessionRec
 			item.forgetAcceptance(anew, reverted)
 			withdrawn, reverted = false, false
 			if item.AcceptedAt == nil {
-				item.AcceptedAt, since = &at, &at
+				item.AcceptedAt, since, item.starts = &at, &at, append(item.starts, at)
 			}
 		case flow.EventStepChanged:
 			if item.Step == flow.StepMerged && (p.From != flow.StepClosed || p.To == flow.StepMerged) {

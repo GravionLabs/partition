@@ -36,6 +36,10 @@ export interface Repository {
   proposals: boolean;
   breakdown_issues?: boolean;
   breakdown_label?: string | null;
+  /** Absent or null is on. */
+  accept_by_label?: boolean | null;
+  /** Absent or null is the default. It stays while the switch is off. */
+  accepted_label?: string | null;
   observe_patterns?: boolean;
   /** The most open proposals of project reviews; absent or null is the default. */
   review_proposals_limit?: number | null;
@@ -90,6 +94,7 @@ export type RepositoryDraft = Record<Switch, boolean> & {
   skipLabels: string[];
   planLabel: string;
   breakdownLabel: string;
+  acceptedLabel: string;
   refineLabel: string;
   refineLimit: string;
   refineClears: string[];
@@ -151,6 +156,8 @@ export const repositoryDraft = (r: Repository): RepositoryDraft => ({
   plan_issues: r.plan_issues,
   planLabel: r.plan_label ?? '',
   breakdownLabel: r.breakdown_label ?? '',
+  accept_by_label: r.accept_by_label ?? true,
+  acceptedLabel: r.accepted_label ?? '',
   refine_issues: r.refine_issues ?? false,
   refineLabel: r.refine_label ?? '',
   refineLimit: r.refine_limit?.toString() ?? '',
@@ -197,6 +204,8 @@ function draftValue(d: RepositoryDraft): Repository {
     proposals: d.proposals,
     breakdown_issues: d.breakdown_issues,
     breakdown_label: (d.breakdown_issues && d.breakdownLabel.trim()) || null,
+    accept_by_label: d.accept_by_label,
+    accepted_label: d.acceptedLabel.trim() || null,
     observe_patterns: d.observe_patterns,
     review_proposals_limit: d.reviewProposalsLimit.trim() ? Number(d.reviewProposalsLimit) : null,
     open_items_limit: d.openItemsLimit.trim() ? Number(d.openItemsLimit) : null,
@@ -312,6 +321,9 @@ export function describeRepository(r: Repository | null): string[] {
   if (r.breakdown_label != null) {
     lines.push(`Breakdown label ${r.breakdown_label}`);
   }
+  if (r.accepted_label != null) {
+    lines.push(`Accepted label ${r.accepted_label}`);
+  }
   if (r.refine_label != null) {
     lines.push(`Refine label ${r.refine_label}`);
   }
@@ -406,6 +418,9 @@ export function ownLabels(r: Repository): string[] {
   if (r.breakdown_label != null) {
     own.push(`Breakdown ${r.breakdown_label}`);
   }
+  if (r.accepted_label != null) {
+    own.push(`Accepted ${r.accepted_label}`);
+  }
   if (r.refine_label != null) {
     own.push(`Refine ${r.refine_label}`);
   }
@@ -422,7 +437,7 @@ export function repositoryField(message: string): string {
     return rhythm[1];
   }
   const key =
-    /\b(candidate_workflow|release_workflow|release_check|test_needs|accept_label|skip_labels|plan_label|breakdown_label|refine_label|refine_limit|refine_at|refine_clears|review_proposals_limit|open_items_limit|base|user)\b(?=:)/.exec(
+    /\b(candidate_workflow|release_workflow|release_check|test_needs|accept_label|accepted_label|skip_labels|plan_label|breakdown_label|refine_label|refine_limit|refine_at|refine_clears|review_proposals_limit|open_items_limit|base|user)\b(?=:)/.exec(
       message,
     );
   return key ? key[1] : '';

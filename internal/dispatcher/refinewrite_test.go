@@ -75,6 +75,33 @@ func (e *directEnv) again() {
 	e.later()
 }
 
+// listedBefore gives the run a collecting issue that was written before only
+// the issues that wait were listed: it lists all of them and ends as then.
+func (e *shownEnv) listedBefore() {
+	e.t.Helper()
+	runs, err := refineRuns(e.ctx, e.store)
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	e.to.Created = []events.NewProposal{{Body: refinementMark(runs[0])}}
+	data, err := json.Marshal(refineShowRecord{Repo: repo, Run: 1, Collecting: 900})
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	if _, _, err := e.store.AppendEvent(e.ctx, store.NewEvent{Source: store.SourceDispatcher,
+		Key: runs[0].key("refine-listed"), Type: EventRefineListed, Payload: data}); err != nil {
+		e.t.Fatal(err)
+	}
+}
+
+// endedAs fails when the run has not ended with the outcome.
+func (e *shownEnv) endedAs(outcome string) {
+	e.t.Helper()
+	if got := e.closeReason(); got != outcome {
+		e.t.Errorf("ended as %q, want %q", got, outcome)
+	}
+}
+
 // later is a pass for each wait.
 func (e *directEnv) later() {
 	e.t.Helper()
@@ -148,17 +175,12 @@ func TestAClearVersionIsWrittenAndNotAccepted(t *testing.T) {
 		t.Errorf("done %+v", done)
 	}
 
-	// The collecting issue is written as before, with the change that was made.
+	// The collecting issue lists only the one that asks.
 	e.finishNext(asking("Which port?"))
-	contains(t, e.body(), "| #1 | changed | S | 1 | 0 | written |", "| #2 | questions | S | 1 | 1 |  |", "says `written`")
-	contains(t, e.to.Comments[900][0], "What changes:\n```diff\n-t1\n+t\n \n-b\n+## Acceptance criteria")
-	if e.written(2) || len(e.to.Log) != len(want) {
-		t.Errorf("writes %q", e.to.Log)
+	contains(t, e.body(), "| #2 | questions | S | 1 | 1 |  |")
+	if strings.Contains(e.body(), "| #1 |") || e.written(2) || len(e.to.Log) != len(want) {
+		t.Errorf("writes %q:\n%s", e.to.Log, e.body())
 	}
-	e.change(1, func(i *events.RefinedIssue) { i.Body = "mine" })
-	e.clock.Advance(refineStates)
-	e.react()
-	contains(t, e.body(), "| #1 | changed | S | 1 | 0 | written, text changed |")
 }
 
 func TestAFineIssueKeepsItsTextAndLosesTheLabels(t *testing.T) {
@@ -174,7 +196,7 @@ func TestAFineIssueKeepsItsTextAndLosesTheLabels(t *testing.T) {
 		t.Errorf("writes %q, %+v", e.to.Log, e.issue(1))
 	}
 	e.nothingAccepted()
-	contains(t, e.body(), "| #1 | fine | S | 1 | 0 | written |")
+	e.endedAs(refineAllWritten)
 }
 
 func TestWhatIsNotClearOrNotOfARunIsNotWritten(t *testing.T) {
@@ -257,7 +279,11 @@ func TestAnIssueThatMayNotBeWrittenKeepsItsLabelsAndIsNamed(t *testing.T) {
 			}
 			contains(t, e.show(), "), not written: "+c.reason+"\n")
 			e.finishNext(nil)
-			contains(t, e.body(), "| #1 | changed | S | 1 | 0 | not written: "+c.reason+" |", "| #2 | changed | S | 1 | 0 | written |")
+			contains(t, e.show(), "), not written: "+c.reason+"\n")
+			if !e.written(2) || len(e.to.Created) != 0 {
+				t.Errorf("writes %q", e.to.Log)
+			}
+			e.endedAs(refineAllWritten)
 			e.nothingAccepted()
 		})
 	}
@@ -274,15 +300,17 @@ func TestARepositoryThatIsOffWritesOnceItIsOn(t *testing.T) {
 	if len(e.to.Log) != 0 {
 		t.Fatalf("writes %q", e.to.Log)
 	}
-	// Its collecting issue is written, and the version still waits for no one.
-	contains(t, e.body(), "| #1 | changed | S | 1 | 0 |  |")
+	// The run stays open for the write, and no one is asked.
+	if len(e.to.Created) != 0 || e.events(EventRefineClosed) != 0 {
+		t.Fatal("the run did not wait")
+	}
 	e.set.off = false
-	e.react()
-	if !e.written(1) {
+	e.later()
+	if !e.written(1) || len(e.to.Created) != 0 {
 		t.Errorf("writes %q", e.to.Log)
 	}
 	e.nothingAccepted()
-	contains(t, e.body(), "| #1 | changed | S | 1 | 0 | written |")
+	e.endedAs(refineAllWritten)
 }
 
 func TestAVersionThatWaitsInACollectingIssueIsNotWrittenDirectly(t *testing.T) {
@@ -310,12 +338,14 @@ func TestTheSettingsHoldBackEveryVersionOrOnlyTheSplits(t *testing.T) {
 		}
 	}
 	for name, c := range map[string]struct {
-		set  directSettings
-		want []bool
+		set     directSettings
+		want    []bool
+		listed  []bool
+		outcome string
 	}{
-		"both on":       {directSettings{write: true, split: true}, []bool{true, true}},
-		"splitting off": {directSettings{write: true}, []bool{false, true}},
-		"writing off":   {directSettings{split: true}, []bool{false, false}},
+		"both on":       {directSettings{write: true, split: true}, []bool{true, true}, []bool{false, false}, refineAllWritten},
+		"splitting off": {directSettings{write: true}, []bool{false, true}, []bool{true, false}, refineAllReleased},
+		"writing off":   {directSettings{split: true}, []bool{false, false}, []bool{true, true}, refineAllReleased},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -329,10 +359,17 @@ func TestTheSettingsHoldBackEveryVersionOrOnlyTheSplits(t *testing.T) {
 			if !c.want[0] && len(e.to.Parts) != 0 {
 				t.Errorf("parts %v", e.to.Parts)
 			}
-			e.answer(1, "/release all")
-			if !e.written(1) || !e.written(2) || !e.to.Closed[900] || len(e.to.Parts) != 2 {
+			if c.listed[0] {
+				got := []bool{strings.Contains(e.body(), "| #1 |"), strings.Contains(e.body(), "| #2 |")}
+				if !slices.Equal(got, c.listed) {
+					t.Errorf("listed %v, want %v", got, c.listed)
+				}
+				e.answer(1, "/release all")
+			}
+			if !e.written(1) || !e.written(2) || len(e.to.Parts) != 2 {
 				t.Errorf("not released: %q", e.to.Log)
 			}
+			e.endedAs(c.outcome)
 		})
 	}
 }
@@ -358,6 +395,7 @@ func newDirectSplit(t *testing.T) *directEnv {
 func TestAClearSplitCreatesItsPartsAndAReleaseAcceptsThemAll(t *testing.T) {
 	t.Parallel()
 	e := newDirectSplit(t)
+	e.listedBefore()
 	e.finishNext(threeParts)
 	if !slices.Equal(e.to.Log, directSplitLog) {
 		t.Errorf("writes\n%s", strings.Join(e.to.Log, "\n"))
@@ -394,7 +432,7 @@ func TestASplitThatMayNotBeCarriedOutCreatesNothing(t *testing.T) {
 	if len(e.to.Log) != 0 || !slices.Contains(e.issue(1).Labels, config.DefaultRefineLabel) {
 		t.Errorf("writes %q", e.to.Log)
 	}
-	contains(t, e.body(), "| not written: its blocker #8 is not found |")
+	contains(t, e.show(), "), not written: its blocker #8 is not found\n")
 }
 
 func TestASplitThatIsRefusedLaterNamesThePartsItCreated(t *testing.T) {
@@ -431,7 +469,7 @@ func TestASplitThatIsRefusedLaterNamesThePartsItCreated(t *testing.T) {
 	if !slices.Contains(e.issue(1).Labels, config.DefaultRefineLabel) {
 		t.Errorf("labels %q", e.issue(1).Labels)
 	}
-	contains(t, e.body(), "| written, not finished: GitHub refuses #7 as its blocker; the issues of its other parts stay open: #600, #601 |")
+	contains(t, e.show(), "), written, not finished: GitHub refuses #7 as its blocker; the issues of its other parts: #600, #601\n")
 	e.nothingAccepted()
 }
 
@@ -490,7 +528,7 @@ func TestAPartOfADirectSplitWhoseCreationGotNoAnswerIsFoundAgain(t *testing.T) {
 	}
 }
 
-func TestAWriteThatKeepsFailingDoesNotHoldBackTheOthersAndTheCollectingIssue(t *testing.T) {
+func TestAWriteThatKeepsFailingDoesNotHoldBackTheOthersAndKeepsTheRunOpen(t *testing.T) {
 	t.Parallel()
 	e := newDirectEnv(t, 1, 2)
 	// Every write to an issue fails while it has the text of #1.
@@ -506,18 +544,21 @@ func TestAWriteThatKeepsFailingDoesNotHoldBackTheOthersAndTheCollectingIssue(t *
 	if e.written(1) || !e.written(2) {
 		t.Fatalf("writes %q", e.to.Log)
 	}
-	contains(t, e.body(), "| #1 | changed | S | 1 | 0 |  |", "| #2 | changed | S | 1 | 0 | written |")
+	if len(e.to.Created) != 0 || e.events(EventRefineClosed) != 0 {
+		t.Fatal("a write that is still due does not ask a person and does not end the run")
+	}
 	down = false
 	e.later()
 	if !e.written(1) {
 		t.Errorf("writes %q", e.to.Log)
 	}
-	contains(t, e.body(), "| #1 | changed | S | 1 | 0 | written |")
+	e.endedAs(refineAllWritten)
 }
 
 func TestAReleaseOfAWrittenIssueAcceptsIt(t *testing.T) {
 	t.Parallel()
 	e := newDirectEnv(t, 1, 2)
+	e.listedBefore()
 	e.finishNext(blocked)
 	e.finishNext(nil)
 	// A person took a blocker off and put the old text of #2 back.
@@ -542,6 +583,7 @@ func TestANewerVersionOfAWrittenIssueReplacesItsTextUnlessAPersonChangedIt(t *te
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			e := newDirectEnv(t, 1)
+			e.listedBefore()
 			e.finishNext(nil)
 			e.answer(1, "#1 should say more")
 			e.wait()
@@ -576,6 +618,7 @@ func TestANewerVersionOfAWrittenIssueReplacesItsTextUnlessAPersonChangedIt(t *te
 func TestANewerVersionOfAWrittenSplitReplacesItsPartsAndNamesTheOnesItLacks(t *testing.T) {
 	t.Parallel()
 	e := newDirectSplit(t)
+	e.listedBefore()
 	e.finishNext(threeParts)
 	e.answer(1, "#1 two parts are enough")
 	e.wait()

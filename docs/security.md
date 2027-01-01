@@ -20,7 +20,7 @@ Text and events come from GitHub into partition, and partition writes there with
 
 ### Enforced
 
-- An issue is accepted only with the **ready mark**: a comment of an owner, member or collaborator with write access that holds the hash of the current body. After an edit of the body the mark no longer holds ([the ready mark](github-app.md#the-ready-mark)).
+- An issue is accepted only with the **ready mark**: a comment of an owner, member or collaborator with write access that holds the hash of the current body. After an edit of the body the mark no longer holds ([the ready mark](github-app.md#the-ready-mark)). With the [accepted label](github-app.md#the-accepted-label) the app writes that mark for a person with write access who set the label, if neither title nor text changed since.
 - A text on GitHub counts as partition's own, by which it is found again or a release of it is read, only when the app of the dispatcher wrote it; one of another app or bot counts like that of a person without rights ([what counts](github-app.md#what-counts-as-a-text-of-partition)).
 - A webhook delivery needs a valid HMAC signature, else it is refused ([the two paths](github-app.md#the-two-paths)). One from the [delivery log](github-app.md#the-delivery-log) has none to check: the dispatcher reads it from GitHub itself, over HTTPS and with the key of the app.
 - The dispatcher reads with a token limited to one repository and to read permissions, and writes with separate tokens per purpose. A key file that others can read is refused ([settings of the app](github-app.md#settings-of-the-app)).
@@ -35,6 +35,7 @@ Text and events come from GitHub into partition, and partition writes there with
 
 ### Not enforced
 
+- The [accepted label](github-app.md#the-accepted-label) releases a text with one click of a person with write access, and is easier to set than a ready mark, also by mistake. A label set by a session or another program with the login of a person counts as that of the person. `accepted.labeled` and `accepted.judged` in the log say who set it and what it did; `--accept-by-label=false` switches it off for a repository.
 - The ready mark covers the body only. The title and the comments of an issue are not hashed, can change after the mark, and a session may read them.
 - Who may set the ready mark is what GitHub says about write access, not a list of partition users.
 - The [plan label](github-app.md#the-plan-label) asks for a session without a ready mark, as the [breakdown label](github-app.md#the-breakdown-label) does.

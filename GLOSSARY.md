@@ -24,6 +24,14 @@ Names: command line `--accept-label` and `settings labels`; protocol `accept_lab
 
 _Avoid_: ready label, approval label
 
+### Accepted label
+
+The accepted label is the label a person with write access sets on an issue to accept its title and text as they are then, and which partition takes off again; it is not the accept label, which an accepted issue keeps.
+
+Names: command line `settings repo set --accept-by-label` and `--accepted-label`; protocol `accept_by_label`, `accepted_label` and the events `accepted.labeled`, `accepted.judged` and `accepted.closed`; labels `partition:accepted` unless another one is set; web app "Accepted label".
+
+_Avoid_: approval label, go label
+
 ### Changeover
 
 The changeover is the time in which the old names `agent:<action>` of the labels of a repository count as the new names `partition:<action>`, until a person ends it.
@@ -690,7 +698,7 @@ _Avoid_: plan (which is the comment of a planning task), review
 
 ### Collecting issue
 
-A collecting issue is the one issue of a repository in which the dispatcher shows the results and questions of a refine run, and in whose comments a person answers and releases.
+A collecting issue is the one issue of a repository in which the dispatcher lists the issues of a refine run that wait for a person, with their results and questions, and in whose comments that person answers and releases until none of them waits.
 
 Names: command line none; protocol `refine.listed`, `refine.shown`, `refine.commented`, `refine.answered`, `refine.release_asked`, `refine.released`, `refine.release_answered` and the reason `refinement`; labels `partition:refinement`; web app none.
 

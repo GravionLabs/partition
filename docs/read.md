@@ -44,11 +44,12 @@ curl --cacert dispatcher.crt -H "Authorization: Bearer $(cat alice.read-token)" 
 - **`GET /v1/trends?since=<time>&until=<time>&time_zone=<name>`**, with an optional `repo=<owner/repo>`, answers with the [trends of the period](#trends-of-a-period): its figures per day, per repository and per worker.
 - **`GET /v1/activity?since=<time>&until=<time>`**, with an optional `repo=<owner/repo>`, answers with the [activity of the period](#activity-of-a-period): its merges with their time, and its times of trouble as spans.
 - **`GET /v1/report?since=<time>&until=<time>`**, with an optional `repo=<owner/repo>`, answers with the [report of the period](#report-of-a-period): its quality and disturbance figures, their rates, its items and the releases that ended in it.
+- **`GET /v1/item-figures`** answers with the [figures of the items](#figures-of-the-items).
 - **`GET /v1/flows`** answers with the [flows and the routes to them](#flows-and-routes).
 - **`GET /v1/intake`** answers with the [intake](#intake): the open proposals and the issues with the accept label that are not accepted, each with the reason.
 - **`GET /v1/open-issues?repo=<owner/repo>`** answers with the [open issues partition does not have yet](#open-issues), and **`GET /v1/open-issue?repo=<owner/repo>&number=<n>`** with the text of an open issue.
 
-[`partition mcp`](watching.md#ask-from-a-coding-agent) is a reader for a coding agent: it asks the state, the findings, the events of an item and the totals with a read token, not the stream, the trends, the activity, the report of a period or the flows, and answers the tool calls of the Model Context Protocol.
+[`partition mcp`](watching.md#ask-from-a-coding-agent) is a reader for a coding agent: it asks the state, the findings, the events of an item and the totals with a read token, not the stream, the trends, the activity, the report of a period, the figures of the items or the flows, and answers the tool calls of the Model Context Protocol.
 
 ## Backups
 
@@ -288,6 +289,22 @@ The report has the quality and disturbance figures of [`partition report`](repor
 
 A figure that is not known is `null`, never 0. `says_little` marks a value with fewer than 10 merged items. The means are of the sessions the figure is known for; `sessions_without_<figure>` counts the others.
 
+## Figures of the items
+
+`GET /v1/item-figures` answers with one entry for every item the reader may see that partition ever had, by repository and number ([`read-item-figures`](../schema/protocol/read-item-figures.schema.json)). It takes no period: the figures of an item are of its whole time. A task and an issue that was never accepted have no entry.
+
+| Field | What it says |
+| :-- | :-- |
+| `started_at` | the start of the first session, `null` without one |
+| `finished_at` | when the item was last merged, handed over or closed, `null` while partition has it |
+| `wait_seconds` | from an acceptance to the first session after it |
+| `worked_seconds` | the time a session ran while partition had the item |
+| `later_waits_seconds` | the rest of the time partition had the item |
+| `review_rounds` | the reviews that ended with a verdict |
+| `cost_usd`, `sessions_without_cost` | the sum of the known costs, `null` when none is known, and the sessions that ended without one |
+
+The answer is kept as the [report of a period](#report-of-a-period) is. The web app shows these figures in the [list of all items](web-app-items.md#columns).
+
 ## Flows and routes
 
 `GET /v1/flows` says what the flows look like and which repository and label lead to them, so a display can draw the way of an item. The state names the `flow` and `version` of every item and task; the answer describes them. Its shape is [`read-flows.schema.json`](../schema/protocol/read-flows.schema.json).
@@ -317,7 +334,7 @@ A figure that is not known is `null`, never 0. `says_little` marks a value with 
 
 ## A signed-in person
 
-The [web listener](web-setup.md#web-listener) serves the same `GET /v1/state`, `GET /v1/events`, `GET /v1/findings`, `GET /v1/item-events`, `GET /v1/totals`, `GET /v1/trends`, `GET /v1/activity`, `GET /v1/report`, `GET /v1/flows`, `GET /v1/intake`, `GET /v1/open-issues` and `GET /v1/open-issue` to a person, with `Authorization: Bearer <access token>` of the [sign-in](configuration.md#web-app). The answers and messages are those above. A read token and a worker token are refused there with 401, and an access token is refused on the listener of the worker protocol.
+The [web listener](web-setup.md#web-listener) serves the same `GET /v1/state`, `GET /v1/events`, `GET /v1/findings`, `GET /v1/item-events`, `GET /v1/totals`, `GET /v1/trends`, `GET /v1/activity`, `GET /v1/report`, `GET /v1/item-figures`, `GET /v1/flows`, `GET /v1/intake`, `GET /v1/open-issues` and `GET /v1/open-issue` to a person, with `Authorization: Bearer <access token>` of the [sign-in](configuration.md#web-app). The answers and messages are those above. A read token and a worker token are refused there with 401, and an access token is refused on the listener of the worker protocol.
 
 The `roles` of `GET /v1/me` are `admin`, `operator` and `prompt_editor`, whatever the provider calls them.
 
@@ -593,7 +610,7 @@ The answer of `GET` is `{"version":1,"settings":[...]}` with the settings the pe
  "release":{"candidate_workflow":"","release_workflow":"release.yml","test":null,"test_needs":null}}
 ```
 
-`item_user` (`releaser` or `repository`, [whom an item belongs to](configuration.md#settings-in-the-store)) may be absent or empty, and is then `releaser`; `dependency_issues`, `refine_issues`, `refine_proposals`, `refine_on_label`, `old_labels_ended` and `sandbox` may be absent, in a stored value and in a change, and are `false` then; `rhythms` may be absent too, and is then no [rhythm](configuration.md#rhythm-of-project-reviews), as `null` is. Its keys are `project-review`, [`observe` and `learn`](configuration.md#rhythms-of-observe-and-learn), each with `at`, `time_zone` and one of `every_weeks` or, not for `project-review`, `every_days`; `refine_clears` may be absent too, and is then empty; `refine_write` and `refine_split` may be absent or `null`, and are then `true`: a clear refinement is [written without a person](flow.md#writing-clear-versions), and a split too; `refine_label`, `refine_limit`, `review_proposals_limit` and `refine_at` (`HH:MM` and a time zone) may be absent too, and are then the default, as `null` is; `old_labels_ended` ends the changeover to the [new label names](configuration.md#the-old-names-of-the-labels). `sandbox` `true` marks a [sandbox of replays](replay.md); only an admin changes it, and a change of another person that differs in it is refused with `no_right`. Every other key is required.
+`item_user` (`releaser` or `repository`, [whom an item belongs to](configuration.md#settings-in-the-store)) may be absent or empty, and is then `releaser`; `dependency_issues`, `refine_issues`, `refine_proposals`, `refine_on_label`, `old_labels_ended` and `sandbox` may be absent, in a stored value and in a change, and are `false` then; `rhythms` may be absent too, and is then no [rhythm](configuration.md#rhythm-of-project-reviews), as `null` is. Its keys are `project-review`, [`observe` and `learn`](configuration.md#rhythms-of-observe-and-learn), each with `at`, `time_zone` and one of `every_weeks` or, not for `project-review`, `every_days`; `accept_by_label`, whether [the accepted label](github-app.md#the-accepted-label) accepts an issue, may be absent or `null`, and is then `true`; `refine_clears` may be absent too, and is then empty; `refine_write` and `refine_split` may be absent or `null`, and are then `true`: a clear refinement is [written without a person](flow.md#writing-clear-versions), and a split too; `accepted_label`, `refine_label`, `refine_limit`, `review_proposals_limit` and `refine_at` (`HH:MM` and a time zone) may be absent too, and are then the default, as `null` is; `old_labels_ended` ends the changeover to the [new label names](configuration.md#the-old-names-of-the-labels). `sandbox` `true` marks a [sandbox of replays](replay.md); only an admin changes it, and a change of another person that differs in it is refused with `no_right`. Every other key is required.
 
 A label that is `null` is that of the instance or the default, `release` `null` makes no releases. A new repository, of `revision` 0, has `on` `false`; it is switched on by a later change, once its user has the grant (`partition user grant` on `server`). An admin removes a repository with the `value` `null` and the `revision` it has, as [`partition settings repo remove`](configuration.md#repositories-and-labels) does; it is refused with 400 `invalid_value` and a `message` that names what is open while the repository is switched on or has an issue, task or release in work. The answer, as that of a removal of a repository the store does not hold from `revision` 0, has `value` `null` and `revision` 0. `GET` does not list a removed repository, and it is added again from `revision` 0. Every key that [stays in the file](configuration.md#settings-in-the-store) are unknown here.
 

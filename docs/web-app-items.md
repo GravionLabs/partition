@@ -149,13 +149,31 @@ The control room, the [board](web-app-control-room.md#the-board) and the [list o
 
 It answers **What was delivered, and what is on its way?**
 
-**Items** in the navigation (`/items`) is, without a [period](web-app-dashboard.md#the-items-of-a-period) in the address, a grid ([AG Grid](STYLEGUIDE.md#ag-grid-or-another-table)) of every item you may see, the merged and closed ones included: number, title, repository, user, step, priority, sessions used and pull request. An item without a title says `No title`; one that nobody has to act on says below its step why, such as **Closed or taken back**. A click on a row, or the link of its title, opens the [page of the item](#the-page-of-an-item), and going back shows the same choice. The pull request opens on GitHub in a new tab. The rows scroll without pages, also with some thousand items.
+**Items** in the navigation (`/items`) is, without a [period](web-app-dashboard.md#the-items-of-a-period) in the address, a grid ([AG Grid](STYLEGUIDE.md#ag-grid-or-another-table)) of every item you may see, the merged and closed ones included: number, title, repository, user, step, priority, sessions used, pull request and when it was finished, with [more columns](#columns) to choose. An item without a title says `No title`; one that nobody has to act on says below its step why, such as **Closed or taken back**. A click on a row, or the link of its title, opens the [page of the item](#the-page-of-an-item), and going back shows the same choice. The pull request opens on GitHub in a new tab. The rows scroll without pages, also with some thousand items.
 
-The search and the filters are in the headings of their columns; the repository filter is at the right of the page's header, as on the other pages, and filters the column **Repository**. The search below **Title** finds by number, with or without `#`, also by its first digits, and by words of the title: every word has to fit. **Number** and **Pull request** are filtered by the first digits of a number, **Sessions** by the exact count. The choices below **Step**, **User** and **Priority** filter the list, and **Mine** below **User** leaves the items of your user. The headings stay when nothing fits. A click on a column heading sorts by it, a second one turns the order, and a third returns to the order of the list: by repository, the newest number first. A column is made wider by dragging the edge of its heading and moved by dragging the heading; with the keyboard, on the button that sorts it, **Alt** and an arrow widen it and **Shift** and an arrow move it. Widths and order hold while the page is open and are not part of the address.
+The search and the filters are in the headings of their columns. The repository filter below **Repository** is the one of the other pages; while that column is hidden it stands in the page's header, as there. The search below **Title** finds by number, with or without `#`, also by its first digits, and by words of the title: every word has to fit. **Number** and **Pull request** are filtered by the first digits of a number, **Sessions** by the exact count. The choices below **Step**, **User** and **Priority** filter the list, and **Mine** below **User** leaves the items of your user. The headings stay when nothing fits. A click on a column heading sorts by it, a second one turns the order, and a third returns to the order of the list: by repository, the newest number first. A column is made wider by dragging the edge of its heading and moved by dragging the heading; with the keyboard, on the button that sorts it, **Alt** and an arrow widen it and **Shift** and an arrow move it. Widths and order hold while the page is open and are not part of the address.
 
-Search, filters and sorting are part of the address (`/items?q=login&step=merged&sort=sessions&dir=desc`; the filters of the columns of numbers are `number`, `sessions` and `pull`), so they survive a reload and can be kept as a bookmark. An address of before the rows scrolled may name a page (`page=3`): the grid scrolls to the first row of it, 50 rows a page. The repository filter is that of the other pages; nothing else of this address is carried to another page. In a narrow window each row is a block, the headings, which sort and filter, stand above the grid, and the page scrolls to the rows.
+### Columns
 
-![The list of items of the demo: the repository filter, the count of 13 items, and a grid with number, title, repository, user, step, priority, sessions and pull request, with the search and the filters in the headings of their columns.](https://gravionlabs.github.io/partition/pictures/items-light.png)
+**Columns** in the page's header chooses which columns are shown; all but **Title** can be hidden. The choice is kept in the browser. Hiding a column removes its filter and the sorting by it, and a column that the address filters or sorts by is shown whatever was chosen, so nothing narrows or orders the list unseen.
+
+Seven columns hold [figures of the items](read.md#figures-of-the-items), over the whole time of an item and counted as the [page of the item](#the-page-of-an-item) counts them. Only **Finished** is shown at first.
+
+| Column | What it holds |
+| :-- | :-- |
+| **Started** | the start of the first session |
+| **Finished** | when the item was last merged, handed over or closed |
+| **Wait time** | from an acceptance to the first session after it |
+| **Time worked** | the time a session ran |
+| **Later waits** | the rest of the time partition had the item |
+| **Review rounds** | the reviews that ended with a verdict |
+| **Known cost** | the sum of the known costs, and how many sessions have none |
+
+Sorting by **Started** or **Finished** orders the list by when the items were worked on; items without the time come last in both directions. A time that is still to come says `Not yet`, a figure that is not known `unknown`. The figures are read again every minute.
+
+Search, filters and sorting are part of the address (`/items?q=login&step=merged&sort=finished&dir=desc`; the filters of the columns of numbers are `number`, `sessions` and `pull`), so they survive a reload and can be kept as a bookmark. An address of before the rows scrolled may name a page (`page=3`): the grid scrolls to the first row of it, 50 rows a page. The repository filter is that of the other pages; nothing else of this address is carried to another page. In a narrow window each row is a block, the headings, which sort and filter, stand above the grid, and the page scrolls to the rows.
+
+![The list of items of the demo: the choice Columns in the header, the count of 13 items, and a grid with number, title, repository, user, step, priority, sessions, pull request and finished, with the search and the filters in the headings of their columns.](https://gravionlabs.github.io/partition/pictures/items-light.png)
 
 The same list [in the dark theme](https://gravionlabs.github.io/partition/pictures/items-dark.png), and at 400 px [light](https://gravionlabs.github.io/partition/pictures/items-narrow-light.png) and [dark](https://gravionlabs.github.io/partition/pictures/items-narrow-dark.png).
 

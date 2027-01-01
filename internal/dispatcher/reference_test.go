@@ -87,10 +87,11 @@ func registeredRoutes(t *testing.T) []string {
 				if !ok || fn.Body == nil || fn.Name.Name == "Mount" {
 					continue
 				}
-				// The web listener has a mux of its own, that of webHandler, and
-				// serveWeb around it sends the stream past the timeout.
+				// The web listener has a mux of its own, webHandler's, which
+				// periodPersonRoutes adds to, and serveWeb around it sends the
+				// stream past the timeout.
 				listener := "workers"
-				if fn.Name.Name == "webHandler" || fn.Name.Name == "serveWeb" {
+				if fn.Name.Name == "webHandler" || fn.Name.Name == "serveWeb" || fn.Name.Name == "periodPersonRoutes" {
 					listener = "web"
 				}
 				ast.Inspect(fn.Body, func(n ast.Node) bool {
