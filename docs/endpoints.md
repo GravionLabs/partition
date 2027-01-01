@@ -25,6 +25,7 @@ A worker sends its worker token, a reader its [read token](read.md#read-token), 
 | `GET /v1/trends` | a read token | — | [`read-trends`](../schema/protocol/read-trends.schema.json) |
 | `GET /v1/activity` | a read token | — | [`read-activity`](../schema/protocol/read-activity.schema.json) |
 | `GET /v1/report` | a read token | — | [`read-report`](../schema/protocol/read-report.schema.json) |
+| `GET /v1/item-figures` | a read token | — | [`read-item-figures`](../schema/protocol/read-item-figures.schema.json) |
 | `GET /v1/flows` | a read token | — | [`read-flows`](../schema/protocol/read-flows.schema.json) |
 | `GET /v1/intake` | a read token | — | [`read-intake`](../schema/protocol/read-intake.schema.json) |
 | `GET /v1/open-issues` | a read token | — | [`read-open-issues`](../schema/protocol/read-open-issues.schema.json) |
@@ -50,6 +51,7 @@ A person sends the access token of their sign-in as `Authorization: Bearer <toke
 | `GET /v1/trends` | a linked person | — | [`read-trends`](../schema/protocol/read-trends.schema.json) |
 | `GET /v1/activity` | a linked person | — | [`read-activity`](../schema/protocol/read-activity.schema.json) |
 | `GET /v1/report` | a linked person | — | [`read-report`](../schema/protocol/read-report.schema.json) |
+| `GET /v1/item-figures` | a linked person | — | [`read-item-figures`](../schema/protocol/read-item-figures.schema.json) |
 | `GET /v1/flows` | a linked person | — | [`read-flows`](../schema/protocol/read-flows.schema.json) |
 | `GET /v1/intake` | a linked person | — | [`read-intake`](../schema/protocol/read-intake.schema.json) |
 | `GET /v1/open-issues` | a linked person | — | [`read-open-issues`](../schema/protocol/read-open-issues.schema.json) |

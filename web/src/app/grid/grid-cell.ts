@@ -31,7 +31,7 @@ import { blockColumn, type GridColumn, GridView } from './grid-model';
   template: `
     @if (row(); as row) {
       @if (field() === block) {
-        @for (column of view.columns(); track column.field) {
+        @for (column of view.shown(); track column.field) {
           @if (!column.blank?.(row)) {
             <div>
               @if (!column.bare) {

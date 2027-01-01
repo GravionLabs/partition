@@ -1,3 +1,4 @@
+import type { ReadItemFigure } from '../app/data/read-item-figures';
 import { FakeActivity } from './activity';
 import type {
   ReadMe,
@@ -234,6 +235,9 @@ export class Dispatcher {
   figures = totals();
   /** What GET /v1/trends answers now. */
   trends = trends();
+  /** What GET /v1/item-figures answers now, and what comes before it. */
+  itemFigures: ReadItemFigure[] = [];
+  readonly figureAnswers: Answer[] = [];
   /** GET /v1/activity. */
   readonly activity = new FakeActivity();
   /** What GET /v1/report answers now. */
@@ -371,18 +375,10 @@ export class Dispatcher {
       return this.flows ? json(this.flows) : json({ error: 'not found' }, 404);
     }
     if (url.pathname === '/v1/intake') {
-      const answer = this.intakeReads.shift();
-      if (answer instanceof Error) {
-        throw answer;
-      }
-      return answer ?? json(this.intake);
+      return next(this.intakeReads, this.intake);
     }
     if (url.pathname === '/v1/open-issues') {
-      const answer = this.openIssueLists.shift();
-      if (answer instanceof Error) {
-        throw answer;
-      }
-      return answer ?? json({ ...this.openIssues, repo: url.searchParams.get('repo') });
+      return next(this.openIssueLists, { ...this.openIssues, repo: url.searchParams.get('repo') });
     }
     if (url.pathname === '/v1/open-issue') {
       const answer = this.openIssueReads.shift();
@@ -423,11 +419,7 @@ export class Dispatcher {
       return json({ version: 1, repo, changed: true, pauses: [] });
     }
     if (url.pathname === '/v1/take-over') {
-      const answer = this.takeOvers.shift();
-      if (answer instanceof Error) {
-        throw answer;
-      }
-      return answer ?? json({ version: 1, ...JSON.parse(String(init.body)), step: 'handover' });
+      return next(this.takeOvers, { version: 1, ...JSON.parse(String(init.body)), step: 'handover' });
     }
     if (url.pathname === '/v1/give-back') {
       const answer = this.giveBacks.shift();
@@ -444,11 +436,7 @@ export class Dispatcher {
       return json({ version: 1, ...JSON.parse(String(init.body)) });
     }
     if (url.pathname === '/v1/dismiss-task') {
-      const answer = this.dismissals.shift();
-      if (answer instanceof Error) {
-        throw answer;
-      }
-      return answer ?? json({ version: 1, ...JSON.parse(String(init.body)), changed: true });
+      return next(this.dismissals, { version: 1, ...JSON.parse(String(init.body)), changed: true });
     }
     if (url.pathname === '/v1/slots') {
       const answer = this.slots.shift();
@@ -492,19 +480,11 @@ export class Dispatcher {
       );
     }
     if (url.pathname === '/v1/github/repositories') {
-      const answer = this.lists.shift();
-      if (answer instanceof Error) {
-        throw answer;
-      }
-      return answer ?? json(this.reachable);
+      return next(this.lists, this.reachable);
     }
     if (url.pathname === '/v1/settings') {
       if (init.method !== 'POST') {
-        const answer = this.settingsReads.shift();
-        if (answer instanceof Error) {
-          throw answer;
-        }
-        return answer ?? json({ version: 1, settings: this.settings });
+        return next(this.settingsReads, { version: 1, settings: this.settings });
       }
       const answer = this.changes.shift();
       if (answer instanceof Error) {
@@ -571,25 +551,20 @@ export class Dispatcher {
       return json(this.earlier && until <= Date.now() ? this.earlier : this.figures);
     }
     if (url.pathname === '/v1/report') {
-      const answer = this.reportAnswers.shift();
-      if (answer instanceof Error) {
-        throw answer;
-      }
       const until = Date.parse(url.searchParams.get('until') ?? '');
       // The current period ends now; only the one before ends earlier.
-      return (
-        answer ?? json(this.earlierReport && until < Date.now() ? this.earlierReport : this.report)
-      );
+      const usual = this.earlierReport && until < Date.now() ? this.earlierReport : this.report;
+      return next(this.reportAnswers, usual);
     }
     if (url.pathname === '/v1/activity') {
       return this.activity.answer(url);
     }
     if (url.pathname === '/v1/trends') {
-      const answer = this.trendAnswers.shift();
-      if (answer instanceof Error) {
-        throw answer;
-      }
-      return answer ?? json(this.trends);
+      return next(this.trendAnswers, this.trends);
+    }
+    if (url.pathname === '/v1/item-figures') {
+      const figures = { version: 1, read_at: '2026-12-22T10:00:00Z', items: this.itemFigures };
+      return next(this.figureAnswers, figures);
     }
     const stream = url.pathname === '/v1/events';
     const scripted = (stream ? this.events : this.states).shift();
@@ -612,4 +587,13 @@ export class Dispatcher {
   };
 
   static answer = json;
+}
+
+/** The first queued answer, thrown when it is an error; without one, `usual`. */
+function next(queue: Answer[], usual: unknown) {
+  const answer = queue.shift();
+  if (answer instanceof Error) {
+    throw answer;
+  }
+  return answer ?? json(usual);
 }
