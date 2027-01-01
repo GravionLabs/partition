@@ -373,6 +373,9 @@ func TestTheExchangedWorkerFindsTheFakeGh(t *testing.T) {
 	if after := len(w.gh.calls("answered")); after <= before || strings.Contains(w.out.String(), "quota not read") {
 		t.Errorf("%d calls of the fake before the second session, %d after:\n%s", before, after, w.out)
 	}
+	// The helper may send that result before the new process is up: a signal
+	// that reaches the old one right before its exec is lost.
+	w.wantPIDFile("1.1.0")
 	w.stop(syscall.SIGTERM)
 }
 

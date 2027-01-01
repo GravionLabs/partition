@@ -38,6 +38,12 @@ type ReadListedIssue struct {
 	CreatedAt time.Time `json:"created_at"`
 	// Refine says that the issue has the refine label of the repository.
 	Refine bool `json:"refine"`
+	// Refined says that the title and text are those the last refinement of the
+	// issue wrote, or those it found fine.
+	Refined bool `json:"refined"`
+	// TextSHA256 is the hash of the title and text, see TextSHA256, which the
+	// dispatcher compares. It is no part of the answer.
+	TextSHA256 string `json:"-"`
 }
 
 // ReadOpenIssue is the answer of GET /v1/open-issue. BodySHA256 is that of the
@@ -51,6 +57,20 @@ type ReadOpenIssue struct {
 	BodySHA256 string    `json:"body_sha256"`
 	ReadAt     time.Time `json:"read_at"`
 	Refinement bool      `json:"refinement"`
+	// Refined is set when the title and text of this answer are refined.
+	Refined *ReadRefined `json:"refined,omitempty"`
+}
+
+// ReadRefined is the last refinement of an issue.
+type ReadRefined struct {
+	At time.Time `json:"at"`
+	// TitleChanges and BodyChanges are the differences to the text before it,
+	// line by line with "-", "+" or " " before each line and "@@" where
+	// unchanged lines are left out; empty when nothing of it changed.
+	TitleChanges string `json:"title_changes,omitempty"`
+	BodyChanges  string `json:"body_changes,omitempty"`
+	// SplitFrom is the issue a part was split from, which has no changes.
+	SplitFrom int `json:"split_from,omitempty"`
 }
 
 // ValidateReadOpenIssues checks the list against its schema.

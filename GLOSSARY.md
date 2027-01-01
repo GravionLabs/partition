@@ -692,7 +692,7 @@ _Avoid_: schedule (which is that of the slots of a worker), timer, cron
 
 A refinement is what a `refine` task returns for one issue: a verdict, the title, body and blockers it should have, and the questions a person has to decide.
 
-Names: command line `task start refine`; protocol `refinement`; labels none; web app none.
+Names: command line `task start refine`; protocol `refinement`; labels none; web app Refined.
 
 _Avoid_: plan (which is the comment of a planning task), review
 

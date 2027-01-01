@@ -19,7 +19,8 @@
           "title": { "type": "string" },
           "labels": { "type": "array", "items": { "type": "string" } },
           "created_at": { "$ref": "common.schema.json#/$defs/timestamp" },
-          "refine": { "type": "boolean" }
+          "refine": { "type": "boolean" },
+          "refined": { "type": "boolean" }
         },
         "additionalProperties": false
       }

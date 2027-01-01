@@ -12,7 +12,18 @@
     "body": { "type": "string" },
     "body_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
     "read_at": { "$ref": "common.schema.json#/$defs/timestamp" },
-    "refinement": { "type": "boolean" }
+    "refinement": { "type": "boolean" },
+    "refined": {
+      "type": "object",
+      "required": ["at"],
+      "properties": {
+        "at": { "$ref": "common.schema.json#/$defs/timestamp" },
+        "title_changes": { "type": "string" },
+        "body_changes": { "type": "string" },
+        "split_from": { "type": "integer", "minimum": 1 }
+      },
+      "additionalProperties": false
+    }
   },
   "additionalProperties": false
 }
