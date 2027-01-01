@@ -69,6 +69,10 @@ transitions:
     from: handover
     to: merge
     trigger: given back, GitHub did not start a check
+  - id: handover-repair
+    from: handover
+    to: repair
+    trigger: a person asks to solve it
   - id: handover-merged
     from: handover
     to: merged

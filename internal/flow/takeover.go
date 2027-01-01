@@ -2,6 +2,15 @@ package flow
 
 import "encoding/json"
 
+// Resumed is the payload of EventItemResumed.
+type Resumed struct {
+	// By is the user who gave the item back.
+	By string `json:"by"`
+	// Owner and Via are as those of a TakenOver.
+	Owner string `json:"owner,omitempty"`
+	Via   string `json:"via,omitempty"`
+}
+
 // takenOver hands the item to the person who took it over, at once and whatever
 // was in flight: the dispatcher has ended the session and the job by then. The
 // waits end too; what is known of its pull request is kept, so it can be given

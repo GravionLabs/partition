@@ -1,0 +1,1 @@
+prompt-words/solve +325 the text of the session a person asks for with Try to solve: what it may do, what it may not, and how it names the step of a person

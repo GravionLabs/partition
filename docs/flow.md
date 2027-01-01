@@ -116,6 +116,7 @@ stateDiagram-v2
 | `closed` (end) | `merged` (end) | a person merged the pull request |
 | `merge` | `implement` (session) | accepted again while a merge was in flight, the pull request closed |
 | `implement` (session) | `merged` (end) | a person merged the pull request |
+| `handover` (person) | `repair` (session) | a person asks partition to try to solve it |
 | `handover` (person) | `merge` | the item is given back after GitHub did not start a check: the approval still counts |
 | `implement` (session) | `handover` (person) | the session says that it cannot deliver, or the flow cannot go on |
 | `fix` (session) | `handover` (person) | two fix sessions in a row changed nothing after a review asked for changes |
@@ -170,6 +171,7 @@ stateDiagram-v2
 | `repair` | verdict `approve` | back to where the item stopped: a new head to `review`, a head a review approved to `merge`, else the session that had failed |
 | `repair` | verdict `changes` | `handover` with the findings |
 | any but `new`, `merged` | `item.withdrawn` | `handover`; with a merge asked for, only once its outcome is known, see below |
+| `handover` | `item.solve_requested` | `repair`, counted against the budget: [Try to solve](handover.md#try-to-solve). A verdict `approve` goes on in the flow, `changes` gives `handover` with the code `needs_person` |
 | `handover` | `item.accepted` after `item.withdrawn` | with an open pull request `review` of its head, in full, else `implement`; a session that still runs is waited for |
 | `handover` | the issue is closed, in every flow and version | `closed`, made by the dispatcher, see [A closed issue](#a-closed-issue) |
 | any but `handover`, `merged` | an unreadable result, `pull_request.closed` of its pull request | `handover` |
@@ -232,9 +234,10 @@ What a flow gives a session beside the prompt of its role is no part of that pro
 | `kind` | `review` | every one: the [kind of a finding](#kind-of-a-finding) |
 | `repeat-review` | `review` | the [review after a fix](#the-review-after-a-fix), with a policy that narrows it |
 | `report-again` | `research`, `review-app`, `project-review` | the one after a check that did not confirm a finding: the [report](#the-report-flow) or [project review](#reviewing-a-project) goes back |
+| `solve` | `repair` | the one a person asked for with [Try to solve](handover.md#try-to-solve), in place of the prompt of `repair` |
 | `breakdown-again` | `breakdown` | the one after a check that found faults in the [proposals](#breaking-a-feature-down) |
 
-- **Placeholders.** Each may hold those of the prompts of its roles but `{findings}` and `{input}`; `report-again`, which serves two flows, only `{repo}`, `{item}` and `{base}` of them. `{reason}` in `evidence-again` is what was missing, `{count}` in `report-again` the number of findings not confirmed, and `{commit}` in `repeat-review` and `review-after-conflict` the commit of the review before.
+- **Placeholders.** Each may hold those of the prompts of its roles but `{findings}` and `{input}`; `{findings}` in `solve` is the quoted reason, findings and note; `report-again`, which serves two flows, only `{repo}`, `{item}` and `{base}` of them. `{reason}` in `evidence-again` is what was missing, `{count}` in `report-again` the number of findings not confirmed, and `{commit}` in `repeat-review` and `review-after-conflict` the commit of the review before.
 - **What is no text of a prompt.** The findings a session is told, the disturbance of a repair and the findings, report or proposals quoted as JSON are data of the item. The worker adds the shape of the result, the place of the result file, the time limit and that the text of others is data.
 - **The versions** of the stored texts are recorded with the job, as `part_versions`. A flow that does not add a text adds no stored one either.
 

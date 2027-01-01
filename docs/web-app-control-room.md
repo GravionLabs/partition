@@ -133,6 +133,7 @@ A handed-over item offers the step that solves it as its main action, chosen by 
 | `budget_used`, `repair_escalated`, `nothing_fixed` | **Read the last findings** | the last review in the [timeline](web-app-items.md#the-page-of-an-item), the last session when there is no review |
 | `session_failed`, `sessions_cancelled`, `result_unusable`, `no_verdict` | **Open the last session** | the last session in the timeline |
 | `withdrawn`, `cost_limit`, `blocked` | **Open issue #n** | the issue |
+| `needs_person` | **Open the last session** | its entry in the timeline |
 | `pull_closed` | **Give back to partition** | the [dialog](web-app-items.md#give-back-to-partition) |
 | `report_withheld` | **Open a security advisory** | the form for a new advisory of the repository |
 | `taken_over` | **Open in poimen** | [poimen](web-app-items.md#open-in-poimen) |

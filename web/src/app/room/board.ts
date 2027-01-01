@@ -24,6 +24,8 @@ import {
 import { injectFlows } from "../data/flows";
 import { StateStore } from "../data/state.store";
 import { number } from "./format";
+import { Me } from "../data/me";
+import { maySolve, Solve } from "../item/solve";
 import { Ago } from "./ago";
 import { FilterSelect } from "./filter-select";
 import { githubName } from "./github-link";
@@ -63,6 +65,7 @@ export const narrowBelow = "(width < 640px)";
     Prose,
     RepoFilter,
     RouterLink,
+    Solve,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: `
@@ -371,14 +374,32 @@ export const narrowBelow = "(width < 640px)";
               [attr.data-key]="card.row.key + ' github'"
               ><i class="pi pi-external-link" aria-hidden="true"></i
             ></a>
+            @if (card.row.handedOver && maySolve(card.row.handedOver, me)) {
+              <button
+                hx-button
+                class="try"
+                severity="secondary"
+                size="small"
+                type="button"
+                [attr.aria-label]="'Try to solve: ' + card.row.repo + ' #' + card.row.number"
+                [attr.data-key]="card.row.key + ' solve'"
+                [loading]="trier.sending() === card.row.key"
+                (click)="trier.ask(card.row.handedOver)"
+              >
+                Try to solve
+              </button>
+            }
           </li>
         }
       </ul>
       </hx-list>
     </ng-template>
+    <app-solve #trier />
   `,
 })
 export class Board {
+  protected readonly me = inject(Me);
+  protected readonly maySolve = maySolve;
   protected readonly number = number;
   protected readonly issue = issue;
   protected readonly countWords = countWords;

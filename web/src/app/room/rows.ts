@@ -14,6 +14,7 @@ import { HandoverHelp } from '../handover-help';
 import type { ReadItem, ReadTask } from '../data/read';
 import { mayDismiss } from '../tasks/dismiss';
 import { mayGiveBack } from '../item/give-back';
+import { maySolve } from '../item/solve';
 import { PriorityChoice } from '../item/priority';
 import { RepoName } from './repo-name';
 import { Ago } from './ago';
@@ -329,6 +330,21 @@ import type { Row } from './view';
                       <ng-container [ngTemplateOutlet]="giveBackButton" [ngTemplateOutletContext]="{ row, step }" />
                     </div>
                   }
+                  @if (row.handedOver && maySolve(row.handedOver, me)) {
+                    <div class="try" [attr.data-key]="row.key + ' solve'">
+                      <button
+                        hx-button
+                        severity="secondary"
+                        size="small"
+                        type="button"
+                        [attr.aria-label]="'Try to solve: ' + row.repo + ' #' + row.number"
+                        [loading]="trying() === row.key"
+                        (click)="trySolve.emit(row.handedOver)"
+                      >
+                        Try to solve
+                      </button>
+                    </div>
+                  }
                   @if (dismissable) {
                     <div class="dismiss" [attr.data-key]="row.key + ' dismiss'">
                       <button
@@ -380,12 +396,16 @@ export class Rows {
   /** The key of the item whose give-back is on its way. */
   readonly sending = input('');
   readonly giveBack = output<ReadItem>();
+  /** The key of the item whose Try to solve is on its way. */
+  readonly trying = input('');
+  readonly trySolve = output<ReadItem>();
   /** The key of the task whose dismissal is on its way. */
   readonly dismissing = input('');
   readonly dismiss = output<ReadTask>();
 
   protected readonly me = inject(Me);
   protected readonly mayGiveBack = mayGiveBack;
+  protected readonly maySolve = maySolve;
   protected readonly mayDismiss = mayDismiss;
 
   protected readonly running = runningTag;

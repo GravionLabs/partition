@@ -25,6 +25,17 @@ func Resume(ctx context.Context, s *store.Store, flows *flow.Registry, ref store
 // resume is Resume, for who. The command line asks for the grant of the user
 // only; the web app also for the item to be theirs, unless who has every item.
 func resume(ctx context.Context, s *store.Store, flows *flow.Registry, ref store.ItemRef, who taker) error {
+	return moveOn(ctx, s, flows, ref, who, nil)
+}
+
+// moveOn appends what a person does with a handed-over item: item.resumed, or
+// with solve item.solve_requested. Both have the same conditions, and at most
+// one of them is taken per handover.
+func moveOn(ctx context.Context, s *store.Store, flows *flow.Registry, ref store.ItemRef, who taker, solve *flow.SolveRequested) error {
+	event := flow.EventItemResumed
+	if solve != nil {
+		event = flow.EventSolveRequested
+	}
 	if ref.Kind != store.KindIssue {
 		return fmt.Errorf("%s is a %s; only the item of an issue is handed over and given back", ref, ref.Kind)
 	}
@@ -57,7 +68,7 @@ func resume(ctx context.Context, s *store.Store, flows *flow.Registry, ref store
 		if item.Step != flow.StepHandover {
 			return refused(protocol.RefusedNotHandedOver, "%s is not handed over; its step is %s", ref, item.Step)
 		}
-		if f, ok := flows.Get(item.FlowName, item.FlowVersion); !ok || !flow.Subscribed(f, flow.EventItemResumed) {
+		if f, ok := flows.Get(item.FlowName, item.FlowVersion); !ok || !flow.Subscribed(f, event) {
 			return refused(protocol.RefusedFinal, "a handover is final on flow %s v%d, which %s is on", item.FlowName, item.FlowVersion, ref)
 		}
 		all, err := s.EventsAfterTx(ctx, tx, ref, 0)
@@ -91,14 +102,21 @@ func resume(ctx context.Context, s *store.Store, flows *flow.Registry, ref store
 				resumed.Owner = owner
 			}
 		}
-		payload, err := json.Marshal(resumed)
+		var body any = resumed
+		if solve != nil {
+			request := *solve
+			request.By, request.Owner, request.Via = resumed.By, resumed.Owner, resumed.Via
+			request.Reason, request.Code = handoverOf(all)
+			body = request
+		}
+		payload, err := json.Marshal(body)
 		if err != nil {
 			return err
 		}
 		// One resume per handover: the position moves once the loop took it.
 		_, duplicate, err := s.AppendEventTx(ctx, tx, store.NewEvent{
 			Source: store.SourceDispatcher, Key: fmt.Sprintf("resume/%s/%d", ref, item.ProcessedPosition),
-			Type: flow.EventItemResumed, Item: &ref, Payload: payload,
+			Type: event, Item: &ref, Payload: payload,
 		})
 		if err != nil {
 			return err
@@ -108,4 +126,20 @@ func resume(ctx context.Context, s *store.Store, flows *flow.Registry, ref store
 		}
 		return nil
 	})
+}
+
+// handoverOf returns the reason and the code of the last handover of an item.
+func handoverOf(all []store.Event) (reason, code string) {
+	for _, ev := range slices.Backward(all) {
+		if ev.Source != store.SourceDispatcher || ev.Type != events.TrackerWrite {
+			continue
+		}
+		var p struct {
+			Action flow.Action `json:"action"`
+		}
+		if json.Unmarshal(ev.Payload, &p) == nil && p.Action.Kind == flow.ActionHandover {
+			return p.Action.Reason, p.Action.Code
+		}
+	}
+	return "", ""
 }

@@ -114,6 +114,8 @@ Source `dispatcher`.
 
 | Type | Source | Key | Payload | Written by | Read by |
 | :-- | :-- | :-- | :-- | :-- | :-- |
+| `item.solve_requested` | `dispatcher` | `resume/<item>/<processed position>`, shared with `item.resumed` | `by`, `owner`, `via`, `note`, `reason`, `code`, `findings` | `POST /v1/solve` | flow `default` |
+| `item.solve_ended` | `dispatcher` | `flow/<item>/<position of the cause>/solve_ended` | `by`, `outcome`, `step` | flow `default` | the web app |
 | `item.resumed` | `dispatcher` | `resume/<item>/<processed position>`, so once per handover | `by`, `owner`, `via` | [`partition item resume`](items.md#give-a-handed-over-item-back) and `POST /v1/give-back` | flow `default`; take-over |
 | `item.taken_over` | `dispatcher` | `take/<item>/<processed position>` | `by`, `owner`, `via` | [`partition item take`](items.md#take-an-item-over) and `POST /v1/take-over` | flow `default`; the reactor, take-over |
 | `item.reverted` | `dispatcher` | `reverted/<item>/<revert pull request>` | `pull`, `commit`, `revert_pull`, `reason`, `by` | [`partition item revert`](github-app.md#taking-a-merge-back) | the reactor, releases, revert, acceptance tasks, report, web app |

@@ -1,3 +1,4 @@
+import type { ReadOffers } from './read-offers';
 /**
  * The messages of the read side (docs/protocol.md, "Read side"). read-types.spec.ts holds these
  * types to the schemas in schema/protocol/: a property of a schema without a field here fails it.
@@ -75,7 +76,7 @@ export interface ReadWorker {
 /** The priority of an issue (docs/queue.md). */
 export type Priority = 'high' | 'normal' | 'low';
 
-export interface ReadItem {
+export interface ReadItem extends ReadOffers {
   repo: string;
   number: number;
   title?: string;
@@ -93,9 +94,6 @@ export interface ReadItem {
   budget?: number;
   pull?: number;
   flow: { name: string; version: number };
-  /** What the flow of the item knows; a dispatcher of an older release sends neither. */
-  can_take_over?: boolean;
-  can_give_back?: boolean;
   /** Absent for a normal one, and from an older dispatcher. */
   priority?: 'high' | 'low';
   /** The high issue that makes this one count as high, as `owner/repo#n`. */
