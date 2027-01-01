@@ -60,14 +60,15 @@ No table is forbidden an AG Grid. These are the defaults:
 
 A page may choose an AG Grid for any table where a person sorts, filters or compares rows. The grid is loaded with its page alone, never with the frame of the app.
 
-An AG Grid of the app is an `app-grid`. A page gives it its columns and rows, a template for a cell and, where it filters, one for a filter; it holds the sorting and gets the picked row. A page sets no theme, nonce or focus rule itself. The component:
+An AG Grid of the app is an `app-grid`. A page gives it its columns and rows and a template for a cell; it holds the sorting and the filters and gets the picked row. A page sets no theme, nonce or focus rule itself. The component:
 
 - has `helixGridTheme`, with `browserColorScheme: 'inherit'` so that focus rings follow the dark theme, and the nonce of the response as `styleNonce`;
 - registers only the modules it uses;
 - leaves Tab to the page: `suppressCellFocus`, `suppressHeaderFocus`, `tabIndex` -1, and its headings and cells keep Tab from the grid. A column is moved with Shift and an arrow and widened with Alt and an arrow on the button that sorts it. Rows that a click alone would open are told to take the focus (`focusableRows`) and are picked by Enter or Space too;
+- filters a column by the `filter` of the column, which is a filter menu of AG Grid: its text, number or date filter, or for fixed values a component of the page, since the set filter is an Enterprise feature. The button in the heading opens it, shows whether the column is filtered and gets the focus back on Escape. The grid leaves no row out itself: the page holds the filters, in the address, gives the grid their models (`filterModel`, `filtered`), hears of a change (`filterChange`) and passes the rows that fit. A grid whose columns have no `filter` can still give a template `#filter`, which stands below the headings;
 - has `getRowId` and columns that a new state does not replace, so that the place, the focus and the widths stay;
 - hides the columns its page names in `hidden`, also in the block of a narrow page and in the headings above it. A page that offers this has an `hx-multi-select` labeled **Columns** in its header, as the list of items has;
-- below 60rem of its own width has one column with the whole row as a block, each value with the name of its column, and its sorting and filters above the grid;
+- below 60rem of its own width has one column with the whole row as a block, each value with the name of its column, and its sorting and filters above the grid, where a filter opens below its heading;
 - is as high as its rows, unless its page tells it to fill it (`fill`), as the list of items does.
 
 ## An editor of code

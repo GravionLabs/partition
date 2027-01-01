@@ -16,6 +16,22 @@ export interface GridColumn<T = unknown> {
   bare?: boolean;
   /** A row without a value here leaves the column out of its block. */
   blank?: (row: T) => boolean;
+  /** The filter of AG Grid that opens from the heading of the column. */
+  filter?: ColumnFilter;
+}
+
+export interface ColumnFilter {
+  /** A filter of AG Grid by its name, or a component of the page. */
+  component: unknown;
+  params?: object;
+  /** What the menu says above the filter, such as the unit of its values. */
+  note?: string;
+}
+
+/** What the menu of a column holds now; null once it holds nothing. */
+export interface Filtered {
+  field: string;
+  model: unknown;
 }
 
 export interface GridSort {
@@ -40,6 +56,10 @@ export abstract class GridView {
   abstract readonly sort: Signal<GridSort | null>;
   abstract readonly cell: Signal<TemplateRef<CellContext>>;
   abstract readonly filter: Signal<TemplateRef<{ $implicit: string }> | undefined>;
+  /** The fields of the columns that are filtered. */
+  abstract readonly filtered: Signal<readonly string[]>;
+  /** Puts the filter of a column into `host`; answers what takes it away again. */
+  abstract mountFilter(field: string, host: HTMLElement): Promise<() => void>;
   abstract toggleSort(field: string): void;
   abstract moveColumn(field: string, by: 1 | -1): void;
   abstract widenColumn(field: string, by: number): void;

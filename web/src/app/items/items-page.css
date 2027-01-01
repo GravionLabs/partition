@@ -25,3 +25,20 @@
   margin: 0 0 var(--h-space-2);
   color: var(--h-text-muted-color);
 }
+.tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--h-space-2);
+  margin-bottom: var(--h-space-2);
+}
+.searching {
+  display: flex;
+  align-items: center;
+  flex: 0 1 20rem;
+  min-width: 0;
+}
+.searching [type="text"] {
+  flex: 1;
+  min-width: 0;
+}

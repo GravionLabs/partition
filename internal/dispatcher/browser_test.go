@@ -1278,8 +1278,54 @@ func TestTheItemsInABrowser(t *testing.T) {
 	b.Expect("the rows scroll, not the page", `window.inTheGrid()`)
 	b.Expect("the grid is styled", `getComputedStyle(document.querySelector('app-items-page .ag-row')).position === 'absolute'`)
 	b.Screenshot("items.png")
+	b.Expect("no heading is cut off", `[...document.querySelectorAll('app-items-page .ag-header-cell app-grid-heading button')]
+		.every((n) => {
+			const cell = n.closest('.ag-header-cell').getBoundingClientRect();
+			const box = n.getBoundingClientRect();
+			return box.left >= cell.left - 0.5 && box.right <= cell.right + 0.5 && n.scrollWidth <= n.clientWidth;
+		})`)
 	b.Eval(`window.scroller().scrollTop = 1e7`)
 	b.Until("the last row", `[...document.querySelectorAll('app-items-page [data-item]')].some((n) => n.textContent.trim() === '#1')`, 5*time.Second)
+
+	// The filter menu of a column: opened, used and closed with the keyboard. It
+	// stays while the person types, and the focus goes back to its heading.
+	press := func(key, text string, code int) {
+		for _, kind := range []string{"keyDown", "keyUp"} {
+			b.Call("Input.dispatchKeyEvent", map[string]any{"type": kind, "key": key, "windowsVirtualKeyCode": code, "text": text})
+		}
+	}
+	opener := `document.querySelector('app-items-page button[data-filter="number"]')`
+	b.Eval(`window.scroller().scrollTop = 0; ` + opener + `.focus()`)
+	press("Enter", "\r", 13)
+	b.Until("the menu of the column, with the focus in it",
+		`document.querySelector('.ag-filter-menu')?.contains(document.activeElement)`, 5*time.Second)
+	// AG Grid focuses the menu, then the condition and its field follow by Tab.
+	input := `document.activeElement === document.querySelector('.ag-filter-menu input')`
+	for range 4 {
+		time.Sleep(200 * time.Millisecond)
+		if at, err := b.Evaluate(input); err != nil || at == true {
+			break
+		}
+		press("Tab", "", 9)
+	}
+	b.Until("the field of the menu by Tab", input, 5*time.Second)
+	b.Call("Input.insertText", map[string]any{"text": "198"})
+	b.Until("the filtered rows and their address", `new URLSearchParams(location.search).get('number') === '198' &&
+		document.querySelector('app-items-page .count').textContent.includes('11 of 2,000')`, 5*time.Second)
+	b.Expect("the menu stays, and the heading says that it filters", `document.querySelector('.ag-filter-menu input') !== null &&
+		`+opener+`.getAttribute('aria-label') === 'Filter Number, filtered'`)
+	// Both themes; the button of the top bar would close the menu.
+	for _, theme := range []string{"light", "dark"} {
+		b.Eval(fmt.Sprintf(`document.documentElement.classList.toggle('app-dark', %t)`, theme == "dark"))
+		time.Sleep(500 * time.Millisecond) // the controls change their colors over a moment
+		b.Screenshot("items-filter-" + theme + ".png")
+	}
+	b.Eval(`document.documentElement.classList.remove('app-dark')`)
+	press("Escape", "", 27)
+	b.Until("the menu closed, the focus on its heading", `document.querySelector('.ag-filter-menu') === null &&
+		document.activeElement === `+opener, 5*time.Second)
+	b.Eval(`document.querySelector('app-items-page button[data-clear]').click()`)
+	b.Until("all items again", `location.search === '' && document.querySelector('app-items-page .count').textContent.includes('2,000 items')`, 5*time.Second)
 
 	// A new state keeps the place, the focus and the widths.
 	b.Eval(`window.scroller().scrollTop = 600`)
@@ -1346,6 +1392,35 @@ func TestTheItemsInABrowser(t *testing.T) {
 		[...document.querySelectorAll('app-items-page .headings, app-items-page .headings *, app-items-page .ag-row, app-items-page .ag-row *')]
 			.every((n) => n.getBoundingClientRect().right <= 400.5)`, 5*time.Second)
 	b.Screenshot("items-narrow.png")
+	// Every filter opens below its heading, without scrolling sideways.
+	fits := `document.documentElement.scrollWidth <= 400 &&
+		[...document.querySelectorAll('app-items-page .panel, app-items-page .panel *')]
+			.every((n) => n.getBoundingClientRect().right <= 400.5)`
+	columns, err := b.Evaluate(`[...document.querySelectorAll('app-items-page .headings [data-filter]')].map((n) => n.dataset.filter).join()`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Split(columns.(string), ","); len(got) != 9 {
+		t.Fatalf("filters above the grid: %v", got)
+	}
+	for _, column := range strings.Split(columns.(string), ",") {
+		button := `document.querySelector('app-items-page .headings [data-filter="` + column + `"]')`
+		b.Eval(button + `.click()`)
+		b.Until("the filter of "+column, `document.querySelector('app-items-page .panel input') !== null && `+fits, 5*time.Second)
+		if column == "number" {
+			b.Expect("the filter below the heading has the theme of the grid",
+				`getComputedStyle(document.querySelector('app-items-page .panel .ag-input-wrapper input')).borderTopStyle === 'solid'`)
+			for _, theme := range []string{"light", "dark"} {
+				b.Eval(fmt.Sprintf(`document.documentElement.classList.toggle('app-dark', %t);
+					%s.scrollIntoView()`, theme == "dark", button))
+				time.Sleep(500 * time.Millisecond) // the controls change their colors over a moment
+				b.Screenshot("items-filter-narrow-" + theme + ".png")
+			}
+			b.Eval(`document.documentElement.classList.remove('app-dark')`)
+		}
+		b.Eval(button + `.click()`)
+		b.Until("the filter of "+column+" closed", `document.querySelector('app-items-page .panel') === null`, 5*time.Second)
+	}
 	b.NoPolicyViolation()
 }
 

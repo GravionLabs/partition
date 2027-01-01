@@ -23,17 +23,24 @@ import {
   ClientSideRowModelApiModule,
   ClientSideRowModelModule,
   type ColDef,
+  type Column,
   ColumnApiModule,
   ColumnAutoSizeModule,
+  CustomFilterModule,
+  DateFilterModule,
+  type FilterChangedEvent,
+  type FilterOpenedEvent,
   type GridApi,
   type GridReadyEvent,
   type Module,
+  NumberFilterModule,
   type ProcessRowParams,
   RenderApiModule,
   RowApiModule,
   RowAutoHeightModule,
   type RowClickedEvent,
   ScrollApiModule,
+  TextFilterModule,
 } from 'ag-grid-community';
 import { GridCell } from './grid-cell';
 import { GridHeader, GridHeading } from './grid-heading';
@@ -41,6 +48,7 @@ import {
   blockColumn,
   type CellContext,
   compare,
+  type Filtered,
   type GridColumn,
   type GridSort,
   GridView,
@@ -52,8 +60,10 @@ const narrowBelow = 960;
 /**
  * What every AG Grid of the app shares: the theme, the nonce, the rules for Tab and focus, sorting
  * by the keyboard, and one block per row in a narrow page. The page gives the columns and the rows,
- * a template `#cell` for a value and, where it filters, a template `#filter`; it holds the sorting
- * and gets the picked row. In a narrow page a row is a block and the headings, which sort and
+ * a template `#cell` for a value and, where it filters, a `filter` of a column, which is a filter
+ * menu of AG Grid, or else a template `#filter` below the headings; it holds the sorting and the
+ * filters and gets the picked row. The grid itself leaves no row out: the page gives it the rows
+ * that fit. In a narrow page a row is a block and the headings, which sort and
  * filter, stand above the grid. The grid is as high as its rows, unless it fills its page.
  */
 @Component({
@@ -82,6 +92,10 @@ const narrowBelow = 960;
       [getRowId]="rowId"
       [domLayout]="fill() ? 'normal' : 'autoHeight'"
       [headerHeight]="narrow() ? 0 : undefined"
+      [enableFilterHandlers]="true"
+      [popupParent]="popups"
+      (filterChanged)="changed($event)"
+      (filterOpened)="annotate($event)"
       [processRowPostCreate]="prepare"
       [suppressCellFocus]="true"
       [tabIndex]="-1"
@@ -122,7 +136,13 @@ export class Grid<T extends object = object> extends GridView {
   readonly start = input(0);
   /** The key of the row that gets the focus when the grid appears, `''` for none. */
   readonly focusRow = input('');
+  /** The models of the filters of the columns, by field, as the page holds them. */
+  readonly filterModel = input<Record<string, unknown>>({});
+  /** The fields of the columns that are filtered, which their headings show. */
+  readonly filtered = input<readonly string[]>([]);
   readonly sortChange = output<string>();
+  /** The menu of a column holds something else, by the hand of the person. */
+  readonly filterChange = output<Filtered>();
   readonly picked = output<T>();
   readonly rowFocused = output<void>();
 
@@ -148,7 +168,12 @@ export class Grid<T extends object = object> extends GridView {
     RowApiModule,
     RowAutoHeightModule,
     ScrollApiModule,
+    CustomFilterModule,
+    DateFilterModule,
+    NumberFilterModule,
+    TextFilterModule,
   ];
+  protected readonly popups = typeof document === 'undefined' ? null : document.body;
   protected readonly defaults: ColDef<T> = {
     cellRenderer: GridCell,
     headerComponent: GridHeader,
@@ -160,7 +185,11 @@ export class Grid<T extends object = object> extends GridView {
     equals: () => false,
   };
   protected readonly definitions = computed<ColDef<T>[]>(() => [
-    ...this.columns().map(({ field, flex, minWidth, sortable = true, compare: own }) => ({
+    ...this.columns().map(({ field, header, flex, minWidth, sortable = true, compare: own, filter }) => ({
+      // The menu of the column and the grid name it by this.
+      headerName: header,
+      filter: filter ? { component: filter.component, doesFilterPass: () => true } : false,
+      filterParams: filter?.params,
       colId: field,
       field: field as ColDef<T>['field'],
       comparator:
@@ -207,6 +236,20 @@ export class Grid<T extends object = object> extends GridView {
         api.setColumnsVisible(shown, !narrow);
         api.setColumnsVisible([...hidden], false);
         api.setColumnsVisible([blockColumn], narrow);
+      });
+    });
+    // The filters of the page, in their menus. A menu that holds it already is left alone, so
+    // that what a person is typing stays.
+    effect(() => {
+      const api = this.api();
+      const wanted = this.filterModel();
+      if (!api || api.isDestroyed()) {
+        return;
+      }
+      untracked(() => {
+        if (!sameModels(api.getFilterModel(), wanted)) {
+          api.setFilterModel(wanted);
+        }
       });
     });
     // The sorting of the page; after it, or another choice, the rows are read from the first one.
@@ -269,6 +312,55 @@ export class Grid<T extends object = object> extends GridView {
     }
   }
 
+  async mountFilter(field: string, host: HTMLElement): Promise<() => void> {
+    const filter = (await this.api()?.getColumnFilterInstance(field)) as
+      | { getGui(): HTMLElement; afterGuiAttached?(params: object): void }
+      | null
+      | undefined;
+    if (!filter) {
+      return () => undefined;
+    }
+    // Outside the grid the filter gets its theme from these classes.
+    // The element of the grid that holds the values of the theme; with the classes of the one
+    // around it too they would refer to each other.
+    const themed = this.host.querySelector('[class*="ag-theme-params-"]');
+    host.classList.add(...(themed?.classList ?? []));
+    const gui = filter.getGui();
+    host.replaceChildren(...this.note(field), gui);
+    reachable(gui);
+    filter.afterGuiAttached?.({ container: 'columnFilter' });
+    return () => gui.remove();
+  }
+
+  private note(field: string): HTMLElement[] {
+    const text = this.columns().find((c) => c.field === field)?.filter?.note;
+    if (!text) {
+      return [];
+    }
+    const note = document.createElement('p');
+    note.className = 'filter-note';
+    note.textContent = text;
+    note.style.margin = '0';
+    note.style.padding = 'var(--h-space-2) var(--h-space-3) 0';
+    return [note];
+  }
+
+  protected annotate({ column, eGui }: FilterOpenedEvent<T>): void {
+    eGui.prepend(...this.note((column as Column).getColId()));
+    reachable(eGui);
+  }
+
+  protected changed({ api, columns, source }: FilterChangedEvent<T>): void {
+    // What the page set itself is no change of the person.
+    if (source === 'api') {
+      return;
+    }
+    for (const column of columns) {
+      const field = column.getColId();
+      this.filterChange.emit({ field, model: api.getColumnFilterModel(field) });
+    }
+  }
+
   protected ready(event: GridReadyEvent<T>): void {
     this.api.set(event.api);
     // The browser lets Tab reach an element that only scrolls; the scrollbars of the grid are
@@ -328,4 +420,28 @@ export class Grid<T extends object = object> extends GridView {
       this.picked.emit(data);
     }
   }
+}
+
+/**
+ * The grid gives its own `tabIndex` of -1, which keeps Tab from its rows, to the fields of a filter
+ * too: those are reached by Tab again.
+ */
+function reachable(filter: HTMLElement): void {
+  for (const field of filter.querySelectorAll('input, button, [role="combobox"]')) {
+    field.setAttribute('tabindex', '0');
+  }
+}
+
+/** Whether two sets of filter models hold the same, whatever the grid adds of its own. */
+function sameModels(a: Record<string, unknown>, b: Record<string, unknown>): boolean {
+  const words = (models: Record<string, unknown>) =>
+    Object.keys(models)
+      .sort()
+      .map((field) => {
+        const m = models[field] as Record<string, unknown>;
+        const held = [m['type'], m['filter'], m['filterTo'], m['dateFrom'], m['dateTo']];
+        return `${field}=${held.map((v) => String(v ?? '').slice(0, 200)).join('|')}`;
+      })
+      .join('&');
+  return words(a) === words(b);
 }

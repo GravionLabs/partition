@@ -10,9 +10,14 @@ import {
 } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, type Params, Router } from '@angular/router';
-import { HxEmptyState, HxPageHeader } from '@gravionlabs/helix-ui';
+import { HxButton, HxEmptyState, HxInput, HxPageHeader } from '@gravionlabs/helix-ui';
 import { Grid } from '../grid/grid';
-import { type GridColumn, type GridSort, nextSort } from '../grid/grid-model';
+import {
+  type Filtered,
+  type GridColumn,
+  type GridSort,
+  nextSort,
+} from '../grid/grid-model';
 import { Api } from '../data/api';
 import { Me } from '../data/me';
 import { injectPolled } from '../data/poll';
@@ -23,10 +28,21 @@ import { injectRepoFilter } from '../room/page';
 import { RepoFilter } from '../room/repo-filter';
 import { readEvery } from '../room/today';
 import { itemPage } from '../room/view';
-import { readChoice, type SortField, sortFields } from './choice';
+import {
+  type ConditionField,
+  conditionFields,
+  readChoice,
+  type SortField,
+  sortFields,
+} from './choice';
 import { figureFields, keepColumns, optionalFields, storedColumns } from './columns';
 import { ItemsColumns } from './items-columns';
-import { ItemsFilter } from './items-filter';
+import {
+  type Model,
+  modelOf,
+  rawOf,
+} from './filters';
+import { filterOf } from './column-filters';
 import { ItemsValue } from './items-value';
 import { headers, type Option, ItemsView, type Selection } from './items-view';
 import { entry, fitting, type ItemEntry } from './list';
@@ -63,9 +79,7 @@ const widths: Record<SortField, { flex: number; minWidth: number }> = {
 
 /** The parameters of the address that filter a column. */
 const filters: Partial<Record<SortField, string[]>> = {
-  number: ['number'],
-  sessions: ['sessions'],
-  pull: ['pull'],
+  ...Object.fromEntries(conditionFields.map((field) => [field, [field]])),
   step: ['step'],
   user: ['user', 'mine'],
   level: ['priority'],
@@ -81,10 +95,11 @@ const filters: Partial<Record<SortField, string[]>> = {
   selector: 'app-items-page',
   imports: [
     Grid,
+    HxButton,
     HxEmptyState,
+    HxInput,
     HxPageHeader,
     ItemsColumns,
-    ItemsFilter,
     ItemsValue,
     PeriodItems,
     RepoFilter,
@@ -109,6 +124,45 @@ const filters: Partial<Record<SortField, string[]>> = {
           <app-items-columns [shown]="shown()" (picked)="showColumns($event)" />
         </div>
       </hx-page-header>
+      <div class="tools">
+        <div class="searching">
+          <input
+            hx-input
+            size="small"
+            id="search"
+            type="text"
+            role="searchbox"
+            placeholder="Search all columns"
+            aria-label="Search all columns"
+            [value]="choice().q"
+            (input)="search($any($event.target).value)"
+          />
+          @if (choice().q) {
+            <button
+              hx-button
+              type="button"
+              variant="text"
+              severity="secondary"
+              size="small"
+              aria-label="Clear the search"
+              (click)="clearSearch()"
+            >
+              <span class="pi pi-times" aria-hidden="true"></span>
+            </button>
+          }
+        </div>
+        <button
+          hx-button
+          type="button"
+          variant="outlined"
+          severity="secondary"
+          size="small"
+          data-clear
+          (click)="clearFilters()"
+        >
+          Clear filters
+        </button>
+      </div>
       <p class="count" role="status">
         @if (rows().length === entries().length) {
           {{ number(rows().length) }} {{ rows().length === 1 ? 'item' : 'items' }}
@@ -137,15 +191,15 @@ const filters: Partial<Record<SortField, string[]>> = {
           [rowKey]="rowKey"
           [sort]="sort()"
           [choice]="choice()"
+          [filterModel]="models()"
+          [filtered]="filtered()"
+          (filterChange)="filterBy($event)"
           [start]="start"
           (sortChange)="toggleSort($event)"
           (picked)="open($event)"
         >
           <ng-template #cell let-row let-field="field">
             <app-items-value [row]="row" [field]="field" />
-          </ng-template>
-          <ng-template #filter let-field>
-            <app-items-filter [field]="field" />
           </ng-template>
         </app-grid>
         @if (!rows().length) {
@@ -178,7 +232,9 @@ export class ItemsPage extends ItemsView {
     const choice = this.choice();
     const used = (field: SortField) =>
       choice.sort === field ||
-      (filters[field] ?? []).some((name) => !!choice[name as keyof typeof choice]);
+      (filters[field] ?? []).some(
+        (name) => !!(choice.conditions[name as ConditionField] ?? choice[name as keyof typeof choice]),
+      );
     return optionalFields.filter((field) => this.chosen().includes(field) || used(field));
   });
   protected readonly hidden = computed(() =>
@@ -213,8 +269,36 @@ export class ItemsPage extends ItemsView {
     );
   });
   protected readonly rows = computed(() =>
-    fitting(this.entries(), this.filter.repo(), this.choice(), this.me.me()?.user),
+    fitting(
+      this.entries(),
+      this.filter.repo(),
+      this.choice(),
+      this.me.me()?.user,
+      this.searched(),
+    ),
   );
+  /** The title is always shown, and a hidden column is not searched. */
+  private readonly searched = computed<SortField[]>(() => ['title', ...this.shown()]);
+  protected readonly models = computed(() => {
+    const { conditions } = this.choice();
+    return Object.fromEntries(
+      conditionFields.flatMap((field) => {
+        const model = modelOf(field, conditions[field]);
+        return model ? [[field, model]] : [];
+      }),
+    );
+  });
+  protected readonly filtered = computed(() => {
+    const repo = this.filter.repo();
+    const choice = this.choice();
+    return [
+      ...conditionFields.filter((field) => !!choice.conditions[field]),
+      ...(repo ? ['repo'] : []),
+      ...(choice.step ? ['step'] : []),
+      ...(choice.user || choice.mine ? ['user'] : []),
+      ...(choice.priority ? ['level'] : []),
+    ];
+  });
   protected readonly empty = computed(() => {
     if (!this.entries().length) {
       return 'There is no item you may see.';
@@ -261,6 +345,7 @@ export class ItemsPage extends ItemsView {
     header: headers[field],
     bare: field === 'number' || field === 'title',
     ...widths[field],
+    filter: filterOf(field),
   }));
   protected readonly rowKey = (row: ItemEntry) => row.key;
   protected readonly sort = computed<GridSort | null>(() => {
@@ -295,15 +380,32 @@ export class ItemsPage extends ItemsView {
     return name === 'user' && choice.mine ? own : choice[name];
   }
 
-  search(name: 'q' | 'number' | 'sessions' | 'pull', value: string): void {
-    this.change({ [name]: value });
-  }
-
-  pickOption(name: string, value: string): void {
+  pickOption(name: Selection, value: string): void {
     if (name === 'user') {
       this.change(value === own ? { user: null, mine: 1 } : { user: value, mine: null });
     } else {
       this.change({ [name]: value });
+    }
+  }
+
+  protected search(q: string): void {
+    this.change({ q });
+  }
+
+  protected clearSearch(): void {
+    this.change({ q: null });
+    document.getElementById('search')?.focus();
+  }
+
+  protected clearFilters(): void {
+    const names = ['q', 'repo', ...Object.values(filters).flat()];
+    this.change(Object.fromEntries(names.map((name) => [name, null])));
+  }
+
+  protected filterBy({ field, model }: Filtered): void {
+    const name = field as ConditionField;
+    if (conditionFields.includes(name)) {
+      this.change({ [name]: rawOf(name, model as Model | null) });
     }
   }
 
