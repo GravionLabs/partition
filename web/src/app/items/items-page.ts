@@ -60,8 +60,8 @@ const own = '\0mine';
  * fit a window of 1280 px without scrolling sideways.
  */
 const widths: Record<SortField, { flex: number; minWidth: number }> = {
-  number: { flex: 1, minWidth: 88 },
-  title: { flex: 3, minWidth: 136 },
+  number: { flex: 1, minWidth: 96 },
+  title: { flex: 3, minWidth: 128 },
   repo: { flex: 2, minWidth: 112 },
   user: { flex: 1, minWidth: 104 },
   step: { flex: 1, minWidth: 104 },

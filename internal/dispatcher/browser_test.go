@@ -1278,12 +1278,22 @@ func TestTheItemsInABrowser(t *testing.T) {
 	b.Expect("the rows scroll, not the page", `window.inTheGrid()`)
 	b.Expect("the grid is styled", `getComputedStyle(document.querySelector('app-items-page .ag-row')).position === 'absolute'`)
 	b.Screenshot("items.png")
-	b.Expect("no heading is cut off", `[...document.querySelectorAll('app-items-page .ag-header-cell app-grid-heading button')]
-		.every((n) => {
-			const cell = n.closest('.ag-header-cell').getBoundingClientRect();
+	// The failure names the headings: their widths depend on the fonts of the machine.
+	cut, err := b.Evaluate(`[...document.querySelectorAll('app-items-page .ag-header-cell app-grid-heading button')]
+		.map((n) => {
+			const cell = n.closest('.ag-header-cell');
+			const outer = cell.getBoundingClientRect();
 			const box = n.getBoundingClientRect();
-			return box.left >= cell.left - 0.5 && box.right <= cell.right + 0.5 && n.scrollWidth <= n.clientWidth;
-		})`)
+			return box.left >= outer.left - 0.5 && box.right <= outer.right + 0.5 && n.scrollWidth <= n.clientWidth ? ''
+				: [cell.getAttribute('col-id'), n.getAttribute('aria-label'), 'cell', outer.width, 'button', box.width,
+					n.scrollWidth, n.clientWidth, getComputedStyle(n).fontFamily].join(' ');
+		}).filter(Boolean).join('; ')`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cut != "" {
+		t.Errorf("headings cut off: %v", cut)
+	}
 	b.Eval(`window.scroller().scrollTop = 1e7`)
 	b.Until("the last row", `[...document.querySelectorAll('app-items-page [data-item]')].some((n) => n.textContent.trim() === '#1')`, 5*time.Second)
 
