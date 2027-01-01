@@ -66,6 +66,7 @@ An AG Grid of the app is an `app-grid`. A page gives it its columns and rows, a 
 - registers only the modules it uses;
 - leaves Tab to the page: `suppressCellFocus`, `suppressHeaderFocus`, `tabIndex` -1, and its headings and cells keep Tab from the grid. A column is moved with Shift and an arrow and widened with Alt and an arrow on the button that sorts it. Rows that a click alone would open are told to take the focus (`focusableRows`) and are picked by Enter or Space too;
 - has `getRowId` and columns that a new state does not replace, so that the place, the focus and the widths stay;
+- hides the columns its page names in `hidden`, also in the block of a narrow page and in the headings above it. A page that offers this has an `hx-multi-select` labeled **Columns** in its header, as the list of items has;
 - below 60rem of its own width has one column with the whole row as a block, each value with the name of its column, and its sorting and filters above the grid;
 - is as high as its rows, unless its page tells it to fill it (`fill`), as the list of items does.
 

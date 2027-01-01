@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://gravionlabs.github.io/partition/schema/protocol/read-item-figures.schema.json",
+  "title": "read item figures",
+  "type": "object",
+  "required": ["version", "read_at", "items"],
+  "properties": {
+    "version": { "const": 1 },
+    "read_at": { "$ref": "common.schema.json#/$defs/timestamp" },
+    "items": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "repo",
+          "number",
+          "started_at",
+          "finished_at",
+          "wait_seconds",
+          "worked_seconds",
+          "later_waits_seconds",
+          "review_rounds",
+          "cost_usd",
+          "sessions_without_cost"
+        ],
+        "properties": {
+          "repo": { "$ref": "common.schema.json#/$defs/name" },
+          "number": { "type": "integer", "minimum": 1 },
+          "started_at": { "anyOf": [{ "$ref": "common.schema.json#/$defs/timestamp" }, { "type": "null" }] },
+          "finished_at": { "anyOf": [{ "$ref": "common.schema.json#/$defs/timestamp" }, { "type": "null" }] },
+          "wait_seconds": { "type": "integer", "minimum": 0 },
+          "worked_seconds": { "type": "integer", "minimum": 0 },
+          "later_waits_seconds": { "type": "integer", "minimum": 0 },
+          "review_rounds": { "type": "integer", "minimum": 0 },
+          "cost_usd": { "type": ["number", "null"], "minimum": 0 },
+          "sessions_without_cost": { "type": "integer", "minimum": 0 }
+        },
+        "additionalProperties": false
+      }
+    }
+  },
+  "additionalProperties": false
+}

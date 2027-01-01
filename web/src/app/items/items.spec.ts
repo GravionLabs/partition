@@ -11,6 +11,8 @@ import { Session } from '../auth/session';
 import { FETCH } from '../data/api';
 import { Follower } from '../data/follower';
 import type { ReadItem } from '../data/read';
+import type { ReadItemFigure } from '../data/read-item-figures';
+import { columnsKey } from './columns';
 
 let dispatcher: Dispatcher;
 let element: HTMLElement;
@@ -108,6 +110,7 @@ beforeEach(() => {
   // The list of a select scrolls to its option; jsdom has no layout.
   Element.prototype.scrollIntoView ??= () => undefined;
   vi.useFakeTimers({ now: Date.parse('2026-12-22T10:00:00Z') });
+  window.localStorage.removeItem(columnsKey);
   window.matchMedia = (query: string) =>
     ({
       matches: false,
@@ -191,7 +194,7 @@ describe('the list of items', () => {
     expect(shown()).toHaveLength(4);
   });
 
-  it('has each filter in the heading of its column, and the repository above the grid', async () => {
+  it('has each filter in the heading of its column', async () => {
     await render('/items');
 
     const heading = (id: string) => clean(field(id).closest('app-grid-heading')!.querySelector('button')!);
@@ -202,7 +205,7 @@ describe('the list of items', () => {
     expect(heading('priority')).toBe('Priority');
     expect(heading('sessions')).toBe('Sessions');
     expect(heading('pull')).toBe('Pull request');
-    expect(field('repo').closest('ag-grid-angular')).toBeNull();
+    expect(heading('repo')).toBe('Repository');
   });
 
   it.each([
@@ -295,10 +298,10 @@ describe('the list of items', () => {
       await settle();
       await settle();
 
-      expect(page().querySelectorAll('.headings app-grid-heading')).toHaveLength(8);
+      expect(page().querySelectorAll('.headings app-grid-heading')).toHaveLength(9);
       const block = clean(rowOf('acme/shop#12').querySelector('[col-id="item"]')!);
       for (const part of ['#12', 'Add a search field', 'Repository acme/shop', 'User alice',
-        'Step merged', 'Priority Normal', 'Sessions 3', 'Pull request#120']) {
+        'Step merged', 'Priority Normal', 'Sessions 3', 'Pull request#120', 'Finished unknown']) {
         expect(block).toContain(part);
       }
       expect(rowOf('acme/shop#12').querySelector('[col-id="title"]')).toBeNull();
@@ -610,5 +613,115 @@ describe('the board', () => {
 
     expect(Object.fromEntries(params())).toEqual({ repo: 'acme/shop', step: 'merged' });
     expect(shown()).toEqual(['#12']);
+  });
+});
+
+describe('the columns of the list of items', () => {
+  const figure = (number: number, finished: string | null, more: Partial<ReadItemFigure> = {}) => ({
+    repo: 'acme/shop',
+    number,
+    started_at: '2026-12-20T08:00:00Z',
+    finished_at: finished,
+    wait_seconds: 2460,
+    worked_seconds: 840,
+    later_waits_seconds: 240,
+    review_rounds: 4,
+    cost_usd: 2.83,
+    sessions_without_cost: 0,
+    ...more,
+  });
+  const figures = () => [
+    figure(12, '2026-12-21T09:00:00Z'),
+    figure(7, '2026-12-22T09:00:00Z', { cost_usd: null, sessions_without_cost: 2 }),
+    figure(3, null),
+  ];
+  const headings = () =>
+    [...table().querySelectorAll('app-grid-heading button[data-sort]')].map(clean);
+  const cell = (key: string, column: string) =>
+    clean(rowOf(key).querySelector(`[col-id="${column}"]`)!);
+  /** Picks in the chooser of the columns, which stays open, the options with these names. */
+  async function choose(...names: string[]): Promise<void> {
+    document.getElementById('columns')!.click();
+    await settle();
+    for (const name of names) {
+      [...document.querySelectorAll<HTMLElement>('[role="option"]')]
+        .find((o) => clean(o) === name)!
+        .click();
+      await settle();
+    }
+  }
+
+  beforeEach(() => {
+    dispatcher.itemFigures = figures();
+  });
+
+  it('sorts by when the items were finished, the unfinished ones last', async () => {
+    await render('/items?sort=finished&dir=desc');
+
+    expect(shown()).toEqual(['#7', '#12', '#41', '#3']);
+    expect(cell('acme/shop#3', 'finished')).toBe('Not yet');
+    expect(cell('acme/app#41', 'finished')).toBe('unknown');
+
+    // Off, then ascending: the items without the time stay last.
+    await sortBy('Finished');
+    await sortBy('Finished');
+
+    expect(shown()).toEqual(['#12', '#7', '#41', '#3']);
+  });
+
+  it('shows the columns a person chooses, also after a reload', async () => {
+    await render('/items');
+    expect(headings()).not.toContain('Known cost');
+
+    await choose('Known cost', 'Wait time', 'Sessions');
+
+    expect(headings()).toContain('Wait time');
+    expect(headings()).not.toContain('Sessions');
+    expect(cell('acme/shop#12', 'cost')).toBe('$2.83');
+    expect(cell('acme/shop#7', 'cost')).toBe('unknown 2 without a cost');
+    expect(cell('acme/shop#12', 'wait')).toBe('41 min');
+
+    await reload();
+
+    expect(headings()).toContain('Known cost');
+    expect(headings()).not.toContain('Sessions');
+  });
+
+  it('takes the filter of a column with it when the column is hidden', async () => {
+    await render('/items?step=merged&sort=sessions');
+
+    await choose('Step', 'Sessions');
+
+    expect(headings()).not.toContain('Step');
+    expect(params().has('step')).toBe(false);
+    expect(params().has('sort')).toBe(false);
+    expect(count()).toBe('4 items');
+  });
+
+  it('shows a hidden column the address filters by', async () => {
+    window.localStorage.setItem(columnsKey, '[]');
+
+    await render('/items?step=merged');
+
+    expect(headings()).toEqual(['Title', 'Step']);
+    expect(shown()).toEqual([]);
+  });
+
+  it('has the filter of the repository in the header without its column', async () => {
+    await render('/items');
+    expect(field('repo').closest('ag-grid-angular')).not.toBeNull();
+
+    await choose('Repository');
+
+    expect(field('repo').closest('hx-page-header')).not.toBeNull();
+  });
+
+  it('says that the figures could not be read', async () => {
+    dispatcher.figureAnswers.push(new Response('', { status: 500 }));
+
+    await render('/items');
+
+    expect(clean(page().querySelector('[role="alert"]')!)).toContain('could not be read');
+    expect(cell('acme/shop#12', 'finished')).toBe('unknown');
   });
 });

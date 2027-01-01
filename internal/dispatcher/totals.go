@@ -36,6 +36,7 @@ const (
 	keptTrends   = "trends"
 	keptReport   = "report"
 	keptActivity = "activity"
+	keptFigures  = "item-figures"
 )
 
 // totalsKey names a kept answer or, without kind and zone, a read of the log.
@@ -208,6 +209,7 @@ func (s *Server) periodRoutes() {
 	s.mux.HandleFunc("GET "+protocol.PathTrends, s.trends)
 	s.mux.HandleFunc("GET "+protocol.PathReport, s.periodReport)
 	s.mux.HandleFunc("GET "+protocol.PathActivity, s.activity)
+	s.mux.HandleFunc("GET "+protocol.PathItemFigures, s.itemFigures)
 }
 
 func (s *Server) totals(w http.ResponseWriter, r *http.Request) {
@@ -261,8 +263,15 @@ func (s *Server) writePeriod(w http.ResponseWriter, r *http.Request, reader stor
 		httpError(w, http.StatusBadRequest, "since=<time> and a later until=<time> in RFC 3339, at most 90 days apart, are required")
 		return
 	}
-	since, until = since.UTC(), until.UTC()
-	repo := query.Get("repo")
+	s.writeKept(w, r, reader, kind, variant, keptPeriod{since: since.UTC(), until: until.UTC(), repo: query.Get("repo")}, work)
+}
+
+// writeKept answers with what work builds from a read of the log of the period
+// and repository of p, kept as kind.
+func (s *Server) writeKept(w http.ResponseWriter, r *http.Request, reader store.Reader, kind, variant string,
+	p keptPeriod, work func(*report.Period, keptPeriod) ([]byte, error)) {
+	rec := recordOf(r.Context())
+	since, until, repo := p.since, p.until, p.repo
 	set := s.repositories()
 	read := totalsKey{reader: reader, since: since.UnixNano(), until: until.UnixNano(), repo: repo, repositories: set}
 	key := read
