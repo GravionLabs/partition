@@ -220,9 +220,11 @@ func TestAnIssueItsTaskFoundClosedIsNotReleasedAndDoesNotKeepTheRunOpen(t *testi
 			foundClosed(n, r)
 		}
 	}, 1, 2)
-	contains(t, e.body(), "| #1 | closed | S | 1 | 0 |")
+	if strings.Contains(e.body(), "| #1 |") {
+		t.Error("an issue that waits for no one is listed")
+	}
 	e.answer(1, "/release #1")
-	contains(t, e.comments(), "#1 is not released: it was closed when its task read it, so it was not refined.")
+	contains(t, e.comments(), "#1 is not released: the collecting issue does not list it.")
 	if len(e.to.Log) != 0 {
 		t.Errorf("writes %q", e.to.Log)
 	}
@@ -338,7 +340,7 @@ func TestAnIssueWithAnotherTitleOrTextIsNotOverwritten(t *testing.T) {
 	e.answer(1, "/release all")
 	contains(t, e.comments(), "#1 is not released: its title or text is not the one its version was made from.",
 		"#2 is not released: its title or text is not the one")
-	if e.issue(1).Title != "mine" || e.issue(2).Body != "mine" || !e.written(3) || e.to.Closed[900] {
+	if e.issue(1).Title != "mine" || e.issue(2).Body != "mine" || !e.written(3) || !e.to.Closed[900] {
 		t.Errorf("%+v, %+v", e.issue(1), e.issue(2))
 	}
 	for _, w := range e.to.Log {

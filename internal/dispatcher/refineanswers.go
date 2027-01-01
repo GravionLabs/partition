@@ -307,7 +307,7 @@ func (r *Reactor) advanceAnswer(ctx context.Context, run *refineRun) error {
 	if err != nil {
 		return err
 	}
-	input, scope, err := answerInput(run, entries, log, pending)
+	input, scope, err := answerInput(run, listedEntries(entries), log, pending)
 	if err != nil {
 		return err
 	}
@@ -356,7 +356,13 @@ func answerInput(run *refineRun, entries []refineEntry, log refineShown, pending
 		Versions  []version  `json:"versions"`
 		Answers   []answer   `json:"answers"`
 	}{Questions: []question{}}
-	scope := protocol.AnswerScope{Named: namedIssues(run, pending)}
+	// An issue the collecting issue does not list takes no answer.
+	var scope protocol.AnswerScope
+	for _, n := range namedIssues(run, pending) {
+		if log.lists(n) {
+			scope.Named = append(scope.Named, n)
+		}
+	}
 	for _, q := range runQuestions(entries, log.answered) {
 		out := question{Number: q.number, Issue: q.issue, RefinementQuestion: q.question, State: protocol.QuestionOpen}
 		switch q.state {
@@ -475,8 +481,9 @@ func (r *Reactor) recordAnswered(ctx context.Context, run *refineRun, log refine
 	}); err != nil {
 		return err
 	}
-	// The collecting issue is written at once.
+	// The collecting issue is written at once, and what is clear now.
 	r.mu.Lock()
+	delete(r.refineIdle, "the writes of "+run.name())
 	delete(r.refineRead, run.name())
 	r.mu.Unlock()
 	return nil
@@ -487,10 +494,13 @@ func (r *Reactor) recordAnswered(ctx context.Context, run *refineRun, log refine
 // are written into the texts by the dispatcher, not taken from the session.
 func (r *Reactor) answeredVersions(ctx context.Context, run *refineRun, log refineShown, scope protocol.AnswerScope,
 	result protocol.RefinementAnswers, record *refineAnswered) error {
+	ctx, set := r.pin(ctx)
+	write, split := set.RefineWrites(run.repo)
 	entries, err := r.refineEntries(ctx, run, log)
 	if err != nil {
 		return err
 	}
+	entries = listedEntries(entries)
 	answers, err := answerComments(ctx, r.store, run.repo, log.collecting)
 	if err != nil {
 		return err
@@ -521,14 +531,14 @@ func (r *Reactor) answeredVersions(ctx context.Context, run *refineRun, log refi
 	for _, v := range result.Issues {
 		i := slices.IndexFunc(entries, func(e refineEntry) bool { return e.number == v.Issue })
 		if i < 0 {
-			return fmt.Errorf("#%d is not an issue of the run", v.Issue)
+			continue
 		}
 		// A released issue, or one about to be, gets no new version.
 		if log.released[v.Issue] || log.asked[v.Issue] {
 			continue
 		}
 		e := entries[i]
-		previous, read := e.now.Body, run.issues[i].TextSHA256
+		previous, read := e.now.Body, e.taken
 		if e.result != nil {
 			previous, read = e.result.Body, e.result.TextSHA256
 		}
@@ -551,6 +561,7 @@ func (r *Reactor) answeredVersions(ctx context.Context, run *refineRun, log refi
 		e.result = &next
 		number := log.versions[v.Issue].Version + 1
 		record.Versions = append(record.Versions, refineShowRecord{Repo: run.repo, Run: run.number, Issue: v.Issue,
+			Direct:  write && (len(next.Parts) == 0 || split) && e.writing.done == nil,
 			Version: number, SHA256: versionSHA256(next), Comments: versionComments(run.number, number, e), Text: &next})
 	}
 	return nil
