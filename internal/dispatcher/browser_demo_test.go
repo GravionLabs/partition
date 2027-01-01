@@ -347,7 +347,8 @@ var demoMenus = []struct {
 }{
 	{"your account", "/", `document.querySelector('hx-topbar button.person')`, `.hx-popover`},
 	{"a priority", "/", `document.querySelector('app-priority button[aria-haspopup="menu"]')`, `[role="menu"]`},
-	{"the repositories", "/items", `document.querySelector('app-items-filter .hx-select-trigger')`, `[role="listbox"]`},
+	{"the repositories", "/items", `document.querySelector('app-items-page button[data-filter="repo"]')`, `:is(.ag-filter-menu, app-items-page .panel) [role="radiogroup"]`},
+	{"the number filter", "/items", `document.querySelector('app-items-page button[data-filter="number"]')`, `:is(.ag-filter-menu, app-items-page .panel) input`},
 }
 
 // contrastStays reads the baseline of the contrast of the controls.

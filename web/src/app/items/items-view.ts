@@ -1,5 +1,5 @@
 import { timeNames } from '../room/times';
-import type { Choice, SortField } from './choice';
+import type { SortField } from './choice';
 
 /** One option of a filter; the empty value is the choice of all. */
 export interface Option {
@@ -10,16 +10,11 @@ export interface Option {
 /** The filters that are a choice among options. */
 export type Selection = 'repo' | 'step' | 'user' | 'priority';
 
-/**
- * What the filters of the list read and change. The page provides it, and declares the template of
- * the filters, so they find it there.
- */
+/** What the lists of values of the columns read and change. The page provides it. */
 export abstract class ItemsView {
-  abstract choice(): Choice;
   abstract options(name: Selection): Option[];
   abstract selected(name: Selection): string;
-  abstract search(name: 'q' | 'number' | 'sessions' | 'pull', value: string): void;
-  abstract pickOption(name: string, value: string): void;
+  abstract pickOption(name: Selection, value: string): void;
 }
 
 export const headers: Record<SortField, string> = {

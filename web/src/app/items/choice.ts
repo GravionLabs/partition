@@ -2,6 +2,22 @@ import { inject } from '@angular/core';
 import { type CanActivateChildFn, type ParamMap, Router } from '@angular/router';
 import { choiceParams, isFlowPage } from '../flows/choice';
 
+/** The columns filtered by a condition; the others offer their values as a list. */
+export const conditionFields = [
+  'title',
+  'number',
+  'sessions',
+  'pull',
+  'started',
+  'finished',
+  'wait',
+  'worked',
+  'later',
+  'rounds',
+  'cost',
+] as const;
+export type ConditionField = (typeof conditionFields)[number];
+
 /**
  * What a person chose on `/items`, as its address holds it. The repository is not part of it: it is
  * the filter of every page (`repo`). Without imports of the page, so that the routes can read it
@@ -10,10 +26,8 @@ import { choiceParams, isFlowPage } from '../flows/choice';
 export interface Choice {
   /** The search. */
   q: string;
-  /** The filters of the columns of numbers: the start of a number, or the count of sessions. */
-  number: string;
-  sessions: string;
-  pull: string;
+  /** The conditions of the columns, as filters.ts reads them; empty without one. */
+  conditions: Record<ConditionField, string>;
   step: string;
   user: string;
   priority: '' | 'high' | 'normal' | 'low';
@@ -47,9 +61,7 @@ export type SortField = (typeof sortFields)[number];
 /** Every address parameter of this page alone: none is carried to another page. */
 const own = [
   'q',
-  'number',
-  'sessions',
-  'pull',
+  ...conditionFields,
   'step',
   'user',
   'priority',
@@ -71,9 +83,9 @@ export function readChoice(query: ParamMap): Choice {
   const page = Number(query.get('page'));
   return {
     q: query.get('q') ?? '',
-    number: query.get('number') ?? '',
-    sessions: query.get('sessions') ?? '',
-    pull: query.get('pull') ?? '',
+    conditions: Object.fromEntries(
+      conditionFields.map((field) => [field, query.get(field) ?? '']),
+    ) as Record<ConditionField, string>,
     step: query.get('step') ?? '',
     user: mine ? '' : (query.get('user') ?? ''),
     priority: priority === 'high' || priority === 'normal' || priority === 'low' ? priority : '',

@@ -1,6 +1,14 @@
 import type { ReadItem } from '../data/read';
 import type { ReadItemFigure } from '../data/read-item-figures';
-import type { Choice } from './choice';
+import { type Choice, type ConditionField, conditionFields, type SortField } from './choice';
+import {
+  condition,
+  dayOf,
+  durations,
+  fits,
+  kinds,
+} from './filters';
+import { found } from './search';
 
 /** One item in the grid. A column sorts by the property of its name. */
 export interface ItemEntry {
@@ -70,47 +78,50 @@ export function entry(item: ReadItem, figure?: ReadItemFigure): ItemEntry {
   };
 }
 
-/**
- * Whether every word of the search is in the title, or is the start of the number, with or without
- * `#`.
- */
-function found(e: ItemEntry, words: string[]): boolean {
-  const title = e.title.toLowerCase();
-  return words.every((word) => {
-    const digits = /^#?(\d+)$/.exec(word)?.[1];
-    return title.includes(word) || (!!digits && String(e.number).startsWith(digits));
-  });
+/** The value of a column as its condition compares it; `null` where it is not known. */
+function compared(e: ItemEntry, field: ConditionField): string | number | null {
+  if (field === 'title') {
+    return e.title;
+  }
+  if (field === 'pull') {
+    return e.pull ?? null;
+  }
+  const value = e[field];
+  if (value !== null && kinds[field] === 'date') {
+    return dayOf(value);
+  }
+  return value !== null && durations.includes(field) ? value / 3600 : value;
 }
 
 /**
  * The entries that fit the repository, the search and the filters, by repository and the newest
  * number first; a sorted column keeps this order between equal values. `me` is the user of the
- * person, undefined while it is not known: then nothing is theirs.
+ * person, undefined while it is not known: then nothing is theirs. `shown` are the columns the
+ * search reads.
  */
 export function fitting(
   entries: ItemEntry[],
   repo: string,
   choice: Choice,
   me: string | undefined,
+  shown: readonly SortField[],
 ): ItemEntry[] {
-  const words = choice.q.toLowerCase().split(/\s+/).filter(Boolean);
-  // `#` and spaces around a number do not count.
-  const digits = (value: string) => value.trim().replace(/^#/, '');
-  const number = digits(choice.number);
-  const pull = digits(choice.pull);
-  const sessions = choice.sessions.trim();
+  const conditions = conditionFields.flatMap((field) => {
+    const wanted = condition(field, choice.conditions[field]);
+    return wanted ? [{ field, wanted }] : [];
+  });
   return entries
     .filter(
       (e) =>
         (!repo || e.repo === repo) &&
-        (!number || String(e.number).startsWith(number)) &&
-        (!pull || (e.pull !== undefined && String(e.pull).startsWith(pull))) &&
-        (!sessions || String(e.sessions) === sessions) &&
+        conditions.every(({ field, wanted }) =>
+          fits(kinds[field], compared(e, field), wanted),
+        ) &&
         (!choice.step || e.step === choice.step) &&
         (!choice.user || e.user === choice.user) &&
         (!choice.priority || e.priority === choice.priority) &&
         (!choice.mine || e.user === me) &&
-        found(e, words),
+        found(e, choice.q, shown),
     )
     .sort((a, b) => a.repo.localeCompare(b.repo) || b.number - a.number);
 }
