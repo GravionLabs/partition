@@ -264,7 +264,7 @@ func (m *memory) records(until time.Time) store.Records {
 	}
 	for ref, item := range m.items {
 		if ref.Kind == store.KindIssue {
-			out.Flows[ref] = store.ItemFlow{Name: item.FlowName, Version: item.FlowVersion}
+			out.Flows[ref] = store.ItemFlow{Name: item.FlowName, Version: item.FlowVersion, Policy: item.Policy}
 		}
 	}
 	for _, j := range m.jobs[:has.jobs] {

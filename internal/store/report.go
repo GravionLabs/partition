@@ -42,10 +42,14 @@ type WorkerRecord struct {
 	Revoked bool
 }
 
-// ItemFlow is the flow and version an item is on.
+// ItemFlow is the flow and version an item is on, and what it was accepted
+// with.
 type ItemFlow struct {
 	Name    string
 	Version int
+	// Policy is the stored policy without its prompts and release settings,
+	// nil for an item without one.
+	Policy json.RawMessage
 }
 
 // ReviewQuery names what Records reads for the findings of the reviews.
@@ -216,14 +220,16 @@ func (s *Store) records(ctx context.Context, replays bool, since, until time.Tim
 	}
 
 	rows, err = tx.Query(ctx, `
-		SELECT repo, number, flow_name, flow_version FROM items WHERE kind = 'issue' AND ($1 = '' OR repo = $1)`, repo)
+		SELECT repo, number, flow_name, flow_version,
+			CASE WHEN jsonb_typeof(policy) = 'object' THEN policy - 'prompts' - 'release' END
+		FROM items WHERE kind = 'issue' AND ($1 = '' OR repo = $1)`, repo)
 	if err != nil {
 		return out, fmt.Errorf("store: records: flows: %w", err)
 	}
 	var stored ItemRef
 	var on ItemFlow
 	out.Flows = map[ItemRef]ItemFlow{}
-	if _, err := pgx.ForEachRow(rows, []any{&stored.Repo, &stored.Number, &on.Name, &on.Version}, func() error {
+	if _, err := pgx.ForEachRow(rows, []any{&stored.Repo, &stored.Number, &on.Name, &on.Version, &on.Policy}, func() error {
 		out.Flows[stored] = on
 		return nil
 	}); err != nil {

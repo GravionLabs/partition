@@ -148,6 +148,30 @@ Shares are between 0 and 1. A figure that is not known is `null`.
 
 With `--compare`, each period has its own `groups` (absent for a period without data), and `group_differences` has `by` and `flows` or `models`: one entry per group of either period, with `flow` and `version` or `role` and `model`, and after less before of `items`, `merged_items`, `review_rounds_per_item`, `handover_rate`, `faults_after_merge`, `faults_per_merged_item` and `cost_usd_per_merged_item`, or of `sessions`, `cost_usd`, the four token counts, `duration_seconds` and `first_round_approval_share`. A group that a known period lacks has 0 items or sessions there, and its other figures are unknown. In Markdown a table lists each group with its figures before, after and the difference.
 
+### By the value of a setting
+
+`--by <setting>` puts the items and sessions of one period beside each other by the value that held for them, whenever the setting was changed. The history of the setting is not read: the value comes from the item or from the session.
+
+```sh
+partition report --since 2026-12-15 --by repeat_review
+```
+
+The settings are those an item or a session records, named as [`partition settings`](commands.md) names them: the keys of a flow `budget`, `conflict_budget`, `checks_timeout_minutes`, `base_timeout_minutes`, `repeat_review` and `roles.<role>.tier`, and the worker setting [`lean_sessions`](worker.md#lean-sessions). Any other name is refused, and so is a setting with `--compare` or `--compare-replay`: one period already has the values beside each other.
+
+- **Items.** One row per value, over the items in work in the period, without the ones merged before it. For a key of a flow it is the value in the policy the item was accepted with, so an item accepted before a change stays in the group of the old value. A key the policy does not set has the value `default`, an item without a stored policy `unknown`. For `lean_sessions` it is `on` or `off` when all sessions of the item in the period that reported usage had it, `mixed` with both, and `unknown` without one that reported usage. Review rounds per item, handover rate and cost per merged item are worked out as in `--by flow`.
+- **Sessions by role.** One row per value and role, over the ended sessions of issues that started in the period. For a key of a flow a session has the value of its item, for `lean_sessions` its own. Cost and the four token counts are means per session, each over the sessions it is known for, with the number of the others; a mean without data is `unknown`, never 0.
+- **Few items.** A group with fewer than 10 merged items is marked: its figures say little.
+- **Other work.** The groups of a period can differ in their work and not only in the setting, so a difference can be chance. The report does not judge it; a [replay](#compare-two-replays) is the way to a decision.
+
+In JSON `groups` has `by`, the name of the setting, and two lists:
+
+| List | Fields of an entry |
+| :-- | :-- |
+| `items` | `value`, `items`, `merged_items`, `review_rounds_per_item`, `handover_rate`, `cost_usd_per_merged_item`, `cost_per_merged_item_coverage` (`known_sessions`, `sessions`), `says_little` |
+| `sessions` | `value`, `role`, `sessions`, `mean_cost_usd`, `mean_input_tokens`, `mean_output_tokens`, `mean_cache_read_tokens`, `mean_cache_write_tokens`, `sessions_without_cost`, `sessions_without_input_tokens`, `sessions_without_output_tokens`, `sessions_without_cache_read_tokens`, `sessions_without_cache_write_tokens` |
+
+A figure that is not known is `null`.
+
 ### Compare two periods
 
 `--compare <start>` adds a second period and shows both beside each other, with the difference. It is as long as the first one; `--compare-until <end>` gives it another length. Periods must not overlap; one may end where the other starts. `--repo` and `--format` work as above.

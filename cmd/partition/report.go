@@ -7,13 +7,14 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/GravionLabs/partition/internal/report"
 	"github.com/GravionLabs/partition/internal/store"
 )
 
-const reportUsage = "partition report --since <time> [--until <time>] [--compare <time> [--compare-until <time>]] [--repo <owner/repo>] [--findings] [--by flow|model] [--format markdown|json]"
+const reportUsage = "partition report --since <time> [--until <time>] [--compare <time> [--compare-until <time>]] [--repo <owner/repo>] [--findings] [--by flow|model|<setting>] [--format markdown|json]"
 
 const replayReportUsage = "partition report --replay <run> --compare-replay <run> [--by flow|model] [--format markdown|json]"
 
@@ -33,6 +34,21 @@ type reportOfPeriods interface {
 	ListFindings()
 	GroupBy(string)
 	ReadComplexity(context.Context, *store.Store) error
+}
+
+// checkBy refuses a --by that is no group, and a setting beside a comparison:
+// one period already has the values of a setting beside each other.
+func checkBy(by string, compared bool) error {
+	switch {
+	case by == "" || by == report.ByFlow || by == report.ByModel:
+		return nil
+	case !report.IsSetting(by):
+		return fmt.Errorf("--by: there is no %q; it takes %s, %s or a setting: %s",
+			by, report.ByFlow, report.ByModel, strings.Join(report.Settings(), ", "))
+	case compared:
+		return fmt.Errorf("--by %s does not go with a comparison: one period already has the values beside each other", by)
+	}
+	return nil
 }
 
 // writeReport writes the report as markdown or json.
@@ -55,7 +71,7 @@ func reportCommand(args []string, stdout, stderr io.Writer) int {
 	compareText := flags.String("compare", "", "the start of a second period to compare with, of the same length")
 	compareUntilText := flags.String("compare-until", "", "the end of the second period, excluded")
 	findings := flags.Bool("findings", false, "also list every finding of the reviews")
-	by := flags.String("by", "", "also group the figures: flow or model")
+	by := flags.String("by", "", "also group the figures: flow, model or a setting, as partition settings names it")
 	repo := flags.String("repo", "", "only the items of this owner/repo")
 	format := flags.String("format", "markdown", "markdown or json")
 	replay := flags.String("replay", "", "a replay run to compare with that of --compare-replay")
@@ -67,8 +83,13 @@ func reportCommand(args []string, stdout, stderr io.Writer) int {
 		return replayReport(flags, stdout, stderr)
 	}
 	if flags.NArg() != 0 || *sinceText == "" || (*format != "markdown" && *format != "json") ||
-		(*compareUntilText != "" && *compareText == "") ||
-		(*by != "" && *by != report.ByFlow && *by != report.ByModel) {
+		(*compareUntilText != "" && *compareText == "") {
+		fmt.Fprintln(stderr, "partition: usage: "+reportUsage)
+		fmt.Fprintln(stderr, "partition: usage: "+replayReportUsage)
+		return 2
+	}
+	if err := checkBy(*by, *compareText != ""); err != nil {
+		fmt.Fprintf(stderr, "partition: %v\n", err)
 		fmt.Fprintln(stderr, "partition: usage: "+reportUsage)
 		fmt.Fprintln(stderr, "partition: usage: "+replayReportUsage)
 		return 2

@@ -26,7 +26,7 @@ const (
 	keyTimeLimit = "time_limit"
 	keyGrace     = "grace"
 	keyTiers     = "tiers"
-	keyLean      = "lean_sessions"
+	keyLean      = protocol.SettingLeanSessions
 )
 
 // inForce is what holds at one moment. It is never changed: a session keeps

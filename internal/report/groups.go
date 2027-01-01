@@ -91,12 +91,15 @@ type ModelGroup struct {
 	FirstApproved *int `json:"first_round_approvals,omitempty"`
 }
 
-// Groups are the figures of a period by flow version or by role and model. The
-// list of the other one is absent.
+// Groups are the figures of a period by flow version, by role and model, or by
+// the value of a setting. The lists of the others are absent.
 type Groups struct {
 	By     string       `json:"by"`
 	Flows  []FlowGroup  `json:"flows,omitzero"`
 	Models []ModelGroup `json:"models,omitzero"`
+	// Items and Sessions are the groups by a setting.
+	Items    []SettingItems    `json:"items,omitzero"`
+	Sessions []SettingSessions `json:"sessions,omitzero"`
 }
 
 // FlowDifference is After less Before of one flow version.
@@ -174,45 +177,62 @@ func groupData(records store.Records, period span) (grouped, error) {
 	return out, nil
 }
 
-// GroupBy adds the figures by flow version, with ByFlow, or by role and model,
-// with ByModel.
+// GroupBy adds the figures by flow version, with ByFlow, by role and model,
+// with ByModel, or by the value of a setting of Settings.
 func (r *Report) GroupBy(by string) {
 	g := Groups{By: by}
-	if by == ByFlow {
+	switch by {
+	case ByFlow:
 		g.Flows = r.flowGroups()
-	} else {
+	case ByModel:
 		g.Models = modelGroups(r.grouped.sessions)
+	default:
+		g.Items, g.Sessions = r.settingGroups(by)
 	}
 	r.Groups = &g
 }
 
-func (r Report) flowGroups() []FlowGroup {
-	type key struct {
-		name    string
-		version int
+// itemSum are the sums of a group of items.
+type itemSum struct {
+	items, merged, rounds, handedOver, faults, merges int
+	cost                                              Cost
+}
+
+// coverage says for how many sessions of the merged items the cost is known.
+func (s *itemSum) coverage() Coverage {
+	return Coverage{Known: s.cost.known, Sessions: s.cost.known + s.cost.Unknown}
+}
+
+// figures are those of the sums.
+func (s *itemSum) figures() FlowFigures {
+	f := FlowFigures{
+		Items: &s.items, Merged: &s.merged, Faults: &s.faults,
+		ReviewRoundsPerItem: share(float64(s.rounds), s.items), HandoverRate: share(float64(s.handedOver), s.items),
+		FaultsPerItem: share(float64(s.faults), s.merges),
 	}
-	type sum struct {
-		items, merged, rounds, handedOver, faults, merges int
-		cost                                              Cost
+	if s.cost.USD != nil {
+		f.CostPerItemUSD = share(*s.cost.USD, s.merged)
 	}
+	return f
+}
+
+// itemSums sums the items in work in the period by the group of each.
+func itemSums[K comparable](r Report, group func(store.ItemRef) K) map[K]*itemSum {
 	faults := map[store.ItemRef]int{}
 	for _, f := range r.Defects.List {
 		faults[store.ItemRef{Repo: f.Repo, Number: f.Item}]++
 	}
-	sums := map[key]*sum{}
+	sums := map[K]*itemSum{}
 	for _, i := range r.Items {
 		if !i.inWork() {
 			continue
 		}
 		merged := i.Outcome == Merged || i.Outcome == MergedByHand
 		ref := store.ItemRef{Repo: i.Repo, Number: i.Number}
-		k := key{name: unknown}
-		if f, ok := r.grouped.flows[ref]; ok {
-			k = key{f.Name, f.Version}
-		}
+		k := group(ref)
 		s := sums[k]
 		if s == nil {
-			s = &sum{}
+			s = &itemSum{}
 			sums[k] = s
 		}
 		s.items++
@@ -230,20 +250,26 @@ func (r Report) flowGroups() []FlowGroup {
 			s.merges++
 		}
 	}
+	return sums
+}
+
+func (r Report) flowGroups() []FlowGroup {
+	type key struct {
+		name    string
+		version int
+	}
+	sums := itemSums(r, func(ref store.ItemRef) key {
+		if f, ok := r.grouped.flows[ref]; ok {
+			return key{f.Name, f.Version}
+		}
+		return key{name: unknown}
+	})
 	out := []FlowGroup{}
 	for _, k := range slices.SortedFunc(maps.Keys(sums), func(a, b key) int {
 		return cmp.Or(cmp.Compare(a.name, b.name), cmp.Compare(a.version, b.version))
 	}) {
 		s := sums[k]
-		g := FlowGroup{Flow: k.name, Version: k.version, FlowFigures: FlowFigures{
-			Items: &s.items, Merged: &s.merged, Faults: &s.faults,
-			ReviewRoundsPerItem: share(float64(s.rounds), s.items), HandoverRate: share(float64(s.handedOver), s.items),
-			FaultsPerItem: share(float64(s.faults), s.merges),
-		}, CostSessions: Coverage{Known: s.cost.known, Sessions: s.cost.known + s.cost.Unknown}}
-		if s.cost.USD != nil {
-			g.CostPerItemUSD = share(*s.cost.USD, s.merged)
-		}
-		out = append(out, g)
+		out = append(out, FlowGroup{Flow: k.name, Version: k.version, FlowFigures: s.figures(), CostSessions: s.coverage()})
 	}
 	return out
 }
@@ -281,26 +307,10 @@ func used(s store.SessionRecord) map[string]protocol.ModelUsage {
 		out[unknown] = u
 		return out
 	}
-	// both adds two parts of a model; with one of them unknown the sum is too.
-	both := func(a, b *int64) *int64 {
-		if a == nil || b == nil {
-			return nil
-		}
-		n := *a + *b
-		return &n
-	}
 	for _, m := range s.Usage.Models {
 		name := cmp.Or(m.Model, unknown)
 		if o, ok := out[name]; ok {
-			m.InputTokens, m.OutputTokens = both(o.InputTokens, m.InputTokens), both(o.OutputTokens, m.OutputTokens)
-			m.CacheReadTokens = both(o.CacheReadTokens, m.CacheReadTokens)
-			m.CacheWriteTokens = both(o.CacheWriteTokens, m.CacheWriteTokens)
-			if m.CostUSD != nil && o.CostUSD != nil {
-				sum := *m.CostUSD + *o.CostUSD
-				m.CostUSD = &sum
-			} else {
-				m.CostUSD = nil
-			}
+			m = addUsage(o, m)
 		}
 		out[name] = m
 	}
@@ -314,6 +324,49 @@ func used(s store.SessionRecord) map[string]protocol.ModelUsage {
 		}
 	}
 	return out
+}
+
+// addUsage adds two parts of what a session used; with one of them unknown the
+// sum is too. The model is that of the second.
+func addUsage(a, b protocol.ModelUsage) protocol.ModelUsage {
+	both := func(a, b *int64) *int64 {
+		if a == nil || b == nil {
+			return nil
+		}
+		n := *a + *b
+		return &n
+	}
+	b.InputTokens, b.OutputTokens = both(a.InputTokens, b.InputTokens), both(a.OutputTokens, b.OutputTokens)
+	b.CacheReadTokens = both(a.CacheReadTokens, b.CacheReadTokens)
+	b.CacheWriteTokens = both(a.CacheWriteTokens, b.CacheWriteTokens)
+	if a.CostUSD != nil && b.CostUSD != nil {
+		sum := *a.CostUSD + *b.CostUSD
+		b.CostUSD = &sum
+	} else {
+		b.CostUSD = nil
+	}
+	return b
+}
+
+// add counts one session with what it used: each figure is summed over the
+// sessions it is known for, and the others are counted.
+func (g *ModelGroup) add(u protocol.ModelUsage) {
+	if !plus(&g.CostUSD, u.CostUSD) {
+		g.WithoutCost++
+	}
+	// Each of the four is summed and counted by itself.
+	if !plus(&g.InputTokens, u.InputTokens) {
+		g.WithoutInputTokens++
+	}
+	if !plus(&g.OutputTokens, u.OutputTokens) {
+		g.WithoutOutputTokens++
+	}
+	if !plus(&g.CacheReadTokens, u.CacheReadTokens) {
+		g.WithoutCacheReadTokens++
+	}
+	if !plus(&g.CacheWriteTokens, u.CacheWriteTokens) {
+		g.WithoutCacheWriteTokens++
+	}
 }
 
 func modelGroups(sessions []itemSession) []ModelGroup {
@@ -341,22 +394,7 @@ func modelGroups(sessions []itemSession) []ModelGroup {
 			if s.Tier != "" {
 				g.tiers[s.Tier] = true
 			}
-			if !plus(&g.CostUSD, u.CostUSD) {
-				g.WithoutCost++
-			}
-			// Each of the four is summed and counted by itself.
-			if !plus(&g.InputTokens, u.InputTokens) {
-				g.WithoutInputTokens++
-			}
-			if !plus(&g.OutputTokens, u.OutputTokens) {
-				g.WithoutOutputTokens++
-			}
-			if !plus(&g.CacheReadTokens, u.CacheReadTokens) {
-				g.WithoutCacheReadTokens++
-			}
-			if !plus(&g.CacheWriteTokens, u.CacheWriteTokens) {
-				g.WithoutCacheWriteTokens++
-			}
+			g.add(u)
 			if !plus(&g.Duration, duration) {
 				g.WithoutDuration++
 			}
@@ -521,6 +559,10 @@ func (g *Groups) markdown(b *strings.Builder) {
 	}
 	money := func(f *float64) string { return fmt.Sprintf("$%.2f", *f) }
 	of := func(format func(*float64) string, f *float64) string { return known(f, format) }
+	if g.By != ByFlow && g.By != ByModel {
+		g.settingMarkdown(b)
+		return
+	}
 	if g.By == ByFlow {
 		b.WriteString("\n### By flow version\n\n| Flow | Items | Merged items | Review rounds per item | Handover rate | " +
 			"Faults after the merge | Faults per merged item | Cost per merged item |\n" +

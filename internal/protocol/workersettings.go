@@ -46,6 +46,10 @@ type SentSettings struct {
 // MaxReasonLength bounds the reason of a refused setting, in characters.
 const MaxReasonLength = 200
 
+// SettingLeanSessions is the name of the setting of a worker that starts its
+// sessions with a smaller start context.
+const SettingLeanSessions = "lean_sessions"
+
 // RefusedSetting is a key a worker did not apply, and why.
 type RefusedSetting struct {
 	Key    string `json:"key"`

@@ -1,11 +1,40 @@
 package store
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"testing"
 	"time"
 )
+
+// The flows of the records carry the stored policy of an item, without its
+// prompts.
+func TestRecordsReadsThePolicyOfAnItem(t *testing.T) {
+	e := newEnv(t)
+	accepted := ItemRef{Repo: "GravionLabs/partition", Number: 1}
+	without := ItemRef{Repo: "GravionLabs/partition", Number: 2}
+	for _, item := range []Item{
+		{Ref: accepted, FlowName: "default", FlowVersion: 3, Step: "new",
+			Policy: json.RawMessage(`{"budget":7,"prompts":{"review":"long"}}`)},
+		{Ref: without, FlowName: "default", FlowVersion: 3, Step: "new"},
+	} {
+		if err := e.store.InTx(e.ctx, func(ctx context.Context, tx Tx) error { return e.store.PutItem(ctx, tx, item) }); err != nil {
+			t.Fatal(err)
+		}
+	}
+	records, err := e.store.Records(e.ctx, start, start.Add(time.Hour), "", nil, SourceGitHub, nil, nil, ReviewQuery{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var policy map[string]any
+	if err := json.Unmarshal(records.Flows[accepted].Policy, &policy); err != nil {
+		t.Fatal(err)
+	}
+	if len(policy) != 1 || policy["budget"] != 7.0 || records.Flows[without].Policy != nil {
+		t.Errorf("policy %v, without one %s", policy, records.Flows[without].Policy)
+	}
+}
 
 // A bug issue can name any number that fits 64 bits as its cause.
 func TestRecordsReadsACauseAboveTheRangeOfItemNumbers(t *testing.T) {
