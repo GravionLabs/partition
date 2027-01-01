@@ -73,7 +73,7 @@ Each uses the code of its command, changes nothing when refused, and its event n
 
 **Note of 2026-12-27** (Proposed, issue #546): an admin also links the first account of a user in the web app; [ADR 0023](0023-users-grants-and-budgets-in-the-web-app.md).
 
-**Note of 2027-01-01, proposed** (#1387, [ADR 0025](0025-a-clear-refinement-is-written-without-a-person.md#what-changes-in-other-adrs)): the web app also takes the answer of a person to an open question of a refine run, with the rights of the handover in [ADR 0014](0014-what-a-person-may-do-in-the-web-app.md#who-may-hand-an-issue-over).
+**Note of 2027-01-01, accepted** (#1387, [ADR 0025](0025-a-clear-refinement-is-written-without-a-person.md#what-changes-in-other-adrs)): the web app also takes the answer of a person to an open question of a refine run, with the rights of the handover in [ADR 0014](0014-what-a-person-may-do-in-the-web-app.md#who-may-hand-an-issue-over).
 
 ## Consequences
 
