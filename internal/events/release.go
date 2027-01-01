@@ -44,6 +44,11 @@ type Release struct {
 	// NoAccept writes the mark without the accept label, for an issue a person
 	// works on.
 	NoAccept bool `json:"no_accept,omitempty"`
+	// LabelEvent is the id of the label event of a release by the accepted
+	// label, and TextSHA256 the hash of the title and text it released:
+	// nothing is written for another title either.
+	LabelEvent int64  `json:"label_event,omitempty"`
+	TextSHA256 string `json:"text_sha256,omitempty"`
 }
 
 // What the name of the person who released a text is, see Release.ByKind.

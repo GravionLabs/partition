@@ -41,6 +41,11 @@ export const switches = [
     says: 'partition writes the issues of a done breakdown as proposed sub-issues of its Feature.',
   },
   {
+    key: 'accept_by_label',
+    label: 'Accept an issue by a label',
+    says: 'partition accepts the text of an issue when a person with write access sets the accepted label.',
+  },
+  {
     key: 'observe_patterns',
     label: 'Observe patterns of disturbances',
     says: 'partition looks for disturbances that come back and reports the pattern.',

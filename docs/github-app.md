@@ -124,6 +124,7 @@ The repositories read and their labels are in the store ([configuration.md](conf
 | `settings labels --skip`, `settings repo set --skip-labels` | the skip labels of the instance, default `interactive`, `needs-decision` and `needs-refinement`, and of one repository, which replaces them |
 | `settings repo set --plan-issues`, `--plan-label` | switch [the plan label](#the-plan-label) on for a repository, and name it, default `partition:plan` |
 | `settings repo set --breakdown-issues`, `--breakdown-label` | switch [the breakdown label](#the-breakdown-label) on for a repository, and name it, default `partition:breakdown` |
+| `settings repo set --accept-by-label`, `--accepted-label` | switch [the accepted label](#the-accepted-label) off for a repository, which is on by default, and name it, default `partition:accepted` |
 
 ## Events
 
@@ -173,6 +174,19 @@ With `--breakdown-issues` on for a repository, the label `partition:breakdown` (
 `breakdown.requested` is an event of the repository, not of an item, with `repo`, `issue`, `label` and `label_event`, the id of the latest `labeled` event. One such event is one request, however often the reader and a webhook see it, also after a restart. The reader lists the open issues with the label besides those with the accept label.
 
 At the start the dispatcher reads the issue and its sub-issues with the app. Once the issues are written, it removes the label with `DELETE /repos/{repo}/issues/{n}/labels/{name}`.
+
+## The accepted label
+
+A person with write access sets the label `partition:accepted` (or that of `--accepted-label`) on an open issue, and the dispatcher accepts the title and the text the issue had then. It is not the accept label, by default `ready`, which an accepted issue keeps: the accepted label comes off once it is worked. It is on for every repository; `--accept-by-label=false` switches it off. partition creates no label: a person creates it once, and `partition repo check` names it while it is missing.
+
+**Put it into no issue template.** A template sets its labels for anyone who opens an issue. GitHub names the author as the one who set them, so an author without write access accepts nothing, but one with write access accepts the issue without having decided to.
+
+- **What is recorded.** The reader, which lists the open issues with the label, and the webhook record each setting of the label once, as [`accepted.labeled`](events.md#items-pull-requests-and-repositories): who set it, whether they may write, and the hash of title and text with the times of their last change, from one GraphQL query. A failed read records nothing and says nothing; it is tried again.
+- **What accepts.** The label was set by a person, not by an app or a bot, with the permission `write` or `admin`, and neither the title nor the text was changed since, or in the same second, as GitHub gives times in whole seconds.
+- **What follows.** A [release](#a-mark-of-the-app) in the name of that person: the record, the accept label and the ready mark. Right before the write title and text are compared once more. An issue with the label `interactive` gets the mark and no accept label. No skip label is taken off; a comment names those that keep the issue from starting. An issue that has the accept label and a mark for its text already gets nothing new.
+- **When it accepts nothing,** a comment says why: who set it, no write access, a changed title or text, a closed issue, or a label GitHub names no event of, as after a rename of the label. For the last, the source waits a minute for the event; then set the label again. On a [collecting issue](#the-collecting-issue) the comment names the line `/release`; on a pull request the label does nothing.
+- **Once.** One setting leads to one release, one mark and at most one comment, which begins with `<!-- partition: accepted label <id> -->`, also after a stop in between. The label comes off last. A label a person takes off before it is worked accepts nothing. Set again, it accepts the text of that time.
+- **Switched off.** A repository that is switched off accepts nothing by the label until it is switched on. A [pause](queue.md#pause) does not hold it back: the issue is accepted and its sessions wait.
 
 ## The refine label
 
@@ -318,7 +332,7 @@ The accept label alone accepts nothing. The author of an issue in a public repos
 
 It is a comment that starts with `<!-- ready: sha256=<64 hex> -->`, the SHA-256 of the body with LF line endings. It holds when the last such comment that counts has the hash of the current body. A comment of an owner, member or collaborator with write access counts, and one of partition's app [with a release record](#a-mark-of-the-app). The title is not hashed.
 
-A person sets it with partition:
+A person sets it with partition, or sets [the accepted label](#the-accepted-label) on GitHub and has the app write it:
 
 ```sh
 partition issue ready <owner/repo#n>
@@ -353,7 +367,7 @@ Another tool may write the mark too: every comment of that form by such a person
 
 ### A mark of the app
 
-The dispatcher can mark an issue for a person who released its text ([ADR 0009](adr/0009-what-partition-may-change-about-itself.md)). A [release in a refine run](flow.md#releasing-the-issues-of-a-run) does, and so does `POST /v1/ready` of the web listener, with which a signed-in person [marks an issue as ready](read.md#hand-an-issue-over) ([ADR 0014](adr/0014-what-a-person-may-do-in-the-web-app.md)); its reason says that the web app was used. No command releases an issue with the app.
+The dispatcher can mark an issue for a person who released its text ([ADR 0009](adr/0009-what-partition-may-change-about-itself.md)). A [release in a refine run](flow.md#releasing-the-issues-of-a-run) does, and so does `POST /v1/ready` of the web listener, with which a signed-in person [marks an issue as ready](read.md#hand-an-issue-over) ([ADR 0014](adr/0014-what-a-person-may-do-in-the-web-app.md)); its reason says that the web app was used. [The accepted label](#the-accepted-label) does so too, with the label in its reason. No command releases an issue with the app.
 
 A comment of a bot counts only when all of this holds, else it counts for nothing and an earlier mark still decides:
 
@@ -422,7 +436,7 @@ An unchanged list answers with 304, which costs no quota. In the counts it is pa
 The reader always runs. Beside it changes can arrive as webhooks, posted or read from the [delivery log](#the-delivery-log).
 
 - **Webhook** `POST /webhooks/github`: the `X-Hub-Signature-256` HMAC is checked first; a wrong or missing one is 401. An item, a pull request and checks are read again from the API. A failed read or append is 500. GitHub does not resend a failed delivery by itself; the reader makes up for it.
-- **Reader**: once at start and every interval it lists the open issues with the accept label of each repository and the open pull requests, and with [the plan label](#the-plan-label) on those with that label, with `--breakdown-issues` those with [the breakdown label](#the-breakdown-label), reads the issues that have a [priority](queue.md#priority-of-an-issue) and the open blockers of the high ones, at most 100 issues, looks again at accepted items and open pull requests the lists no longer hold, and reads the check suites of each open head, [the conflicts of release pull requests](#conflicts-of-release-pull-requests), [the base](#the-base) and [the bug issues](#bug-issues). After a close by the dispatcher it reads that repository at once, see [the close](#the-close). Every read is conditional (ETag per route and token); a 304 costs no quota and uses the cached answer.
+- **Reader**: once at start and every interval it lists the open issues with the accept label of each repository and the open pull requests, and with [the plan label](#the-plan-label) on those with that label, with `--breakdown-issues` those with [the breakdown label](#the-breakdown-label), those with [the accepted label](#the-accepted-label) unless it is switched off, reads the issues that have a [priority](queue.md#priority-of-an-issue) and the open blockers of the high ones, at most 100 issues, looks again at accepted items and open pull requests the lists no longer hold, and reads the check suites of each open head, [the conflicts of release pull requests](#conflicts-of-release-pull-requests), [the base](#the-base) and [the bug issues](#bug-issues). After a close by the dispatcher it reads that repository at once, see [the close](#the-close). Every read is conditional (ETag per route and token); a 304 costs no quota and uses the cached answer.
   A **round** reads up to 4 repositories at the same time, each of them once, with one call at a time per repository; a slow or failing one holds up no other. The number is fixed: GitHub asks to avoid many calls at once. A rate limit ends the round: no further repository is begun, those being read stop, and the next round comes at the reset. A repository that is stopped this way is not listed as unreadable. The issues with a priority are read once, after the last repository. A read at once never runs beside a round, so no repository is read twice at the same time. The events of one repository keep their order; those of different repositories can mix. After each round the log has the line `reader round` with how long it took (`took`), how many repositories it read (`repositories`) and how many there are (`of`).
   Beside these rounds it looks after the **handed-over items** on an interval of its own. A person merges their pull requests, and without webhooks a whole round may pass before the merge is found. So at start and every 15 seconds the reader reads the pull request of each item in the step `handover` (`GET /repos/{repo}/pulls/{n}`) and records a merge as `pull_request.merged`, a close without a merge as `pull_request.closed`. A merge by a person is so seen within 15 seconds, however long a round takes. The number of the pull request is that of the state of the item, else of its last `pull_request.*` event; one the log holds as merged or closed is not read, so without a handed-over item with an open pull request nothing is read. The reads are conditional, so one without a change costs no quota. The events and their keys are those of the other paths, so a merge that several of them see is one event. During a rate limit none of these reads is made until its reset.
 

@@ -73,7 +73,7 @@ func inheritedKeys(value string, given map[string]bool) ([]string, bool) {
 	}
 	keys := labelList(value)
 	for _, key := range keys {
-		if !slices.Contains([]string{"accept-label", "skip-labels", "plan-label", "breakdown-label", "refine-label", "refine-limit", "refine-at", "review-proposals-limit", "open-items-limit"}, key) || given[key] {
+		if !slices.Contains(inheritable, key) || given[key] {
 			return nil, false
 		}
 	}
@@ -138,7 +138,7 @@ func repoCommand(args []string, stdout, stderr io.Writer) int {
 	}
 	var sandbox onOff
 	flags.Var(&sandbox, "sandbox", "on marks the repository as a sandbox of replays, off ends it")
-	inherit := flags.String("inherit", "", "keys to take from the instance or the default again: accept-label, skip-labels, plan-label, breakdown-label, refine-label, refine-limit, refine-at, review-proposals-limit, open-items-limit")
+	inherit := flags.String("inherit", "", "keys to take from the instance or the default again: "+strings.Join(inheritable, ", "))
 	words, err := parseAnywhere(flags, args[1:])
 	if err != nil {
 		return 2

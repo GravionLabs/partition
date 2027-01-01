@@ -72,6 +72,7 @@ func (l *Live) Apply(stored Stored) error {
 func (r Repo) clone() Repo {
 	r.AcceptLabel, r.PlanLabel = clonePointer(r.AcceptLabel), clonePointer(r.PlanLabel)
 	r.BreakdownLabel = clonePointer(r.BreakdownLabel)
+	r.AcceptByLabel, r.AcceptedLabel = clonePointer(r.AcceptByLabel), clonePointer(r.AcceptedLabel)
 	r.RefineLabel, r.RefineLimit = clonePointer(r.RefineLabel), clonePointer(r.RefineLimit)
 	r.ReviewProposalsLimit = clonePointer(r.ReviewProposalsLimit)
 	r.OpenItemsLimit = clonePointer(r.OpenItemsLimit)

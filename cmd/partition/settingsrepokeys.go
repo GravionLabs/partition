@@ -39,6 +39,8 @@ func inheritKeys(r *config.Repo, keys []string) {
 			r.SkipLabels = nil
 		case "breakdown-label":
 			r.BreakdownLabel = nil
+		case "accepted-label":
+			r.AcceptedLabel = nil
 		case "plan-label":
 			r.PlanLabel = nil
 		case "refine-label":
@@ -55,10 +57,17 @@ func inheritKeys(r *config.Repo, keys []string) {
 	}
 }
 
-// planningFlags are the keys of the labels that ask for a plan or a breakdown.
+// inheritable are the keys that --inherit takes.
+var inheritable = []string{"accept-label", "skip-labels", "accepted-label", "plan-label", "breakdown-label", "refine-label", "refine-limit",
+	"refine-at", "review-proposals-limit", "open-items-limit"}
+
+// planningFlags are the keys of the labels that ask for a plan or a breakdown
+// or accept an issue.
 type planningFlags struct {
 	plan, breakdown           *bool
 	planLabel, breakdownLabel *string
+	byLabel                   *bool
+	acceptedLabel             *string
 }
 
 func planningFlagsOf(flags *flag.FlagSet) planningFlags {
@@ -67,6 +76,8 @@ func planningFlagsOf(flags *flag.FlagSet) planningFlags {
 		breakdownLabel: flags.String("breakdown-label", "", "the label that starts the breakdown of a Feature"),
 		plan:           flags.Bool("plan-issues", false, "the plan label starts a planning session"),
 		planLabel:      flags.String("plan-label", "", "the plan label"),
+		byLabel:        flags.Bool("accept-by-label", true, "a person accepts an issue by setting the accepted label"),
+		acceptedLabel:  flags.String("accepted-label", "", "the accepted label"),
 	}
 }
 
@@ -83,5 +94,11 @@ func (f planningFlags) set(r *config.Repo, given map[string]bool) {
 	}
 	if given["plan-label"] {
 		r.PlanLabel = f.planLabel
+	}
+	if given["accept-by-label"] {
+		r.AcceptByLabel = f.byLabel
+	}
+	if given["accepted-label"] {
+		r.AcceptedLabel = f.acceptedLabel
 	}
 }

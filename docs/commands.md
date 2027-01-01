@@ -363,6 +363,8 @@ Without a flag that changes something it prints every key with its value and `de
 | `--proposals` | write proposals as issues; default `false` |
 | `--breakdown-issues` | write the issues of a done breakdown as proposed sub-issues of its Feature; default `false` |
 | `--breakdown-label <label>` | the label that starts a breakdown, default `partition:breakdown` |
+| `--accept-by-label` | a person accepts an issue by setting the [accepted label](github-app.md#the-accepted-label); default `true`, `--accept-by-label=false` switches it off |
+| `--accepted-label <label>` | the accepted label, default `partition:accepted` |
 | `--observe-patterns` | a pattern of disturbances starts an observation and leads to one proposal; default `false` |
 | `--review-proposals-limit <n>` | the most open proposals of project reviews, 1 to 50, default 10 |
 | `--open-items-limit <n>` | how many items may be in work before no new one is started, 0 to 100; `0` starts none; default no limit |
@@ -382,7 +384,7 @@ Without a flag that changes something it prints every key with its value and `de
 | `--release-check <file>` | the file with the instructions of the check after a release; empty for none |
 | `--test` | a session tries the candidate; default `true` |
 | `--test-needs <a,b>` | the tags of a worker that tries a candidate |
-| `--inherit <keys>` | take `accept-label`, `skip-labels`, `plan-label`, `breakdown-label`, `refine-label`, `refine-limit`, `refine-at`, `review-proposals-limit` or `open-items-limit` from the instance or the default again |
+| `--inherit <keys>` | take `accept-label`, `skip-labels`, `accepted-label`, `plan-label`, `breakdown-label`, `refine-label`, `refine-limit`, `refine-at`, `review-proposals-limit` or `open-items-limit` from the instance or the default again |
 | `--old-labels-ended` | the [old label names](configuration.md#the-old-names-of-the-labels) `agent:<action>` no longer count; default `false` |
 | `--review-every <weeks>` | the [rhythm of project reviews](configuration.md#rhythm-of-project-reviews): every 1 to 26 weeks; `0` ends it; default none |
 | `--review-at <HH:MM>` | the time of day of a review by that rhythm; required with a new one |
