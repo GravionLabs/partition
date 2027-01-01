@@ -482,7 +482,7 @@ partition settings worker alice laptop --from worker.yaml --by alice  # take the
 
 `--from` reads a whole `worker.yaml` and adds the [keys that moved](worker.md#keys-that-moved) for which the store has neither a value of the worker nor a default ([take the settings of a worker over](updating.md#take-the-settings-of-a-worker-over)).
 
-The [web app](web-app-settings.md#all-workers-and-the-settings-of-a-worker) shows and changes them too.
+The [web app](web-app-settings.md#the-defaults-and-the-settings-of-a-worker) shows and changes them too.
 
 The file has any of these keys, and setting it replaces what was set before:
 

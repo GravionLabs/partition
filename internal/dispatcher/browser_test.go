@@ -971,8 +971,8 @@ func TestTheControlRoomInABrowser(t *testing.T) {
 		&& location.pathname === '/settings/workers'`, 10*time.Second)
 	policy("on the workers")
 
-	// The admin changes the time limit of a worker, then sees all workers
-	// and their defaults.
+	// The admin changes the time limit of a worker, then sees the page
+	// of the defaults.
 	size(1440, 900)
 	b.Call("Page.navigate", map[string]any{"url": app.URL + "/settings/workers/owner/mac/settings"})
 	form = `document.querySelector('form[aria-label="Settings of owner / mac"]')`
@@ -984,11 +984,11 @@ func TestTheControlRoomInABrowser(t *testing.T) {
 		`document.querySelector('[role="dialog"]').textContent.includes('Time limit: 2h')`)
 	b.Eval(dialogButton("Change") + `.click()`)
 	b.Until("the own value", dialogs(0)+` && `+form+`.textContent.includes('own value of the worker')`, 10*time.Second)
-	// What is shown of this page and of all workers, without a violation of the
+	// What is shown of this page and of the defaults, without a violation of the
 	// policy and without sideways scrolling.
 	for _, page := range []struct{ name, path, shown string }{
 		{"worker-settings", "/settings/workers/owner/mac/settings", `app-worker-settings form`},
-		{"all-workers", "/settings/all-workers", `app-worker-table .ag-row`},
+		{"all-workers", "/settings/all-workers", `app-worker-defaults form`},
 	} {
 		size(1440, 900)
 		b.Call("Page.navigate", map[string]any{"url": app.URL + page.path})
@@ -1002,7 +1002,7 @@ func TestTheControlRoomInABrowser(t *testing.T) {
 				size(width, 900)
 				b.Until("the layout", `(document.querySelector('app-settings-page [role="tree"]') === null) === `+
 					strconv.FormatBool(width == 400), 5*time.Second)
-				top := `app-worker-table`
+				top := `app-worker-defaults`
 				if page.name == "worker-settings" {
 					top = `app-worker-settings`
 				}
