@@ -29,7 +29,7 @@ const finalModels = `"models":[{"model":"large","input_tokens":5,"output_tokens"
 
 func TestUsageComesFromTheResultLine(t *testing.T) {
 	for prompt, want := range map[string]string{
-		"usage":     `{"turns":4,"cost_usd":0.5,` + finalModels + `,"commands":0,"command_ms":0}`,
+		"usage":     `{"turns":4,"cost_usd":0.5,` + finalModels + `,"commands":0,"command_ms":0,"start_tokens":112}`,
 		"usagefail": `{"turns":4,"cost_usd":0.25,` + finalModels + `,"commands":0,"command_ms":0}`,
 		// Nothing is known but how long it ran.
 		"exit": `{}`,
@@ -52,7 +52,7 @@ func TestAStoppedSessionReportsTheInputItRead(t *testing.T) {
 	if r.Outcome != protocol.OutcomeCancelled {
 		t.Errorf("outcome %s", r.Outcome)
 	}
-	want := `{"models":[{"model":"large","input_tokens":5,"cache_read_tokens":120,"cache_write_tokens":105},{"model":"small","input_tokens":7}],"commands":0,"command_ms":0}`
+	want := `{"models":[{"model":"large","input_tokens":5,"cache_read_tokens":120,"cache_write_tokens":105},{"model":"small","input_tokens":7}],"commands":0,"command_ms":0,"start_tokens":112}`
 	if got := usageOf(t, r); got != want {
 		t.Errorf("usage %s, want %s", got, want)
 	}
@@ -105,6 +105,42 @@ func TestASessionOfATierWithoutEffortPassesAndReportsNone(t *testing.T) {
 	}
 	if args := f.traced("args"); strings.Contains(args, "--effort") {
 		t.Errorf("arguments:\n%s", args)
+	}
+}
+
+// The start tokens are those of the first answer alone.
+func TestTheStartTokensAreThoseOfTheFirstAnswer(t *testing.T) {
+	answer := func(id, model, usage string) string {
+		return `{"type":"assistant","message":{"id":"` + id + `","model":"` + model + `","usage":{` + usage + `}}}`
+	}
+	full := `"input_tokens":2,"cache_read_input_tokens":10,"cache_creation_input_tokens":100`
+	later := `"input_tokens":900,"cache_read_input_tokens":900,"cache_creation_input_tokens":900`
+	zero := `"input_tokens":0,"cache_read_input_tokens":0,"cache_creation_input_tokens":0`
+	for name, c := range map[string]struct {
+		lines []string
+		want  any
+	}{
+		"later answers and lines": {[]string{answer("m1", "large", full), answer("m1", "large", later), answer("m2", "large", later)}, int64(112)},
+		"counts of zero":          {[]string{answer("m1", "large", zero)}, int64(0)},
+		"the harness wrote first": {[]string{answer("m0", syntheticModel, later), answer("m1", "large", full)}, int64(112)},
+		"no input":                {[]string{answer("m1", "large", `"cache_read_input_tokens":10,"cache_creation_input_tokens":100`), answer("m2", "large", full)}, nil},
+		"no cache read":           {[]string{answer("m1", "large", `"input_tokens":2,"cache_creation_input_tokens":100`), answer("m2", "large", full)}, nil},
+		"no cache write":          {[]string{answer("m1", "large", `"input_tokens":2,"cache_read_input_tokens":10`), answer("m2", "large", full)}, nil},
+		"no answer":               {[]string{`{"type":"result","num_turns":1}`}, nil},
+	} {
+		var u usageCount
+		for _, line := range c.lines {
+			var msg struct {
+				Type string `json:"type"`
+			}
+			if err := json.Unmarshal([]byte(line), &msg); err != nil {
+				t.Fatal(err)
+			}
+			u.read(msg.Type, []byte(line))
+		}
+		if got := deref(u.report(time.Second).StartTokens); got != c.want {
+			t.Errorf("%s: %v, want %v", name, got, c.want)
+		}
 	}
 }
 
