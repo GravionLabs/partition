@@ -395,7 +395,7 @@ func TestQuestionsThatDoNotFitAreWrittenAnewAfterASessionThatGaveAResult(t *test
 		{Round: 1, Questions: []answeredQuestion{{Number: 1, State: protocol.QuestionAnswered, Text: "a"}}},
 		{Round: 2, Failed: true},
 	}}
-	body, questions, more := refinementBody("<!-- m -->", run, entries, log)
+	body, questions, more := refinementBody("<!-- m -->", run, entries, log, "")
 	if questions != 99 || len(more) == 0 || !strings.Contains(more[0], "questions round=1 ") ||
 		!strings.Contains(body, "to 100 do not fit here") {
 		t.Errorf("%d questions, %d comments", questions, len(more))

@@ -1,6 +1,7 @@
 // The releases of a refine run (#514): a person releases issues of the run with
-// a line /release in a new comment of the collecting issue. The dispatcher
-// records what the comment releases and what not, and then writes for each
+// a line /release in a new comment of the collecting issue, or all of them with
+// the accepted label (refinelabel.go). The dispatcher records what that releases
+// and what not, and then writes for each
 // issue the title and text of the version that was shown, the missing
 // blockers, the release (ADR 0009) and the labels, in this order. Every step
 // asks first whether it is done, so an interrupted release is finished later
@@ -29,12 +30,13 @@ import (
 
 // Events of the releases of a run, of no item and all of the dispatcher.
 const (
-	// EventRefineReleaseAsked records what one comment releases and what not.
+	// EventRefineReleaseAsked records what one comment or setting of the
+	// accepted label releases and what not.
 	EventRefineReleaseAsked = "refine.release_asked"
 	// EventRefineReleased records that an issue of it was released, or with a
 	// reason why not after all.
 	EventRefineReleased = "refine.released"
-	// EventRefineReleaseAnswered records that a comment is dealt with.
+	// EventRefineReleaseAnswered records that it is dealt with.
 	EventRefineReleaseAnswered = "refine.release_answered"
 )
 
@@ -51,9 +53,9 @@ const (
 type refineReleaseRecord struct {
 	Repo string `json:"repo"`
 	Run  int    `json:"run"`
-	// Comment is the comment that releases, By its author.
-	Comment int64  `json:"comment"`
-	By      string `json:"by,omitempty"`
+	releaseSource
+	// By wrote the comment or set the label.
+	By string `json:"by,omitempty"`
 	// Issues and Refused are those of EventRefineReleaseAsked.
 	Issues  []refineReleaseIssue `json:"issues,omitempty"`
 	Refused []refineRefused      `json:"refused,omitempty"`
@@ -70,8 +72,8 @@ type refineReleaseRecord struct {
 	Left []int `json:"left,omitempty"`
 }
 
-// refineReleaseIssue is an issue a comment releases, with the version that was
-// shown when it was written.
+// refineReleaseIssue is an issue a comment or the accepted label releases, with
+// the version that was shown when it was written or set.
 type refineReleaseIssue struct {
 	Number  int                 `json:"number"`
 	Version int                 `json:"version"`
@@ -241,12 +243,16 @@ func releaseAsked(text string) (all bool, numbers []int) {
 	return all, numbers
 }
 
-// releaseComment is a comment that releases, with the position of its event.
+// releaseComment is a comment that releases, with the position of its event, or
+// a setting of the accepted label in its place.
 type releaseComment struct {
 	events.RefineComment
-	position int64
-	all      bool
-	numbers  []int
+	// label and labelEvent are those of a setting, which has no comment.
+	label      string
+	labelEvent int64
+	position   int64
+	all        bool
+	numbers    []int
 }
 
 // releaseComments are the comments of the collecting issue that release, in
@@ -272,7 +278,8 @@ func releaseComments(ctx context.Context, s *store.Store, repo string, collectin
 	return out, nil
 }
 
-// releaseRefines deals with the comments that release issues of the runs.
+// releaseRefines deals with what releases issues of the runs: comments and the
+// accepted label.
 func (r *Reactor) releaseRefines(ctx context.Context) error {
 	if r.refinements == nil || r.marks == nil {
 		return nil
@@ -327,11 +334,11 @@ func (r *Reactor) releaseRefine(ctx context.Context, run *refineRun) error {
 	if err := json.Unmarshal(listed[0].Payload, &at); err != nil {
 		return fmt.Errorf("event %d: %w", listed[0].Position, err)
 	}
-	comments, err := releaseComments(ctx, r.store, run.repo, at.Collecting)
+	asks, err := r.releaseAsks(ctx, set, run, at.Collecting)
 	if err != nil {
 		return err
 	}
-	for _, c := range comments {
+	for _, c := range asks {
 		if err := r.releaseByComment(ctx, set, run, at.Collecting, c); err != nil {
 			return err
 		}
@@ -339,13 +346,14 @@ func (r *Reactor) releaseRefine(ctx context.Context, run *refineRun) error {
 	return nil
 }
 
-// releaseKey is the key of an event of the release by a comment.
-func releaseKey(run *refineRun, typ string, comment int64) string {
-	return run.key(strings.ReplaceAll(typ, ".", "-")) + "/" + strconv.FormatInt(comment, 10)
+// releaseKey is the key of an event of the release by a comment or a label.
+func releaseKey(run *refineRun, typ string, from releaseSource) string {
+	return run.key(strings.ReplaceAll(typ, ".", "-")) + "/" + from.id()
 }
 
 func (r *Reactor) releaseByComment(ctx context.Context, set ReactorRepositories, run *refineRun, collecting int, c releaseComment) error {
-	of := func(typ string) string { return releaseKey(run, typ, c.ID) }
+	from := c.source()
+	of := func(typ string) string { return releaseKey(run, typ, from) }
 	if done, err := r.store.EventByKey(ctx, store.SourceDispatcher, of(EventRefineReleaseAnswered)); err != nil || done != nil {
 		return err
 	}
@@ -385,6 +393,7 @@ func (r *Reactor) releaseByComment(ctx context.Context, set ReactorRepositories,
 		position = asked.Position
 	}
 
+	release := refineRelease{releaseSource: from, by: record.By, collecting: collecting, asked: position}
 	var say []block
 	for _, i := range record.Issues {
 		key := of(EventRefineReleased) + "/" + strconv.Itoa(i.Number)
@@ -392,7 +401,7 @@ func (r *Reactor) releaseByComment(ctx context.Context, set ReactorRepositories,
 		if err != nil {
 			return err
 		}
-		out := refineReleaseRecord{Repo: run.repo, Run: run.number, Comment: c.ID, Issue: i.Number}
+		out := refineReleaseRecord{Repo: run.repo, Run: run.number, releaseSource: from, Issue: i.Number}
 		if done != nil {
 			if err := json.Unmarshal(done.Payload, &out); err != nil {
 				return fmt.Errorf("event %d: %w", done.Position, err)
@@ -401,9 +410,9 @@ func (r *Reactor) releaseByComment(ctx context.Context, set ReactorRepositories,
 			var skip []string
 			var err error
 			if len(i.Text.Parts) > 0 {
-				skip, out.Parts, err = r.releaseSplit(ctx, set, run, collecting, c.ID, record.By, position, i)
+				skip, out.Parts, err = r.releaseSplit(ctx, set, run, release, i)
 			} else {
-				skip, err = r.releaseVersion(ctx, set, run, collecting, record.By, position, i)
+				skip, err = r.releaseVersion(ctx, set, run, release, i)
 			}
 			switch {
 			case errors.Is(err, events.ErrRefineRefused):
@@ -429,14 +438,14 @@ func (r *Reactor) releaseByComment(ctx context.Context, set ReactorRepositories,
 		say = append(say, plain(fmt.Sprintf("#%d is not released: %s.", x.Number, x.Reason)))
 	}
 	if len(say) > 0 {
-		for _, text := range refinementComments(run.number, "release="+strconv.FormatInt(c.ID, 10), "Release", say) {
+		for _, text := range refinementComments(run.number, "release="+from.id(), "Release", say) {
 			if err := r.refinements.CommentRefinement(ctx, run.repo, collecting, text); err != nil {
 				return &refineTrackerError{err}
 			}
 		}
 	}
 	if _, err := r.appendRelease(ctx, EventRefineReleaseAnswered, of(EventRefineReleaseAnswered),
-		refineReleaseRecord{Repo: run.repo, Run: run.number, Comment: c.ID}); err != nil {
+		refineReleaseRecord{Repo: run.repo, Run: run.number, releaseSource: from}); err != nil {
 		return err
 	}
 	r.lookAgain(run)
@@ -491,7 +500,8 @@ func (r *Reactor) appendRelease(ctx context.Context, typ, key string, record ref
 }
 
 // shownVersion is the number of the version of an issue that the collecting
-// issue showed when the comment was written, zero when it showed none.
+// issue showed when the comment was written or the label set, zero when it showed
+// none.
 func shownVersion(log refineShown, number int, first bool, c releaseComment) int {
 	rounds := -1
 	for _, s := range log.shown {
@@ -517,10 +527,10 @@ func shownVersion(log refineShown, number int, first bool, c releaseComment) int
 	return version
 }
 
-// planRelease says which issues the comment releases and why it does not
-// release the others it asks for.
+// planRelease says which issues the comment or the label releases and why it
+// does not release the others it asks for.
 func planRelease(run *refineRun, log refineShown, entries []refineEntry, c releaseComment) refineReleaseRecord {
-	record := refineReleaseRecord{Repo: run.repo, Run: run.number, Comment: c.ID, By: c.Author}
+	record := refineReleaseRecord{Repo: run.repo, Run: run.number, releaseSource: c.source(), By: c.Author}
 	open := map[int]bool{}
 	for _, q := range runQuestions(entries, log.answered) {
 		if q.open() {
@@ -557,9 +567,9 @@ func planRelease(run *refineRun, log refineShown, entries []refineEntry, c relea
 		case e.result.Verdict == protocol.RefinementClosed:
 			reason = "it was closed when its task read it, so it was not refined"
 		case shown == 0:
-			reason = "no version of it was shown when the comment was written"
+			reason = "no version of it was shown when " + c.moment()
 		case log.versions[n].Version > shown:
-			reason = "there is a newer version than the one shown when the comment was written"
+			reason = "there is a newer version than the one shown when " + c.moment()
 		case open[n]:
 			reason = "it has an open question"
 		case len(e.result.Parts) > protocol.MaxRefinementParts:
@@ -604,13 +614,13 @@ func (r *Reactor) releaseState(ctx context.Context, repo string, number int, sum
 
 // releaseVersion writes one issue: title, text and blockers, the release and
 // then the labels. It returns the skip labels the issue keeps.
-func (r *Reactor) releaseVersion(ctx context.Context, set ReactorRepositories, run *refineRun, collecting int,
-	by string, asked int64, i refineReleaseIssue) ([]string, error) {
+func (r *Reactor) releaseVersion(ctx context.Context, set ReactorRepositories, run *refineRun, of refineRelease,
+	i refineReleaseIssue) ([]string, error) {
 	title := strings.TrimSpace(i.Text.Title)
 	body := strings.ReplaceAll(i.Text.Body, "\r\n", "\n")
 	digest := sha256.Sum256([]byte(body))
 	sum := hex.EncodeToString(digest[:])
-	open, marked, err := r.releaseState(ctx, run.repo, i.Number, sum, asked)
+	open, marked, err := r.releaseState(ctx, run.repo, i.Number, sum, of.asked)
 	if err != nil {
 		return nil, err
 	}
@@ -634,7 +644,7 @@ func (r *Reactor) releaseVersion(ctx context.Context, set ReactorRepositories, r
 				return nil, &refineTrackerError{err}
 			}
 		}
-		if err := r.releaseText(ctx, run, collecting, by, i.Number, sum); err != nil {
+		if err := r.releaseText(ctx, run, of, i.Number, sum); err != nil {
 			return nil, err
 		}
 	}
@@ -643,15 +653,14 @@ func (r *Reactor) releaseVersion(ctx context.Context, set ReactorRepositories, r
 
 // releaseText releases the text with the hash of an issue, without the accept
 // label when a person works on it.
-func (r *Reactor) releaseText(ctx context.Context, run *refineRun, collecting int, by string, number int, sum string) error {
+func (r *Reactor) releaseText(ctx context.Context, run *refineRun, of refineRelease, number int, sum string) error {
 	now, err := r.refinements.RefinedIssue(ctx, run.repo, number)
 	if err != nil {
 		return &refineTrackerError{err}
 	}
 	err = r.ReleaseIssue(ctx, events.Release{
-		Repo: run.repo, Issue: number, BodySHA256: sum, By: by, ByKind: events.ByGitHub,
-		Reason:   "released in the collecting issue #" + strconv.Itoa(collecting),
-		NoAccept: hasName(now.Labels, interactiveLabel),
+		Repo: run.repo, Issue: number, BodySHA256: sum, By: of.by, ByKind: events.ByGitHub,
+		Reason: of.reason(), NoAccept: hasName(now.Labels, interactiveLabel), LabelEvent: of.LabelEvent,
 	})
 	if err != nil && !errors.Is(err, events.ErrReleaseEnded) {
 		return &refineTrackerError{err}

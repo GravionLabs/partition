@@ -20,7 +20,7 @@ partition settings repo set acme/website --refine-issues --by alice
 | `--refine-at "07:00 Europe/Berlin"` | a run starts by itself once a day | off |
 | `--refine-on-label` | a run starts by itself 10 minutes after the last refine label was set | off |
 | `--refine-clears needs-decision` | labels of others that come off a refined issue, beside `needs-refinement` when it is written without you | none |
-| `--refine-write` | a refinement without an open question is written into its issue without you; `--refine-write=false` keeps every one for your release line | on |
+| `--refine-write` | a refinement without an open question is written into its issue without you; `--refine-write=false` keeps every one for your release | on |
 | `--refine-split` | so is one that splits the issue, and the other parts are created; `--refine-split=false` keeps splits for your release line | on |
 | `--proposals` | confirmed findings of a project review become issues | off |
 | `--refine-proposals` | those issues get the refine label and `pbi`; needs `--refine-issues` | off |
@@ -75,7 +75,7 @@ sequenceDiagram
   S-->>D: decisions and new texts
   D->>G: writes the new versions, and into the issue those without a question
   Note over P: YOU DECIDE: what is released of what is not written
-  P->>G: comments a release line
+  P->>G: comments a release line, or sets the label partition:accepted
   D->>G: writes text and blockers, marks as ready
   D->>G: closes the collecting issue when no listed issue waits
 ```
@@ -134,6 +134,8 @@ A new text of an issue that adds more than a few lines also has a line `Design:`
 ### 7. Release
 
 Comment a line of its own: `/release all`, or `/release` and the numbers, such as `/release #12 #14`. A line in a quote or in code releases nothing, nor does an edited comment. It releases the versions that were shown when you wrote the comment, of the issues the collecting issue lists. The run ends, and the dispatcher closes the collecting issue, once no listed issue waits for you: each is written, released, left out, closed or gone. A comment of yours that is not dealt with yet holds that back.
+
+Or set the label `partition:accepted`, the [accepted label](github-app.md#the-accepted-label), on the collecting issue. It means what `/release all` means in a comment written at that moment: it releases every listed issue with the version shown then, read or not, and leaves out one with an open question or a newer version. partition takes the label off once the release is done. Set it again for what an answer changed since. On the collecting issue of a run that is over it releases nothing, and a comment says so.
 
 ### 8. Taken over
 
@@ -209,6 +211,8 @@ To release one of them and keep the other for later, the line names it:
 /release #12
 ```
 
+Setting the label `partition:accepted` on #20 does the same as `/release all`.
+
 After `/release all` both issues carry their new text, are marked as ready and accepted, and have no refine label. The dispatcher closes #20: the run is over.
 
 ## Project reviews
@@ -242,7 +246,7 @@ With `--proposals`, each confirmed finding of a review that ended `done` becomes
 
 ### From proposal to refinement
 
-With `--refine-proposals` a proposal also gets the refine label and `pbi`, so the next refine run takes it; with `--refine-on-label` that run starts by itself. Without the flag, set the refine label and `pbi` or `bug` on the proposals you want. Close the others, as not planned to decline them. Either way a proposal turns into work only by your decision: your release line in the collecting issue, or your own ready mark with [`partition issue ready`](items.md#mark-an-issue-as-ready) or [`POST /v1/ready`](read.md#hand-an-issue-over).
+With `--refine-proposals` a proposal also gets the refine label and `pbi`, so the next refine run takes it; with `--refine-on-label` that run starts by itself. Without the flag, set the refine label and `pbi` or `bug` on the proposals you want. Close the others, as not planned to decline them. Either way a proposal turns into work only by your decision: your release in the collecting issue, or your own ready mark with [`partition issue ready`](items.md#mark-an-issue-as-ready) or [`POST /v1/ready`](read.md#hand-an-issue-over).
 
 A hexagon is where you decide:
 
@@ -255,7 +259,7 @@ flowchart TD
   refine["Refine run: one session per issue"]
   answer{{"You decide: answer the questions"}}
   write["Text and parts are written, nothing is accepted"]
-  release{{"You decide: accept, with a line /release or issue by issue"}}
+  release{{"You decide: accept, with a line /release, the label partition:accepted or issue by issue"}}
   deliver["Delivery: implement, review, merge"]
   person{{"You decide: what a handed-over item needs"}}
   start --> review --> report --> choose --> refine
@@ -274,7 +278,7 @@ With `--refine-proposals` partition labels the proposals itself; you still decid
 | `partition:refine`, the refine label | asks partition to refine the issue | you, on GitHub or with [`POST /v1/refine`](read.md#hand-an-issue-over); partition on a proposal of a project review with `--refine-proposals` | partition when the issue is written or released, and from the listed issues that are neither when you close the collecting issue; you |
 | `needs-refinement` | that a text is not ready; a default skip label. It starts and collects nothing, unless it is the refine label; a released issue that keeps it does not start | you or another tool; partition never | you or that tool; partition when it writes a refinement without an open question, and at a release when it is the refine label or `--refine-clears` names it |
 | `ready`, the default accept label | asks for the delivery; counts only with a [ready mark](github-app.md#the-ready-mark) | you, with [`partition issue ready`](items.md#mark-an-issue-as-ready) or [`POST /v1/ready`](read.md#hand-an-issue-over); partition when you release an issue of a refine run | you; [`partition item revert`](github-app.md#taking-a-merge-back) |
-| `partition:accepted`, the [accepted label](github-app.md#the-accepted-label) | accepts the issue with the title and text it has then, without a refine run; on the collecting issue it accepts nothing | you, on GitHub, with write access | partition, once it is worked; you |
+| `partition:accepted`, the [accepted label](github-app.md#the-accepted-label) | accepts the issue with the title and text it has then, without a refine run; on the collecting issue it [releases all versions shown there](#7-release) | you, on GitHub, with write access | partition, once it is worked; you |
 
 A repository can name its [accept label](configuration.md#repositories-and-labels) and its refine label differently. partition also marks the collecting issue with `partition:refinement`; [every label](issues.md#labels) is in one table.
 
@@ -294,7 +298,7 @@ A repository can name its [accept label](configuration.md#repositories-and-label
 
 - It starts no refine run and no review unless you start it or switched on its time, label or rhythm.
 - It accepts no refined issue and no part of a split: what it writes without you gets no ready mark and no accept label, and nothing starts from it.
-- It writes no version with an open question and, with `--refine-write=false`, none at all before a release line of a person with write access. With `--refine-split=false` that holds for a split.
+- It writes no version with an open question and, with `--refine-write=false`, none at all before a release by a person with write access, with a line or the accepted label. With `--refine-split=false` that holds for a split.
 - It writes over no title or text that changed since the session read it, and removes no blocker.
 - It marks no refined issue and no proposal as ready, and sets no accept label on them, before you release it or mark it yourself.
 - It decides no open question: a recommendation stays a recommendation until you answer, and an issue with an open question is not released.

@@ -156,11 +156,9 @@ func (s *Source) reconcileItems(ctx context.Context, repo string) error {
 	}
 	// Nor do those a person accepts by the label.
 	if label := set.AcceptedLabel(repo); accepting && label != "" {
-		labeled, err := s.listLabeled(ctx, repo, label)
-		if err != nil {
+		if err := s.listAccepted(ctx, repo, label, numbers); err != nil {
 			return err
 		}
-		maps.Copy(numbers, labeled)
 	}
 	// Nor do the collecting issues, whose comments are read.
 	if s.collecting != nil {
