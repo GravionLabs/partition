@@ -384,11 +384,14 @@ Ends a session. `outcome` is `succeeded`, `failed` or `cancelled`. `result` has 
 | `effort` | the effort the worker passed to the harness, when [the tier names one](worker.md#configuration); otherwise left out |
 | `commands` | calls of the shell tool the worker saw in the session, also those of subagents |
 | `command_ms` | how long those calls ran, as the worker read the call and its result; time that calls share counts once, so it is never above `duration_ms`. A command started in the background counts with the time until its answer, a call without a result until the session ended |
+| `start_tokens` | the input, cache read and cache write tokens of the first answer of the session added up; left out when that answer lacks one of the three or no answer was seen |
 | `models` | one entry per model, also those of subagents: `model`, `input_tokens` (without the cache), `output_tokens`, `cache_read_tokens`, `cache_write_tokens`, `cost_usd` |
 
 `commands` and `command_ms` are optional, also for a dispatcher: one that does not know them ignores them, and a result without them is accepted. A worker reports both only when the output of the harness gave usage; a session without shell calls then has 0 in both.
 
-A session that was stopped has no final figures. It then reports the duration, the effort it was started with, the two figures of its commands and, per model, the input and cache tokens of the answers seen so far; output tokens, turns and cost stay out.
+`start_tokens` is optional in both directions. A dispatcher of the release before ignores it and does not keep it, so its report has no start tokens of these sessions. A result of a worker of the release before has none and is taken.
+
+A session that was stopped has no final figures. It then reports the duration, the effort it was started with, the two figures of its commands, its start tokens once an answer was seen and, per model, the input and cache tokens of the answers seen so far; output tokens, turns and cost stay out.
 
 ```json result.request pull_request
 {
@@ -405,6 +408,7 @@ A session that was stopped has no final figures. It then reports the duration, t
     "effort": "medium",
     "commands": 23,
     "command_ms": 121400,
+    "start_tokens": 24200,
     "models": [
       {
         "model": "claude-opus-5-6",

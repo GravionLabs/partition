@@ -153,9 +153,9 @@ func TestAGroupWithTenMergedItemsSaysEnough(t *testing.T) {
 func TestTheSessionsOfASettingGroup(t *testing.T) {
 	w := newWorld(t)
 	w.accept(0, ref(1))
-	w.used(2, w.start(1, ref(1), flow.RoleImplement), `{}`, &protocol.Usage{CostUSD: ptr(3.0),
+	w.used(2, w.start(1, ref(1), flow.RoleImplement), `{}`, &protocol.Usage{CostUSD: ptr(3.0), StartTokens: ptr(int64(40)),
 		Models: []protocol.ModelUsage{model("opus", 200, 2), model("haiku", 50, 1)}})
-	w.used(4, w.start(3, ref(1), flow.RoleImplement), `{}`, &protocol.Usage{CostUSD: ptr(1.0),
+	w.used(4, w.start(3, ref(1), flow.RoleImplement), `{}`, &protocol.Usage{CostUSD: ptr(1.0), StartTokens: ptr(int64(10)),
 		Models: []protocol.ModelUsage{model("opus", 50, 1)}})
 	w.used(6, w.start(5, ref(1), flow.RoleImplement), `{}`, nil)
 	w.used(8, w.start(7, ref(1), flow.RoleFix), `{}`, nil)
@@ -164,21 +164,26 @@ func TestTheSessionsOfASettingGroup(t *testing.T) {
 	r.GroupBy("budget")
 	want := []SettingSessions{
 		{Value: unknown, Role: flow.RoleFix, Sessions: 1, WithoutCost: 1, WithoutInputTokens: 1,
-			WithoutOutputTokens: 1, WithoutCacheReadTokens: 1, WithoutCacheWriteTokens: 1},
+			WithoutOutputTokens: 1, WithoutCacheReadTokens: 1, WithoutCacheWriteTokens: 1,
+			WithoutStartTokens: 1},
 		{Value: unknown, Role: flow.RoleImplement, Sessions: 3, CostUSD: ptr(2.0), InputTokens: ptr(150.0),
 			OutputTokens: ptr(15.0), CacheReadTokens: ptr(0.0), CacheWriteTokens: ptr(0.0), WithoutCost: 1,
-			WithoutInputTokens: 1, WithoutOutputTokens: 1, WithoutCacheReadTokens: 1, WithoutCacheWriteTokens: 1},
+			WithoutInputTokens: 1, WithoutOutputTokens: 1, WithoutCacheReadTokens: 1, WithoutCacheWriteTokens: 1,
+			StartTokens: ptr(25.0), WithoutStartTokens: 1},
 	}
 	if !reflect.DeepEqual(r.Groups.Sessions, want) {
 		t.Errorf("sessions %s", jsonOf(t, r.Groups.Sessions))
 	}
-	if data := jsonOf(t, r.Groups.Sessions[0]); !strings.Contains(data, `"mean_input_tokens":null`) {
+	if data := jsonOf(t, r.Groups.Sessions[0]); !strings.Contains(data, `"mean_input_tokens":null`) ||
+		!strings.Contains(data, `"mean_start_tokens":null`) {
 		t.Errorf("json %s", data)
 	}
 	md := markdownOf(t, r)
 	for _, row := range []string{
 		"| unknown | fix | 1 | unknown (1 unknown) |",
 		"| unknown | implement | 3 | $2.00 (1 unknown) | 150 (1 unknown) |",
+		"| 25 (1 unknown) |\n",
+		"| unknown (1 unknown) | unknown (1 unknown) |\n",
 	} {
 		if !strings.Contains(md, row) {
 			t.Errorf("no %q in\n%s", row, md)

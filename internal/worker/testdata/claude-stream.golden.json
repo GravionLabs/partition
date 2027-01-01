@@ -144,7 +144,8 @@
           "cost_usd": 0.00213297
         }
       ],
-      "commands": 1
+      "commands": 1,
+      "start_tokens": 20176
     }
   }
 }

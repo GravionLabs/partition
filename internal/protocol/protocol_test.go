@@ -525,3 +525,22 @@ func TestTheKeptWorktreesOfARegistrationAreOptional(t *testing.T) {
 		}
 	}
 }
+
+func TestTheStartTokensOfAUsageAreOptional(t *testing.T) {
+	body := func(usage string) []byte {
+		return []byte(`{"protocol_version":1,"lease_id":"l","fencing_token":1,"outcome":"failed","summary":"x.","usage":` + usage + `}`)
+	}
+	var with, without ResultRequest
+	if err := Decode(body(`{"start_tokens":0}`), &with); err != nil || with.Usage == nil ||
+		with.Usage.StartTokens == nil || *with.Usage.StartTokens != 0 {
+		t.Errorf("with: %v, %+v", err, with.Usage)
+	}
+	if err := Decode(body(`{"duration_ms":5}`), &without); err != nil || without.Usage.StartTokens != nil {
+		t.Errorf("without: %v, %+v", err, without.Usage)
+	}
+	for _, usage := range []string{`{"start_tokens":-1}`, `{"start_tokens":"3"}`, `{"start_tokens":1.5}`} {
+		if err := Decode(body(usage), &ResultRequest{}); err == nil {
+			t.Errorf("%s: accepted", usage)
+		}
+	}
+}

@@ -288,6 +288,14 @@ Names: command line `lean_sessions` in `partition settings`; protocol `lean_sess
 
 _Avoid_: light session, minimal session
 
+### Start tokens
+
+The start tokens are the input, cache read and cache write tokens of the first answer of a session, added up: how large its start context is ([docs/protocol.md](docs/protocol.md#result)).
+
+Names: command line the column "Start tokens" of `partition report --by`; protocol `usage.start_tokens`; labels none; web app none.
+
+_Avoid_: start context size, initial tokens
+
 ### Kept worktree
 
 A kept worktree is the worktree of a stopped session that stays on the machine of its worker because the session left commits no remote has.
