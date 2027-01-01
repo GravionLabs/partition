@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/GravionLabs/partition/internal/flow"
+	"github.com/GravionLabs/partition/internal/notify"
 	"github.com/GravionLabs/partition/internal/protocol"
 	"github.com/GravionLabs/partition/internal/store"
 )
@@ -136,7 +137,7 @@ func TestAReleaseOfARepositoryNobodyDeploysChangesNothing(t *testing.T) {
 	}
 }
 
-func TestAFailedDeploymentAsksAPersonAndOnlyAPersonRunsItAgain(t *testing.T) {
+func TestOnlyAPersonRunsAFailedDeploymentAgain(t *testing.T) {
 	t.Parallel()
 	e, sha := merged(t)
 	side := e.readSide()
@@ -175,6 +176,40 @@ func TestAFailedDeploymentAsksAPersonAndOnlyAPersonRunsItAgain(t *testing.T) {
 	if got, _ := e.store.LatestDeployment(e.ctx, repo); !strings.Contains(got.Reason, "timed out") {
 		t.Errorf("reason %q", got.Reason)
 	}
+}
+
+func TestAFailedDeploymentIsToldOnceAndASucceededOneIsNot(t *testing.T) {
+	t.Parallel()
+	e := newNotifyEnv(t)
+	token := deployer(t, e.env, "server")
+	deploy := func(number int, outcome, output string) {
+		t.Helper()
+		if err := e.store.InTx(e.ctx, func(ctx context.Context, tx store.Tx) error {
+			return e.store.RequestDeploymentTx(ctx, tx, store.ItemRef{Repo: repo, Number: number, Kind: store.KindRelease},
+				"v"+strconv.Itoa(number))
+		}); err != nil {
+			t.Fatal(err)
+		}
+		d := takeDeployment(t, e.env, token)
+		if d == nil {
+			t.Fatal("no deployment")
+		}
+		if status := endDeployment(t, e.env, token, d.ID, outcome, output); status != protocol.StatusOK {
+			t.Fatalf("result: %s", status)
+		}
+	}
+	deploy(101, protocol.DeploySucceeded, "")
+	e.expect()
+	deploy(102, protocol.DeployFailed, "no space left")
+	e.once()
+	// The whole message: it names the repository and carries no output.
+	if len(e.sender.sent) != 1 || e.sender.sent[0] != notify.Deploy(repo) || e.sender.sent[0].Reason != "deploy_failed" {
+		t.Fatalf("sent %+v", e.sender.sent)
+	}
+	e.sender.take()
+	e.expect()
+	e.restart()
+	e.expect()
 }
 
 func TestOneDeploymentOfARepositoryRunsAndOnlyTheNewestThatWaits(t *testing.T) {
