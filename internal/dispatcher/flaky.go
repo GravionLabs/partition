@@ -13,7 +13,6 @@ import (
 	"fmt"
 	"log/slog"
 	"slices"
-	"sync"
 	"time"
 
 	"github.com/GravionLabs/partition/internal/events"
@@ -59,9 +58,20 @@ type flakyReports struct {
 	on  func(repo string) bool
 	now func() time.Time
 	log *slog.Logger
-	// retries holds the reports that wait, under mu.
-	mu      *sync.Mutex
+	// retries holds the reports that wait.
 	retries map[flakyCheck]retry
+}
+
+// flakyRoutine writes the issues of flaky checks that are due.
+func (r *Reactor) flakyRoutine() routine {
+	retries := map[flakyCheck]retry{}
+	return routine{name: "flaky", every: r.sweep, onEvent: true, run: func(ctx context.Context) error {
+		if r.issues == nil {
+			return nil
+		}
+		_, set := r.pin(ctx)
+		return flakyReports{store: r.store, issues: r.issues, on: set.FlakyIssues, now: r.now, log: r.log, retries: retries}.run(ctx)
+	}}
 }
 
 // flakyReport is a check with cases that were not told yet.
@@ -171,16 +181,12 @@ func (f flakyReports) record(ctx context.Context, report flakyReport, issue int)
 }
 
 func (f flakyReports) waits(c flakyCheck) bool {
-	f.mu.Lock()
-	defer f.mu.Unlock()
 	return f.now().Before(f.retries[c].at)
 }
 
 // tried sets the wait of a report: the one the tracker asked for, or
 // after a failure one that doubles, and none after a report that is done.
 func (f flakyReports) tried(c flakyCheck, until time.Time, failed bool) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
 	switch {
 	case failed:
 		wait := min(max(2*f.retries[c].wait, closeRetry), closeRetryMax)

@@ -17,6 +17,15 @@ import (
 	"github.com/GravionLabs/partition/internal/store"
 )
 
+// redBaseRoutine follows the red bases and then their repairs, which build on the
+// tasks of the red bases.
+func (r *Reactor) redBaseRoutine() routine {
+	return routine{name: "red-base", every: r.sweep, onEvent: true, run: func(ctx context.Context) error {
+		ctx, _ = r.pin(ctx)
+		return errors.Join(r.redBases(ctx), r.redRepairsDue(ctx))
+	}}
+}
+
 // redBases starts the task of each base that is red and has none for this red
 // phase, and drops the tasks of phases that are over.
 func (r *Reactor) redBases(ctx context.Context) error {
