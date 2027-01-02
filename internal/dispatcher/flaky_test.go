@@ -8,7 +8,6 @@ import (
 	"log/slog"
 	"slices"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 
@@ -95,7 +94,6 @@ type flakyBench struct {
 	t       *testing.T
 	m       *memoryStore
 	tracker *lateTracker
-	mu      sync.Mutex
 	retries map[flakyCheck]retry
 	off     bool
 }
@@ -116,7 +114,7 @@ func (b *flakyBench) flaky(check string, commits ...string) {
 func (b *flakyBench) react() {
 	b.t.Helper()
 	if err := (flakyReports{store: b.m, issues: b.tracker, on: func(string) bool { return !b.off }, now: b.m.clock.Now,
-		log: slog.New(slog.DiscardHandler), mu: &b.mu, retries: b.retries}).run(b.t.Context()); err != nil {
+		log: slog.New(slog.DiscardHandler), retries: b.retries}).run(b.t.Context()); err != nil {
 		b.t.Fatal(err)
 	}
 }

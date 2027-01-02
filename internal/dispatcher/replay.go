@@ -46,6 +46,15 @@ type ReplayHost interface {
 	DeleteReplayBranch(ctx context.Context, repo, branch, commit string) error
 }
 
+// replayRoutine writes what the running run lacks and then cleans up the ended
+// ones.
+func (r *Reactor) replayRoutine() routine {
+	return routine{name: "replay", every: r.sweep, onEvent: true, run: func(ctx context.Context) error {
+		ctx, _ = r.pin(ctx)
+		return errors.Join(r.runReplay(ctx), r.cleanReplays(ctx))
+	}}
+}
+
 // runReplay writes what the running replay run still lacks. A run whose
 // repository lost the mark of a sandbox is stopped; a pause holds it back.
 func (r *Reactor) runReplay(ctx context.Context) error {

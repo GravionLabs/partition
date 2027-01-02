@@ -31,7 +31,7 @@ func TestHealthOfARunningDispatcher(t *testing.T) {
 	}
 	defer res.Body.Close()
 	body, err := io.ReadAll(res.Body)
-	want := `[{"name":"store","state":"ok"},{"name":"reactor","state":"ok"}]`
+	want := `[{"name":"store","state":"ok"},{"name":"reactor","state":"ok"},{"name":"routines","state":"ok"}]`
 	if err != nil || res.StatusCode != http.StatusOK || strings.TrimSpace(string(body)) != want {
 		t.Errorf("%d %s %v, want %s", res.StatusCode, body, err, want)
 	}

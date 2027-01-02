@@ -236,11 +236,12 @@ type Reactor struct {
 	releases                     func(repo string) (flow.Policy, error)
 	releaseHost                  ReleaseHost
 	releaseRepos, milestoneRepos []string
-	// milestoneNext is when the milestones of a repository are read again,
-	// onDefault the merges seen on the default branch, which stay there.
-	milestoneNext map[string]time.Time
-	onDefault     map[string]bool
-	now           func() time.Time
+	// onDefault holds the merges seen on the default branch, which stay there.
+	// Only the routine of the milestones uses it.
+	onDefault map[string]bool
+	// runner runs the routines beside the loop.
+	runner *runner
+	now    func() time.Time
 	// started is when this loop was made, version that of the binary.
 	started time.Time
 	version string
@@ -255,7 +256,7 @@ type Reactor struct {
 	// requiredChecksOnly is that of ReactorOptions.
 	requiredChecksOnly func(repo string) bool
 	closed             func(repo string)
-	// passed is when ProcessAll last ended without an error.
+	// passed is when a pass last ended without an error.
 	passed atomic.Pointer[time.Time]
 	mu     sync.Mutex
 	// retries holds the writes tried by time that failed in this process, each
@@ -263,26 +264,17 @@ type Reactor struct {
 	retries map[timedWrite]retry
 	// mergeWaits holds the merges that wait for that of another item, by the
 	// key of their request. After a restart each is read at once.
-	mergeWaits map[string]mergeWait
-	// flakyRetries holds the reports of flaky checks that wait, by repository
-	// and check.
-	flakyRetries    map[flakyCheck]retry
+	mergeWaits      map[string]mergeWait
 	flakyIssues     func(repo string) bool
 	issues          IssueTracker
 	dependencies    DependencyTracker
 	dependencyRepos []string
-	// alertsMissing holds the repositories whose alerts could not be read
-	// since the start, for one line in the log each.
-	alertsMissing  map[string]bool
-	dependencyBase func(repo string) string
-	redBaseRepos   []string
-	redRepairRepos []string
-	redRepairs     RedRepairTracker
-	syncHost       SyncHost
-	onboardHost    OnboardHost
-	// syncRetries holds the calls of the sync of releases that failed, by the
-	// key of what is owed.
-	syncRetries     map[string]retry
+	dependencyBase  func(repo string) string
+	redBaseRepos    []string
+	redRepairRepos  []string
+	redRepairs      RedRepairTracker
+	syncHost        SyncHost
+	onboardHost     OnboardHost
 	plans           PlanTracker
 	proposalRepos   []string
 	reviewProposals func(repo string) config.ReviewProposals
@@ -357,15 +349,15 @@ func NewReactor(opts ReactorOptions) (*Reactor, error) {
 		store: opts.Store, flows: opts.Flows, route: opts.Route, tasks: opts.TaskPolicy, tracker: opts.Tracker, host: opts.CodeHost,
 		trains: opts.Trains, gate: opts.Gate, gateWaits: map[string]gateWait{}, version: opts.Version, trainCI: map[string]time.Time{}, now: opts.Now, sweep: opts.Sweep, pause: opts.ConflictPause, log: opts.Logger,
 		closeIssues: opts.CloseIssues, protectedPaths: opts.ProtectedPaths, requiredChecksOnly: opts.RequiredChecksOnly, deleteBranches: opts.DeleteBranches, closed: opts.Closed, retries: map[timedWrite]retry{}, mergeWaits: map[string]mergeWait{},
-		flakyIssues: opts.FlakyIssues, issues: opts.Issues, flakyRetries: map[flakyCheck]retry{},
+		flakyIssues: opts.FlakyIssues, issues: opts.Issues,
 		redBaseRepos: opts.RedBaseRepos, redRepairRepos: opts.RedRepairRepos, redRepairs: opts.RedRepairs,
-		syncHost: opts.Sync, onboardHost: opts.Onboard, syncRetries: map[string]retry{},
+		syncHost: opts.Sync, onboardHost: opts.Onboard,
 		dependencyRepos: opts.DependencyRepos, dependencyBase: opts.DependencyBase,
-		dependencies: opts.Dependencies, alertsMissing: map[string]bool{},
-		releases: opts.ReleasePolicy, releaseHost: opts.Releases, blockedOf: opts.BlockedOf,
+		dependencies: opts.Dependencies,
+		releases:     opts.ReleasePolicy, releaseHost: opts.Releases, blockedOf: opts.BlockedOf,
 		releaseRepos: opts.ReleaseRepos, milestoneRepos: opts.MilestoneRepos,
-		milestoneNext: map[string]time.Time{}, onDefault: map[string]bool{},
-		plans: opts.Plans, planRetries: map[string]retry{},
+		onDefault: map[string]bool{},
+		plans:     opts.Plans, planRetries: map[string]retry{},
 		labels: opts.Breakdowns, labelRetries: map[string]retry{},
 		proposalRepos: opts.ProposalRepos, patternRepos: opts.PatternRepos, learnRepos: opts.LearnRepos, proposer: opts.Proposals,
 		proposalRetries: map[string]retry{}, breakdownRetries: map[string]retry{}, breakdownRepos: opts.BreakdownRepos, measureRetries: map[string]retry{}, proposalRead: map[string]time.Time{},
@@ -412,6 +404,7 @@ func NewReactor(opts ReactorOptions) (*Reactor, error) {
 	if r.closed == nil {
 		r.closed = func(string) {}
 	}
+	r.runner = newRunner(r.routines(), r.now, r.sweep, r.log)
 	return r, nil
 }
 
@@ -427,8 +420,14 @@ func (r *Reactor) pin(ctx context.Context) (context.Context, ReactorRepositories
 	return context.WithValue(ctx, reactorStateKey{r}, set), set
 }
 
+// slowAfter is the time after which a pass of the loop, a run of a routine and a
+// read of the milestones of a repository are in the log with their duration.
+const slowAfter = 10 * time.Second
+
 // Run reacts until ctx ends: after each notification of a new event, and
-// every Sweep in case a notification was lost.
+// every Sweep in case a notification was lost. The routines run beside it, and
+// the same notification wakes those that ask for it; Run returns once they have
+// ended too.
 func (r *Reactor) Run(ctx context.Context) {
 	wake := make(chan struct{}, 1)
 	notify := func() {
@@ -436,6 +435,7 @@ func (r *Reactor) Run(ctx context.Context) {
 		case wake <- struct{}{}:
 		default:
 		}
+		r.runner.wake()
 	}
 	if err := r.logHeldBack(ctx); err != nil && ctx.Err() == nil {
 		r.log.Error("reading the open items on a version that is gone failed", "error", err)
@@ -451,26 +451,31 @@ func (r *Reactor) Run(ctx context.Context) {
 			}
 		}
 	}()
+	waitForRoutines := r.runner.start(ctx)
 	ticker := time.NewTicker(r.sweep)
 	defer ticker.Stop()
 	for {
 		select {
 		case <-ctx.Done():
+			waitForRoutines()
 			return
 		case <-wake:
 		case <-ticker.C:
 		}
-		if err := r.ProcessAll(ctx); err != nil && ctx.Err() == nil {
+		if err := r.pass(ctx); err != nil && ctx.Err() == nil {
 			r.log.Error("reaction failed", "error", err)
 		}
 	}
 }
 
-// ProcessAll fires the timers that are due, reports the flaky checks, the
-// dependency alerts and
-// starts or drops the tasks of red bases, starts the sessions of conflicting
-// release pull requests, notes for the items that wait for their checks that
-// their base has moved, asks the next worker for the version of an update, starts the tasks whose rhythm is due, the planning
+// ProcessAll runs the routines that are due once, in the order of their list, and
+// then does one pass of the loop. Run does them beside each other.
+func (r *Reactor) ProcessAll(ctx context.Context) error {
+	return errors.Join(r.runner.runAllDue(ctx), r.pass(ctx))
+}
+
+// pass is one pass of the loop: it fires the timers that are due, notes for the
+// items that wait for their checks that their base has moved, starts the tasks whose rhythm is due, the planning
 // tasks that are asked for, the refine runs that are due and the tasks of the
 // refine runs and writes the proposals that are due, then
 // processes every item with an event after its processed position, a merge
@@ -478,8 +483,12 @@ func (r *Reactor) Run(ctx context.Context) {
 // last works the answers of the refine runs in, writes the refined issues that
 // need no person and writes the collecting issues that are due. An
 // item that fails is logged and skipped; the others go on.
-func (r *Reactor) ProcessAll(ctx context.Context) error {
+func (r *Reactor) pass(ctx context.Context) error {
+	begin := r.now()
 	err := errors.Join(r.processAll(ctx), r.trainDriver().run(ctx))
+	if took := r.now().Sub(begin); took > slowAfter {
+		r.log.Warn("a pass of the reaction loop was slow", "duration", took)
+	}
 	if err == nil {
 		now := r.now()
 		r.passed.Store(&now)
@@ -487,10 +496,11 @@ func (r *Reactor) ProcessAll(ctx context.Context) error {
 	return err
 }
 
-// Loop is the reaction loop as GET /healthz judges it: by the last ProcessAll
-// that ended without an error. It never waits for a running pass.
+// Loop is the reaction loop as GET /healthz judges it: by the last pass
+// that ended without an error, and the routines beside it. It never waits for
+// a running pass or a run.
 func (r *Reactor) Loop() *Loop {
-	return &Loop{Every: r.sweep, LastGood: func() time.Time {
+	return &Loop{Every: r.sweep, FailingRoutines: r.runner.failing, LastGood: func() time.Time {
 		if at := r.passed.Load(); at != nil {
 			return *at
 		}
@@ -498,9 +508,9 @@ func (r *Reactor) Loop() *Loop {
 	}}
 }
 
-// processAll is one pass of ProcessAll.
+// processAll is a pass without the merge trains.
 func (r *Reactor) processAll(ctx context.Context) error {
-	failed := errors.Join(r.fireTimers(ctx), r.reportFlaky(ctx), r.reportAlerts(ctx), r.redBases(ctx), r.redRepairsDue(ctx), r.syncReleases(ctx), r.checkOnboards(ctx), r.startPlans(ctx), r.runReplay(ctx), r.cleanReplays(ctx), r.scheduleRefines(ctx), r.advanceRefines(ctx), r.noteWaits(ctx), r.observePatterns(ctx), r.startRhythms(ctx), r.propose(ctx), r.writeBreakdowns(ctx), r.startBreakdowns(ctx), r.measureProposals(ctx), r.finishReleases(ctx), r.acceptByLabel(ctx), r.startMilestones(ctx), r.followBlockers(ctx), r.noteBaseMoves(ctx), r.updateWorkers(ctx))
+	failed := errors.Join(r.fireTimers(ctx), r.startPlans(ctx), r.scheduleRefines(ctx), r.advanceRefines(ctx), r.noteWaits(ctx), r.observePatterns(ctx), r.startRhythms(ctx), r.propose(ctx), r.writeBreakdowns(ctx), r.startBreakdowns(ctx), r.measureProposals(ctx), r.finishReleases(ctx), r.acceptByLabel(ctx), r.followBlockers(ctx), r.noteBaseMoves(ctx))
 	items, err := r.store.ItemsBehind(ctx)
 	if err != nil {
 		return errors.Join(failed, err)

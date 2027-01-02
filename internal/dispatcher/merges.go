@@ -112,16 +112,6 @@ func (r *Reactor) noteBaseMoves(ctx context.Context) error {
 	return baseMoves{store: r.store, flows: r.flows}.run(ctx)
 }
 
-// reportFlaky writes the issues of flaky checks that are due.
-func (r *Reactor) reportFlaky(ctx context.Context) error {
-	if r.issues == nil {
-		return nil
-	}
-	_, set := r.pin(ctx)
-	return flakyReports{store: r.store, issues: r.issues, on: set.FlakyIssues, now: r.now, log: r.log,
-		mu: &r.mu, retries: r.flakyRetries}.run(ctx)
-}
-
 // mergingTask reports whether the task is on a flow that merges.
 func (r *Reactor) mergingTask(ctx context.Context, ref store.ItemRef) (bool, error) {
 	item, err := r.store.GetItem(ctx, ref)

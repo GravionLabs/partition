@@ -384,7 +384,7 @@ func (r *Reactor) redBaseFinding(ctx context.Context, repo string, red store.Eve
 		return redFinding{}, false, fmt.Errorf("event %d: %w", red.Position, err)
 	}
 	// StartTask finds the task of the cause again and starts no second one. It
-	// starts the task where base.red came after redBases of this pass, so the
+	// starts the task where base.red came after redBases of this run, so the
 	// input is that of redBase.
 	_, set := r.pin(ctx)
 	ref, _, err := StartTask(ctx, r.store, r.flows, TaskRequest{

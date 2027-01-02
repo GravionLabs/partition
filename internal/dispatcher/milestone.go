@@ -28,8 +28,7 @@ const EventMilestonesJudged = "milestones.judged"
 // release; its payload is a MilestoneClosed.
 const EventMilestoneClosed = "milestone.closed"
 
-// MilestoneEvery is the time between two reads of the milestones of a
-// repository.
+// MilestoneEvery is the time between two reads of the milestones.
 const MilestoneEvery = 5 * time.Minute
 
 // MilestonesJudged is the payload of EventMilestonesJudged: the open milestones
@@ -64,8 +63,9 @@ type releaseCause struct {
 	Milestone flow.ReleaseMilestone `json:"milestone"`
 }
 
-// startMilestones reads the milestones that are due. A read of GitHub that
-// fails is logged and tried again later; it starts nothing.
+// startMilestones is the routine that reads the milestones of every repository
+// with releases. A read of GitHub that fails is logged and tried again at the
+// next run; it starts nothing.
 func (r *Reactor) startMilestones(ctx context.Context) error {
 	if r.releaseHost == nil {
 		return nil
@@ -73,12 +73,14 @@ func (r *Reactor) startMilestones(ctx context.Context) error {
 	ctx, set := r.pin(ctx)
 	var failed error
 	for _, repo := range set.ReleaseRepositories() {
-		now := r.now()
-		if now.Before(r.milestoneNext[repo]) {
-			continue
+		if ctx.Err() != nil {
+			return errors.Join(failed, ctx.Err())
 		}
-		r.milestoneNext[repo] = now.Add(MilestoneEvery)
+		now := r.now()
 		failed = errors.Join(failed, r.judgeMilestones(ctx, set, repo))
+		if took := r.now().Sub(now); took > slowAfter {
+			r.log.Warn("a read of the milestones was slow", "repo", repo, "duration", took)
+		}
 	}
 	return failed
 }
@@ -90,6 +92,9 @@ func (r *Reactor) judgeMilestones(ctx context.Context, set ReactorRepositories, 
 		return nil
 	}
 	read, err := r.releaseHost.Milestones(ctx, repo, policy.Base)
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
 	if err != nil {
 		r.log.Warn("the milestones cannot be read", "repo", repo, "error", err)
 		return nil
@@ -229,7 +234,8 @@ func (r *Reactor) closeMilestone(ctx context.Context, repo string, m flow.Milest
 }
 
 // lackingOnDefault returns those of the merges that the default branch does not
-// hold. Those it holds are kept, as they stay there.
+// hold. Those it holds are kept, as they stay there. Only the routine of the
+// milestones calls it.
 func (r *Reactor) lackingOnDefault(ctx context.Context, repo string, merges []string) ([]string, error) {
 	unknown := slices.DeleteFunc(slices.Clone(merges), func(c string) bool { return r.onDefault[repo+"@"+c] })
 	if len(unknown) == 0 {

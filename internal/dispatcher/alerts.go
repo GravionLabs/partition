@@ -47,8 +47,17 @@ type alertsReported struct {
 	Alerts []int  `json:"alerts"`
 }
 
-// reportAlerts writes the issues of alerts that are due.
-func (r *Reactor) reportAlerts(ctx context.Context) error {
+// alertsRoutine writes the issues of alerts that are due.
+func (r *Reactor) alertsRoutine() routine {
+	// The repositories whose alerts could not be read since the start, for one
+	// line in the log each.
+	missing := map[string]bool{}
+	return routine{name: "alerts", every: r.sweep, onEvent: true, run: func(ctx context.Context) error {
+		return r.reportAlerts(ctx, missing)
+	}}
+}
+
+func (r *Reactor) reportAlerts(ctx context.Context, missing map[string]bool) error {
 	ctx, set := r.pin(ctx)
 	if r.dependencies == nil {
 		return nil
@@ -58,7 +67,7 @@ func (r *Reactor) reportAlerts(ctx context.Context) error {
 		if !set.Accepting(repo) {
 			continue
 		}
-		if err := r.reportRepoAlerts(ctx, repo, set.Base(repo)); err != nil {
+		if err := r.reportRepoAlerts(ctx, repo, set.Base(repo), missing); err != nil {
 			failed = errors.Join(failed, fmt.Errorf("the dependency alerts of %s: %w", repo, err))
 		}
 	}
@@ -67,7 +76,7 @@ func (r *Reactor) reportAlerts(ctx context.Context) error {
 
 // reportRepoAlerts returns the errors of the store. A call to the tracker that
 // fails is logged and made again with the next read.
-func (r *Reactor) reportRepoAlerts(ctx context.Context, repo, base string) error {
+func (r *Reactor) reportRepoAlerts(ctx context.Context, repo, base string, missing map[string]bool) error {
 	now := r.now()
 	// The keys of the reads are <repo>#0/<time>.
 	latest, err := r.store.LatestPerSubject(ctx, store.SourceDispatcher, repo, events.DependencyAlertsRead)
@@ -95,7 +104,8 @@ func (r *Reactor) reportRepoAlerts(ctx context.Context, repo, base string) error
 		return ctx.Err()
 	}
 	if read.Missing != "" {
-		if r.firstMissing(repo) {
+		if !missing[repo] {
+			missing[repo] = true
 			r.log.Warn("no issues of dependency alerts", "repo", repo, "missing", read.Missing)
 		}
 		return nil
@@ -138,16 +148,6 @@ func (r *Reactor) reportRepoAlerts(ctx context.Context, repo, base string) error
 		}
 	}
 	return nil
-}
-
-// firstMissing says whether this is the first time since the start that the
-// alerts of the repository can not be read.
-func (r *Reactor) firstMissing(repo string) bool {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	first := !r.alertsMissing[repo]
-	r.alertsMissing[repo] = true
-	return first
 }
 
 func (r *Reactor) recordAlerts(ctx context.Context, typ, key string, payload any) error {

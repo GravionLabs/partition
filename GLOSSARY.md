@@ -234,9 +234,9 @@ _Avoid_: agent, model, tool
 
 ### Health
 
-The health of the dispatcher says of each of its parts, the store, the reaction loop and the reader of GitHub, whether it is `ok` or `failing`.
+The health of the dispatcher says of each of its parts, the store, the reaction loop, the [routines](#routine) and the reader of GitHub, whether it is `ok` or `failing`.
 
-Names: command line `health`; protocol `GET /healthz` with the parts `store`, `reactor` and `reader`; labels none; web app none.
+Names: command line `health`; protocol `GET /healthz` with the parts `store`, `reactor`, `routines` and `reader`; labels none; web app none.
 
 _Avoid_: liveness, status (that is `partition status`, the state of the items)
 
@@ -687,6 +687,14 @@ Onboarding a repository is giving it what it lacks to be delivered, a gate scrip
 Names: command line `task start onboard`; protocol `pull_request`; labels none; web app none.
 
 _Avoid_: setup, bootstrap
+
+### Routine
+
+A routine is recurring work of the dispatcher that runs beside the reaction loop at an interval of its own and never changes the step of an item.
+
+Names: command line `health` names the part `routines`; protocol `GET /healthz` with the part `routines`; labels none; web app none.
+
+_Avoid_: background job (a [job](#job) runs on a worker), cron, [rhythm](#rhythm) for it
 
 ### Rhythm
 

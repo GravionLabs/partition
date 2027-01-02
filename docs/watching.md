@@ -55,6 +55,8 @@ curl --cacert dispatcher.crt https://<server name>:8443/healthz
 
 `/healthz` names no repository. Which one the reader cannot read, and why, is in [`partition status`](#read-the-state), the tool `state` of [`partition mcp`](#ask-from-a-coding-agent) and `unreadable_repos` of the [state](read.md#repositories-that-cannot-be-read), each with a read token. The [web app](web-app.md#repositories-that-cannot-be-read) warns about it on every page.
 
+Nor does it name a routine: when `routines` is failing, a [routine](flow.md#the-reaction-loop) beside the reaction loop hangs or keeps failing, while the items go on. The [log](logs.md#slow-passes) of the dispatcher says which one and why.
+
 The unit of the dispatcher does not use the check: a restart brings back neither a database nor GitHub. Only [the compose file](container.md#the-dispatcher-in-a-container) does, so `docker compose ps` shows `healthy` or `unhealthy`; it restarts nothing.
 
 ## Ask from a coding agent

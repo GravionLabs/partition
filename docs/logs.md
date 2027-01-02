@@ -135,6 +135,25 @@ Run each in the search field and keep it as a [signal](https://datalust.co/docs/
 
 "Today" starts at 00:00 UTC. A red base that was followed by `base.green` for the same `repo` is over.
 
+### Slow passes
+
+Items that advance late may wait for a slow pass of the [reaction loop](flow.md#the-reaction-loop). The dispatcher warns of what took more than 10 s, with the time in `duration`:
+
+| Line | Meaning |
+| :-- | :-- |
+| `a pass of the reaction loop was slow` | The events that arrived during this pass waited for its end. |
+| `a routine was slow` | The run of the [routine](flow.md#the-reaction-loop) in `routine` took this long. No item waits for it; its next run comes later. |
+| `a read of the milestones was slow` | The milestones of `repo` took this long. No item waits for it; a release that a milestone starts comes later. |
+
+Two more lines name a routine in `routine`:
+
+| Line | Meaning |
+| :-- | :-- |
+| `a routine failed` | The run ended with the `error`, which begins with `panic:` and holds the stack when it was a panic. The routine runs again at its interval. |
+| `health: a routine had no good run for too long` | The part `routines` of the [health](read.md#health) is failing because of it. The line comes once, when the health is asked, until the routine had a good run. |
+
+The lines are also in the terminal of an instance without the log viewer.
+
 ### Stop and removal
 
 ```sh

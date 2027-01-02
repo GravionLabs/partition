@@ -136,11 +136,18 @@ type onboardChecked struct {
 	Problems []string `json:"problems,omitempty"`
 }
 
+func (r *Reactor) onboardRoutine() routine {
+	calls := newCallRetries(r.now)
+	return routine{name: "onboard", every: r.sweep, onEvent: true, run: func(ctx context.Context) error {
+		return r.checkOnboards(ctx, calls)
+	}}
+}
+
 // checkOnboards looks once at the pull request of each onboard task that is
 // done. It changes nothing on GitHub: what is wrong is in the log and in
 // partition task show, for the person who merges. A read that fails is tried
 // again, ever more rarely.
-func (r *Reactor) checkOnboards(ctx context.Context) error {
+func (r *Reactor) checkOnboards(ctx context.Context, calls callRetries) error {
 	if r.onboardHost == nil {
 		return nil
 	}
@@ -151,11 +158,11 @@ func (r *Reactor) checkOnboards(ctx context.Context) error {
 	var failed error
 	for _, t := range tasks {
 		key := keyOnboardChecked + t.Ref.String()
-		if r.syncWaits(key) {
+		if calls.waits(key) {
 			continue
 		}
 		err := r.checkOnboard(ctx, t, key)
-		r.syncTried(key, err)
+		calls.tried(key, err)
 		if err != nil {
 			failed = errors.Join(failed, fmt.Errorf("the pull request of %s: %w", t.Ref, err))
 		}

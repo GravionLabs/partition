@@ -8,7 +8,8 @@ import (
 	"github.com/GravionLabs/partition/internal/store"
 )
 
-// updateWorkers takes the update of the instance one step further.
+// updateWorkers is the routine that takes the update of the instance one step
+// further.
 func (r *Reactor) updateWorkers(ctx context.Context) error {
 	if r.version == "" {
 		return nil
