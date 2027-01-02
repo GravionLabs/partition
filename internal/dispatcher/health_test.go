@@ -168,6 +168,41 @@ func TestHealthWithoutGitHubHasNoReader(t *testing.T) {
 	h.wantHealth(t, []string{"store", "reactor"})
 }
 
+func TestHealthNamesAFailingRoutineInTheLogOnly(t *testing.T) {
+	t.Parallel()
+	h := newHealth(t, false)
+	var failing []string
+	h.server.reactorLoop.FailingRoutines = func(since, now time.Time) []string {
+		if !since.Equal(start) || !now.Equal(h.clock.Now()) {
+			t.Errorf("asked for %s to %s", since, now)
+		}
+		return failing
+	}
+	parts := []string{"store", "reactor", "routines"}
+	named := func(want int) {
+		t.Helper()
+		if got := len(h.log.lines("a routine had no good run for too long", "routine=milestones")); got != want {
+			t.Errorf("the log names the routine %d times, want %d:\n%s", got, want, h.log)
+		}
+	}
+	h.wantHealth(t, parts)
+	named(0)
+	// Each answer is a new one; the log has one line until the routine is well.
+	for range 2 {
+		h.clock.Advance(healthHolds)
+		failing = []string{"milestones"}
+		h.wantHealth(t, parts, "routines")
+		named(1)
+	}
+	h.clock.Advance(healthHolds)
+	failing = nil
+	h.wantHealth(t, parts)
+	h.clock.Advance(healthHolds)
+	failing = []string{"milestones"}
+	h.wantHealth(t, parts, "routines")
+	named(2)
+}
+
 func TestHealthAnswerHoldsNamesAndStatesOnly(t *testing.T) {
 	t.Parallel()
 	h := newHealth(t, true)

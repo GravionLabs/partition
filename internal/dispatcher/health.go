@@ -28,6 +28,12 @@ type Loop struct {
 	LastGood func() time.Time
 	// Every is the interval of the loop.
 	Every time.Duration
+	// FailingRoutines names the routines beside the loop that had no good run
+	// for too long, for a server that serves since started; nil gives the
+	// answer no such part. It must not wait for a run.
+	FailingRoutines func(started, now time.Time) []string
+	// named are those of the last answer, which the log names already.
+	named []string
 }
 
 // failing says whether no pass ended well within missedPasses intervals. A
@@ -77,6 +83,16 @@ func (s *Server) health() []protocol.HealthPart {
 	add(protocol.PartStore, err != nil)
 	if s.reactorLoop != nil {
 		add(protocol.PartReactor, s.reactorLoop.failing(s.started, now))
+	}
+	if loop := s.reactorLoop; loop != nil && loop.FailingRoutines != nil {
+		failing := loop.FailingRoutines(s.started, now)
+		for _, name := range failing {
+			if !slices.Contains(loop.named, name) {
+				s.log.Error("health: a routine had no good run for too long", "routine", name)
+			}
+		}
+		loop.named = failing
+		add(protocol.PartRoutines, len(failing) > 0)
 	}
 	if s.readerLoop != nil {
 		add(protocol.PartReader, s.readerLoop.failing(s.started, now))
