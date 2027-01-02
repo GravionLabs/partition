@@ -534,12 +534,13 @@ func TestRequestsForOneReportReadTheLogOnce(t *testing.T) {
 	t.Parallel()
 	w := newReportWorld(t)
 	var reads atomic.Int32
-	w.server.readPeriod = func(ctx context.Context, s *store.Store, reader store.Reader, users map[string]string,
+	readPeriod := w.server.figures.readPeriod
+	w.server.figures.readPeriod = func(ctx context.Context, reader store.Reader, users map[string]string,
 		since, until, now time.Time, name string) (*report.Period, error) {
 		reads.Add(1)
 		// The others come while this one reads.
 		time.Sleep(200 * time.Millisecond)
-		return report.ReadPeriod(ctx, s, reader, users, since, until, now, name)
+		return readPeriod(ctx, reader, users, since, until, now, name)
 	}
 	token := w.readToken("owner", false)
 	var wg sync.WaitGroup

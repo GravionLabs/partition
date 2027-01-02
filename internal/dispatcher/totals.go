@@ -203,24 +203,44 @@ func (p *periodReads) do(key totalsKey, read func() (*report.Period, error)) (*r
 	return r.period, r.err
 }
 
-// periodRoutes adds the reads of a period to the listener of the workers.
-func (s *Server) periodRoutes() {
-	s.mux.HandleFunc("GET "+protocol.PathTotals, s.totals)
-	s.mux.HandleFunc("GET "+protocol.PathTrends, s.trends)
-	s.mux.HandleFunc("GET "+protocol.PathReport, s.periodReport)
-	s.mux.HandleFunc("GET "+protocol.PathActivity, s.activity)
-	s.mux.HandleFunc("GET "+protocol.PathItemFigures, s.itemFigures)
+// figureStore is what the figures read beside the log of the period;
+// *store.Store is one.
+type figureStore interface {
+	Targets(ctx context.Context) (store.Targets, error)
+	ReadActivity(ctx context.Context, q store.ActivityQuery) ([]store.Event, error)
 }
 
-func (s *Server) totals(w http.ResponseWriter, r *http.Request) {
-	if reader, _, ok := s.reader(w, r); ok {
-		s.writeTotals(w, r, reader)
+// periodFigures answers for the figures of a period: the totals, trends,
+// report, activity and figures of the items.
+type periodFigures struct {
+	callers      *callers
+	store        figureStore
+	repositories func() ReadRepositories
+	now          func() time.Time
+	kept         totalsCache
+	reads        periodReads
+	// readPeriod reads the log for the answers kept above.
+	readPeriod readOfPeriod
+}
+
+// periodRoutes adds the reads of a period to the listener of the workers.
+func (f *periodFigures) periodRoutes(mux *http.ServeMux) {
+	mux.HandleFunc("GET "+protocol.PathTotals, f.totals)
+	mux.HandleFunc("GET "+protocol.PathTrends, f.trends)
+	mux.HandleFunc("GET "+protocol.PathReport, f.periodReport)
+	mux.HandleFunc("GET "+protocol.PathActivity, f.activity)
+	mux.HandleFunc("GET "+protocol.PathItemFigures, f.itemFigures)
+}
+
+func (f *periodFigures) totals(w http.ResponseWriter, r *http.Request) {
+	if reader, _, ok := f.callers.reader(w, r); ok {
+		f.writeTotals(w, r, reader)
 	}
 }
 
 // writeTotals answers GET /v1/totals for a reader, on either listener.
-func (s *Server) writeTotals(w http.ResponseWriter, r *http.Request, reader store.Reader) {
-	s.writePeriod(w, r, reader, keptTotals, "", func(period *report.Period, p keptPeriod) ([]byte, error) {
+func (f *periodFigures) writeTotals(w http.ResponseWriter, r *http.Request, reader store.Reader) {
+	f.writePeriod(w, r, reader, keptTotals, "", func(period *report.Period, p keptPeriod) ([]byte, error) {
 		totals, err := period.Totals()
 		if err != nil {
 			return nil, err
@@ -246,13 +266,21 @@ type keptPeriod struct {
 	repo                 string
 }
 
-// readOfPeriod is a read of the log with the time it was made at.
-type readOfPeriod = func(context.Context, *store.Store, store.Reader, map[string]string,
+// readOfPeriod is a read of the log with the time it was made at; readLog is
+// that of the store.
+type readOfPeriod = func(context.Context, store.Reader, map[string]string,
 	time.Time, time.Time, time.Time, string) (*report.Period, error)
+
+func readLog(s *store.Store) readOfPeriod {
+	return func(ctx context.Context, reader store.Reader, users map[string]string,
+		since, until, now time.Time, repo string) (*report.Period, error) {
+		return report.ReadPeriod(ctx, s, reader, users, since, until, now, repo)
+	}
+}
 
 // writePeriod answers for the figures of since, until and repo, kept as kind
 // and built by work from a read of the log.
-func (s *Server) writePeriod(w http.ResponseWriter, r *http.Request, reader store.Reader, kind, variant string,
+func (f *periodFigures) writePeriod(w http.ResponseWriter, r *http.Request, reader store.Reader, kind, variant string,
 	work func(*report.Period, keptPeriod) ([]byte, error)) {
 	rec := recordOf(r.Context())
 	query := r.URL.Query()
@@ -263,25 +291,25 @@ func (s *Server) writePeriod(w http.ResponseWriter, r *http.Request, reader stor
 		httpError(w, http.StatusBadRequest, "since=<time> and a later until=<time> in RFC 3339, at most 90 days apart, are required")
 		return
 	}
-	s.writeKept(w, r, reader, kind, variant, keptPeriod{since: since.UTC(), until: until.UTC(), repo: query.Get("repo")}, work)
+	f.writeKept(w, r, reader, kind, variant, keptPeriod{since: since.UTC(), until: until.UTC(), repo: query.Get("repo")}, work)
 }
 
 // writeKept answers with what work builds from a read of the log of the period
 // and repository of p, kept as kind.
-func (s *Server) writeKept(w http.ResponseWriter, r *http.Request, reader store.Reader, kind, variant string,
+func (f *periodFigures) writeKept(w http.ResponseWriter, r *http.Request, reader store.Reader, kind, variant string,
 	p keptPeriod, work func(*report.Period, keptPeriod) ([]byte, error)) {
 	rec := recordOf(r.Context())
 	since, until, repo := p.since, p.until, p.repo
-	set := s.repositories()
+	set := f.repositories()
 	read := totalsKey{reader: reader, since: since.UnixNano(), until: until.UnixNano(), repo: repo, repositories: set}
 	key := read
 	key.kind, key.variant = kind, variant
 	// Others wait for the read, and it may go on after the answer, so it
 	// outlasts the request that began it; the store bounds it.
 	ctx := context.WithoutCancel(r.Context())
-	data, err := s.kept.get(r.Context(), key, s.now, func() ([]byte, time.Time, error) {
-		period, err := s.reads.do(read, func() (*report.Period, error) {
-			return s.readPeriod(ctx, s.store, reader, set.Users(), since, until, s.now().UTC(), repo)
+	data, err := f.kept.get(r.Context(), key, f.now, func() ([]byte, time.Time, error) {
+		period, err := f.reads.do(read, func() (*report.Period, error) {
+			return f.readPeriod(ctx, reader, set.Users(), since, until, f.now().UTC(), repo)
 		})
 		if err != nil {
 			return nil, time.Time{}, err
@@ -290,7 +318,7 @@ func (s *Server) writeKept(w http.ResponseWriter, r *http.Request, reader store.
 		return data, period.ReadAt, err
 	})
 	if err != nil {
-		s.internal(w, r, err)
+		f.callers.internal(w, r, err)
 		return
 	}
 	rec.set(func(r *record) { r.outcome = "ok" })

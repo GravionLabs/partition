@@ -30,13 +30,20 @@ type refinedMark struct {
 
 func (m refinedMark) refined(sum string) bool { return m.sum != "" && m.sum == sum }
 
+// refinedStore is what the marks are read from; *store.Store is one.
+type refinedStore interface {
+	RefineResults(ctx context.Context, repo, flowName, requested, done, closed string) ([]store.RefineResult, error)
+	RefineRecords(ctx context.Context, source, repo string, types ...string) ([]store.RefineRecord, error)
+	PayloadAt(ctx context.Context, position int64) ([]byte, error)
+}
+
 // refinedMarks returns the marks of the issues of a repository, by number.
-func (s *Server) refinedMarks(ctx context.Context, repo string) (map[int]refinedMark, error) {
-	results, err := s.store.RefineResults(ctx, repo, flow.KindRefine, flow.EventTaskRequested, flow.StepDone, protocol.RefinementClosed)
+func refinedMarks(ctx context.Context, s refinedStore, repo string) (map[int]refinedMark, error) {
+	results, err := s.RefineResults(ctx, repo, flow.KindRefine, flow.EventTaskRequested, flow.StepDone, protocol.RefinementClosed)
 	if err != nil {
 		return nil, err
 	}
-	records, err := s.store.RefineRecords(ctx, store.SourceDispatcher, repo,
+	records, err := s.RefineRecords(ctx, store.SourceDispatcher, repo,
 		EventRefineWritePlanned, EventRefineTextWritten, EventRefineWritten, EventRefinePartCreated)
 	if err != nil {
 		return nil, err
@@ -96,8 +103,8 @@ func marksOf(repo string, results []store.RefineResult, records []store.RefineRe
 
 // readRefined is what the answer with the text of an issue says about its
 // refinement; nil when it is not refined.
-func (s *Server) readRefined(ctx context.Context, repo string, number int, title, body string) (*protocol.ReadRefined, error) {
-	marks, err := s.refinedMarks(ctx, repo)
+func readRefined(ctx context.Context, s refinedStore, repo string, number int, title, body string) (*protocol.ReadRefined, error) {
+	marks, err := refinedMarks(ctx, s, repo)
 	if err != nil {
 		return nil, err
 	}
@@ -109,7 +116,7 @@ func (s *Server) readRefined(ctx context.Context, repo string, number int, title
 	if m.write == 0 {
 		return out, nil
 	}
-	payload, err := s.store.PayloadAt(ctx, m.write)
+	payload, err := s.PayloadAt(ctx, m.write)
 	if err != nil {
 		return nil, err
 	}

@@ -120,7 +120,7 @@ func TestTheTotalsAreOfWhatTheReaderMaySee(t *testing.T) {
 	if got := of(owner, ""); !got.ReadAt.Equal(read) {
 		t.Errorf("at %s: read at %s, want %s", totalsKept, got.ReadAt, read)
 	}
-	idle(t, &e.server.kept)
+	idle(t, &e.server.figures.kept)
 	if got := of(owner, ""); !got.ReadAt.Equal(e.clock.Now()) {
 		t.Errorf("after %s: read at %s", totalsKept, got.ReadAt)
 	}

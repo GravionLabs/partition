@@ -15,26 +15,26 @@ import (
 	"github.com/GravionLabs/partition/internal/store"
 )
 
-func (s *Server) periodReport(w http.ResponseWriter, r *http.Request) {
-	if reader, _, ok := s.reader(w, r); ok {
-		s.writeReport(w, r, reader)
+func (f *periodFigures) periodReport(w http.ResponseWriter, r *http.Request) {
+	if reader, _, ok := f.callers.reader(w, r); ok {
+		f.writeReport(w, r, reader)
 	}
 }
 
 // writeReport answers GET /v1/report for a reader, on either listener.
-func (s *Server) writeReport(w http.ResponseWriter, r *http.Request, reader store.Reader) {
-	targets, err := s.store.Targets(r.Context())
+func (f *periodFigures) writeReport(w http.ResponseWriter, r *http.Request, reader store.Reader) {
+	targets, err := f.store.Targets(r.Context())
 	if err != nil {
-		s.internal(w, r, err)
+		f.callers.internal(w, r, err)
 		return
 	}
 	// A kept answer is not given once the targets changed.
 	held, err := json.Marshal(targets)
 	if err != nil {
-		s.internal(w, r, err)
+		f.callers.internal(w, r, err)
 		return
 	}
-	s.writePeriod(w, r, reader, keptReport, string(held), func(period *report.Period, p keptPeriod) ([]byte, error) {
+	f.writePeriod(w, r, reader, keptReport, string(held), func(period *report.Period, p keptPeriod) ([]byte, error) {
 		out, err := period.Report()
 		if err != nil {
 			return nil, err

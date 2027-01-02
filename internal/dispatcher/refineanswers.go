@@ -669,8 +669,13 @@ func withDecisions(previous, next string, lines []string) string {
 	return rest + "\n\n## Decisions\n\n" + strings.Join(lines, "\n") + "\n"
 }
 
+// collectingStore is what CollectingIssues reads from; *store.Store is one.
+type collectingStore interface {
+	CollectingIssues(ctx context.Context, source, repo, listed, closed string) ([]int, error)
+}
+
 // CollectingIssues returns the collecting issues of a repository whose comments
 // are read: those of the runs that are not closed.
-func CollectingIssues(ctx context.Context, s *store.Store, repo string) ([]int, error) {
+func CollectingIssues(ctx context.Context, s collectingStore, repo string) ([]int, error) {
 	return s.CollectingIssues(ctx, store.SourceDispatcher, repo, EventRefineListed, EventRefineClosed)
 }
