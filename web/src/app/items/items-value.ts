@@ -2,9 +2,9 @@ import { ChangeDetectionStrategy, Component, computed, input } from '@angular/co
 import { RouterLink } from '@angular/router';
 import { dollars, number } from '../room/format';
 import { PriorityMark } from '../room/priority-mark';
-import { date, span, timeOfDay } from '../room/time';
 import { itemPage } from '../room/view';
 import type { ItemEntry } from './list';
+import { at, length } from './search';
 
 /** One value of an item, as the grid shows it in its column or in the block of the item. */
 @Component({
@@ -111,15 +111,6 @@ export class ItemsValue {
   protected readonly dollars = dollars;
   protected readonly page = computed(() => itemPage(this.row().repo, this.row().number));
 
-  /** A time of the item; without one it is still to come, if the figures are read at all. */
-  protected at(time: number | null): string {
-    if (time === null) {
-      return this.row().figures ? 'Not yet' : 'unknown';
-    }
-    return `${date(time)}, ${timeOfDay(time)}`;
-  }
-
-  protected length(seconds: number | null): string {
-    return seconds === null ? 'unknown' : span(0, seconds * 1000);
-  }
+  protected readonly at = (time: number | null) => at(this.row(), time);
+  protected readonly length = length;
 }

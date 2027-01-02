@@ -3,7 +3,6 @@ import { Location } from '@angular/common';
 import { TestBed } from '@angular/core/testing';
 import { Router } from '@angular/router';
 import { Dispatcher, event, FakeSession, item, origin, state } from '../../testing/dispatcher';
-import { pick as pickOption } from '../../testing/select';
 import { App } from '../app';
 import { appConfig } from '../app.config';
 import { BROWSER } from '../auth/browser';
@@ -12,7 +11,9 @@ import { FETCH } from '../data/api';
 import { Follower } from '../data/follower';
 import type { ReadItem } from '../data/read';
 import type { ReadItemFigure } from '../data/read-item-figures';
-import { columnsKey } from './columns';
+import { sortFields } from './choice';
+import { columnsKey, optionalFields } from './columns';
+import { headers } from './items-view';
 
 let dispatcher: Dispatcher;
 let element: HTMLElement;
@@ -85,7 +86,77 @@ async function search(text: string): Promise<void> {
   await settle();
 }
 
-const pick = (id: string, label: string) => pickOption(id, label, settle);
+const filterButton = (column: string) =>
+  page().querySelector<HTMLButtonElement>(`button[data-filter="${column}"]`)!;
+/** The filter menu of AG Grid that is open. */
+const menu = () => document.querySelector<HTMLElement>('.ag-menu')!;
+
+async function openFilter(column: string): Promise<void> {
+  const button = filterButton(column);
+  // jsdom has no layout, and the grid closes the menu of a button that takes no room.
+  button.getBoundingClientRect = () =>
+    ({ top: 1, left: 1, bottom: 11, right: 11, width: 10, height: 10 }) as DOMRect;
+  button.click();
+  await settle();
+  await settle();
+}
+
+async function closeFilter(): Promise<void> {
+  menu().dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  await settle();
+}
+
+/** The condition chosen in the open menu, by its words. */
+async function condition(words: string): Promise<void> {
+  menu().querySelector<HTMLElement>('[role="combobox"]')!.dispatchEvent(
+    new MouseEvent('mousedown', { bubbles: true, button: 0 }),
+  );
+  await settle();
+  const option = [...document.querySelectorAll<HTMLElement>('.ag-list-item')].find(
+    (o) => clean(o) === words,
+  )!;
+  option.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0 }));
+  option.click();
+  await settle();
+  expect(clean(menu().querySelector('[role="combobox"]')!)).toBe(words);
+  await vi.advanceTimersByTimeAsync(400);
+  await settle();
+}
+
+/** The fields of the open menu, without those its condition does not use. */
+const fields = () =>
+  [...menu().querySelectorAll<HTMLInputElement>('input:not([type="radio"])')].filter(
+    (input) => !input.closest('.ag-hidden'),
+  );
+
+/** Types into the fields of the open menu, and waits until the grid takes it. */
+async function type(...values: string[]): Promise<void> {
+  fields().forEach((input, i) => {
+    input.value = values[i];
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  await vi.advanceTimersByTimeAsync(400);
+  await settle();
+}
+
+/** Picks in the menu of a column of values the one with these words, and closes the menu. */
+async function pick(column: string, words: string): Promise<void> {
+  await openFilter(column);
+  [...menu().querySelectorAll('label')]
+    .find((l) => clean(l) === words)!
+    .querySelector('input')!
+    .click();
+  await settle();
+  await closeFilter();
+}
+
+/** The words of the chosen value of a column of values. */
+async function picked(column: string): Promise<string> {
+  await openFilter(column);
+  const words = clean(menu().querySelector('input:checked')!.closest('label')!);
+  await closeFilter();
+  return words;
+}
 
 async function sortBy(header: string): Promise<void> {
   [...table().querySelectorAll<HTMLButtonElement>('button[data-sort]')]
@@ -152,13 +223,21 @@ describe('the list of items', () => {
   it.each([
     ['12', ['#12']],
     ['#7', ['#7']],
-    ['4', ['#41']],
     ['search', ['#12', '#3']],
     ['PAGE search', ['#3']],
     ['  login  ', ['#7']],
     ['search login', []],
-  ])('finds by number and by words of the title: %s', async (text, found) => {
+    // Every shown column, as the person reads it, and every word in some of them.
+    ['bob', ['#3']],
+    ['#120', ['#12']],
+    ['high priority', ['#7']],
+    ['acme/app', ['#41']],
+    ['closed or taken', ['#3']],
+    ['merged alice', ['#12']],
+    ['no title', ['#41']],
+  ])('searches all columns: %s', async (text, found) => {
     await render('/items');
+    expect(field('search').getAttribute('aria-label')).toBe('Search all columns');
 
     await search(text);
 
@@ -166,65 +245,155 @@ describe('the list of items', () => {
     expect(params().get('q')).toBe(text);
   });
 
+  it('does not search a hidden column', async () => {
+    window.localStorage.setItem(columnsKey, '["number"]');
+
+    await render('/items?q=alice');
+
+    expect(shown()).toEqual([]);
+  });
+
+  it('searches within what the filters leave', async () => {
+    await render('/items?user=alice');
+
+    await search('search');
+
+    expect(shown()).toEqual(['#12']);
+  });
+
+  it('clears the search alone by its button, and everything by "Clear filters"', async () => {
+    await render('/items?q=search&step=merged&number=1&repo=acme%2Fshop&sort=title');
+    expect(count()).toBe('1 of 4 items');
+
+    page().querySelector<HTMLButtonElement>('button[aria-label="Clear the search"]')!.click();
+    await settle();
+
+    expect(params().has('q')).toBe(false);
+    expect(params().get('step')).toBe('merged');
+    expect(document.activeElement).toBe(field('search'));
+
+    await search('search');
+    page().querySelector<HTMLButtonElement>('button[data-clear]')!.click();
+    await settle();
+
+    expect(Object.fromEntries(params())).toEqual({ sort: 'title' });
+    expect(field<HTMLInputElement>('search').value).toBe('');
+    expect(count()).toBe('4 items');
+  });
+
   const all: Record<string, string> = {
     step: 'All steps',
     user: 'All users',
-    priority: 'All priorities',
+    level: 'All priorities',
   };
 
   it.each([
-    ['step', 'merged', ['#12']],
-    ['user', 'bob', ['#3']],
-    ['priority', 'high', ['#7']],
-    ['priority', 'normal', ['#41', '#12']],
-    ['priority', 'low', ['#3']],
-  ])('filters by %s %s, in the address and after a reload', async (name, value, found) => {
+    ['step', 'step', 'merged', ['#12']],
+    ['user', 'user', 'bob', ['#3']],
+    ['level', 'priority', 'high', ['#7']],
+    ['level', 'priority', 'normal', ['#41', '#12']],
+    ['level', 'priority', 'low', ['#3']],
+  ])('offers the values of %s as a list: %s %s', async (column, name, value, found) => {
     await render('/items');
 
-    await pick(name, value);
+    await pick(column, value);
 
     expect(shown()).toEqual(found);
     expect(params().get(name)).toBe(value);
     await reload();
     expect(shown()).toEqual(found);
-    expect(clean(field(name))).toBe(value);
+    expect(await picked(column)).toBe(value);
 
-    await pick(name, all[name]);
+    await pick(column, all[column]);
     expect(params().has(name)).toBe(false);
     expect(shown()).toHaveLength(4);
   });
 
-  it('has each filter in the heading of its column', async () => {
+  it('has a filter in the heading of every column, which shows that it filters', async () => {
+    window.localStorage.setItem(columnsKey, JSON.stringify(optionalFields));
     await render('/items');
 
-    const heading = (id: string) => clean(field(id).closest('app-grid-heading')!.querySelector('button')!);
-    expect(heading('number')).toBe('Number');
-    expect(heading('search')).toBe('Title');
-    expect(heading('step')).toBe('Step');
-    expect(heading('user')).toBe('User');
-    expect(heading('priority')).toBe('Priority');
-    expect(heading('sessions')).toBe('Sessions');
-    expect(heading('pull')).toBe('Pull request');
-    expect(heading('repo')).toBe('Repository');
+    const buttons = [...page().querySelectorAll('button[data-filter]')];
+    expect(buttons.map((b) => b.getAttribute('data-filter'))).toEqual([...sortFields]);
+    expect(page().querySelector('button[data-filtered]')).toBeNull();
+
+    for (const column of sortFields) {
+      await openFilter(column);
+      expect(menu().getAttribute('aria-label'), column).toBe(`${headers[column]} Column Filter`);
+      await closeFilter();
+    }
+
+    await pick('step', 'merged');
+    await openFilter('number');
+    await type('1');
+
+    expect(
+      [...page().querySelectorAll('button[data-filtered]')].map((b) => b.getAttribute('aria-label')),
+    ).toEqual(['Filter Number, filtered', 'Filter Step, filtered']);
   });
 
   it.each([
-    ['number', '#4', ['#41']],
-    ['pull', '12', ['#12']],
-    ['sessions', '3', ['#12']],
-  ])('filters the column %s, in the address and after a reload', async (name, value, found) => {
+    ['number', 'agNumber', 'Begins with'],
+    ['sessions', 'agNumber', 'Equals'],
+    ['pull', 'agNumber', 'Begins with'],
+    ['rounds', 'agNumber', 'Equals'],
+    ['cost', 'agNumber', 'Equals'],
+    ['wait', 'agNumber', 'Equals'],
+    ['worked', 'agNumber', 'Equals'],
+    ['later', 'agNumber', 'Equals'],
+    ['title', 'agText', 'Contains'],
+    ['started', 'agDate', 'Equals'],
+    ['finished', 'agDate', 'Equals'],
+  ])('has the filter that fits the column %s: %s', async (column, kind, first) => {
+    window.localStorage.setItem(columnsKey, JSON.stringify(optionalFields));
     await render('/items');
 
-    const input = field<HTMLInputElement>(name);
-    input.value = value;
-    input.dispatchEvent(new Event('input'));
-    await settle();
+    await openFilter(column);
+
+    expect(clean(menu().querySelector('[role="combobox"]')!)).toBe(first);
+    // Tab reaches the condition and its field.
+    expect(menu().querySelector('[role="combobox"]')!.getAttribute('tabindex')).toBe('0');
+    expect(fields()[0].getAttribute('tabindex')).toBe('0');
+    const input = fields()[0];
+    expect(input.type).toBe({ agNumber: 'number', agText: 'text', agDate: 'date' }[kind]);
+    expect(clean(menu()).includes('In hours')).toBe(['wait', 'worked', 'later'].includes(column));
+  });
+
+  it.each([
+    ['number', ['4'], '4', ['#41']],
+    ['pull', ['12'], '12', ['#12']],
+    ['sessions', ['3'], '3', ['#12']],
+    ['title', ['search'], 'search', ['#12', '#3']],
+  ])('filters the column %s, in the address and after a reload', async (column, typed, held, found) => {
+    await render('/items');
+
+    await openFilter(column);
+    await type(...typed);
 
     expect(shown()).toEqual(found);
-    expect(params().get(name)).toBe(value);
+    expect(params().get(column)).toBe(held);
     await reload();
     expect(shown()).toEqual(found);
-    expect(field<HTMLInputElement>(name).value).toBe(value);
+    await openFilter(column);
+    expect(fields()[0].value).toBe(typed[0]);
+
+    await type('');
+    expect(params().has(column)).toBe(false);
+    expect(shown()).toHaveLength(4);
+  });
+
+  it('opens a menu from the heading, and closes it with Escape back to the heading', async () => {
+    await render('/items');
+    const button = filterButton('title');
+    button.focus();
+
+    await openFilter('title');
+    expect(menu().contains(document.activeElement)).toBe(true);
+    await closeFilter();
+
+    expect(document.querySelector('.ag-menu')).toBeNull();
+    expect(document.activeElement).toBe(button);
+    expect(params().has('sort')).toBe(false);
   });
 
   it('is an AG Grid with the theme of Helix, whose styles carry the nonce', async () => {
@@ -306,6 +475,33 @@ describe('the list of items', () => {
       }
       expect(rowOf('acme/shop#12').querySelector('[col-id="title"]')).toBeNull();
 
+      // Every filter opens below its heading, and Escape goes back to it.
+      for (const column of ['number', 'step', 'finished']) {
+        const button = page().querySelector<HTMLButtonElement>(`.headings [data-filter="${column}"]`)!;
+        button.click();
+        await settle();
+        await settle();
+        const panel = page().querySelector('.headings .panel')!;
+        expect(panel.querySelector('input')).not.toBeNull();
+        expect(button.getAttribute('aria-expanded')).toBe('true');
+        panel.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+        await settle();
+        expect(page().querySelector('.headings .panel')).toBeNull();
+        expect(document.activeElement).toBe(button);
+      }
+      page().querySelector<HTMLButtonElement>('.headings [data-filter="step"]')!.click();
+      await settle();
+      await settle();
+      [...page().querySelectorAll('.panel label')]
+        .find((l) => clean(l) === 'merged')!
+        .querySelector('input')!
+        .click();
+      await settle();
+      expect(params().get('step')).toBe('merged');
+      expect(shown()).toEqual(['#12']);
+      page().querySelector<HTMLButtonElement>('button[data-clear]')!.click();
+      await settle();
+
       // The headings above the grid sort the hidden columns, and so the blocks.
       page().querySelector<HTMLButtonElement>('.headings button[data-sort="number"]')!.click();
       await settle();
@@ -371,7 +567,6 @@ describe('the list of items', () => {
   it('does not sort when a filter is used', async () => {
     await render('/items');
 
-    field('search').click();
     await pick('step', 'merged');
 
     expect(params().has('sort')).toBe(false);
@@ -396,7 +591,7 @@ describe('the list of items', () => {
     expect(params().get('mine')).toBe('1');
     await reload();
     expect(shown()).toEqual(['#41', '#12', '#7']);
-    expect(clean(field('user'))).toBe('Mine');
+    expect(await picked('user')).toBe('Mine');
 
     // It is one choice with the users: another one takes its place, and the other way round.
     await pick('user', 'bob');
@@ -435,6 +630,11 @@ describe('the list of items', () => {
     ['q=search&sort=number&dir=desc', ['#12', '#3']],
     ['sort=pull', ['#41', '#7', '#3', '#12']],
     ['sort=level&page=1', ['#7', '#41', '#12', '#3']],
+    ['number=%234', ['#41']],
+    ['number=1', ['#12']],
+    ['pull=12', ['#12']],
+    ['sessions=3', ['#12']],
+    ['q=4', ['#41']],
   ])('opens the same rows with the address of before: %s', async (query, found) => {
     await render(`/items?${query}`);
 
@@ -579,7 +779,7 @@ describe('the list of items', () => {
   it('keeps a chosen value no item has, and passes over what it does not know', async () => {
     await render('/items?step=review&priority=urgent&sort=moon&page=x');
 
-    expect(clean(field('step'))).toBe('review');
+    expect(await picked('step')).toBe('review');
     expect(shown()).toEqual([]);
 
     await pick('step', 'All steps');
@@ -669,6 +869,48 @@ describe('the columns of the list of items', () => {
     expect(shown()).toEqual(['#12', '#7', '#41', '#3']);
   });
 
+  it.each([
+    ['finished', 'Equals', ['2026-12-21'], 'on 2026-12-21', ['#12']],
+    ['finished', 'Before', ['2026-12-22'], 'before:2026-12-22', ['#12']],
+    ['finished', 'After', ['2026-12-21'], 'after:2026-12-21', ['#7']],
+    ['finished', 'Between', ['2026-12-21', '2026-12-22'], 'range:2026-12-21..2026-12-22', ['#12', '#7']],
+    ['finished', 'Blank', [], 'blank', ['#41', '#3']],
+  ])('filters %s by the date: %s', async (column, words, typed, held, found) => {
+    await render('/items');
+
+    await openFilter(column);
+    await condition(words);
+    if (typed.length) {
+      await type(...typed);
+    }
+
+    expect(shown()).toEqual(found);
+    // A day alone is the condition "equals".
+    expect(params().get(column)).toBe(held.replace('on ', ''));
+    await reload();
+    expect(shown()).toEqual(found);
+  });
+
+  it.each([
+    ['wait=range:0.5..1', ['#12', '#7', '#3']],
+    ['wait=gt:0.7', []],
+    ['worked=lt:0.25', ['#12', '#7', '#3']],
+    ['later=blank', ['#41']],
+    ['rounds=4', ['#12', '#7', '#3']],
+    ['rounds=ne:4', []],
+    ['cost=ge:2', ['#12', '#3']],
+    ['cost=blank', ['#41', '#7']],
+    ['started=after:2026-12-19', ['#12', '#7', '#3']],
+    ['finished=notBlank', ['#12', '#7']],
+    ['pull=blank', ['#41', '#7', '#3']],
+  ])('holds a condition of a figure in the address: %s', async (query, found) => {
+    await render(`/items?${query}`);
+
+    expect(shown()).toEqual(found);
+    const [column] = query.split('=');
+    expect(filterButton(column).hasAttribute('data-filtered')).toBe(true);
+  });
+
   it('shows the columns a person chooses, also after a reload', async () => {
     await render('/items');
     expect(headings()).not.toContain('Known cost');
@@ -709,7 +951,7 @@ describe('the columns of the list of items', () => {
 
   it('has the filter of the repository in the header without its column', async () => {
     await render('/items');
-    expect(field('repo').closest('ag-grid-angular')).not.toBeNull();
+    expect(page().querySelector('#repo')).toBeNull();
 
     await choose('Repository');
 

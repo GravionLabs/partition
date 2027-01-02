@@ -36,6 +36,7 @@ import { pages } from './palette/pages';
 import { PageTitle } from './page-title';
 import { PauseAction } from './pause/pause-action';
 import { Trail } from './trail';
+import { VersionSlot } from './version-slot';
 import { needsYou } from './room/needs';
 import { injectNow, injectRepoFilter } from './room/page';
 import { relative } from './room/time';
@@ -61,6 +62,7 @@ const CONTROL_ROOM = 'control-room';
     PageLoad,
     Palette,
     Trail,
+    VersionSlot,
   ],
   host: { '[class.stale]': 'lost()' },
   styles: `
@@ -297,6 +299,7 @@ const CONTROL_ROOM = 'control-room';
               </ul>
             </hx-popover>
           }
+          <ng-container [appVersionSlot]="store.state()" />
         </ng-container>
       </hx-web-layout>
       <!-- The navigation of Helix has no place for it: it is moved to its top after a render. -->
@@ -364,15 +367,11 @@ export class App {
   /** Which bases are red: one by its repository, more by their number; none without one. */
   protected readonly redBases = computed(() => redBasesWarning(this.store.state()?.red_bases ?? []));
   /** The warning about workers that run another version than the dispatcher; none without one. */
-  protected readonly differing = computed(() =>
-    differingWarning(this.store.state()?.workers ?? []),
-  );
+  protected readonly differing = computed(() => differingWarning(this.store.state()?.workers ?? []));
   /** The warnings of the bar, in the order it shows them: the red bases, then the workers of another version. */
-  protected readonly warnings = computed(() => {
-    const red = this.redBases();
-    const differing = this.differing();
-    return [...(red ? [red] : []), ...(differing ? [differing] : [])];
-  });
+  protected readonly warnings = computed(() =>
+    [this.redBases(), this.differing()].flatMap((warning) => (warning ? [warning] : [])),
+  );
   protected readonly warningsWords = computed(() => warningsWords(this.warnings().length));
   /**
    * The pages of the app in their sections, and "Help" with the checklist of the first steps and,
