@@ -21,14 +21,14 @@ import (
 // release or item that the mark of names, updated since, and those of known
 // with or without it. A zero since lists none. One that is gone, transferred or
 // a pull request is left out.
-func (c *Client) FaultIssues(ctx context.Context, repo string, of events.FaultMark, since time.Time, known []int) ([]events.FaultIssue, error) {
+func (rs *Releases) FaultIssues(ctx context.Context, repo string, of events.FaultMark, since time.Time, known []int) ([]events.FaultIssue, error) {
 	var out []events.FaultIssue
 	var listed []int
 	add := func(i proposalIssue) error {
 		f := events.FaultIssue{Number: i.Number, Open: i.State == "open"}
 		// Anybody can write the mark into an issue of their own.
 		if mark, ok := events.ParseFaultMark(i.Body); ok && mark.SameSource(of) {
-			own, err := c.own(ctx, i.User, i.App)
+			own, err := rs.client.own(ctx, i.User, i.App)
 			if err != nil {
 				return err
 			}
@@ -40,7 +40,7 @@ func (c *Client) FaultIssues(ctx context.Context, repo string, of events.FaultMa
 		return nil
 	}
 	if !since.IsZero() {
-		issues, err := list[proposalIssue](ctx, c, repo, "/issues",
+		issues, err := list[proposalIssue](ctx, rs.client, repo, "/issues",
 			"/issues?state=all&since="+url.QueryEscape(since.UTC().Format(time.RFC3339))+"&per_page=100")
 		if err != nil {
 			return nil, err
@@ -58,7 +58,7 @@ func (c *Client) FaultIssues(ctx context.Context, repo string, of events.FaultMa
 			continue
 		}
 		var i proposalIssue
-		err := c.get(ctx, repo, "/issues/{n}", "/issues/"+strconv.Itoa(n), &i)
+		err := rs.client.get(ctx, repo, "/issues/{n}", "/issues/"+strconv.Itoa(n), &i)
 		if errors.Is(err, ErrNotFound) {
 			continue
 		}
@@ -76,14 +76,14 @@ func (c *Client) FaultIssues(ctx context.Context, repo string, of events.FaultMa
 }
 
 // CreateFault creates the issue of a fault and returns its number.
-func (c *Client) CreateFault(ctx context.Context, repo string, issue events.NewProposal) (int, error) {
-	return c.CreateProposal(ctx, repo, issue)
+func (rs *Releases) CreateFault(ctx context.Context, repo string, issue events.NewProposal) (int, error) {
+	return rs.client.CreateProposal(ctx, repo, issue)
 }
 
 // CommentFault comments on an issue, unless a comment of the app starts with the
 // mark already, so a repeated call repeats nothing.
-func (c *Client) CommentFault(ctx context.Context, repo string, number int, mark events.FaultMark, body string) error {
-	comments, err := c.comments(ctx, repo, number)
+func (rs *Releases) CommentFault(ctx context.Context, repo string, number int, mark events.FaultMark, body string) error {
+	comments, err := rs.client.comments(ctx, repo, number)
 	if err != nil {
 		return err
 	}
@@ -91,12 +91,12 @@ func (c *Client) CommentFault(ctx context.Context, repo string, number int, mark
 		if found, ok := events.ParseFaultMark(co.Body); !ok || found != mark {
 			continue
 		}
-		if own, err := c.own(ctx, co.User, co.App); err != nil || own {
+		if own, err := rs.client.own(ctx, co.User, co.App); err != nil || own {
 			return err
 		}
 	}
 	n := strconv.Itoa(number)
-	if err := c.post(ctx, repo, "/issues/{n}/comments", "/issues/"+n+"/comments", map[string]any{"body": body}); err != nil {
+	if err := rs.client.post(ctx, repo, "/issues/{n}/comments", "/issues/"+n+"/comments", map[string]any{"body": body}); err != nil {
 		return fmt.Errorf("github: the comment on #%d of %s: %w", number, repo, err)
 	}
 	return nil

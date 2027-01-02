@@ -51,7 +51,7 @@ func TestCreateReplayBranchOnce(t *testing.T) {
 				w.WriteHeader(http.StatusNotFound)
 			}
 		})
-		err := c.CreateReplayBranch(context.Background(), "o/r", "partition/replay-x-1", sha)
+		err := NewReplays(c).CreateReplayBranch(context.Background(), "o/r", "partition/replay-x-1", sha)
 		if (err == nil) != test.ok {
 			t.Errorf("%s: %v", test.name, err)
 		}
@@ -70,7 +70,7 @@ func TestCreateReplayIssueWritesWhatIsNotThere(t *testing.T) {
 		}
 		fmt.Fprint(w, `[{"number":3,"body":"text\n\nMARK","user":{"login":"x","type":"User"}}]`)
 	})
-	n, err := c.CreateReplayIssue(context.Background(), "o/r", "MARK", "t", "text\n\nMARK", time.Now())
+	n, err := NewReplays(c).CreateReplayIssue(context.Background(), "o/r", "MARK", "t", "text\n\nMARK", time.Now())
 	if err != nil || n != 8 || posts != 1 {
 		t.Errorf("%d, %v, %d posts", n, err, posts)
 	}
@@ -87,7 +87,7 @@ func TestCreateReplayIssueFindsTheOneOfTheApp(t *testing.T) {
 		fmt.Fprint(w, `[{"number":5,"body":"text\r\n\r\nMARK","user":{"login":"app[bot]","type":"Bot"},"performed_via_github_app":{"id":1}}]`)
 	})
 	c.appID = "1"
-	n, err := c.CreateReplayIssue(context.Background(), "o/r", "MARK", "t", "text\n\nMARK",
+	n, err := NewReplays(c).CreateReplayIssue(context.Background(), "o/r", "MARK", "t", "text\n\nMARK",
 		time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC))
 	if err != nil || n != 5 {
 		t.Errorf("%d, %v", n, err)
@@ -122,7 +122,7 @@ func TestCloseReplayPullsClosesThoseOfTheBranchOfTheRepository(t *testing.T) {
 	c, writes := replayRepo(t, "", `[{"number":4,"head":{"ref":"agent/7-delivery","repo":{"full_name":"o/r"}}},
 		{"number":5,"head":{"ref":"agent/7-delivery","repo":{"full_name":"x/r"}}},
 		{"number":6,"head":{"ref":"other","repo":{"full_name":"o/r"}}}]`, "")
-	if err := c.CloseReplayPulls(context.Background(), "o/r", "agent/7-delivery"); err != nil {
+	if err := NewReplays(c).CloseReplayPulls(context.Background(), "o/r", "agent/7-delivery"); err != nil {
 		t.Fatal(err)
 	}
 	if want := []string{`PATCH /repos/o/r/pulls/4 {"state":"closed"}`}; !slices.Equal(*writes, want) {
@@ -133,7 +133,7 @@ func TestCloseReplayPullsClosesThoseOfTheBranchOfTheRepository(t *testing.T) {
 func TestCloseReplayIssueClosesAnOpenOneAsNotPlanned(t *testing.T) {
 	for state, want := range map[string]int{"open": 1, "closed": 0} {
 		c, writes := replayRepo(t, "", "", `{"number":7,"state":"`+state+`"}`)
-		if err := c.CloseReplayIssue(context.Background(), "o/r", 7); err != nil {
+		if err := NewReplays(c).CloseReplayIssue(context.Background(), "o/r", 7); err != nil {
 			t.Fatal(err)
 		}
 		if len(*writes) != want || want == 1 && (*writes)[0] != `PATCH /repos/o/r/issues/7 {"state":"closed","state_reason":"not_planned"}` {
@@ -155,7 +155,7 @@ func TestDeleteReplayBranch(t *testing.T) {
 		{"with an open pull request", sha, "", `[{"number":4}]`, false, false},
 	} {
 		c, writes := replayRepo(t, test.at, test.open, "")
-		err := c.DeleteReplayBranch(context.Background(), "o/r", "partition/replay-x-1", test.commit)
+		err := NewReplays(c).DeleteReplayBranch(context.Background(), "o/r", "partition/replay-x-1", test.commit)
 		if (err == nil) != test.ok || (len(*writes) == 1) != test.deleted {
 			t.Errorf("%s: %v, writes %q", test.name, err, *writes)
 		}

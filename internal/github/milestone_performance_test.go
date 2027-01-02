@@ -45,11 +45,11 @@ func TestAMergeABranchHoldsIsNotComparedAgain(t *testing.T) {
 		_ = json.NewEncoder(w).Encode(m{"status": status})
 		return true
 	}
-	c := newAppClient(t, f)
+	releases := NewReleases(newAppClient(t, f))
 	read := func(merges, asked []string) {
 		t.Helper()
 		compared = nil
-		got, err := c.Milestones(context.Background(), repo, base)
+		got, err := releases.Milestones(context.Background(), repo, base)
 		if err != nil || len(got) != 1 || len(got[0].Issues) != 1 || !slices.Equal(got[0].Issues[0].Merges, merges) {
 			t.Errorf("read %+v, %v; want the merges %q", got, err, merges)
 		}

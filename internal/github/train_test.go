@@ -90,7 +90,7 @@ func TestATrainIsBuiltBesideItsBranchAndLeavesOutAConflict(t *testing.T) {
 		"POST /repos/o/r/merges {\"base": reply(http.StatusCreated, `{"sha":"`+merged+`","commit":{"tree":{"sha":"`+tree+`"}}}`),
 		"POST /repos/o/r/merges {\"base\":\"partition/train-build/main/1\",\"commit_message\":\"Merge " + b: reply(http.StatusConflict, `{}`),
 	})
-	built, err := c.BuildTrain(context.Background(), "o/r", "partition/train/main/1", base, []string{a, b}, nil, false)
+	built, err := NewTrains(c).BuildTrain(context.Background(), "o/r", "partition/train/main/1", base, []string{a, b}, nil, false)
 	if err != nil || built.Commit != merged || built.Tree != tree || !slices.Equal(built.Conflicts, []int{1}) {
 		t.Fatalf("%+v %v", built, err)
 	}
@@ -107,7 +107,7 @@ func TestATrainIsBuiltBesideItsBranchAndLeavesOutAConflict(t *testing.T) {
 	if !slices.Equal(refs, want) {
 		t.Errorf("refs %q", refs)
 	}
-	if err := c.DeleteTrainBranch(context.Background(), "o/r", "main"); err == nil {
+	if err := NewTrains(c).DeleteTrainBranch(context.Background(), "o/r", "main"); err == nil {
 		t.Error("a branch that is no train was deleted")
 	}
 }
@@ -119,7 +119,7 @@ func TestAHeadThatConflictsIsLeftOut(t *testing.T) {
 		"POST /repos/o/r/git/refs":    reply(http.StatusCreated, `{}`),
 		"POST /repos/o/r/merges":      reply(http.StatusConflict, `{"message":"Merge conflict"}`),
 	})
-	built, err := c.BuildTrain(context.Background(), "o/r", "partition/train/main/1", base, []string{a}, nil, false)
+	built, err := NewTrains(c).BuildTrain(context.Background(), "o/r", "partition/train/main/1", base, []string{a}, nil, false)
 	if err != nil || built.Commit != "" || !slices.Equal(built.Conflicts, []int{0}) {
 		t.Fatalf("%+v %v", built, err)
 	}
@@ -148,7 +148,7 @@ func TestABuildWithAKnownTreeGetsNoBranch(t *testing.T) {
 			"POST /repos/o/r/merges":             c.merge,
 			"GET /repos/o/r/git/commits/" + base: reply(http.StatusOK, `{"tree":{"sha":"`+tree+`"}}`),
 		})
-		built, err := client.BuildTrain(context.Background(), "o/r", "partition/train/main/1", base, []string{a}, c.known, false)
+		built, err := NewTrains(client).BuildTrain(context.Background(), "o/r", "partition/train/main/1", base, []string{a}, c.known, false)
 		if err != nil || built.Commit != c.commit || built.Tree != tree {
 			t.Errorf("%s: %+v, %v", name, built, err)
 		}
@@ -185,7 +185,7 @@ func TestTheBuildBranchIsDeletedOnEveryWayOut(t *testing.T) {
 	} {
 		answers["DELETE /repos/o/r/git/refs/"] = reply(http.StatusNoContent, "")
 		c, writes := trainServer(t, answers)
-		if _, err := c.BuildTrain(context.Background(), "o/r", "partition/train/main/1", base, []string{a}, nil, false); err == nil {
+		if _, err := NewTrains(c).BuildTrain(context.Background(), "o/r", "partition/train/main/1", base, []string{a}, nil, false); err == nil {
 			t.Errorf("%s: no error", name)
 		}
 		last := (*writes)[len(*writes)-1]
@@ -209,7 +209,7 @@ func TestTheChecksOfATrainNameARunAFailedOneFirst(t *testing.T) {
 		client, _ := trainServer(t, map[string]func(http.ResponseWriter){
 			"GET /repos/o/r/actions/runs": reply(http.StatusOK, `{"total_count":0,"workflow_runs":[`+c.runs+`]}`),
 		})
-		got, err := client.TrainChecks(context.Background(), "o/r", "partition/train/main/1", "abc", 1)
+		got, err := NewTrains(client).TrainChecks(context.Background(), "o/r", "partition/train/main/1", "abc", 1)
 		want := ""
 		if c.want != "" {
 			want = "https://github.com/o/r/actions/runs/" + c.want
@@ -243,7 +243,7 @@ func TestTheChecksOfATrainAreTheRunsOfItsPush(t *testing.T) {
 			"GET /repos/o/r/actions/runs":     reply(http.StatusOK, c.runs),
 			"POST /repos/o/r/actions/runs/9/": reply(http.StatusCreated, `{}`),
 		})
-		got, err := client.TrainChecks(context.Background(), "o/r", "partition/train/main/1", "abc", c.attempt)
+		got, err := NewTrains(client).TrainChecks(context.Background(), "o/r", "partition/train/main/1", "abc", c.attempt)
 		if err != nil || got.Done != c.done || got.Green != c.green || len(got.Failed) != c.failed || len(*writes) != c.rerun {
 			t.Errorf("%s: %+v, %v, writes %v", name, got, err, *writes)
 		}
@@ -282,7 +282,7 @@ func TestOnlyTheOpenRunsOfADroppedTrainAreCanceled(t *testing.T) {
 			"POST /repos/o/r/actions/runs/":         reply(http.StatusAccepted, `{}`),
 			"POST /repos/o/r/actions/runs/1/cancel": reply(c.first, `{}`),
 		})
-		err := client.CancelTrainRuns(context.Background(), "o/r", branch)
+		err := NewTrains(client).CancelTrainRuns(context.Background(), "o/r", branch)
 		if c.failed == "" && err != nil || c.failed != "" && (err == nil || !strings.Contains(err.Error(), c.failed)) {
 			t.Errorf("%s: %v, want %q", name, err, c.failed)
 		}
@@ -299,7 +299,7 @@ func TestTheRunsOfABranchThatIsNoTrainAreNotCanceled(t *testing.T) {
 			`{"total_count":1,"workflow_runs":[{"id":1,"status":"queued","event":"push","head_branch":"main"}]}`),
 		"POST /repos/o/r/actions/runs/": reply(http.StatusAccepted, `{}`),
 	})
-	if err := client.CancelTrainRuns(context.Background(), "o/r", "main"); err == nil || len(*writes) != 0 {
+	if err := NewTrains(client).CancelTrainRuns(context.Background(), "o/r", "main"); err == nil || len(*writes) != 0 {
 		t.Errorf("error %v, writes %q", err, *writes)
 	}
 }

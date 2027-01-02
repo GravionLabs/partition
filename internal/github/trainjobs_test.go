@@ -32,7 +32,7 @@ func TestTheFailedJobsOfARun(t *testing.T) {
 		client, _ := trainServer(t, map[string]func(http.ResponseWriter){
 			"GET /repos/o/r/actions/runs/9/jobs": reply(http.StatusOK, `{"jobs":[`+strings.Join(c.jobs, ",")+`]}`),
 		})
-		got, err := client.FailedJobs(context.Background(), "o/r", "https://github.com/o/r/actions/runs/9")
+		got, err := NewTrains(client).FailedJobs(context.Background(), "o/r", "https://github.com/o/r/actions/runs/9")
 		if err != nil || !slices.Equal(got, c.want) {
 			t.Errorf("%s: %q, %v, want %q", name, got, err, c.want)
 		}
@@ -42,7 +42,7 @@ func TestTheFailedJobsOfARun(t *testing.T) {
 func TestTheFailedJobsOfARunThatCannotBeRead(t *testing.T) {
 	client, _ := trainServer(t, nil)
 	for _, run := range []string{"https://github.com/o/r/actions/runs/9", "https://github.com/o/r", ""} {
-		if got, err := client.FailedJobs(context.Background(), "o/r", run); err == nil || got != nil {
+		if got, err := NewTrains(client).FailedJobs(context.Background(), "o/r", run); err == nil || got != nil {
 			t.Errorf("%q: %q, %v, want an error", run, got, err)
 		}
 	}

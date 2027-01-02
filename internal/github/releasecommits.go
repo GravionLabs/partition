@@ -23,12 +23,12 @@ associatedPullRequests(first:10){nodes{number merged body headRefName baseRefNam
 // ReleaseCommits returns the commits of the base that the default branch does
 // not have, along the first parents from the head, the newest first. It stops
 // before since, a commit; empty names none. It only reads.
-func (c *Client) ReleaseCommits(ctx context.Context, repo, base, since string) ([]flow.ReleaseCommit, error) {
+func (rs *Releases) ReleaseCommits(ctx context.Context, repo, base, since string) ([]flow.ReleaseCommit, error) {
 	owner, name, ok := strings.Cut(repo, "/")
 	if !ok {
 		return nil, errors.New("github: a repository is owner/name")
 	}
-	steps, err := c.untested(ctx, repo)
+	steps, err := rs.client.untested(ctx, repo)
 	if err != nil {
 		return nil, err
 	}
@@ -59,7 +59,7 @@ func (c *Client) ReleaseCommits(ctx context.Context, repo, base, since string) (
 				} `json:"defaultBranchRef"`
 			} `json:"repository"`
 		}
-		err := c.graphql(ctx, repo, "releaseCommits", releaseCommitsQuery,
+		err := rs.client.graphql(ctx, repo, "releaseCommits", releaseCommitsQuery,
 			map[string]any{"owner": owner, "name": name, "ref": "refs/heads/" + base, "after": after}, &data)
 		if err != nil {
 			return nil, err

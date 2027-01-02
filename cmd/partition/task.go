@@ -453,7 +453,7 @@ func onboardPlan(ctx context.Context, s *store.Store, repo string) (dispatcher.O
 	if err != nil {
 		return none, err
 	}
-	return dispatcher.PlanOnboard(ctx, dispatcher.RepositoryCheck{Settings: settings, Repo: settings.Repos[i], GitHub: client})
+	return dispatcher.PlanOnboard(ctx, dispatcher.RepositoryCheck{Settings: settings, Repo: settings.Repos[i], GitHub: newGithubParts(client).trains})
 }
 
 // commitTime reads a commit with the login of the person, as issue ready does.

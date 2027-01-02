@@ -317,7 +317,7 @@ func TestARunWithoutChecksIsNeitherRedNorGreen(t *testing.T) {
 		node := f.commitNode(sha1, "", strings.ToUpper(c.check), time.Hour, 0)
 		node["checkSuites"] = json.RawMessage(suites)
 		f.ahead(sha1, []m{node})
-		commits, err := newAppClient(t, f).ReleaseCommits(context.Background(), repo, branch, "")
+		commits, err := NewReleases(newAppClient(t, f)).ReleaseCommits(context.Background(), repo, branch, "")
 		if err != nil || len(commits) != 1 || commits[0].Checks != c.want {
 			t.Errorf("%+v: a release reads %+v, %v", c, commits, err)
 		}
