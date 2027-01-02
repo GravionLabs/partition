@@ -14,7 +14,7 @@ import (
 // workerSettings are the settings an answer to the worker carries. When they
 // cannot be read it is nil and the log says why: an exchange does not fail for
 // them.
-func (s *Server) workerSettings(r *http.Request, id store.Identity) *protocol.SentSettings {
+func (s *storedSettings) workerSettings(r *http.Request, id store.Identity) *protocol.SentSettings {
 	stored, err := s.store.WorkerSettings(r.Context(), id.User, id.Worker)
 	var sent *protocol.SentSettings
 	if err == nil {

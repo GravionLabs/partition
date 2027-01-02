@@ -62,7 +62,7 @@ func TestRequiredChecks(t *testing.T) {
 			f := newFake(t)
 			requires(f, c.required...)
 			headChecks(f, sha1, c.checks...)
-			got, err := newAppClient(t, f).RequiredChecks(context.Background(), repo, 9, sha1)
+			got, err := checksOf(newAppClient(t, f)).RequiredChecks(context.Background(), repo, 9, sha1)
 			if err != nil || got != c.want {
 				t.Errorf("RequiredChecks = %q, %v; want %q", got, err, c.want)
 			}
@@ -84,7 +84,7 @@ func TestEveryCheckCountsWhenTheRulesCannotBeRead(t *testing.T) {
 			c := newAppClient(t, f)
 			for checks, want := range map[string]string{"ios": "", "ios=SUCCESS": events.ConclusionSuccess} {
 				headChecks(f, sha1, "ci=SUCCESS", checks)
-				if got, err := c.RequiredChecks(context.Background(), repo, 9, sha1); err != nil || got != want {
+				if got, err := checksOf(c).RequiredChecks(context.Background(), repo, 9, sha1); err != nil || got != want {
 					t.Errorf("%s: %q, %v; want %q", checks, got, err, want)
 				}
 			}
@@ -96,7 +96,7 @@ func TestRequiredChecksOfAnotherHeadSayNothing(t *testing.T) {
 	f := newFake(t)
 	requires(f, "ci")
 	headChecks(f, sha2, "ci=SUCCESS")
-	if got, err := newAppClient(t, f).RequiredChecks(context.Background(), repo, 9, sha1); err != nil || got != "" {
+	if got, err := checksOf(newAppClient(t, f)).RequiredChecks(context.Background(), repo, 9, sha1); err != nil || got != "" {
 		t.Errorf("RequiredChecks = %q, %v", got, err)
 	}
 }

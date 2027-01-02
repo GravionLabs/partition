@@ -34,8 +34,8 @@ func gateOf(nodes []contextNode, order runOrder) string {
 
 // MaySetStatus reports whether the app may write commit statuses of the
 // repository. It sends nothing while the token for them is held.
-func (c *Client) MaySetStatus(ctx context.Context, repo string) (bool, error) {
-	_, err := c.token(ctx, repo, scopeStatuses)
+func (cs *Checks) MaySetStatus(ctx context.Context, repo string) (bool, error) {
+	_, err := cs.client.token(ctx, repo, scopeStatuses)
 	if errors.Is(err, ErrForbidden) {
 		return false, nil
 	}
@@ -44,14 +44,14 @@ func (c *Client) MaySetStatus(ctx context.Context, repo string) (bool, error) {
 
 // SetVerified sets the commit status events.CheckFull of the commit to success
 // and names the run of CI that tested it.
-func (c *Client) SetVerified(ctx context.Context, repo, sha, run string) error {
+func (cs *Checks) SetVerified(ctx context.Context, repo, sha, run string) error {
 	if !commit.MatchString(sha) {
 		return fmt.Errorf("github: %q is no commit", sha)
 	}
 	if run == "" {
 		return errors.New("github: a verified commit needs the run that tested it")
 	}
-	_, err := c.writeRepo(ctx, scopeStatuses, http.MethodPost, repo, "/statuses/{sha}", "/statuses/"+sha, map[string]string{
+	_, err := cs.client.writeRepo(ctx, scopeStatuses, http.MethodPost, repo, "/statuses/{sha}", "/statuses/"+sha, map[string]string{
 		"state": "success", "context": events.CheckFull, "target_url": run, "description": "The merge train ran the whole gate",
 	})
 	return err
@@ -60,9 +60,9 @@ func (c *Client) SetVerified(ctx context.Context, repo, sha, run string) error {
 // RequestFullGate sets the label that starts the whole gate on the pull request.
 // One that has it already stays as it is, and GitHub creates a missing label. It
 // needs the right to write pull requests, which the merges need too.
-func (c *Client) RequestFullGate(ctx context.Context, repo string, pull int) error {
+func (cs *Checks) RequestFullGate(ctx context.Context, repo string, pull int) error {
 	n := strconv.Itoa(pull)
-	_, err := c.writeRepo(ctx, scopePulls, http.MethodPost, repo, "/issues/{n}/labels", "/issues/"+n+"/labels",
+	_, err := cs.client.writeRepo(ctx, scopePulls, http.MethodPost, repo, "/issues/{n}/labels", "/issues/"+n+"/labels",
 		map[string][]string{"labels": {events.LabelFullGate}})
 	return err
 }

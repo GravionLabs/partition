@@ -45,33 +45,33 @@ func TestTheReadsOfTheRepositoryCheck(t *testing.T) {
 		t.Fatal(err)
 	}
 	ctx := context.Background()
-	if i, err := c.Installation(ctx, "o/r"); err != nil || i.Suspended || i.Permissions["contents"] != "write" {
+	if i, err := NewRepoCheck(c).Installation(ctx, "o/r"); err != nil || i.Suspended || i.Permissions["contents"] != "write" {
 		t.Errorf("%+v, %v", i, err)
 	}
-	if _, err := c.Installation(ctx, "o/gone"); !errors.Is(err, ErrNotFound) {
+	if _, err := NewRepoCheck(c).Installation(ctx, "o/gone"); !errors.Is(err, ErrNotFound) {
 		t.Errorf("not installed: %v", err)
 	}
-	if i, err := c.Installation(ctx, "o/off"); err != nil || !i.Suspended {
+	if i, err := NewRepoCheck(c).Installation(ctx, "o/off"); err != nil || !i.Suspended {
 		t.Errorf("%+v, %v", i, err)
 	}
-	if names, err := c.Labels(ctx, "o/r"); err != nil || !slices.Equal(names, []string{"ready", "bug"}) {
+	if names, err := NewRepoCheck(c).Labels(ctx, "o/r"); err != nil || !slices.Equal(names, []string{"ready", "bug"}) {
 		t.Errorf("%v, %v", names, err)
 	}
-	if n, err := c.CheckRunCount(ctx, "o/r", "abc"); err != nil || n != 3 {
+	if n, err := NewRepoCheck(c).CheckRunCount(ctx, "o/r", "abc"); err != nil || n != 3 {
 		t.Errorf("%d, %v", n, err)
 	}
-	if n, err := c.StatusCount(ctx, "o/r", "abc"); err != nil || n != 2 {
+	if n, err := NewRepoCheck(c).StatusCount(ctx, "o/r", "abc"); err != nil || n != 2 {
 		t.Errorf("%d, %v", n, err)
 	}
-	if data, err := c.File(ctx, "o/r", "AGENTS.md", "abc"); err != nil || string(data) != "run the gate" {
+	if data, err := NewRepoCheck(c).File(ctx, "o/r", "AGENTS.md", "abc"); err != nil || string(data) != "run the gate" {
 		t.Errorf("%q, %v", data, err)
 	}
 	for _, path := range []string{".github/workflows/c .yml", "dir"} {
-		if data, err := c.File(ctx, "o/r", path, ""); err == nil || errors.Is(err, ErrNotFound) {
+		if data, err := NewRepoCheck(c).File(ctx, "o/r", path, ""); err == nil || errors.Is(err, ErrNotFound) {
 			t.Errorf("%s: %q, %v", path, data, err)
 		}
 	}
-	if _, err := c.File(ctx, "o/r", "none", ""); !errors.Is(err, ErrNotFound) {
+	if _, err := NewRepoCheck(c).File(ctx, "o/r", "none", ""); !errors.Is(err, ErrNotFound) {
 		t.Errorf("no file: %v", err)
 	}
 	for _, call := range asked {
@@ -117,7 +117,7 @@ func TestTheMergeSettingsAreReadWithATokenThatMayWriteContents(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			got, err := client.MergeSettings(context.Background(), "o/r")
+			got, err := NewRepoCheck(client).MergeSettings(context.Background(), "o/r")
 			if err != nil || got.DefaultBranch != "main" || (got.DeleteBranchOnMerge == nil) != (c.want == nil) ||
 				c.want != nil && *got.DeleteBranchOnMerge != *c.want {
 				t.Errorf("%+v, %v", got, err)

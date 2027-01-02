@@ -108,9 +108,9 @@ func revertCommand(args []string, stdin io.Reader, stdout, stderr io.Writer) int
 		return fail(fmt.Errorf("the login %s has no write access to %s; nothing was written", login, item.Repo))
 	}
 
-	pull := merged.Pull
+	pull, pulls := merged.Pull, github.NewPulls(github.NewChecks(client, nil))
 	if done := merged.Reverted; done != nil && pull == 0 {
-		revert, err := client.PullOf(ctx, item.Repo, done.Revert)
+		revert, err := pulls.PullOf(ctx, item.Repo, done.Revert)
 		if err != nil {
 			return fail(err)
 		}
@@ -129,14 +129,14 @@ func revertCommand(args []string, stdin io.Reader, stdout, stderr io.Writer) int
 	if err := dispatcher.CanRevert(ctx, s, item); err != nil {
 		return fail(err)
 	}
-	original, err := client.MergedPull(ctx, item.Repo, pull)
+	original, err := pulls.MergedPull(ctx, item.Repo, pull)
 	if err != nil {
 		return fail(err)
 	}
 	if !original.Merged {
 		return fail(fmt.Errorf("pull request #%d of %s is not merged", pull, item))
 	}
-	existing, err := client.RevertOf(ctx, original)
+	existing, err := pulls.RevertOf(ctx, original)
 	if err != nil {
 		return fail(err)
 	}
@@ -172,7 +172,7 @@ func revertCommand(args []string, stdin io.Reader, stdout, stderr io.Writer) int
 
 	revert := existing
 	if revert == nil {
-		opened, err := client.Revert(ctx, original, item, *reason)
+		opened, err := pulls.Revert(ctx, original, item, *reason)
 		var conflict *github.ConflictError
 		if errors.As(err, &conflict) {
 			fmt.Fprintf(stdout, "#%d cannot be reverted: these files changed on %s since its merge:\n", pull, visible(original.Base))
@@ -195,7 +195,7 @@ func revertCommand(args []string, stdin io.Reader, stdout, stderr io.Writer) int
 	if !slices.ContainsFunc(remove, func(l string) bool { return strings.EqualFold(l, readyLabel) }) {
 		remove = append(remove, readyLabel)
 	}
-	if err := client.PutBack(ctx, item, remove, *revert, *reason); err != nil {
+	if err := pulls.PutBack(ctx, item, remove, *revert, *reason); err != nil {
 		return fail(err)
 	}
 	if err := dispatcher.RecordRevert(ctx, s, item, events.Reverted{

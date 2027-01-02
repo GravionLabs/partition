@@ -6,8 +6,10 @@
 package dispatcher
 
 import (
+	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"regexp"
 	"strings"
@@ -58,11 +60,31 @@ harnesses:
 `, strings.ReplaceAll(worker, "'", "''"), l.Fingerprint)
 }
 
+// workerStore is what the changes of workers write and read; *store.Store is
+// one.
+type workerStore interface {
+	AddWorker(ctx context.Context, user, worker, by string, via ...store.Via) (string, error)
+	ReplaceToken(ctx context.Context, user, worker, by string, via ...store.Via) (string, error)
+	RemoveWorker(ctx context.Context, user, worker, by string, via ...store.Via) (changed bool, err error)
+	RequestKeptRemoval(ctx context.Context, user, worker, by string, one *store.KeptLease) (int, error)
+	KeptOrders(ctx context.Context, workerID int64) (requested, safe []store.KeptLease, err error)
+	ReportKeptRemovals(ctx context.Context, workerID int64, user, worker string, results []store.KeptResult) error
+}
+
+// workerWrites carries out the writes of a person on workers and their kept
+// worktrees, and passes the removals on to the worker.
+type workerWrites struct {
+	callers  *callers
+	store    workerStore
+	listener WorkerListener
+	log      *slog.Logger
+}
+
 // workerHandler serves POST /v1/workers. Every action needs the role admin,
 // for the workers of every user (ADR 0010).
-func (s *Server) workerHandler(verifier *webauth.Verifier) http.HandlerFunc {
+func (p *workerWrites) workerHandler(verifier *webauth.Verifier) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		q, ok := s.write(w, r, verifier)
+		q, ok := p.callers.write(w, r, verifier)
 		if !ok {
 			return
 		}
@@ -78,7 +100,7 @@ func (s *Server) workerHandler(verifier *webauth.Verifier) http.HandlerFunc {
 		}
 		out := protocol.WorkerChangeResponse{Version: protocol.ReadVersion, User: request.User, Worker: request.Worker}
 		if request.Action != protocol.WorkerRemove {
-			if s.workerListener.Fingerprint == "" {
+			if p.listener.Fingerprint == "" {
 				q.refuse(http.StatusNotFound, protocol.RefusedNoListener)
 				return
 			}
@@ -91,11 +113,11 @@ func (s *Server) workerHandler(verifier *webauth.Verifier) http.HandlerFunc {
 		var err error
 		switch request.Action {
 		case protocol.WorkerAdd:
-			out.Token, err = s.store.AddWorker(r.Context(), request.User, request.Worker, q.reader.User, store.ViaWeb)
+			out.Token, err = p.store.AddWorker(r.Context(), request.User, request.Worker, q.reader.User, store.ViaWeb)
 		case protocol.WorkerNewToken:
-			out.Token, err = s.store.ReplaceToken(r.Context(), request.User, request.Worker, q.reader.User, store.ViaWeb)
+			out.Token, err = p.store.ReplaceToken(r.Context(), request.User, request.Worker, q.reader.User, store.ViaWeb)
 		default:
-			_, err = s.store.RemoveWorker(r.Context(), request.User, request.Worker, q.reader.User, store.ViaWeb)
+			_, err = p.store.RemoveWorker(r.Context(), request.User, request.Worker, q.reader.User, store.ViaWeb)
 		}
 		var running *store.RunningError
 		switch {
@@ -122,11 +144,11 @@ func (s *Server) workerHandler(verifier *webauth.Verifier) http.HandlerFunc {
 			}
 			q.refuse(http.StatusNotFound, code)
 		case err != nil:
-			s.internal(w, r, err)
+			p.callers.internal(w, r, err)
 		default:
 			if out.Token != "" {
-				out.Command = s.workerListener.command(request.Worker)
-				out.Config = s.workerListener.config(request.Worker)
+				out.Command = p.listener.command(request.Worker)
+				out.Config = p.listener.config(request.Worker)
 			}
 			q.done("", out)
 		}

@@ -129,6 +129,8 @@ func replayApp(path string) (*githubSettings, error) {
 		return nil, fmt.Errorf("the GitHub App cannot be loaded: name a partition.yaml with a github section with --config, or set %s and %s; "+
 			"partition config check says what is wrong with a file", config.EnvAppID, config.EnvAppKeyFile)
 	}
+	// A replay judges no base.
+	gh.parts = newGithubParts(gh.client, gh.repository, nil)
 	return gh, nil
 }
 
@@ -136,7 +138,7 @@ func replayApp(path string) (*githubSettings, error) {
 // that fails ends the check.
 func checkReplaySet(ctx context.Context, gh *githubSettings, repo string, issues []config.ReplayIssue) ([]string, error) {
 	// Without the app every issue would seem to be missing.
-	if _, err := gh.client.Installation(ctx, repo); errors.Is(err, github.ErrNotFound) {
+	if _, err := gh.repository.Installation(ctx, repo); errors.Is(err, github.ErrNotFound) {
 		return nil, fmt.Errorf("the GitHub App is not installed for %s", repo)
 	} else if err != nil {
 		return nil, err

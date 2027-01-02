@@ -24,15 +24,15 @@ var pictureFiles = []string{".png", ".jpg", ".jpeg", ".gif", ".webp"}
 // file of it. A repository without the branch costs one request. More files
 // than GitHub lists are not looked at: such a pull request is left to a person
 // by WorkflowFiles.
-func (c *Client) CarriesPictures(ctx context.Context, repo string, number int, facts events.PullState) (string, error) {
-	tip, err := c.refHead(ctx, repo, flow.PicturesBranch)
+func (ps *Pulls) CarriesPictures(ctx context.Context, repo string, number int, facts events.PullState) (string, error) {
+	tip, err := ps.client.refHead(ctx, repo, flow.PicturesBranch)
 	if errors.Is(err, ErrNotFound) {
 		return "", nil
 	}
 	if err != nil {
 		return "", err
 	}
-	shared, err := c.mergeBase(ctx, repo, tip, facts.Head)
+	shared, err := ps.mergeBase(ctx, repo, tip, facts.Head)
 	if err != nil {
 		return "", err
 	}
@@ -44,13 +44,13 @@ func (c *Client) CarriesPictures(ctx context.Context, repo string, number int, f
 				Ref string `json:"ref"`
 			} `json:"base"`
 		}
-		if err := c.get(ctx, repo, "/pulls/{number}", "/pulls/"+strconv.Itoa(number), &pr); err != nil {
+		if err := ps.client.get(ctx, repo, "/pulls/{number}", "/pulls/"+strconv.Itoa(number), &pr); err != nil {
 			return "", err
 		}
 		var compare struct {
 			Status string `json:"status"`
 		}
-		if err := c.get(ctx, repo, "/compare/{base}...{head}",
+		if err := ps.client.get(ctx, repo, "/compare/{base}...{head}",
 			"/compare/"+url.PathEscape(pr.Base.Ref)+"..."+url.PathEscape(shared)+"?per_page=1", &compare); err != nil {
 			return "", err
 		}
@@ -63,7 +63,7 @@ func (c *Client) CarriesPictures(ctx context.Context, repo string, number int, f
 		return "", nil
 	}
 	added := map[string]string{} // by content
-	err = c.changedFiles(ctx, repo, number, facts, func(f changedName) {
+	err = ps.changedFiles(ctx, repo, number, facts, func(f changedName) {
 		changed := f.Status == "added" || f.Status == "modified" || f.Status == "copied" || f.Status == "changed"
 		if changed && slices.Contains(pictureFiles, strings.ToLower(path.Ext(f.Name))) {
 			added[f.SHA] = f.Name
@@ -79,7 +79,7 @@ func (c *Client) CarriesPictures(ctx context.Context, repo string, number int, f
 			Type string `json:"type"`
 		} `json:"tree"`
 	}
-	if err := c.get(ctx, repo, "/git/trees/{sha}", "/git/trees/"+tip+"?recursive=1", &tree); err != nil {
+	if err := ps.client.get(ctx, repo, "/git/trees/{sha}", "/git/trees/"+tip+"?recursive=1", &tree); err != nil {
 		return "", err
 	}
 	for _, entry := range tree.Tree {
@@ -96,13 +96,13 @@ func (c *Client) CarriesPictures(ctx context.Context, repo string, number int, f
 }
 
 // mergeBase is the newest commit both have, empty when they share none.
-func (c *Client) mergeBase(ctx context.Context, repo, one, other string) (string, error) {
+func (ps *Pulls) mergeBase(ctx context.Context, repo, one, other string) (string, error) {
 	var compare struct {
 		MergeBase struct {
 			SHA string `json:"sha"`
 		} `json:"merge_base_commit"`
 	}
-	err := c.get(ctx, repo, "/compare/{base}...{head}",
+	err := ps.client.get(ctx, repo, "/compare/{base}...{head}",
 		"/compare/"+url.PathEscape(one)+"..."+url.PathEscape(other)+"?per_page=1", &compare)
 	if errors.Is(err, ErrNotFound) {
 		// Histories without a common commit.

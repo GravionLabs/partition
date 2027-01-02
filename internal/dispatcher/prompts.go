@@ -13,8 +13,6 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"io"
-	"mime"
 	"net/http"
 	"slices"
 
@@ -35,7 +33,7 @@ func mayEditPrompts(account webauth.Account, webClient string) bool {
 }
 
 // prompts are the prompts of the roles, those of one role with its versions.
-func (s *Server) prompts(ctx context.Context, only string) ([]protocol.Prompt, error) {
+func (s *storedSettings) prompts(ctx context.Context, only string) ([]protocol.Prompt, error) {
 	versions, err := s.store.PromptVersions(ctx, only)
 	if err != nil {
 		return nil, err
@@ -83,7 +81,7 @@ func (s *Server) prompts(ctx context.Context, only string) ([]protocol.Prompt, e
 
 // describeParts says of the prompts that are of no role which sessions get
 // them, and what a stored text must ask for.
-func (s *Server) describeParts(ctx context.Context, prompts []protocol.Prompt, files map[string]config.RolePrompts) error {
+func (s *storedSettings) describeParts(ctx context.Context, prompts []protocol.Prompt, files map[string]config.RolePrompts) error {
 	for _, part := range flow.PromptParts() {
 		i := slices.IndexFunc(prompts, func(p protocol.Prompt) bool { return p.Role == part.Name })
 		if i < 0 {
@@ -129,16 +127,16 @@ func textsOfConfig(configured config.RolePrompts, standard string) (string, []pr
 }
 
 // promptsHandler serves GET /v1/prompts.
-func (s *Server) promptsHandler(opts *WebOptions) http.HandlerFunc {
+func (s *storedSettings) promptsHandler(opts *WebOptions) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		_, account, ok := s.person(w, r, opts.Verifier)
+		_, account, ok := s.callers.person(w, r, opts.Verifier)
 		if !ok {
 			return
 		}
 		role := r.URL.Query().Get("role")
 		prompts, err := s.prompts(r.Context(), role)
 		if err != nil {
-			s.internal(w, r, err)
+			s.callers.internal(w, r, err)
 			return
 		}
 		if role != "" && len(prompts) == 0 {
@@ -155,57 +153,32 @@ func (s *Server) promptsHandler(opts *WebOptions) http.HandlerFunc {
 }
 
 // changePromptHandler serves POST /v1/prompts.
-func (s *Server) changePromptHandler(opts *WebOptions) http.HandlerFunc {
+func (s *storedSettings) changePromptHandler(opts *WebOptions) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		reader, account, ok := s.person(w, r, opts.Verifier)
+		q, ok := s.callers.write(w, r, opts.Verifier)
 		if !ok {
 			return
 		}
-		rec := recordOf(r.Context())
-		refuse := func(status int, code string) {
-			rec.set(func(r *record) { r.outcome = code })
-			httpError(w, status, code)
-		}
-		refuseValue := func(err error) {
-			rec.set(func(r *record) { r.outcome = protocol.RefusedInvalidValue })
-			writeJSON(w, http.StatusBadRequest, map[string]string{
-				"error": protocol.RefusedInvalidValue, "message": err.Error(),
-			})
-		}
-		if !mayEditPrompts(account, opts.ClientID) {
-			refuse(http.StatusForbidden, protocol.RefusedNoRight)
+		if !mayEditPrompts(q.account, opts.ClientID) {
+			q.refuse(http.StatusForbidden, protocol.RefusedNoRight)
 			return
 		}
-		if kind, _, err := mime.ParseMediaType(r.Header.Get("Content-Type")); err != nil || kind != "application/json" {
-			refuse(http.StatusUnsupportedMediaType, protocol.RefusedInvalid)
-			return
-		}
-		body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, protocol.MaxPromptChangeBytes))
-		var tooLarge *http.MaxBytesError
-		if errors.As(err, &tooLarge) {
-			refuse(http.StatusRequestEntityTooLarge, protocol.RefusedTooLarge)
-			return
-		}
-		var change protocol.PromptChange
-		if err == nil {
-			change, err = protocol.DecodePromptChange(body)
-		}
-		if err != nil {
-			refuse(http.StatusBadRequest, protocol.RefusedInvalid)
+		change, ok := decodeBodyUpTo(q, protocol.MaxPromptChangeBytes, protocol.DecodePromptChange)
+		if !ok {
 			return
 		}
 		if !slices.Contains(flow.PromptNames(s.flows), change.Role) {
-			refuseValue(errors.New("there is no prompt of this name"))
+			q.refuseValue(errors.New("there is no prompt of this name"))
 			return
 		}
 		if change.Text != nil {
 			if err := flow.CheckPrompt(change.Role, *change.Text); err != nil {
-				refuseValue(err)
+				q.refuseValue(err)
 				return
 			}
 		}
 		name := store.PromptSetting(change.Role)
-		err = s.store.SetPrompt(r.Context(), change.Role, change.Text, digest(flow.BuiltInPrompt(change.Role)), reader.User,
+		err := s.store.SetPrompt(r.Context(), change.Role, change.Text, digest(flow.BuiltInPrompt(change.Role)), q.reader.User,
 			func(ctx context.Context, tx store.Tx, old json.RawMessage) error {
 				revision, err := s.store.SettingRevisionTx(ctx, tx, store.SettingScope{}, name)
 				if err != nil {
@@ -221,22 +194,22 @@ func (s *Server) changePromptHandler(opts *WebOptions) http.HandlerFunc {
 			})
 		conflict := errors.Is(err, errSettingChanged)
 		if err != nil && !conflict && !errors.Is(err, errNothingToClear) {
-			s.internal(w, r, err)
+			s.callers.internal(w, r, err)
 			return
 		}
 		current, err := s.prompts(r.Context(), change.Role)
 		if err != nil {
-			s.internal(w, r, err)
+			s.callers.internal(w, r, err)
 			return
 		}
 		response := protocol.PromptChangeResponse{Version: protocol.ReadVersion, Prompt: current[0]}
-		status := http.StatusOK
-		rec.set(func(r *record) { r.outcome = "ok" })
 		if conflict {
-			response.Error, status = protocol.RefusedChangedSince, http.StatusConflict
-			rec.set(func(r *record) { r.outcome = protocol.RefusedChangedSince })
+			response.Error = protocol.RefusedChangedSince
+			recordOf(r.Context()).set(func(r *record) { r.outcome = protocol.RefusedChangedSince })
+			writeJSON(w, http.StatusConflict, response)
+			return
 		}
-		writeJSON(w, status, response)
+		q.done("", response)
 	}
 }
 

@@ -120,6 +120,17 @@ func (r refineRun) key(prefix string) string {
 	return prefix + "/" + r.repo + "/" + strconv.Itoa(r.number)
 }
 
+// refineRunStore is what the state of a refine run is read from; *store.Store is
+// one.
+type refineRunStore interface {
+	repoEventStore
+	// RefineRunEvents returns the events of a run of the types, in order.
+	RefineRunEvents(ctx context.Context, source, repo string, run int, types ...string) ([]store.Event, error)
+	// CauseTasks returns the tasks of a flow whose cause starts with the prefix.
+	CauseTasks(ctx context.Context, repo, flowName, requested, prefix string) ([]store.CauseTask, error)
+	EventsAfter(ctx context.Context, item store.ItemRef, position int64) ([]store.Event, error)
+}
+
 // refineRuns returns every run of the log, the oldest first.
 func refineRuns(ctx context.Context, s repoEventStore) ([]*refineRun, error) {
 	var runs []*refineRun
@@ -400,7 +411,7 @@ func DiscardRefine(ctx context.Context, s *store.Store, repo string) (string, er
 }
 
 // refineTasks returns the tasks of the issues of a run by their cause.
-func refineTasks(ctx context.Context, s refineLogStore, run *refineRun) (map[string]store.CauseTask, error) {
+func refineTasks(ctx context.Context, s refineRunStore, run *refineRun) (map[string]store.CauseTask, error) {
 	all, err := s.CauseTasks(ctx, run.repo, flow.KindRefine, flow.EventTaskRequested, "run-"+strconv.Itoa(run.number)+"/")
 	if err != nil {
 		return nil, err
@@ -412,16 +423,11 @@ func refineTasks(ctx context.Context, s refineLogStore, run *refineRun) (map[str
 	return tasks, nil
 }
 
-// refineLogStore is what the log of a run is read from, by its routine and for
-// the pages of the web app; *store.Store is one.
+// refineLogStore is what the routine of the refine runs reads the log of a run
+// from; *store.Store is one.
 type refineLogStore interface {
-	repoEventStore
+	refineRunStore
 	eventByKeyStore
-	// RefineRunEvents returns the events of a run of the types, in order.
-	RefineRunEvents(ctx context.Context, source, repo string, run int, types ...string) ([]store.Event, error)
-	// CauseTasks returns the tasks of a flow whose cause starts with the prefix.
-	CauseTasks(ctx context.Context, repo, flowName, requested, prefix string) ([]store.CauseTask, error)
-	EventsAfter(ctx context.Context, item store.ItemRef, position int64) ([]store.Event, error)
 }
 
 // refineStore is what the refine runs need of the store.

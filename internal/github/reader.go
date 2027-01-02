@@ -357,10 +357,10 @@ func (s *Source) wait(err error, interval time.Duration) time.Duration {
 func (s *Source) Run(ctx context.Context, interval time.Duration) {
 	counts := time.NewTicker(CountsEvery)
 	defer counts.Stop()
-	record := time.NewTicker(s.recordEvery)
+	record := time.NewTicker(s.record.every)
 	defer record.Stop()
 	s.mu.Lock()
-	s.recordedAt = s.client.now()
+	s.record.last = s.client.now()
 	s.mu.Unlock()
 	var watching sync.WaitGroup
 	watching.Go(func() { s.watchHandovers(ctx) })
@@ -414,7 +414,7 @@ func (s *Source) Run(ctx context.Context, interval time.Duration) {
 func (s *Source) LogCounts() {
 	calls := s.client.TakeCounts()
 	s.mu.Lock()
-	s.unrecorded = addCounts(s.unrecorded, calls)
+	s.record.unrecorded = addCounts(s.record.unrecorded, calls)
 	s.mu.Unlock()
 	for _, n := range calls {
 		s.logger.Info("github calls", "route", n.Route, "token", n.Token, "calls", n.Calls, "not_modified", n.NotModified)
@@ -443,8 +443,8 @@ func addCounts(sum map[routeToken]CallCount, counts []CallCount) map[routeToken]
 func (s *Source) recordCalls(ctx context.Context) {
 	now := s.client.now().UTC()
 	s.mu.Lock()
-	sum, since := s.unrecorded, s.recordedAt.UTC()
-	s.unrecorded = nil
+	sum, since := s.record.unrecorded, s.record.last.UTC()
+	s.record.unrecorded = nil
 	s.mu.Unlock()
 	record := events.Calls{Since: since, Calls: []events.Call{}}
 	for _, n := range sum {
@@ -465,8 +465,8 @@ func (s *Source) recordCalls(ctx context.Context) {
 	if err != nil {
 		s.logger.Warn("github calls not recorded", "error", err)
 		counts := slices.Collect(maps.Values(sum))
-		s.unrecorded = addCounts(s.unrecorded, counts)
+		s.record.unrecorded = addCounts(s.record.unrecorded, counts)
 		return
 	}
-	s.recordedAt = now
+	s.record.last = now
 }

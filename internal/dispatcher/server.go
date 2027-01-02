@@ -161,33 +161,24 @@ type Server struct {
 	held         func(repos []string) ([]store.HeldIssue, []string)
 	seenProposal func(repo string, number int) (SeenProposal, bool)
 	// recorded are the release repositories of the last recorded start.
-	recorded    releaseRecord
-	keepAlive   time.Duration
-	streamWrite time.Duration
-	wakeup      wakeup
-	viewerEvery time.Duration
-	flows       *flow.Registry
-	costLogged  costLogged
-	// issueWrites carries out the writes of a person on an issue.
-	issueWrites    IssueWrites
-	workerListener WorkerListener
-	releases       *Releases
-	selfUpdate     *SelfUpdate
-	selfUpdateMu   sync.Mutex
-	sessionTokens  SessionTokens
-	tokenFailures  tokenFailures
+	recorded      releaseRecord
+	keepAlive     time.Duration
+	streamWrite   time.Duration
+	wakeup        wakeup
+	viewerEvery   time.Duration
+	flows         *flow.Registry
+	costLogged    costLogged
+	releases      *Releases
+	selfUpdate    *SelfUpdate
+	selfUpdateMu  sync.Mutex
+	sessionTokens SessionTokens
+	tokenFailures tokenFailures
 	// stopping ends when the server stops: the open streams end.
 	stopping context.Context
 	stop     context.CancelFunc
 
-	// The parts that read, each with what it keeps, see newParts.
-	blocked    blockedReads
-	health     *healthCheck
-	idle       *idleTime
-	figures    *periodFigures
-	openIssues *openIssues
-	reachable  *reachable
-	checks     *repositoryChecks
+	// parts is embedded, so that a part is reached by its own name.
+	parts
 }
 
 // New returns a server with the six exchanges mounted.
@@ -216,11 +207,9 @@ func New(opts Options) (*Server, error) {
 		viewerEvery:  opts.ViewerEvery,
 		flows:        flow.Builtin(),
 
-		issueWrites:    opts.Issues,
-		workerListener: opts.WorkerListener,
-		releases:       opts.Releases,
-		selfUpdate:     opts.SelfUpdate,
-		sessionTokens:  opts.SessionTokens,
+		releases:      opts.Releases,
+		selfUpdate:    opts.SelfUpdate,
+		sessionTokens: opts.SessionTokens,
 	}
 	if s.repositories == nil {
 		set := &fixedRead{users: opts.RepoUsers, releases: opts.ReleaseRepos}
@@ -585,7 +574,7 @@ func (s *Server) register(w http.ResponseWriter, r *http.Request) {
 	}
 	rec.set(func(r *record) { r.outcome = "accepted" })
 	s.reply(w, r, http.StatusOK, &protocol.RegisterResponse{Header: header, Accepted: true, User: id.User, Worker: id.Worker,
-		Settings: s.workerSettings(r, id), WantedVersion: s.wantedVersion(r, id), KeptOrders: s.keptOrders(r, id)})
+		Settings: s.settings.workerSettings(r, id), WantedVersion: s.wantedVersion(r, id), KeptOrders: s.workers.keptOrders(r, id)})
 }
 
 // leaseRef parses the lease of a message; an id this server never issued is
@@ -632,7 +621,7 @@ func (s *Server) heartbeat(w http.ResponseWriter, r *http.Request, id store.Iden
 	lost := func() {
 		rec.set(func(r *record) { r.outcome = "lease_lost" })
 		s.reply(w, r, http.StatusOK, &protocol.HeartbeatResponse{Header: header, Status: protocol.StatusLeaseLost,
-			Settings: s.workerSettings(r, id), WantedVersion: s.wantedVersion(r, id), KeptOrders: s.keptOrders(r, id)})
+			Settings: s.settings.workerSettings(r, id), WantedVersion: s.wantedVersion(r, id), KeptOrders: s.workers.keptOrders(r, id)})
 	}
 	ref, ok := leaseRef(req.Lease)
 	if !ok {
@@ -651,7 +640,7 @@ func (s *Server) heartbeat(w http.ResponseWriter, r *http.Request, id store.Iden
 	}
 	rec.set(func(r *record) { r.outcome = "ok" })
 	s.reply(w, r, http.StatusOK, &protocol.HeartbeatResponse{Header: header, Status: protocol.StatusOK, LeaseExpiresAt: &expires,
-		Settings: s.workerSettings(r, id), WantedVersion: s.wantedVersion(r, id), KeptOrders: s.keptOrders(r, id)})
+		Settings: s.settings.workerSettings(r, id), WantedVersion: s.wantedVersion(r, id), KeptOrders: s.workers.keptOrders(r, id)})
 }
 
 func (s *Server) events(w http.ResponseWriter, r *http.Request, id store.Identity) {

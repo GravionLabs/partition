@@ -59,7 +59,7 @@ func (g givenEvent) replies() []refineReply {
 	return out
 }
 
-func givenAnswers(ctx context.Context, s refineLogStore, repo string, run int) ([]givenEvent, error) {
+func givenAnswers(ctx context.Context, s refineRunStore, repo string, run int) ([]givenEvent, error) {
 	all, err := s.RefineRunEvents(ctx, store.SourceDispatcher, repo, run, events.RefineAnswerGiven)
 	if err != nil {
 		return nil, err
@@ -139,10 +139,10 @@ func (r *refiner) noteGivenAnswers(ctx context.Context, run *refineRun) error {
 
 // answerRefine records the answers of the user by to questions of a run, all or
 // none. A refusal is an *IssueRefusal. The item is the collecting issue.
-func (s *Server) answerRefine(ctx context.Context, request protocol.RefineAnswersRequest, by string) (protocol.RefineAnswersResponse, store.ItemRef, error) {
+func (p *issueRequests) answerRefine(ctx context.Context, request protocol.RefineAnswersRequest, by string) (protocol.RefineAnswersResponse, store.ItemRef, error) {
 	var out protocol.RefineAnswersResponse
 	var item store.ItemRef
-	runs, err := refineRuns(ctx, s.store)
+	runs, err := refineRuns(ctx, p.store)
 	if err != nil {
 		return out, item, err
 	}
@@ -154,23 +154,23 @@ func (s *Server) answerRefine(ctx context.Context, request protocol.RefineAnswer
 	if !run.open() {
 		return out, item, refuseIssue(http.StatusConflict, protocol.RefusedRunOver)
 	}
-	log, err := readRefineShown(ctx, s.store, run.repo, run.number)
+	log, err := readRefineShown(ctx, p.store, run.repo, run.number)
 	if err != nil {
 		return out, item, err
 	}
-	tasks, err := answerTasks(ctx, s.store, run)
+	tasks, err := answerTasks(ctx, p.store, run)
 	if err != nil {
 		return out, item, err
 	}
 	if len(tasks) >= answerSessions {
 		return out, item, refuseIssue(http.StatusConflict, protocol.RefusedNoMoreAnswers)
 	}
-	entries, err := storedEntries(ctx, s.store, run, log)
+	entries, err := storedEntries(ctx, p.store, run, log)
 	if err != nil {
 		return out, item, err
 	}
 	questions := runQuestions(listedEntries(entries), log.answered)
-	given := events.RefineAnswersGiven{Repo: run.repo, Run: run.number, By: by, At: s.now().UTC()}
+	given := events.RefineAnswersGiven{Repo: run.repo, Run: run.number, By: by, At: p.now().UTC()}
 	out = protocol.RefineAnswersResponse{Version: protocol.ReadVersion, Repo: run.repo, Run: run.number}
 	for _, a := range request.Answers {
 		if !run.ready || log.collecting == 0 || a.Question > len(questions) || !questions[a.Question-1].open() {
@@ -196,7 +196,7 @@ func (s *Server) answerRefine(ctx context.Context, request protocol.RefineAnswer
 	if _, err := rand.Read(id[:]); err != nil {
 		return out, item, err
 	}
-	if _, _, err := s.store.AppendEvent(context.WithoutCancel(ctx), store.NewEvent{
+	if _, _, err := p.store.AppendEvent(context.WithoutCancel(ctx), store.NewEvent{
 		Source: store.SourceDispatcher, Key: run.key("refine-answer-given") + "/" + hex.EncodeToString(id[:]),
 		Type: events.RefineAnswerGiven, Payload: data,
 	}); err != nil {
@@ -207,41 +207,41 @@ func (s *Server) answerRefine(ctx context.Context, request protocol.RefineAnswer
 
 // refineAnswersHandler serves POST /v1/refine-answers, with the rights of the
 // writes on an issue.
-func (s *Server) refineAnswersHandler(verifier *webauth.Verifier) http.HandlerFunc {
-	return issueHandlerUpTo(s, verifier, protocol.MaxRefineAnswerBytes, protocol.DecodeRefineAnswers,
-		func(r protocol.RefineAnswersRequest) string { return r.Repo }, s.answerRefine)
+func (p *issueRequests) refineAnswersHandler(verifier *webauth.Verifier) http.HandlerFunc {
+	return issueHandlerUpTo(p, verifier, protocol.MaxRefineAnswerBytes, protocol.DecodeRefineAnswers,
+		func(r protocol.RefineAnswersRequest) string { return r.Repo }, p.answerRefine)
 }
 
 // writeRefineQuestions answers GET /v1/refine-questions: the open runs with an
 // open question of the repositories whose open issues the reader may read.
-func (s *Server) writeRefineQuestions(w http.ResponseWriter, r *http.Request, reader store.Reader, operator bool) {
-	out, err := s.refineQuestions(r.Context(), reader, operator)
+func (p *issueRequests) writeRefineQuestions(w http.ResponseWriter, r *http.Request, reader store.Reader, operator bool) {
+	out, err := p.refineQuestions(r.Context(), reader, operator)
 	if err != nil {
-		s.internal(w, r, err)
+		p.callers.internal(w, r, err)
 		return
 	}
 	writeFresh(w, r, out)
 }
 
-func (s *Server) refineQuestions(ctx context.Context, reader store.Reader, operator bool) (protocol.ReadRefineQuestions, error) {
+func (p *issueRequests) refineQuestions(ctx context.Context, reader store.Reader, operator bool) (protocol.ReadRefineQuestions, error) {
 	out := protocol.ReadRefineQuestions{Version: protocol.ReadVersion, Runs: []protocol.ReadRefineRun{}}
-	runs, err := refineRuns(ctx, s.store)
+	runs, err := refineRuns(ctx, p.store)
 	if err != nil {
 		return out, err
 	}
-	set := s.repositories()
+	set := p.repositories()
 	for _, run := range runs {
 		if !run.ready || !run.open() {
 			continue
 		}
-		name, err := openRepo(ctx, s.store, set, reader, operator, run.repo)
+		name, err := openRepo(ctx, p.store, set, reader, operator, run.repo)
 		if err != nil {
 			return out, err
 		}
 		if name == "" {
 			continue
 		}
-		read, err := s.refineRunQuestions(ctx, run)
+		read, err := p.refineRunQuestions(ctx, run)
 		if err != nil {
 			return out, err
 		}
@@ -256,24 +256,24 @@ func (s *Server) refineQuestions(ctx context.Context, reader store.Reader, opera
 	return out, nil
 }
 
-func (s *Server) refineRunQuestions(ctx context.Context, run *refineRun) (protocol.ReadRefineRun, error) {
+func (p *issueRequests) refineRunQuestions(ctx context.Context, run *refineRun) (protocol.ReadRefineRun, error) {
 	out := protocol.ReadRefineRun{Run: run.number, Issues: []protocol.ReadRefineIssue{}}
-	log, err := readRefineShown(ctx, s.store, run.repo, run.number)
+	log, err := readRefineShown(ctx, p.store, run.repo, run.number)
 	if err != nil || log.collecting == 0 {
 		return out, err
 	}
 	out.Collecting = log.collecting
-	entries, err := storedEntries(ctx, s.store, run, log)
+	entries, err := storedEntries(ctx, p.store, run, log)
 	if err != nil {
 		return out, err
 	}
 	entries = listedEntries(entries)
-	tasks, err := answerTasks(ctx, s.store, run)
+	tasks, err := answerTasks(ctx, p.store, run)
 	if err != nil {
 		return out, err
 	}
 	out.NoMoreAnswers = len(tasks) >= answerSessions
-	answers, err := answerComments(ctx, s.store, run.repo, run.number, log.collecting)
+	answers, err := answerComments(ctx, p.store, run.repo, run.number, log.collecting)
 	if err != nil {
 		return out, err
 	}
@@ -284,7 +284,7 @@ func (s *Server) refineRunQuestions(ctx context.Context, run *refineRun) (protoc
 		}
 	}
 	out.CommentPending = slices.ContainsFunc(answers, func(a refineReply) bool { return a.ID > 0 && !worked[a.ID] })
-	given, err := givenAnswers(ctx, s.store, run.repo, run.number)
+	given, err := givenAnswers(ctx, p.store, run.repo, run.number)
 	if err != nil {
 		return out, err
 	}

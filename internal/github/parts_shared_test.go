@@ -16,7 +16,7 @@ func TestThePartsOfAClientShareTheKeptAnswersAndTheWaitAfterARateLimit(t *testin
 	f := newFake(t)
 	f.set("/issues/4", m{"number": 4, "state": "closed"})
 	c := newAppClient(t, f)
-	releases, replays, trains := NewReleases(c), NewReplays(c), NewTrains(c)
+	releases, replays, trains := NewReleases(checksOf(c)), NewReplays(pullsOf(c)), NewTrains(c)
 	ctx := context.Background()
 
 	_, err := replays.ReplayIssue(ctx, repo, 4)
@@ -43,5 +43,48 @@ func TestThePartsOfAClientShareTheKeptAnswersAndTheWaitAfterARateLimit(t *testin
 	_, ofReplays := replays.ReplayIssue(ctx, repo, 4)
 	if !errors.As(ofReleases, &limit) || !errors.As(ofReplays, &limit) || len(f.calls) != sent {
 		t.Errorf("after the rate limit of the trains: releases %v, replays %v, %d more calls", ofReleases, ofReplays, len(f.calls)-sent)
+	}
+}
+
+// The merge decides with the pull requests and the checks, so a base read for one is not paid for again by the
+// other, and a rate limit of one stops both and the check of a repository.
+func TestPullRequestsAndChecksShareTheKeptAnswersAndTheWaitAfterARateLimit(t *testing.T) {
+	f := newFake(t)
+	f.base(sha1, checkRun("verify", "success"))
+	c := newAppClient(t, f)
+	checks, repository := NewChecks(c, nil), NewRepoCheck(c)
+	pulls := NewPulls(checks)
+	ctx := context.Background()
+
+	_, err := repository.BranchHead(ctx, repo, branch)
+	ok(t, err)
+	c.TakeCounts()
+	_, err = checks.readBase(ctx, repo, branch)
+	ok(t, err)
+	heads := 0
+	for _, n := range c.TakeCounts() {
+		if n.Route == "GET /repos/{repo}/git/ref/{ref}" {
+			heads += n.NotModified
+		}
+	}
+	if heads != 1 {
+		t.Errorf("the head of the base was answered 304 %d times to the checks, want once", heads)
+	}
+
+	f.override = func(w http.ResponseWriter, _ *http.Request) bool {
+		w.Header().Set("Retry-After", "90")
+		w.WriteHeader(http.StatusTooManyRequests)
+		return true
+	}
+	var limit *RateLimitError
+	if _, err := pulls.Contains(ctx, repo, sha1, sha2); !errors.As(err, &limit) {
+		t.Fatalf("the read of the pull requests: %v, want a rate limit", err)
+	}
+	f.override = nil
+	sent := len(f.calls)
+	_, ofChecks := checks.NotStartedChecks(ctx, repo, sha1)
+	_, ofRepository := repository.StatusCount(ctx, repo, sha1)
+	if !errors.As(ofChecks, &limit) || !errors.As(ofRepository, &limit) || len(f.calls) != sent {
+		t.Errorf("after the rate limit: checks %v, repository %v, %d more calls", ofChecks, ofRepository, len(f.calls)-sent)
 	}
 }
