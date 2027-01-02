@@ -1,7 +1,7 @@
 // What starts something by itself, refine runs, rhythms and patterns, and what
 // writes the proposals declares what it needs of the store. The routines are
-// given it in routines.go, the refine runs here. So they know no database, and
-// their tests run with a fake in memory.
+// given it in routines.go. So they know no database, and their tests run with a
+// fake in memory.
 
 package dispatcher
 
@@ -39,21 +39,6 @@ type eventByKeyStore interface {
 // start one: both the patterns and the rhythms start them, and only one runs. It
 // is held from the look to the start.
 type observations struct{ sync.Mutex }
-
-// scheduleRefines starts the refine runs that are due. retries holds the wait
-// of each repository whose run could not be started.
-func (r *Reactor) scheduleRefines(ctx context.Context, retries map[string]retry) error {
-	if r.refine == nil {
-		return nil
-	}
-	ctx, set := r.pin(ctx)
-	return refineSchedule{
-		store: r.store, now: r.now, log: r.log, retries: retries,
-		start: func(ctx context.Context, set refineSettings, repo string, why refineRecord) (StartedRefine, error) {
-			return startRefine(ctx, r.store, r.refine, set, repo, nil, why)
-		},
-	}.run(ctx, set, set.Repositories())
-}
 
 // RhythmStatuses are the rhythms of the repositories with when each is due next
 // and why none starts, as far as the store knows.

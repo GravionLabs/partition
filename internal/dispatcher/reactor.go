@@ -143,9 +143,6 @@ type ReactorOptions struct {
 	// Writes is what the writes of the web app on an issue ask of GitHub
 	// (ReadyIssue, GiveToRefinement); nil refuses them.
 	Writes IssueWriteHost
-	// Refine reads the issues of the refine runs that start by themselves; nil
-	// starts none.
-	Refine RefineSource
 	// Replays writes the branches and issues of replay runs; nil writes none.
 	Replays ReplayHost
 	// Now is the clock of the timers, of those runs and of the rhythms; nil is
@@ -216,9 +213,6 @@ type Reactor struct {
 	syncHost       SyncHost
 	learnRepos     []string
 	refinements    RefinementTracker
-	refineReads    *collectingReads
-
-	refine RefineSource
 
 	// issueReleases releases issues, for the routines and the web app.
 	issueReleases *IssueReleases
@@ -246,9 +240,8 @@ func NewReactor(opts ReactorOptions, of RoutineOptions) (*Reactor, error) {
 		releases: opts.ReleasePolicy, releaseHost: opts.Releases,
 		learnRepos:  opts.LearnRepos,
 		accepted:    opts.AcceptedLabels,
-		refine:      opts.Refine,
 		replays:     opts.Replays,
-		refinements: opts.Refinements, refineReads: &collectingReads{at: map[string]time.Time{}},
+		refinements: opts.Refinements,
 	}
 	r.repositories = &repositoryStates{current: opts.Repositories}
 	if opts.Repositories == nil {

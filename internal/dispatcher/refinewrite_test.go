@@ -456,7 +456,7 @@ func TestASplitThatIsRefusedLaterNamesThePartsItCreated(t *testing.T) {
 	}
 	e.finish(job, string(data))
 	// The refusal holds for the writes of the split only.
-	if err := e.reactor.advanceRefines(e.ctx); err != nil {
+	if err := e.refiner().advanceRefines(e.ctx); err != nil {
 		t.Fatal(err)
 	}
 	e.ended()

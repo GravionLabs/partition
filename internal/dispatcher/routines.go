@@ -38,6 +38,9 @@ type RoutineOptions struct {
 	// Breakdowns reads the Features with the breakdown label and takes the
 	// label off; without it no label starts a breakdown.
 	Breakdowns BreakdownTracker
+	// Refine reads the issues of the refine runs that start by themselves; nil
+	// starts none.
+	Refine RefineSource
 	// Version is that of the running binary; an update of the instance goes on
 	// only with it (updateworkers.go).
 	Version string
@@ -78,7 +81,7 @@ type RoutineOptions struct {
 // belongs to one routine, or is a type with a lock of its own.
 func routines(r *Reactor, of RoutineOptions) []routine {
 	s, flows, repos, now, log, every := r.store, r.flows, r.repositories, r.now, r.log, r.sweep
-	observing := &observations{}
+	observing, reads := &observations{}, &refineReads{}
 	startTask := func(ctx context.Context, request TaskRequest) (store.ItemRef, bool, error) {
 		return StartTask(ctx, s, flows, request)
 	}
@@ -105,8 +108,11 @@ func routines(r *Reactor, of RoutineOptions) []routine {
 			store: s, settings: func() breakdownSettings { return repos.current() }, tracker: of.Breakdowns, issues: r.refinements,
 			limits: limitReadsOf(s), startTask: startTask, now: now, log: log, writes: newCallRetries(now), calls: newCallRetries(now),
 		}.routine(every),
-		acceptanceOf(s, repos, r.accepted, r.issueReleases, r.refineReads, now, log).routine(every),
-		r.refineRoutine(),
+		acceptanceOf(s, repos, r.accepted, r.issueReleases, reads, now, log).routine(every),
+		newRefiner(s, flows, of.Refine, r.accepted != nil, refiner{
+			pin:     func(ctx context.Context) (context.Context, refineRunSettings) { return repos.pin(ctx) },
+			tracker: r.refinements, releases: r.issueReleases, reads: reads, now: now, log: log,
+		}).routine(every),
 		(&waitsFollower{
 			store: s, settings: func() waitSettings { return repos.current() }, flows: flows, blockedOf: of.BlockedOf,
 		}).routine(every),
@@ -134,7 +140,7 @@ func routines(r *Reactor, of RoutineOptions) []routine {
 
 // acceptanceOf gives the routine of the accepted label what it uses of the refine
 // runs.
-func acceptanceOf(s *store.Store, repos *repositoryStates, host AcceptedLabelHost, releases *IssueReleases, reads *collectingReads,
+func acceptanceOf(s *store.Store, repos *repositoryStates, host AcceptedLabelHost, releases *IssueReleases, reads *refineReads,
 	now func() time.Time, log *slog.Logger) acceptance {
 	collecting := collectingLabel{store: s, reads: reads}
 	return acceptance{

@@ -51,7 +51,7 @@ func openQuestions(entries []refineEntry, answered []refineAnswered) map[int]int
 }
 
 // runIssues are the issues of a run as flow.DecideRun sees them.
-func runIssues(set ReactorRepositories, run *refineRun, log refineShown, all []refineEntry) []flow.RunIssue {
+func runIssues(set refineRunSettings, run *refineRun, log refineShown, all []refineEntry) []flow.RunIssue {
 	// The questions are numbered through the listed issues.
 	asked := listedEntries(all)
 	if len(log.listed) == 0 {
@@ -103,7 +103,7 @@ func (r *refiner) listRun(ctx context.Context, run *refineRun, log *refineShown,
 // looked notes that the run was read, so that it is not read again at once.
 func (r *refiner) looked(run *refineRun) {
 	delete(r.retries, run.name())
-	r.refineReads.note(run, r.now())
+	r.reads.note(run, r.now())
 }
 
 // runOutcome is the outcome of a run that is over.
@@ -137,7 +137,7 @@ func (r *refiner) settleRun(ctx context.Context, run *refineRun, log refineShown
 	} else {
 		over = flow.DecideRun(true, runIssues(set, run, log, all), false) == flow.RunOver
 	}
-	now, err := r.refinements.RefinedIssue(ctx, run.repo, log.collecting)
+	now, err := r.tracker.RefinedIssue(ctx, run.repo, log.collecting)
 	if err != nil {
 		return false, false, &refineTrackerError{err}
 	}
@@ -161,8 +161,8 @@ func (r *refiner) settleRun(ctx context.Context, run *refineRun, log refineShown
 
 // commentsPending says that an answer, a release line or the accepted label of
 // the collecting issue is recorded and not dealt with yet.
-func (r *Reactor) commentsPending(ctx context.Context, run *refineRun, log refineShown) (bool, error) {
-	if waits, err := r.labelPending(ctx, run, log.collecting); waits || err != nil {
+func (r *refiner) commentsPending(ctx context.Context, run *refineRun, log refineShown) (bool, error) {
+	if waits, err := r.labels.labelPending(ctx, run, log.collecting); waits || err != nil {
 		return waits, err
 	}
 	releases, err := releaseComments(ctx, r.store, run.repo, log.collecting)
@@ -224,7 +224,7 @@ func (r *refiner) leaveChanged(ctx context.Context, run *refineRun, log refineSh
 }
 
 // sayLeft names in the collecting issue each listed issue that was left out.
-func (r *Reactor) sayLeft(ctx context.Context, run *refineRun, log refineShown, entries []refineEntry) error {
+func (r *refiner) sayLeft(ctx context.Context, run *refineRun, log refineShown, entries []refineEntry) error {
 	if run.discarded || log.oldList() {
 		return nil
 	}
@@ -239,7 +239,7 @@ func (r *Reactor) sayLeft(ctx context.Context, run *refineRun, log refineShown, 
 				". It keeps its refine label, so the next run takes it. The reason:"),
 			code("text", done.Reason),
 		}) {
-			if err := r.refinements.CommentRefinement(ctx, run.repo, log.collecting, c); err != nil {
+			if err := r.tracker.CommentRefinement(ctx, run.repo, log.collecting, c); err != nil {
 				return &refineTrackerError{err}
 			}
 		}
