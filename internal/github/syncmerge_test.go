@@ -39,7 +39,7 @@ func syncFake(t *testing.T, changed []m, head, theirs map[string][2]string) *fak
 
 func syncNeedsPerson(t *testing.T, f *fake, changed int) (string, string, error) {
 	t.Helper()
-	return newAppClient(t, f).SyncNeedsPerson(context.Background(), repo, 12,
+	return pullsOf(newAppClient(t, f)).SyncNeedsPerson(context.Background(), repo, 12,
 		events.PullState{Head: sha1, ChangedFiles: changed}, syncOf12)
 }
 

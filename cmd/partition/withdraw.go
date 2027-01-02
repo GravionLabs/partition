@@ -73,7 +73,7 @@ func withdrawCommand(args []string, stdin io.Reader, stdout, stderr io.Writer) i
 	if !may {
 		return fail(fmt.Errorf("the login %s has no write access to %s; nothing was written", login, repo))
 	}
-	releases := github.NewReleases(client)
+	releases := github.NewReleases(github.NewChecks(client, nil))
 	plan, err := releases.PlanWithdrawal(ctx, repo, wanted, *reason, *issue, login)
 	if err != nil {
 		return fail(err)

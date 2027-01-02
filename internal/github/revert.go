@@ -67,7 +67,7 @@ const mergedPullQuery = `query($owner:String!,$name:String!,$number:Int!){reposi
 id title state merged mergedAt baseRefName mergeCommit{oid}}}}`
 
 // MergedPull reads a pull request. One that is not merged has no Commit.
-func (c *Client) MergedPull(ctx context.Context, repo string, number int) (MergedPull, error) {
+func (ps *Pulls) MergedPull(ctx context.Context, repo string, number int) (MergedPull, error) {
 	var data struct {
 		Repository struct {
 			PullRequest *struct {
@@ -84,7 +84,7 @@ func (c *Client) MergedPull(ctx context.Context, repo string, number int) (Merge
 		} `json:"repository"`
 	}
 	owner, name, _ := strings.Cut(repo, "/")
-	if err := c.graphql(ctx, repo, "mergedPull", mergedPullQuery,
+	if err := ps.client.graphql(ctx, repo, "mergedPull", mergedPullQuery,
 		map[string]any{"owner": owner, "name": name, "number": number}, &data); err != nil {
 		return MergedPull{}, err
 	}
@@ -120,9 +120,9 @@ func (p restPull) revert() RevertPull {
 
 // RevertOf returns the open or merged pull request that takes m back, among
 // the newest 100 into its base, or nil.
-func (c *Client) RevertOf(ctx context.Context, m MergedPull) (*RevertPull, error) {
+func (ps *Pulls) RevertOf(ctx context.Context, m MergedPull) (*RevertPull, error) {
 	var pulls []restPull
-	if err := c.get(ctx, m.repo, "/pulls", "/pulls?state=all&sort=created&direction=desc&per_page=100&base="+
+	if err := ps.client.get(ctx, m.repo, "/pulls", "/pulls?state=all&sort=created&direction=desc&per_page=100&base="+
 		url.QueryEscape(m.Base), &pulls); err != nil {
 		return nil, err
 	}
@@ -139,9 +139,9 @@ func (c *Client) RevertOf(ctx context.Context, m MergedPull) (*RevertPull, error
 }
 
 // PullOf reads a pull request as far as a revert needs it.
-func (c *Client) PullOf(ctx context.Context, repo string, number int) (RevertPull, error) {
+func (ps *Pulls) PullOf(ctx context.Context, repo string, number int) (RevertPull, error) {
 	var p restPull
-	if err := c.get(ctx, repo, "/pulls/{number}", "/pulls/"+strconv.Itoa(number), &p); err != nil {
+	if err := ps.client.get(ctx, repo, "/pulls/{number}", "/pulls/"+strconv.Itoa(number), &p); err != nil {
 		return RevertPull{}, err
 	}
 	return p.revert(), nil
@@ -176,7 +176,7 @@ func issueURL(item store.ItemRef) string {
 // answers that it cannot revert, not for a missing permission, and the base
 // changed files of m since, the error is a *ConflictError and nothing was
 // written. After any other error the pull request may be open.
-func (c *Client) Revert(ctx context.Context, m MergedPull, item store.ItemRef, reason string) (RevertPull, error) {
+func (ps *Pulls) Revert(ctx context.Context, m MergedPull, item store.ItemRef, reason string) (RevertPull, error) {
 	body := fmt.Sprintf("%s\nTakes back the pull request https://github.com/%s/pull/%d of the issue %s\n\nReason:\n\n%s\n",
 		revertMark(m.Number), m.repo, m.Number, issueURL(item), quoted(reason))
 	var data struct {
@@ -187,7 +187,7 @@ func (c *Client) Revert(ctx context.Context, m MergedPull, item store.ItemRef, r
 			} `json:"revertPullRequest"`
 		} `json:"revertPullRequest"`
 	}
-	err := c.graphqlAs(ctx, scopeMerge, m.repo, "revertPullRequest", revertMutation,
+	err := ps.client.graphqlAs(ctx, scopeMerge, m.repo, "revertPullRequest", revertMutation,
 		map[string]any{"id": m.nodeID, "title": fmt.Sprintf("revert: take back pull request %d", m.Number), "body": body}, &data)
 	if err == nil && data.Revert.Pull == nil {
 		err = errors.New("github: revertPullRequest answered without a pull request")
@@ -200,7 +200,7 @@ func (c *Client) Revert(ctx context.Context, m MergedPull, item store.ItemRef, r
 		return RevertPull{}, err
 	}
 	// GitHub does not say which files are in the way.
-	files, ferr := c.changedSince(ctx, m)
+	files, ferr := ps.changedSince(ctx, m)
 	if ferr != nil || len(files) == 0 {
 		return RevertPull{}, errors.Join(err, ferr)
 	}
@@ -214,11 +214,11 @@ type changedFile struct {
 
 // changedSince returns the files of m that the base changed after its merge.
 // GitHub compares at most 300 files.
-func (c *Client) changedSince(ctx context.Context, m MergedPull) ([]string, error) {
+func (ps *Pulls) changedSince(ctx context.Context, m MergedPull) ([]string, error) {
 	var compare struct {
 		Files []changedFile `json:"files"`
 	}
-	if err := c.get(ctx, m.repo, "/compare/{base}...{head}",
+	if err := ps.client.get(ctx, m.repo, "/compare/{base}...{head}",
 		"/compare/"+url.PathEscape(m.Commit)+"..."+url.PathEscape(m.Base), &compare); err != nil {
 		return nil, err
 	}
@@ -226,7 +226,7 @@ func (c *Client) changedSince(ctx context.Context, m MergedPull) ([]string, erro
 	for _, f := range compare.Files {
 		since[f.Name], since[f.Previous] = true, true
 	}
-	own, err := list[changedFile](ctx, c, m.repo, "/pulls/{number}/files", "/pulls/"+strconv.Itoa(m.Number)+"/files?per_page=100")
+	own, err := list[changedFile](ctx, ps.client, m.repo, "/pulls/{number}/files", "/pulls/"+strconv.Itoa(m.Number)+"/files?per_page=100")
 	if err != nil {
 		return nil, err
 	}
@@ -250,8 +250,8 @@ func revertedMark(revert int) string {
 // opens the issue again and comments with the reason and the revert pull
 // request. The labels go first, so the issue is never open and accepted. What
 // holds already is not written.
-func (c *Client) PutBack(ctx context.Context, item store.ItemRef, labels []string, revert RevertPull, reason string) error {
-	i, err := c.issue(ctx, item.Repo, item.Number)
+func (ps *Pulls) PutBack(ctx context.Context, item store.ItemRef, labels []string, revert RevertPull, reason string) error {
+	i, err := ps.client.issue(ctx, item.Repo, item.Number)
 	if err != nil {
 		return err
 	}
@@ -263,9 +263,9 @@ func (c *Client) PutBack(ctx context.Context, item store.ItemRef, labels []strin
 		if !i.hasLabel(l) {
 			continue
 		}
-		_, err := c.installation(ctx, item.Repo, "core", request{
+		_, err := ps.client.installation(ctx, item.Repo, "core", request{
 			method: http.MethodDelete, route: "/repos/{repo}/issues/{n}/labels/{name}",
-			url:   c.apiURL + "/repos/" + item.Repo + "/issues/" + n + "/labels/" + url.PathEscape(l),
+			url:   ps.client.apiURL + "/repos/" + item.Repo + "/issues/" + n + "/labels/" + url.PathEscape(l),
 			scope: scopeIssues,
 		})
 		if err != nil && !errors.Is(err, ErrNotFound) {
@@ -273,12 +273,12 @@ func (c *Client) PutBack(ctx context.Context, item store.ItemRef, labels []strin
 		}
 	}
 	if i.State != "open" {
-		if err := c.write(ctx, http.MethodPatch, item.Repo, "/issues/{n}", "/issues/"+n,
+		if err := ps.client.write(ctx, http.MethodPatch, item.Repo, "/issues/{n}", "/issues/"+n,
 			map[string]any{"state": "open"}); err != nil {
 			return err
 		}
 	}
-	comments, err := list[json.RawMessage](ctx, c, item.Repo, "/issues/{n}/comments", "/issues/"+n+"/comments?per_page=100")
+	comments, err := list[json.RawMessage](ctx, ps.client, item.Repo, "/issues/{n}/comments", "/issues/"+n+"/comments?per_page=100")
 	if err != nil {
 		return err
 	}
@@ -291,7 +291,7 @@ func (c *Client) PutBack(ctx context.Context, item store.ItemRef, labels []strin
 			return nil
 		}
 	}
-	return c.post(ctx, item.Repo, "/issues/{n}/comments", "/issues/"+n+"/comments", map[string]any{
+	return ps.client.post(ctx, item.Repo, "/issues/{n}/comments", "/issues/"+n+"/comments", map[string]any{
 		"body": fmt.Sprintf("%s\nThe merge of this issue is taken back with %s. Look at the text before it is accepted again.\n\nReason:\n\n%s",
 			revertedMark(revert.Number), revert.URL, quoted(reason)),
 	})

@@ -11,10 +11,12 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"log/slog"
 	"math"
 	"net/http"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/GravionLabs/partition/internal/config"
 	"github.com/GravionLabs/partition/internal/events"
@@ -225,18 +227,38 @@ func (r *IssueReleases) GiveToRefinement(ctx context.Context, request protocol.R
 	return out, nil
 }
 
+// issueRequestStore is what the writes of a person on an issue ask of the
+// store; *store.Store is one.
+type issueRequestStore interface {
+	grantStore
+	refineRunStore
+	appendStore
+}
+
+// issueRequests carries out the writes of a person on issues: ready, refine and
+// the answers to a refine run, whose questions it lists.
+type issueRequests struct {
+	callers *callers
+	store   issueRequestStore
+	// writes is nil without a GitHub App.
+	writes       IssueWrites
+	repositories func() ReadRepositories
+	now          func() time.Time
+	log          *slog.Logger
+}
+
 // issueHandler serves a write on an issue: it checks the rights, those of the
 // priority, and answers what do says.
-func issueHandler[T, A any](s *Server, verifier *webauth.Verifier, decode func([]byte) (T, error),
+func issueHandler[T, A any](p *issueRequests, verifier *webauth.Verifier, decode func([]byte) (T, error),
 	repoOf func(T) string, do func(ctx context.Context, request T, by string) (A, store.ItemRef, error)) http.HandlerFunc {
-	return issueHandlerUpTo(s, verifier, protocol.MaxWriteBytes, decode, repoOf, do)
+	return issueHandlerUpTo(p, verifier, protocol.MaxWriteBytes, decode, repoOf, do)
 }
 
 // issueHandlerUpTo is issueHandler with a limit of the body.
-func issueHandlerUpTo[T, A any](s *Server, verifier *webauth.Verifier, limit int64, decode func([]byte) (T, error),
+func issueHandlerUpTo[T, A any](p *issueRequests, verifier *webauth.Verifier, limit int64, decode func([]byte) (T, error),
 	repoOf func(T) string, do func(ctx context.Context, request T, by string) (A, store.ItemRef, error)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		q, ok := s.write(w, r, verifier)
+		q, ok := p.callers.write(w, r, verifier)
 		if !ok {
 			return
 		}
@@ -249,9 +271,9 @@ func issueHandlerUpTo[T, A any](s *Server, verifier *webauth.Verifier, limit int
 			return
 		}
 		if !isAdmin(q.account) {
-			may, err := s.userOrGranted(r.Context(), q.reader.User, repoOf(request))
+			may, err := p.userOrGranted(r.Context(), q.reader.User, repoOf(request))
 			if err != nil {
-				s.internal(w, r, err)
+				p.callers.internal(w, r, err)
 				return
 			}
 			if !may {
@@ -259,7 +281,7 @@ func issueHandlerUpTo[T, A any](s *Server, verifier *webauth.Verifier, limit int
 				return
 			}
 		}
-		if s.issueWrites == nil {
+		if p.writes == nil {
 			q.refuse(http.StatusNotFound, protocol.RefusedNoGitHub)
 			return
 		}
@@ -268,11 +290,11 @@ func issueHandlerUpTo[T, A any](s *Server, verifier *webauth.Verifier, limit int
 		switch {
 		case errors.As(err, &refusal):
 			if refusal.Err != nil {
-				s.log.Warn("a write on an issue failed", "code", refusal.Code, "error", refusal.Err)
+				p.log.Warn("a write on an issue failed", "code", refusal.Code, "error", refusal.Err)
 			}
 			q.refuse(refusal.Status, refusal.Code)
 		case err != nil:
-			s.internal(w, r, err)
+			p.callers.internal(w, r, err)
 		default:
 			q.done(item.String(), out)
 		}
@@ -280,36 +302,36 @@ func issueHandlerUpTo[T, A any](s *Server, verifier *webauth.Verifier, limit int
 }
 
 // readyHandler serves POST /v1/ready.
-func (s *Server) readyHandler(verifier *webauth.Verifier) http.HandlerFunc {
-	return issueHandler(s, verifier, protocol.DecodeReady,
+func (p *issueRequests) readyHandler(verifier *webauth.Verifier) http.HandlerFunc {
+	return issueHandler(p, verifier, protocol.DecodeReady,
 		func(r protocol.ReadyRequest) string { return r.Repo },
 		func(ctx context.Context, r protocol.ReadyRequest, by string) (protocol.ReadyResponse, store.ItemRef, error) {
-			out, err := s.issueWrites.ReadyIssue(ctx, r, by)
+			out, err := p.writes.ReadyIssue(ctx, r, by)
 			return out, store.ItemRef{Repo: out.Repo, Number: out.Number}, err
 		})
 }
 
 // refineHandler serves POST /v1/refine.
-func (s *Server) refineHandler(verifier *webauth.Verifier) http.HandlerFunc {
-	return issueHandler(s, verifier, protocol.DecodeRefine,
+func (p *issueRequests) refineHandler(verifier *webauth.Verifier) http.HandlerFunc {
+	return issueHandler(p, verifier, protocol.DecodeRefine,
 		func(r protocol.RefineRequest) string { return r.Repo },
 		func(ctx context.Context, r protocol.RefineRequest, _ string) (protocol.RefineResponse, store.ItemRef, error) {
-			out, err := s.issueWrites.GiveToRefinement(ctx, r)
+			out, err := p.writes.GiveToRefinement(ctx, r)
 			return out, store.ItemRef{Repo: out.Repo, Number: out.Number}, err
 		})
 }
 
 // userOrGranted reports whether the person is the user of the repository or
 // has a grant for it. A repository that is not known has neither.
-func (s *Server) userOrGranted(ctx context.Context, user, repo string) (bool, error) {
-	for name, of := range s.repositories().Users() {
+func (p *issueRequests) userOrGranted(ctx context.Context, user, repo string) (bool, error) {
+	for name, of := range p.repositories().Users() {
 		if !strings.EqualFold(name, repo) {
 			continue
 		}
 		if of == user {
 			return true, nil
 		}
-		return s.store.Granted(ctx, user, name)
+		return p.store.Granted(ctx, user, name)
 	}
 	return false, nil
 }

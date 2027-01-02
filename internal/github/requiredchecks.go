@@ -15,20 +15,20 @@ import (
 // be read or require no check, every check counts, as in Conclusion. It costs
 // one GraphQL query, and one REST request that GitHub does not count while the
 // rules are unchanged.
-func (c *Client) RequiredChecks(ctx context.Context, repo string, number int, head string) (string, error) {
-	p, err := c.PullState(ctx, repo, number)
+func (cs *Checks) RequiredChecks(ctx context.Context, repo string, number int, head string) (string, error) {
+	p, err := NewPulls(cs).PullState(ctx, repo, number)
 	if err != nil {
 		return "", err
 	}
 	if p.Head != head {
 		return "", nil
 	}
-	names, err := c.requiredNames(ctx, repo, p.BaseRef)
+	names, err := cs.requiredNames(ctx, repo, p.BaseRef)
 	if ctx.Err() != nil {
 		return "", ctx.Err()
 	}
 	if err != nil {
-		c.log.Warn("reading the required checks failed, every check counts", "repo", repo, "base", p.BaseRef, "error", err)
+		cs.client.log.Warn("reading the required checks failed, every check counts", "repo", repo, "base", p.BaseRef, "error", err)
 	}
 	if err != nil || len(names) == 0 {
 		return p.Conclusion(), nil
@@ -60,7 +60,7 @@ func (p PullState) withLight(names []string) []string {
 
 // requiredNames are the names of the checks the active rulesets of a branch
 // require. A classic branch protection is not read.
-func (c *Client) requiredNames(ctx context.Context, repo, branch string) ([]string, error) {
+func (cs *Checks) requiredNames(ctx context.Context, repo, branch string) ([]string, error) {
 	type rule struct {
 		Type       string `json:"type"`
 		Parameters struct {
@@ -73,7 +73,7 @@ func (c *Client) requiredNames(ctx context.Context, repo, branch string) ([]stri
 	for i := range parts {
 		parts[i] = url.PathEscape(parts[i])
 	}
-	rules, err := list[rule](ctx, c, repo, "/rules/branches/{branch}", "/rules/branches/"+strings.Join(parts, "/")+"?per_page=100")
+	rules, err := list[rule](ctx, cs.client, repo, "/rules/branches/{branch}", "/rules/branches/"+strings.Join(parts, "/")+"?per_page=100")
 	if err != nil {
 		return nil, err
 	}

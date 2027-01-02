@@ -42,23 +42,23 @@ func TestTheReadsOfAReplayCheck(t *testing.T) {
 	}
 	ctx := context.Background()
 	for number, want := range map[int]ReplayIssue{1: {Closed: true}, 2: {PullRequest: true}} {
-		if got, err := NewReplays(c).ReplayIssue(ctx, "o/r", number); err != nil || got != want {
+		if got, err := NewReplays(pullsOf(c)).ReplayIssue(ctx, "o/r", number); err != nil || got != want {
 			t.Errorf("#%d: %+v %v", number, got, err)
 		}
 	}
 	// Moved to another repository, and not there.
 	for _, number := range []int{3, 4} {
-		if _, err := NewReplays(c).ReplayIssue(ctx, "o/r", number); !errors.Is(err, ErrNotFound) {
+		if _, err := NewReplays(pullsOf(c)).ReplayIssue(ctx, "o/r", number); !errors.Is(err, ErrNotFound) {
 			t.Errorf("#%d: %v", number, err)
 		}
 	}
 	// The second is a branch of that name.
 	for digit, want := range map[string]bool{"a": true, "b": false, "c": false, "d": false} {
-		if has, err := NewReplays(c).HasCommit(ctx, "o/r", strings.Repeat(digit, 40)); err != nil || has != want {
+		if has, err := NewReplays(pullsOf(c)).HasCommit(ctx, "o/r", strings.Repeat(digit, 40)); err != nil || has != want {
 			t.Errorf("%s: %v %v", digit, has, err)
 		}
 	}
-	if _, err := NewReplays(c).HasCommit(ctx, "o/r", strings.Repeat("e", 40)); err == nil {
+	if _, err := NewReplays(pullsOf(c)).HasCommit(ctx, "o/r", strings.Repeat("e", 40)); err == nil {
 		t.Error("a failed read is an answer")
 	}
 }

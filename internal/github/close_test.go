@@ -134,7 +134,7 @@ func countedReads(s *Source) bool {
 func running(t *testing.T, f *fake, interval time.Duration) (*Source, *memory, *syncBuffer) {
 	t.Helper()
 	out, log := &syncBuffer{}, &memory{}
-	s, err := NewSource(newAppClient(t, f), log, []string{repo}, slog.New(slog.NewTextHandler(out, nil)))
+	s, err := NewSource(checksOf(newAppClient(t, f)), log, []string{repo}, slog.New(slog.NewTextHandler(out, nil)))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -200,7 +200,7 @@ func TestWakesThatComeTogetherAreOneRead(t *testing.T) {
 		return false
 	}
 	log := &memory{}
-	s, err := NewSource(newAppClient(t, f), log, []string{repo}, nil)
+	s, err := NewSource(checksOf(newAppClient(t, f)), log, []string{repo}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

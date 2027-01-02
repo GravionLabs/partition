@@ -105,7 +105,7 @@ func newReleaseHub(f *fake, latest string, releases ...*PublishedRelease) *relea
 
 func plan(t *testing.T, c *Client, version string, issue int) *Withdrawal {
 	t.Helper()
-	w, err := NewReleases(c).PlanWithdrawal(context.Background(), repo, version, "it drops rows", issue, "owner")
+	w, err := NewReleases(checksOf(c)).PlanWithdrawal(context.Background(), repo, version, "it drops rows", issue, "owner")
 	if err != nil {
 		t.Fatalf("PlanWithdrawal(%s): %v", version, err)
 	}
@@ -124,11 +124,11 @@ func TestAWithdrawalInItsOrderAndASecondCallFinishes(t *testing.T) {
 			releaseOf(7, "nightly"))
 		h.fail = fail
 		c := newPerson(t, f)
-		err := NewReleases(c).Withdraw(context.Background(), plan(t, c, "1.2.0", 0))
+		err := NewReleases(checksOf(c)).Withdraw(context.Background(), plan(t, c, "1.2.0", 0))
 		if (err != nil) != (fail != "") {
 			t.Fatalf("%q: %v", fail, err)
 		}
-		if err := NewReleases(c).Withdraw(context.Background(), plan(t, c, "1.2.0", 0)); err != nil {
+		if err := NewReleases(checksOf(c)).Withdraw(context.Background(), plan(t, c, "1.2.0", 0)); err != nil {
 			t.Fatalf("%q, again: %v", fail, err)
 		}
 		want := []string{"PATCH /releases/1", "POST /issues", "PATCH /releases/2"}
@@ -162,14 +162,14 @@ func TestAWithdrawalOfAnOlderOrTheOnlyRelease(t *testing.T) {
 	if w.MakeLatest || w.MakePrerelease {
 		t.Errorf("an older release: %+v", w)
 	}
-	if err := NewReleases(c).Withdraw(context.Background(), w); err != nil || h.latest != "v1.1.0" || old.Prerelease {
+	if err := NewReleases(checksOf(c)).Withdraw(context.Background(), w); err != nil || h.latest != "v1.1.0" || old.Prerelease {
 		t.Fatalf("older: %v, latest %q", err, h.latest)
 	}
 	w = plan(t, c, "1.1.0", 0)
 	if w.Before != nil || !w.MakePrerelease {
 		t.Errorf("none before: %+v", w)
 	}
-	if err := NewReleases(c).Withdraw(context.Background(), w); err != nil || h.latest != "" || !only.Prerelease {
+	if err := NewReleases(checksOf(c)).Withdraw(context.Background(), w); err != nil || h.latest != "" || !only.Prerelease {
 		t.Fatalf("none before: %v, latest %q", err, h.latest)
 	}
 	// It is a pre-release now, which a second call accepts.
@@ -185,11 +185,11 @@ func TestAWithdrawalCommentsOnTheNamedIssue(t *testing.T) {
 	h := newReleaseHub(f, "v1.1.0", releaseOf(1, "v1.0.0"), target)
 	h.fail = "PATCH /releases/2"
 	c := newPerson(t, f)
-	err := NewReleases(c).Withdraw(context.Background(), plan(t, c, "1.1.0", 8))
+	err := NewReleases(checksOf(c)).Withdraw(context.Background(), plan(t, c, "1.1.0", 8))
 	if err == nil || !strings.Contains(err.Error(), "--issue 8") {
 		t.Fatalf("err = %v", err)
 	}
-	if err := NewReleases(c).Withdraw(context.Background(), plan(t, c, "1.1.0", 8)); err != nil {
+	if err := NewReleases(checksOf(c)).Withdraw(context.Background(), plan(t, c, "1.1.0", 8)); err != nil {
 		t.Fatal(err)
 	}
 	want := []string{"PATCH /releases/1", "POST /issues/8/comments", "PATCH /releases/2"}
@@ -216,7 +216,7 @@ func TestAWithdrawalThatIsRefusedWritesNothing(t *testing.T) {
 		"1.2.0-rc.1": {0, "pre-release"},
 		"1.0.0":      {9, "not open"},
 	} {
-		_, err := NewReleases(c).PlanWithdrawal(context.Background(), repo, version, "x", c2.issue, "owner")
+		_, err := NewReleases(checksOf(c)).PlanWithdrawal(context.Background(), repo, version, "x", c2.issue, "owner")
 		if err == nil || !strings.Contains(err.Error(), c2.want) {
 			t.Errorf("%s: %v", version, err)
 		}
@@ -232,9 +232,9 @@ func TestTheReasonOfAWithdrawalLinksNothing(t *testing.T) {
 	h := newReleaseHub(f, "v1.0.0", target)
 	c := newPerson(t, f)
 	reason := "closes #3 and resolves " + repo + "#4\n```\nfixes https://github.com/o/r/issues/5"
-	w, err := NewReleases(c).PlanWithdrawal(context.Background(), repo, "1.0.0", reason, 0, "owner")
+	w, err := NewReleases(checksOf(c)).PlanWithdrawal(context.Background(), repo, "1.0.0", reason, 0, "owner")
 	if err == nil {
-		err = NewReleases(c).Withdraw(context.Background(), w)
+		err = NewReleases(checksOf(c)).Withdraw(context.Background(), w)
 	}
 	if err != nil {
 		t.Fatal(err)

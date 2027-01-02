@@ -113,7 +113,7 @@ func (rs *Releases) OpenRelease(ctx context.Context, repo, branch, sha, title, b
 // <commit>...<default branch> and whether the commit changes workflow files.
 func (rs *Releases) ReadRelease(ctx context.Context, repo string, pull int, sha string) (flow.ReleaseRead, error) {
 	var out flow.ReleaseRead
-	facts, err := rs.client.PullFacts(ctx, repo, pull)
+	facts, err := NewPulls(rs.checks).PullFacts(ctx, repo, pull)
 	if err != nil {
 		return out, err
 	}

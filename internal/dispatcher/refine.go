@@ -120,6 +120,15 @@ func (r refineRun) key(prefix string) string {
 	return prefix + "/" + r.repo + "/" + strconv.Itoa(r.number)
 }
 
+// refineRunStore is what the state of a refine run is read from; *store.Store is
+// one.
+type refineRunStore interface {
+	repoEventStore
+	RefineRunEvents(ctx context.Context, source, repo string, run int, types ...string) ([]store.Event, error)
+	CauseTasks(ctx context.Context, repo, flowName, requested, prefix string) ([]store.CauseTask, error)
+	EventsAfter(ctx context.Context, item store.ItemRef, position int64) ([]store.Event, error)
+}
+
 // refineRuns returns every run of the log, the oldest first.
 func refineRuns(ctx context.Context, s repoEventStore) ([]*refineRun, error) {
 	var runs []*refineRun
@@ -400,7 +409,7 @@ func DiscardRefine(ctx context.Context, s *store.Store, repo string) (string, er
 }
 
 // refineTasks returns the tasks of the issues of a run by their cause.
-func refineTasks(ctx context.Context, s *store.Store, run *refineRun) (map[string]store.CauseTask, error) {
+func refineTasks(ctx context.Context, s refineRunStore, run *refineRun) (map[string]store.CauseTask, error) {
 	all, err := s.CauseTasks(ctx, run.repo, flow.KindRefine, flow.EventTaskRequested, "run-"+strconv.Itoa(run.number)+"/")
 	if err != nil {
 		return nil, err

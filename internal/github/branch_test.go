@@ -82,7 +82,7 @@ func TestDeleteMergedBranch(t *testing.T) {
 				tc.change(f, p)
 			}
 			written := f.writes(t, map[string]string{}, nil)
-			branch, kept, err := newAppClient(t, f).DeleteMergedBranch(context.Background(), repo, 12, tc.base)
+			branch, kept, err := pullsOf(newAppClient(t, f)).DeleteMergedBranch(context.Background(), repo, 12, tc.base)
 			if err != nil || branch != "agent/7-delivery" {
 				t.Fatalf("branch %q, %v", branch, err)
 			}
@@ -111,7 +111,7 @@ func TestADeletionOfABranchThatIsGoneCountsAsDoneAndAnotherFailureDoesNot(t *tes
 	} {
 		f, _ := mergedBranch(t)
 		f.writes(t, map[string]string{key: tc.answer}, map[string]int{key: tc.status})
-		_, _, err := newAppClient(t, f).DeleteMergedBranch(context.Background(), repo, 12, "main")
+		_, _, err := pullsOf(newAppClient(t, f)).DeleteMergedBranch(context.Background(), repo, 12, "main")
 		if (err != nil) != tc.fails {
 			t.Errorf("%s: %v", name, err)
 		}
@@ -123,7 +123,7 @@ func TestAPullRequestNotShownAsMergedYetIsTriedAgain(t *testing.T) {
 	p["merged"], p["state"] = false, "open"
 	f.set("/pulls/12", p)
 	written := f.writes(t, map[string]string{}, nil)
-	if _, _, err := newAppClient(t, f).DeleteMergedBranch(context.Background(), repo, 12, "main"); err == nil || len(*written) != 0 {
+	if _, _, err := pullsOf(newAppClient(t, f)).DeleteMergedBranch(context.Background(), repo, 12, "main"); err == nil || len(*written) != 0 {
 		t.Errorf("err %v, written %q", err, *written)
 	}
 }

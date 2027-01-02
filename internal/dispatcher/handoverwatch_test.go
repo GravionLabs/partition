@@ -45,7 +45,7 @@ func TestAMergeByAPersonOfAHandoverIsCountedOnce(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	source, err := github.NewSource(client, e.store, []string{repo}, nil)
+	source, err := github.NewSource(github.NewChecks(client, nil), e.store, []string{repo}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

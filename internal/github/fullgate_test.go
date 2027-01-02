@@ -45,11 +45,11 @@ func TestTheStepOfAHeadIsReadFromItsChecks(t *testing.T) {
 			// The rules are those of the own repository.
 			f.bodies["/repos/"+events.OwnRepo+rulesPath] = f.bodies["/repos/"+repo+rulesPath]
 			client := newAppClient(t, f)
-			facts, err := client.PullFacts(t.Context(), events.OwnRepo, 9)
+			facts, err := pullsOf(client).PullFacts(t.Context(), events.OwnRepo, 9)
 			if err != nil || facts.Gate != c.gate || facts.Checks != c.all {
 				t.Errorf("the step %q with %q, %v; want %q with %q", facts.Gate, facts.Checks, err, c.gate, c.all)
 			}
-			if got, err := client.RequiredChecks(t.Context(), events.OwnRepo, 9, sha1); err != nil || got != c.required {
+			if got, err := checksOf(client).RequiredChecks(t.Context(), events.OwnRepo, 9, sha1); err != nil || got != c.required {
 				t.Errorf("the required checks say %q, %v; want %q", got, err, c.required)
 			}
 		})
@@ -62,10 +62,10 @@ func TestAnotherRepositoryHasNoSteps(t *testing.T) {
 	requires(f, "verify")
 	headChecks(f, sha1, "light=SUCCESS")
 	c := newAppClient(t, f)
-	if facts, err := c.PullFacts(t.Context(), repo, 9); err != nil || facts.Gate != "" || facts.Checks != events.ConclusionSuccess {
+	if facts, err := pullsOf(c).PullFacts(t.Context(), repo, 9); err != nil || facts.Gate != "" || facts.Checks != events.ConclusionSuccess {
 		t.Errorf("%+v, %v", facts, err)
 	}
-	if got, err := c.RequiredChecks(t.Context(), repo, 9, sha1); err != nil || got != "" {
+	if got, err := checksOf(c).RequiredChecks(t.Context(), repo, 9, sha1); err != nil || got != "" {
 		t.Errorf("light stands for verify: %q, %v", got, err)
 	}
 }
@@ -75,7 +75,7 @@ func TestAnotherRepositoryHasNoSteps(t *testing.T) {
 func TestASkippedRunReplacesNone(t *testing.T) {
 	f := newFake(t)
 	commitOf{runs: []runOf{{2, 7, "pull_request", "failure", "verify"}, {2, 8, "pull_request", "skipped", "another label"}}}.serve(f)
-	facts, err := newAppClient(t, f).PullFacts(t.Context(), repo, 9)
+	facts, err := pullsOf(newAppClient(t, f)).PullFacts(t.Context(), repo, 9)
 	if err != nil || facts.Checks != events.ConclusionFailure || !slices.Equal(facts.FailedChecks, []string{"verify"}) {
 		t.Errorf("%+v, %v", facts, err)
 	}
@@ -112,10 +112,10 @@ func TestTheWritesOfTheTwoSteps(t *testing.T) {
 		return true
 	}
 	c := newAppClient(t, f)
-	if err := c.SetVerified(t.Context(), repo, sha1, run); err != nil {
+	if err := checksOf(c).SetVerified(t.Context(), repo, sha1, run); err != nil {
 		t.Fatal(err)
 	}
-	if err := c.RequestFullGate(t.Context(), repo, 12); err != nil {
+	if err := checksOf(c).RequestFullGate(t.Context(), repo, 12); err != nil {
 		t.Fatal(err)
 	}
 	want := []string{
@@ -131,11 +131,11 @@ func TestTheWritesOfTheTwoSteps(t *testing.T) {
 		}
 	}
 	// Nothing is sent without a commit or the run that tested it.
-	if c.SetVerified(t.Context(), repo, "main", run) == nil || c.SetVerified(t.Context(), repo, sha1, "") == nil || len(calls) != 2 {
+	if checksOf(c).SetVerified(t.Context(), repo, "main", run) == nil || checksOf(c).SetVerified(t.Context(), repo, sha1, "") == nil || len(calls) != 2 {
 		t.Errorf("calls %q", calls)
 	}
 	status = http.StatusInternalServerError
-	if c.SetVerified(t.Context(), repo, sha1, run) == nil || c.RequestFullGate(t.Context(), repo, 12) == nil {
+	if checksOf(c).SetVerified(t.Context(), repo, sha1, run) == nil || checksOf(c).RequestFullGate(t.Context(), repo, 12) == nil {
 		t.Error("a refused write is no error")
 	}
 }
@@ -164,7 +164,7 @@ func TestMaySetStatusSaysWhetherTheAppHasTheRight(t *testing.T) {
 				w.WriteHeader(c.status)
 				return true
 			}
-			may, err := newAppClient(t, f).MaySetStatus(t.Context(), repo)
+			may, err := checksOf(newAppClient(t, f)).MaySetStatus(t.Context(), repo)
 			if may != c.may || (err != nil) != c.fails {
 				t.Errorf("MaySetStatus = %t, %v", may, err)
 			}

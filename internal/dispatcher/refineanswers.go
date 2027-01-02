@@ -99,7 +99,7 @@ func runQuestions(entries []refineEntry, answered []refineAnswered) []runQuestio
 
 // answerComments returns the answers of a run, the comments of the collecting
 // issue and those of the web app, in the order they were recorded.
-func answerComments(ctx context.Context, s *store.Store, repo string, run, collecting int) ([]refineReply, error) {
+func answerComments(ctx context.Context, s refineRunStore, repo string, run, collecting int) ([]refineReply, error) {
 	all, err := s.RepoEventsSince(ctx, events.SourceGitHub, events.RefineCommented, time.Time{})
 	if err != nil {
 		return nil, err
@@ -163,7 +163,7 @@ func namedIssues(run *refineRun, answers []refineReply) []int {
 }
 
 // answerTasks returns the tasks of a run that work in answers, by their round.
-func answerTasks(ctx context.Context, s *store.Store, run *refineRun) (map[int]store.CauseTask, error) {
+func answerTasks(ctx context.Context, s refineRunStore, run *refineRun) (map[int]store.CauseTask, error) {
 	prefix := "run-" + strconv.Itoa(run.number) + "/answers-"
 	all, err := s.CauseTasks(ctx, run.repo, flow.KindRefineAnswers, flow.EventTaskRequested, prefix)
 	if err != nil {

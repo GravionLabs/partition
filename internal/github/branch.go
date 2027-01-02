@@ -19,9 +19,9 @@ import (
 // A branch that is gone already, and a pull request that was closed without a
 // merge, leave nothing to do. GitHub deletes a ref without a condition on its
 // commit, so the ref is read right before.
-func (c *Client) DeleteMergedBranch(ctx context.Context, repo string, number int, base string) (string, string, error) {
+func (ps *Pulls) DeleteMergedBranch(ctx context.Context, repo string, number int, base string) (string, string, error) {
 	var p pull
-	if err := c.get(ctx, repo, "/pulls/{number}", "/pulls/"+strconv.Itoa(number), &p); err != nil {
+	if err := ps.client.get(ctx, repo, "/pulls/{number}", "/pulls/"+strconv.Itoa(number), &p); err != nil {
 		return "", "", err
 	}
 	branch := p.Head.Ref
@@ -36,7 +36,7 @@ func (c *Client) DeleteMergedBranch(ctx context.Context, repo string, number int
 	case branch == base:
 		return branch, "it is the base of the repository", nil
 	}
-	standard, err := c.defaultBranch(ctx, repo)
+	standard, err := ps.client.defaultBranch(ctx, repo)
 	if err != nil {
 		return branch, "", err
 	}
@@ -52,7 +52,7 @@ func (c *Client) DeleteMergedBranch(ctx context.Context, repo string, number int
 		// Protected is also set by a ruleset.
 		Protected bool `json:"protected"`
 	}
-	switch err := c.get(ctx, repo, "/branches/{branch}", "/branches/"+path, &info); {
+	switch err := ps.client.get(ctx, repo, "/branches/{branch}", "/branches/"+path, &info); {
 	case errors.Is(err, ErrNotFound):
 		return branch, "", nil
 	case err != nil:
@@ -65,7 +65,7 @@ func (c *Client) DeleteMergedBranch(ctx context.Context, repo string, number int
 		{"base=" + url.QueryEscape(branch), "an open pull request is into it"},
 		{"head=" + url.QueryEscape(owner+":"+branch), "an open pull request is from it"},
 	} {
-		open, err := list[pull](ctx, c, repo, "/pulls", "/pulls?state=open&per_page=100&"+other.query)
+		open, err := list[pull](ctx, ps.client, repo, "/pulls", "/pulls?state=open&per_page=100&"+other.query)
 		if err != nil {
 			return branch, "", err
 		}
@@ -75,7 +75,7 @@ func (c *Client) DeleteMergedBranch(ctx context.Context, repo string, number int
 			}
 		}
 	}
-	head, err := c.refHead(ctx, repo, branch)
+	head, err := ps.client.refHead(ctx, repo, branch)
 	switch {
 	case errors.Is(err, ErrNotFound):
 		return branch, "", nil
@@ -84,7 +84,7 @@ func (c *Client) DeleteMergedBranch(ctx context.Context, repo string, number int
 	case head != p.Head.SHA:
 		return branch, "it moved on to " + head + " since the merge of " + p.Head.SHA, nil
 	}
-	_, err = c.writeRepo(ctx, scopeMerge, http.MethodDelete, repo, "/git/refs/heads/{branch}", "/git/refs/heads/"+path, nil)
+	_, err = ps.client.writeRepo(ctx, scopeMerge, http.MethodDelete, repo, "/git/refs/heads/{branch}", "/git/refs/heads/"+path, nil)
 	// GitHub may have deleted it meanwhile.
 	if errors.Is(err, ErrNotFound) || err != nil && strings.Contains(err.Error(), "Reference does not exist") {
 		err = nil

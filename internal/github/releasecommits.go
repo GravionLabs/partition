@@ -28,7 +28,7 @@ func (rs *Releases) ReleaseCommits(ctx context.Context, repo, base, since string
 	if !ok {
 		return nil, errors.New("github: a repository is owner/name")
 	}
-	steps, err := rs.client.untested(ctx, repo)
+	steps, err := rs.checks.untested(ctx, repo)
 	if err != nil {
 		return nil, err
 	}
