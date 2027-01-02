@@ -34,14 +34,15 @@ func (r *Reactor) startTask(ctx context.Context, request TaskRequest) (store.Ite
 	return StartTask(ctx, r.store, r.flows, request)
 }
 
-// scheduleRefines starts the refine runs that are due.
-func (r *Reactor) scheduleRefines(ctx context.Context) error {
+// scheduleRefines starts the refine runs that are due. retries holds the wait
+// of each repository whose run could not be started.
+func (r *Reactor) scheduleRefines(ctx context.Context, retries map[string]retry) error {
 	if r.refine == nil {
 		return nil
 	}
 	ctx, set := r.pin(ctx)
 	return refineSchedule{
-		store: r.store, now: r.now, log: r.log, retries: r.scheduleRetries,
+		store: r.store, now: r.now, log: r.log, retries: retries,
 		start: func(ctx context.Context, set refineSettings, repo string, why refineRecord) (StartedRefine, error) {
 			return startRefine(ctx, r.store, r.refine, set, repo, nil, why)
 		},

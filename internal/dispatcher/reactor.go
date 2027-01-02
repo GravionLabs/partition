@@ -286,7 +286,8 @@ type Reactor struct {
 	proposer    ProposalTracker
 	refinements RefinementTracker
 	// refineRetries holds the wait of each run whose collecting issue could
-	// not be written, refineRead when its issues were last read.
+	// not be written, refineRead when its issues were last read. The routine
+	// of the accepted label clears refineRead too, so they are under mu.
 	refineRetries map[string]retry
 	refineRead    map[string]time.Time
 	// refineIdle holds, for each run, the numbers of its answers and of their
@@ -295,10 +296,8 @@ type Reactor struct {
 	// proposalRetries holds the wait of each repository whose proposals could
 	// not be read or written, proposalRead when its states were last read.
 	proposalRetries map[string]retry
-	// breakdownRetries holds the wait of each breakdown whose issues could not
-	// be written, breakdownRepos is ReactorOptions.BreakdownRepos.
-	breakdownRetries map[string]retry
-	breakdownRepos   []string
+	// breakdownRepos is ReactorOptions.BreakdownRepos.
+	breakdownRepos []string
 	// measureRetries holds the wait of each proposal whose comment with the
 	// figure could not be written.
 	measureRetries map[string]retry
@@ -306,27 +305,18 @@ type Reactor struct {
 	// proposalSeen holds what that read found of each proposal, by repository
 	// in lower case and number, see SeenProposal.
 	proposalSeen map[string]map[int]SeenProposal
-	// planRetries holds the removals of a plan label that failed, by the key
-	// of their request.
-	planRetries map[string]retry
-	// labels is ReactorOptions.Breakdowns; labelRetries holds the reads and
-	// removals that failed, by the key of their request.
-	labels       BreakdownTracker
-	labelRetries map[string]retry
+	// labels is ReactorOptions.Breakdowns.
+	labels BreakdownTracker
 
-	refine RefineSource
-	// scheduleRetries holds the wait of each repository whose run that was due
-	// could not be started.
-	scheduleRetries map[string]retry
-	rhythmHost      RhythmHost
+	refine     RefineSource
+	rhythmHost RhythmHost
 	// rhythmRetries holds the wait of each repository that could not be read
 	// for its rhythm.
 	rhythmRetries map[string]retry
 
 	marks  MarkTracker
 	writes IssueWriteHost
-	// accepted is ReactorOptions.AcceptedLabels; its failed calls are in
-	// labelRetries too.
+	// accepted is ReactorOptions.AcceptedLabels.
 	accepted AcceptedLabelHost
 	replays  ReplayHost
 
@@ -356,15 +346,15 @@ func NewReactor(opts ReactorOptions) (*Reactor, error) {
 		dependencies: opts.Dependencies,
 		releases:     opts.ReleasePolicy, releaseHost: opts.Releases, blockedOf: opts.BlockedOf,
 		releaseRepos: opts.ReleaseRepos, milestoneRepos: opts.MilestoneRepos,
-		onDefault: map[string]bool{},
-		plans:     opts.Plans, planRetries: map[string]retry{},
-		labels: opts.Breakdowns, labelRetries: map[string]retry{},
+		onDefault:     map[string]bool{},
+		plans:         opts.Plans,
+		labels:        opts.Breakdowns,
 		proposalRepos: opts.ProposalRepos, patternRepos: opts.PatternRepos, learnRepos: opts.LearnRepos, proposer: opts.Proposals,
-		proposalRetries: map[string]retry{}, breakdownRetries: map[string]retry{}, breakdownRepos: opts.BreakdownRepos, measureRetries: map[string]retry{}, proposalRead: map[string]time.Time{},
+		proposalRetries: map[string]retry{}, breakdownRepos: opts.BreakdownRepos, measureRetries: map[string]retry{}, proposalRead: map[string]time.Time{},
 		proposalSeen:    map[string]map[int]SeenProposal{},
 		reviewProposals: opts.ReviewProposals,
 		marks:           opts.Marks, markRetries: map[string]retry{}, writes: opts.Writes, accepted: opts.AcceptedLabels,
-		refine: opts.Refine, scheduleRetries: map[string]retry{},
+		refine:     opts.Refine,
 		replays:    opts.Replays,
 		rhythmHost: opts.Rhythms, rhythmRetries: map[string]retry{},
 		refinements: opts.Refinements, refineRetries: map[string]retry{}, refineRead: map[string]time.Time{}, refineIdle: map[string]string{},
@@ -475,14 +465,11 @@ func (r *Reactor) ProcessAll(ctx context.Context) error {
 }
 
 // pass is one pass of the loop: it fires the timers that are due, notes for the
-// items that wait for their checks that their base has moved, starts the tasks whose rhythm is due, the planning
-// tasks that are asked for, the refine runs that are due and the tasks of the
-// refine runs and writes the proposals that are due, then
-// processes every item with an event after its processed position, a merge
-// without an outcome or a close that is not done and whose wait is over, and
-// last works the answers of the refine runs in, writes the refined issues that
-// need no person and writes the collecting issues that are due. An
-// item that fails is logged and skipped; the others go on.
+// items that wait for their checks that their base has moved, starts the tasks
+// whose rhythm is due and writes the proposals that are due, then processes
+// every item with an event after its processed position, a merge without an
+// outcome or a close that is not done and whose wait is over. An item that
+// fails is logged and skipped; the others go on.
 func (r *Reactor) pass(ctx context.Context) error {
 	begin := r.now()
 	err := errors.Join(r.processAll(ctx), r.trainDriver().run(ctx))
@@ -510,7 +497,7 @@ func (r *Reactor) Loop() *Loop {
 
 // processAll is a pass without the merge trains.
 func (r *Reactor) processAll(ctx context.Context) error {
-	failed := errors.Join(r.fireTimers(ctx), r.startPlans(ctx), r.scheduleRefines(ctx), r.advanceRefines(ctx), r.noteWaits(ctx), r.observePatterns(ctx), r.startRhythms(ctx), r.propose(ctx), r.writeBreakdowns(ctx), r.startBreakdowns(ctx), r.measureProposals(ctx), r.finishReleases(ctx), r.acceptByLabel(ctx), r.followBlockers(ctx), r.noteBaseMoves(ctx))
+	failed := errors.Join(r.fireTimers(ctx), r.noteWaits(ctx), r.observePatterns(ctx), r.startRhythms(ctx), r.propose(ctx), r.measureProposals(ctx), r.followBlockers(ctx), r.noteBaseMoves(ctx))
 	items, err := r.store.ItemsBehind(ctx)
 	if err != nil {
 		return errors.Join(failed, err)
@@ -595,7 +582,7 @@ func (r *Reactor) processAll(ctx context.Context) error {
 			failed = errors.Join(failed, fmt.Errorf("%s: %w", ref, err))
 		}
 	}
-	return errors.Join(failed, r.finishPlans(ctx), r.finishBreakdowns(ctx), r.advanceRefines(ctx), r.advanceAnswers(ctx), r.writeRefines(ctx), r.releaseRefines(ctx), r.showRefines(ctx))
+	return failed
 }
 
 // ProcessItem decides every event of the item after its processed position,

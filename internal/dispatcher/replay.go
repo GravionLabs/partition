@@ -124,9 +124,9 @@ func (r *Reactor) writeReplayItem(ctx context.Context, run store.ReplayRun, item
 	// finishReleases writes an open record, and that may end the release too.
 	open, marked, err := r.releaseState(ctx, run.Repo, item.Issue, hash, 0)
 	if err == nil && !open && !marked {
-		err = r.ReleaseIssue(ctx, events.Release{
+		err = r.releaseOnce(ctx, events.Release{
 			Repo: run.Repo, Issue: item.Issue, BodySHA256: hash, By: run.StartedBy, Reason: "replay run " + run.Name,
-		})
+		}, 0)
 	}
 	if errors.Is(err, events.ErrReleaseEnded) || errors.Is(err, events.ErrRefineRefused) {
 		return false, r.store.StopReplay(ctx, run.Name, fmt.Sprintf("issue #%d cannot be released", item.Issue))

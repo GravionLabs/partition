@@ -13,6 +13,10 @@ func (r *Reactor) routines() []routine {
 		r.releaseSyncRoutine(),
 		r.onboardRoutine(),
 		r.replayRoutine(),
+		r.plansRoutine(),
+		r.breakdownsRoutine(),
+		r.acceptRoutine(),
+		r.refineRoutine(),
 		{name: "worker-update", every: r.sweep, onEvent: true, run: r.updateWorkers},
 	}
 }

@@ -1,6 +1,6 @@
 // Refine runs (#509): the issues a person asked to have refined together. A
 // run, what became of each of its issues and its end are events of no item. The
-// command records the run; the reaction loop starts one task of the kind refine
+// command records the run; the routine refine starts one task of the kind refine
 // per issue, whose cause names the run and the issue, so that a stop between a
 // start and anything else starts no task twice.
 
@@ -410,6 +410,17 @@ func refineTasks(ctx context.Context, s *store.Store, run *refineRun) (map[strin
 		tasks[t.Cause] = t
 	}
 	return tasks, nil
+}
+
+// refineRoutine takes the refine runs further: the runs that are due, their
+// tasks, the answers, the direct writes, the releases and last the collecting
+// issues, which show what the steps before did.
+func (r *Reactor) refineRoutine() routine {
+	retries := map[string]retry{}
+	return routine{name: "refine", every: r.sweep, onEvent: true, run: func(ctx context.Context) error {
+		return errors.Join(r.scheduleRefines(ctx, retries), r.advanceRefines(ctx), r.advanceAnswers(ctx),
+			r.writeRefines(ctx), r.releaseRefines(ctx), r.showRefines(ctx))
+	}}
 }
 
 // advanceRefines starts the tasks of the runs, records those that have ended

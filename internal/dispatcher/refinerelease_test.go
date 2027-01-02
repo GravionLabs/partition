@@ -243,7 +243,7 @@ func TestARunWhoseIssuesWereClosedOrFailedEndsByItself(t *testing.T) {
 			if failing {
 				for e.events(EventRefineClosed) == 0 {
 					e.fail(e.take(), "no luck")
-					e.react()
+					e.ended()
 				}
 			} else {
 				e.finishNext(foundClosed)

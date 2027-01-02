@@ -83,7 +83,7 @@ type breakdownWrite struct {
 
 // writeBreakdowns writes the issues of the done breakdowns that are due. A
 // write that fails is tried again after a growing wait and holds up no other.
-func (r *Reactor) writeBreakdowns(ctx context.Context) error {
+func (r *Reactor) writeBreakdowns(ctx context.Context, calls callRetries) error {
 	if r.refinements == nil {
 		return nil
 	}
@@ -108,7 +108,7 @@ func (r *Reactor) writeBreakdowns(ctx context.Context) error {
 			continue
 		}
 		for _, w := range due {
-			if err := r.writeBreakdown(ctx, w); err != nil {
+			if err := r.writeBreakdown(ctx, calls, w); err != nil {
 				failed = errors.Join(failed, fmt.Errorf("%s: %w", w.task, err))
 			}
 		}
@@ -217,28 +217,20 @@ func (r *Reactor) recordBreakdown(ctx context.Context, typ, key string, task sto
 
 // writeBreakdown writes the issues of one breakdown unless it waits after a
 // failure. Only an error of the store is returned.
-func (r *Reactor) writeBreakdown(ctx context.Context, w breakdownWrite) error {
+func (r *Reactor) writeBreakdown(ctx context.Context, calls callRetries, w breakdownWrite) error {
 	key := w.task.String()
-	r.mu.Lock()
-	wait := r.breakdownRetries[key]
-	r.mu.Unlock()
-	if r.now().Before(wait.at) {
+	if calls.waits(key) {
 		return nil
 	}
 	err := r.carryOutBreakdown(ctx, w)
 	var tracker *refineTrackerError
 	if errors.As(err, &tracker) {
 		r.log.Warn("writing the issues of a breakdown failed", "task", key, "error", err)
-		next := min(max(2*wait.wait, closeRetry), closeRetryMax)
-		r.mu.Lock()
-		r.breakdownRetries[key] = retry{at: r.now().Add(next), wait: next}
-		r.mu.Unlock()
+		calls.tried(key, err)
 		return ctx.Err()
 	}
 	if err == nil {
-		r.mu.Lock()
-		delete(r.breakdownRetries, key)
-		r.mu.Unlock()
+		calls.tried(key, nil)
 	}
 	return err
 }

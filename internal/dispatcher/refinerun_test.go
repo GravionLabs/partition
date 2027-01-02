@@ -231,7 +231,7 @@ func TestARefineRunIsReadyWhenAllItsTasksEndedHoweverTheyDid(t *testing.T) {
 	// The second succeeds; the script writes the result file, as the harness does.
 	e.scriptedBy(e.take(), "#!/bin/sh\ncat > \"$TRACE\"\ncat > \"$PARTITION_RESULT\" <<'RESULT'\n"+
 		refinement(t, 2, "b")+"\nRESULT\n")
-	e.react()
+	e.ended()
 	if e.events(EventRefineEnded) != 3 || e.events(EventRefineReady) != 0 {
 		t.Fatalf("%d ended, %d ready", e.events(EventRefineEnded), e.events(EventRefineReady))
 	}
