@@ -18,7 +18,7 @@ func (e *directEnv) failAll() {
 	e.t.Helper()
 	for e.events(EventRefineReady) == 0 {
 		e.fail(e.take(), "the harness broke")
-		e.react()
+		e.ended()
 	}
 }
 

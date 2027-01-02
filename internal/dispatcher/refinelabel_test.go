@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -21,8 +22,10 @@ import (
 )
 
 // labelHost is the collecting issue 900 as the accepted label sees it: event is
-// the label event that stands, 0 while the label is off.
+// the label event that stands, 0 while the label is off. mu guards event and
+// said where the routines run.
 type labelHost struct {
+	mu    sync.Mutex
 	e     *releaseLabelEnv
 	event int64
 	said  []string
@@ -34,13 +37,18 @@ func (h *labelHost) write() error {
 			return err
 		}
 	}
-	h.e.to.Writes++
 	return nil
 }
 
-func (h *labelHost) RefineIssue(_ context.Context, _ string, number int) (github.RefineIssue, error) {
+func (h *labelHost) RefineIssue(ctx context.Context, repo string, number int) (github.RefineIssue, error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
 	out := github.RefineIssue{Number: number, State: "open", Labels: []string{config.RefinementLabel}}
-	if h.e.to.Closed[number] {
+	now, err := h.e.to.RefinedIssue(ctx, repo, number)
+	if err != nil {
+		return out, err
+	}
+	if !now.Gone && !now.Open {
 		out.State = "closed"
 	}
 	if h.event != 0 {
@@ -63,6 +71,8 @@ func (h *labelHost) AddIssueLabel(_ context.Context, _ string, number int, label
 }
 
 func (h *labelHost) SayOfLabel(_ context.Context, _ store.ItemRef, mark, text string) error {
+	h.mu.Lock()
+	defer h.mu.Unlock()
 	if slices.ContainsFunc(h.said, func(s string) bool { return strings.HasPrefix(s, mark) }) {
 		return nil
 	}
@@ -74,6 +84,8 @@ func (h *labelHost) SayOfLabel(_ context.Context, _ store.ItemRef, mark, text st
 }
 
 func (h *labelHost) RemoveAcceptedLabel(_ context.Context, _ store.ItemRef, _ string, event int64) error {
+	h.mu.Lock()
+	defer h.mu.Unlock()
 	if h.event != event {
 		return nil
 	}
@@ -162,6 +174,8 @@ func (e *releaseLabelEnv) set(event int64, change func(*events.AcceptedLabel)) {
 		Key: events.AcceptedLabelKey(repo, 900, event, 0), Type: events.AcceptedLabeled, Payload: data}); err != nil {
 		e.t.Fatal(err)
 	}
+	e.on.mu.Lock()
+	defer e.on.mu.Unlock()
 	e.on.event = event
 }
 
@@ -169,7 +183,7 @@ func (e *releaseLabelEnv) set(event int64, change func(*events.AcceptedLabel)) {
 // next pass begins.
 func (e *releaseLabelEnv) judge() {
 	e.t.Helper()
-	if err := e.reactor.acceptByLabel(e.ctx); err != nil {
+	if err := e.reactor.acceptByLabel(e.ctx, newCallRetries(e.clock.Now)); err != nil {
 		e.t.Fatal(err)
 	}
 	if e.events(EventAcceptedJudged) != 1 || e.events(EventRefineReleaseAsked) != 0 {
@@ -455,7 +469,7 @@ func TestAReleaseLineAndTheLabelReleaseEachIssueOnce(t *testing.T) {
 				stop()
 				e.answer(1, "/release all")
 				e.labelOff = false
-				if err := e.reactor.acceptByLabel(e.ctx); err != nil {
+				if err := e.reactor.acceptByLabel(e.ctx, newCallRetries(e.clock.Now)); err != nil {
 					t.Fatal(err)
 				}
 				if e.events(EventAcceptedJudged) != 1 {

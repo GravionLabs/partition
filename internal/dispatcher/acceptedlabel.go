@@ -89,10 +89,19 @@ type acceptedClosed struct {
 	Request string `json:"request"`
 }
 
+// acceptRoutine finishes the releases that are recorded and then works the
+// accepted label, which waits for them.
+func (r *Reactor) acceptRoutine() routine {
+	calls := newCallRetries(r.now)
+	return routine{name: "accept", every: r.sweep, onEvent: true, run: func(ctx context.Context) error {
+		return errors.Join(r.finishReleases(ctx), r.acceptByLabel(ctx, calls))
+	}}
+}
+
 // acceptByLabel carries out every setting of the accepted label that is not
 // over. One of a repository that is switched off, or whose label is off or
 // another one now, waits. A pause holds none back: it holds back sessions.
-func (r *Reactor) acceptByLabel(ctx context.Context) error {
+func (r *Reactor) acceptByLabel(ctx context.Context, calls callRetries) error {
 	if r.accepted == nil || r.marks == nil || r.writes == nil {
 		return nil
 	}
@@ -117,7 +126,7 @@ func (r *Reactor) acceptByLabel(ctx context.Context) error {
 	for i, ev := range requests {
 		p := settings[i]
 		if _, over := closed[keyAcceptedClosed+ev.Key]; over || !set.Accepting(p.Repo) ||
-			!strings.EqualFold(set.AcceptedLabel(p.Repo), p.Label) || r.now().Before(r.labelRetries[ev.Key].at) {
+			!strings.EqualFold(set.AcceptedLabel(p.Repo), p.Label) || calls.waits(ev.Key) {
 			continue
 		}
 		newest := latest[planIssue{p.Repo, p.Issue}] == ev.Key
@@ -125,11 +134,11 @@ func (r *Reactor) acceptByLabel(ctx context.Context) error {
 			if ctx.Err() != nil {
 				return ctx.Err()
 			}
-			r.retryLabel(ev.Key, "the accepted label is worked again later", store.ItemRef{Repo: p.Repo, Number: p.Issue}, err)
+			r.retryLabel(calls, ev.Key, "the accepted label is worked again later", store.ItemRef{Repo: p.Repo, Number: p.Issue}, err)
 			failed = errors.Join(failed, fmt.Errorf("the accepted label of %s#%d: %w", p.Repo, p.Issue, err))
 			continue
 		}
-		delete(r.labelRetries, ev.Key)
+		calls.tried(ev.Key, nil)
 	}
 	return failed
 }

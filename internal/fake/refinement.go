@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/GravionLabs/partition/internal/events"
@@ -16,8 +17,10 @@ import (
 
 // Refinements is the part of the tracker a refine run is shown in: the issues
 // of the run, the collecting issues and their comments. The zero value is
-// ready; it is not safe for concurrent use.
+// ready. Its methods may be called at the same time, as the routines do; its
+// fields are for a test that knows that none runs.
 type Refinements struct {
+	mu sync.Mutex
 	// Issues are those of the runs by number; one that is missing is gone.
 	Issues map[int]events.RefinedIssue
 	// Created are the collecting issues, numbered from 900 in this order, with
@@ -58,6 +61,8 @@ func (r *Refinements) write() error {
 
 // RefinedIssue returns an issue of Issues.
 func (r *Refinements) RefinedIssue(_ context.Context, _ string, number int) (events.RefinedIssue, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
 	i, ok := r.Issues[number]
 	if !ok {
 		if number >= 900 && number < 900+len(r.Created) {
@@ -71,6 +76,8 @@ func (r *Refinements) RefinedIssue(_ context.Context, _ string, number int) (eve
 // FindRefinement returns the collecting issue or the issue of a part with the
 // mark, or zero.
 func (r *Refinements) FindRefinement(_ context.Context, _, mark string, _ time.Time) (int, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
 	for i, issue := range r.Created {
 		if events.FirstLine(issue.Body) == mark {
 			return 900 + i, nil
@@ -87,6 +94,8 @@ func (r *Refinements) FindRefinement(_ context.Context, _, mark string, _ time.T
 // CreateProposal keeps a collecting issue, or the issue of a part or of a
 // breakdown, which are numbered alike.
 func (r *Refinements) CreateProposal(_ context.Context, _ string, p events.NewProposal) (int, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
 	if err := r.write(); err != nil {
 		return 0, err
 	}
@@ -108,6 +117,8 @@ func (r *Refinements) CreateProposal(_ context.Context, _ string, p events.NewPr
 
 // SetIssueBody replaces the body of a collecting issue.
 func (r *Refinements) SetIssueBody(_ context.Context, _ string, number int, body string) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
 	if err := r.write(); err != nil {
 		return err
 	}
@@ -117,6 +128,8 @@ func (r *Refinements) SetIssueBody(_ context.Context, _ string, number int, body
 
 // CommentRefinement keeps a comment unless one has its first line.
 func (r *Refinements) CommentRefinement(_ context.Context, _ string, number int, body string) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
 	if slices.ContainsFunc(r.Comments[number], func(c string) bool { return events.FirstLine(c) == events.FirstLine(body) }) {
 		return nil
 	}
@@ -133,6 +146,8 @@ func (r *Refinements) CommentRefinement(_ context.Context, _ string, number int,
 // WriteRefined writes a released version into an issue of Issues, with the
 // checks of the real tracker on the text and on the state.
 func (r *Refinements) WriteRefined(_ context.Context, _ string, number int, w events.RefinedWrite) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
 	i, ok := r.Issues[number]
 	switch {
 	case !ok:
@@ -176,11 +191,15 @@ func (r *Refinements) addBlockers(number int, blockers []string) error {
 
 // SplitContext returns the Links of an issue.
 func (r *Refinements) SplitContext(_ context.Context, _ string, number int) (events.SplitContext, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
 	return r.Links[number], nil
 }
 
 // LinkSubIssue makes an issue a sub-issue, once.
 func (r *Refinements) LinkSubIssue(_ context.Context, parent, _ string, number int) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
 	if slices.Contains(r.SubIssues[parent], number) {
 		return nil
 	}
@@ -197,11 +216,15 @@ func (r *Refinements) LinkSubIssue(_ context.Context, parent, _ string, number i
 
 // AddBlockers adds the blockers that are missing, one write each.
 func (r *Refinements) AddBlockers(_ context.Context, _ string, number int, blockers []string) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
 	return r.addBlockers(number, blockers)
 }
 
 // RemoveIssueLabels takes labels off an issue of Issues, one write each.
 func (r *Refinements) RemoveIssueLabels(_ context.Context, _ string, number int, names []string) ([]string, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
 	i := r.Issues[number]
 	for _, l := range slices.Clone(i.Labels) {
 		if !slices.ContainsFunc(names, func(n string) bool { return strings.EqualFold(n, l) }) {
@@ -219,6 +242,8 @@ func (r *Refinements) RemoveIssueLabels(_ context.Context, _ string, number int,
 
 // CloseRefinement closes a collecting issue.
 func (r *Refinements) CloseRefinement(_ context.Context, _ string, number int) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
 	if !r.Closed[number] {
 		if err := r.write(); err != nil {
 			return err
@@ -234,6 +259,8 @@ func (r *Refinements) CloseRefinement(_ context.Context, _ string, number int) e
 // WriteReleaseMark records the release of an issue of Issues; a repeated call
 // of one record repeats nothing.
 func (r *Refinements) WriteReleaseMark(_ context.Context, item store.ItemRef, bodySHA256 string, accept []string, record int64) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
 	i, ok := r.Issues[item.Number]
 	sum := sha256.Sum256([]byte(strings.ReplaceAll(i.Body, "\r\n", "\n")))
 	if !ok || !i.Open || hex.EncodeToString(sum[:]) != bodySHA256 {

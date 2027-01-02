@@ -658,11 +658,11 @@ func (r *Reactor) releaseText(ctx context.Context, run *refineRun, of refineRele
 	if err != nil {
 		return &refineTrackerError{err}
 	}
-	err = r.ReleaseIssue(ctx, events.Release{
+	err = r.releaseOnce(ctx, events.Release{
 		Repo: run.repo, Issue: number, BodySHA256: sum, By: of.by, ByKind: events.ByGitHub,
 		Reason: of.reason(), NoAccept: hasName(now.Labels, interactiveLabel), LabelEvent: of.LabelEvent,
-	})
-	if err != nil && !errors.Is(err, events.ErrReleaseEnded) {
+	}, of.asked)
+	if err != nil && !errors.Is(err, events.ErrReleaseEnded) && !errors.Is(err, events.ErrRefineRefused) {
 		return &refineTrackerError{err}
 	}
 	return err

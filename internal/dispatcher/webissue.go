@@ -119,7 +119,7 @@ func (r *Reactor) isCollecting(ctx context.Context, item store.ItemRef, issue gi
 // ReadyIssue releases the text of an issue that the person by saw: it records
 // the release and writes the accept label and the ready mark with the app.
 // When the write fails, the answer says that the mark is pending, and the
-// reaction loop writes it. A mark that stands with its label is not written
+// routine accept writes it. A mark that stands with its label is not written
 // again.
 func (r *Reactor) ReadyIssue(ctx context.Context, request protocol.ReadyRequest, by string) (protocol.ReadyResponse, error) {
 	var out protocol.ReadyResponse

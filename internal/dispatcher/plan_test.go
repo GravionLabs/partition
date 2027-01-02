@@ -80,7 +80,7 @@ func TestAPlanRequestRunsOneTaskAndRemovesTheLabel(t *testing.T) {
 	}{{"b", 1}, {"b", 2}} {
 		e.request(request.text, request.event)
 		e.finish(e.take(), answered)
-		e.react()
+		e.ended()
 		if e.tasks() != i+2 || e.unplanned() != i+2 {
 			t.Errorf("after %+v: %d tasks, %d removals", request, e.tasks(), e.unplanned())
 		}
@@ -115,12 +115,12 @@ func TestAnOlderPlanLeavesTheLabelToTheNewerOne(t *testing.T) {
 	first := e.take()
 	e.request("b", 1)
 	e.finish(first, answered)
-	e.react()
+	e.ended()
 	if e.unplanned() != 0 {
 		t.Error("the older task removed the label")
 	}
 	e.finish(e.take(), answered)
-	e.react()
+	e.ended()
 	if e.unplanned() != 1 {
 		t.Errorf("%d removals", e.unplanned())
 	}
@@ -133,7 +133,7 @@ func TestAFailedRemovalOfThePlanLabelIsTriedAgain(t *testing.T) {
 	job := e.take()
 	e.tracker.Fail(errors.New("down"))
 	e.finish(job, answered)
-	e.react()
+	e.ended()
 	e.tracker.Fail(nil)
 	e.react()
 	if e.unplanned() != 0 {

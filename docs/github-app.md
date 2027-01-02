@@ -165,7 +165,7 @@ With `--plan-issues` on for a repository, the label `partition:plan` (or that of
 
 `plan.requested` is an event of the repository, not of an item, with `repo`, `issue`, `label`, `text_sha256` of title and text and `label_event`. The same text asks once; a changed title or text, and the label set anew, ask again. The label set anew is known by the id of its latest `labeled` event, read with `GET /repos/{repo}/issues/{n}/events`, so it is seen also when the removal was not. The reader lists the open issues with the plan label besides those with the accept label, also with pinax from REST.
 
-Once the task is done, the dispatcher removes the label with `DELETE /repos/{repo}/issues/{n}/labels/{name}`, after it has read the issue once more and found the same title and text. The comment is written by the session, not by the app.
+Once the task is done, the [routine](flow.md#the-reaction-loop) `plans` of the dispatcher removes the label with `DELETE /repos/{repo}/issues/{n}/labels/{name}`, after it has read the issue once more and found the same title and text. The comment is written by the session, not by the app.
 
 ## The breakdown label
 
@@ -173,7 +173,7 @@ With `--breakdown-issues` on for a repository, the label `partition:breakdown` (
 
 `breakdown.requested` is an event of the repository, not of an item, with `repo`, `issue`, `label` and `label_event`, the id of the latest `labeled` event. One such event is one request, however often the reader and a webhook see it, also after a restart. The reader lists the open issues with the label besides those with the accept label.
 
-At the start the dispatcher reads the issue and its sub-issues with the app. Once the issues are written, it removes the label with `DELETE /repos/{repo}/issues/{n}/labels/{name}`.
+The [routine](flow.md#the-reaction-loop) `breakdowns` of the dispatcher starts the task; for that it reads the issue and its sub-issues with the app. Once the issues are written, it removes the label with `DELETE /repos/{repo}/issues/{n}/labels/{name}`.
 
 ## The accepted label
 
@@ -183,6 +183,7 @@ A person with write access sets the label `partition:accepted` (or that of `--ac
 
 - **What is recorded.** The reader, which lists the open issues and the closed collecting issues with the label, and the webhook record each setting of the label once, as [`accepted.labeled`](events.md#items-pull-requests-and-repositories): who set it, whether they may write, and the hash of title and text with the times of their last change, from one GraphQL query. A failed read records nothing and says nothing; it is tried again.
 - **What accepts.** The label was set by a person, not by an app or a bot, with the permission `write` or `admin`, and neither the title nor the text was changed since, or in the same second, as GitHub gives times in whole seconds.
+- **When.** The [routine](flow.md#the-reaction-loop) `accept` of the dispatcher works the label as soon as its setting is recorded, beside the deliveries.
 - **What follows.** A [release](#a-mark-of-the-app) in the name of that person: the record, the accept label and the ready mark. Right before the write title and text are compared once more. An issue with the label `interactive` gets the mark and no accept label. No skip label is taken off; a comment names those that keep the issue from starting. An issue that has the accept label and a mark for its text already gets nothing new.
 - **When it accepts nothing,** a comment says why: who set it, no write access, a changed title or text, a closed issue, a label set before it was switched on or named, or a label GitHub names no event of, as after a rename of the label. For the last, the source waits a minute for the event; then set the label again. On a pull request the label does nothing.
 - **On a [collecting issue](#the-collecting-issue)** it accepts not that issue but releases all versions shown there, [as the line `/release all` does](flow.md#releasing-the-issues-of-a-run). The same people may set it; a change of the text of the collecting issue, which the dispatcher writes, does not count. What is not released is named in the comment of the release.
@@ -381,7 +382,7 @@ The repair of a red base is the one release no person makes ([ADR 0017](adr/0017
 
 The last mark that counts decides, whether a person's or the app's, and a changed text ends it as for a mark of a person. A record that cannot be read is an error, not a missing one.
 
-The dispatcher first records the release, `issue.released` with the issue, the hash of the body, the person and the reason ([events](events.md#releases-of-issues)), and then writes the accept label, except for an issue with the label `interactive`, and after it the comment, which names the record. So a comment that is there says that both are written. A write that fails or is cut off is done again by the reaction loop, after a wait that doubles from one minute to an hour and starts again with the process. Once a release is written, nothing writes it again: a label a person removes stays off, unless it is removed before the comment is written. An issue that is closed, gone or moved, or whose text changed before the write, gets nothing, and `issue.release_ended` says why.
+The dispatcher first records the release, `issue.released` with the issue, the hash of the body, the person and the reason ([events](events.md#releases-of-issues)), and then writes the accept label, except for an issue with the label `interactive`, and after it the comment, which names the record. So a comment that is there says that both are written. A write that fails or is cut off is done again by the [routine](flow.md#the-reaction-loop) `accept` of the dispatcher, after a wait that doubles from one minute to an hour and starts again with the process. Once a release is written, nothing writes it again: a label a person removes stays off, unless it is removed before the comment is written. An issue that is closed, gone or moved, or whose text changed before the write, gets nothing, and `issue.release_ended` says why.
 
 ## Taking a merge back
 
