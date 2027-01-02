@@ -181,8 +181,8 @@ interface Write {
 const issueWrite = {
   from: [
     "webissue.go",
-    "webwrites.go:decodeBody",
-    "webwrites.go:decodeBodyUpTo",
+    "personwrite.go:decodeBody",
+    "personwrite.go:decodeBodyUpTo",
     "take.go:userOn",
   ],
   app: "intake/handover.ts",
@@ -202,7 +202,7 @@ const writes: Record<string, Write> = {
     from: [
       "refineweb.go",
       "webissue.go:issueHandlerUpTo",
-      "webwrites.go:decodeBodyUpTo",
+      "personwrite.go:decodeBodyUpTo",
       "take.go:userOn",
     ],
     app: "intake/refine-answers.ts",
@@ -223,8 +223,8 @@ const writes: Record<string, Write> = {
   "/v1/give-back": {
     from: [
       "webwrites.go:giveBackHandler",
-      "webwrites.go:decodeBody",
-      "webwrites.go:decodeBodyUpTo",
+      "personwrite.go:decodeBody",
+      "personwrite.go:decodeBodyUpTo",
       "resume.go",
       "take.go:userOn",
     ],
@@ -234,8 +234,8 @@ const writes: Record<string, Write> = {
   "/v1/dismiss-task": {
     from: [
       "webwrites.go:dismissTaskHandler",
-      "webwrites.go:decodeBody",
-      "webwrites.go:decodeBodyUpTo",
+      "personwrite.go:decodeBody",
+      "personwrite.go:decodeBodyUpTo",
       "dismiss.go",
       "take.go:userOn",
     ],
@@ -246,8 +246,8 @@ const writes: Record<string, Write> = {
   "/v1/pause": {
     from: [
       "webwrites.go:pauseHandler",
-      "webwrites.go:decodeBody",
-      "webwrites.go:decodeBodyUpTo",
+      "personwrite.go:decodeBody",
+      "personwrite.go:decodeBodyUpTo",
     ],
     app: "pause/pause.ts",
     sentences: pauseRefusals,
@@ -255,8 +255,8 @@ const writes: Record<string, Write> = {
   "/v1/priority": {
     from: [
       "webwrites.go:priorityHandler",
-      "webwrites.go:decodeBody",
-      "webwrites.go:decodeBodyUpTo",
+      "personwrite.go:decodeBody",
+      "personwrite.go:decodeBodyUpTo",
     ],
     app: "item/priority.ts",
     sentences: priorityRefusals,
@@ -264,8 +264,8 @@ const writes: Record<string, Write> = {
   "/v1/update-workers": {
     from: [
       "webupdate.go",
-      "webwrites.go:decodeBody",
-      "webwrites.go:decodeBodyUpTo",
+      "personwrite.go:decodeBody",
+      "personwrite.go:decodeBodyUpTo",
       "selfupdate.go:refuseDuringUpdate",
     ],
     app: "room/update-panel.ts",
@@ -274,8 +274,8 @@ const writes: Record<string, Write> = {
   "/v1/check-update": {
     from: [
       "checkupdate.go",
-      "webwrites.go:decodeBody",
-      "webwrites.go:decodeBodyUpTo",
+      "personwrite.go:decodeBody",
+      "personwrite.go:decodeBodyUpTo",
     ],
     app: "version-status.ts",
     sentences: checkRefusals,
@@ -283,8 +283,8 @@ const writes: Record<string, Write> = {
   "/v1/update-partition": {
     from: [
       "selfupdate.go",
-      "webwrites.go:decodeBody",
-      "webwrites.go:decodeBodyUpTo",
+      "personwrite.go:decodeBody",
+      "personwrite.go:decodeBodyUpTo",
     ],
     app: "room/partition-update.ts",
     sentences: partitionRefusals,
@@ -292,9 +292,9 @@ const writes: Record<string, Write> = {
   "/v1/slots": {
     from: [
       "webwrites.go:slotsHandler",
-      "webwrites.go:decodeBody",
-      "webwrites.go:decodeBodyUpTo",
-      "webwrites.go:refuseValue",
+      "personwrite.go:decodeBody",
+      "personwrite.go:decodeBodyUpTo",
+      "personwrite.go:refuseValue",
     ],
     app: "settings/limit-form.ts",
     sentences: limitRefusals,
@@ -302,23 +302,28 @@ const writes: Record<string, Write> = {
   "/v1/settings": {
     from: [
       "settings.go:changeSettingHandler",
-      "settings.go:readSettingChange",
+      "personwrite.go:decodeBodyUpTo",
+      "personwrite.go:refuseValue",
       "settings.go:changeRepositorySetting",
     ],
     app: "settings/setting-save.ts",
     sentences: settingRefusals,
   },
   "/v1/prompts": {
-    from: ["prompts.go:changePromptHandler"],
+    from: [
+      "prompts.go:changePromptHandler",
+      "personwrite.go:decodeBodyUpTo",
+      "personwrite.go:refuseValue",
+    ],
     app: "settings/prompt-change.ts",
     sentences: promptRefusals,
   },
   "/v1/workers": {
     from: [
       "webworkers.go:workerHandler",
-      "webwrites.go:decodeBody",
-      "webwrites.go:decodeBodyUpTo",
-      "webwrites.go:refuseValue",
+      "personwrite.go:decodeBody",
+      "personwrite.go:decodeBodyUpTo",
+      "personwrite.go:refuseValue",
     ],
     app: "settings/workers.ts",
     sentences: workerRefusals,
@@ -326,8 +331,8 @@ const writes: Record<string, Write> = {
   "/v1/kept-remove": {
     from: [
       "keptremove.go:keptRemoveHandler",
-      "webwrites.go:decodeBody",
-      "webwrites.go:decodeBodyUpTo",
+      "personwrite.go:decodeBody",
+      "personwrite.go:decodeBodyUpTo",
     ],
     app: "room/kept-removal.ts",
     sentences: keptRefusals,

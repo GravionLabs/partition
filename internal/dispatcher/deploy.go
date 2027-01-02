@@ -17,7 +17,7 @@ func (s *Server) mountTokenAndDeploy() {
 	s.mux.HandleFunc("POST "+protocol.PathToken, s.authenticated(s.token))
 	s.mux.HandleFunc("POST "+protocol.PathDeploy, s.authenticated(s.deploy))
 	s.mux.HandleFunc("POST "+protocol.PathDeployResult, s.authenticated(s.deployResult))
-	s.mux.HandleFunc("POST "+protocol.PathKeptRemoved, s.authenticated(s.keptRemoved))
+	s.mux.HandleFunc("POST "+protocol.PathKeptRemoved, s.authenticated(s.workers.keptRemoved))
 }
 
 // expireAll expires the leases and the deployments that are past their time.

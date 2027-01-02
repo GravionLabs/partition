@@ -17,10 +17,10 @@ import (
 // keptOrders are those an answer to the worker carries. When they cannot be
 // read the answer has none and the log says why: an exchange does not fail for
 // them.
-func (s *Server) keptOrders(r *http.Request, id store.Identity) protocol.KeptOrders {
-	requested, safe, err := s.store.KeptOrders(r.Context(), id.WorkerID)
+func (p *workerWrites) keptOrders(r *http.Request, id store.Identity) protocol.KeptOrders {
+	requested, safe, err := p.store.KeptOrders(r.Context(), id.WorkerID)
 	if err != nil {
-		recordOf(r.Context()).context(s.log).Error("removals of kept worktrees are not sent", "exchange", exchange(r), "error", err)
+		recordOf(r.Context()).context(p.log).Error("removals of kept worktrees are not sent", "exchange", exchange(r), "error", err)
 		return protocol.KeptOrders{}
 	}
 	return protocol.KeptOrders{RemoveKept: namedLeases(requested), SafeKept: namedLeases(safe)}
@@ -37,9 +37,9 @@ func namedLeases(leases []store.KeptLease) []protocol.KeptLease {
 	return out
 }
 
-func (s *Server) keptRemoved(w http.ResponseWriter, r *http.Request, id store.Identity) {
+func (p *workerWrites) keptRemoved(w http.ResponseWriter, r *http.Request, id store.Identity) {
 	var req protocol.KeptRemovedRequest
-	if !s.decode(w, r, &req) {
+	if !p.callers.decode(w, r, &req) {
 		return
 	}
 	var results []store.KeptResult
@@ -50,18 +50,18 @@ func (s *Server) keptRemoved(w http.ResponseWriter, r *http.Request, id store.Id
 			})
 		}
 	}
-	if err := s.store.ReportKeptRemovals(r.Context(), id.WorkerID, id.User, id.Worker, results); err != nil {
-		s.internal(w, r, err)
+	if err := p.store.ReportKeptRemovals(r.Context(), id.WorkerID, id.User, id.Worker, results); err != nil {
+		p.callers.internal(w, r, err)
 		return
 	}
 	recordOf(r.Context()).set(func(r *record) { r.outcome = "ok" })
-	s.reply(w, r, http.StatusOK, &protocol.KeptRemovedResponse{Header: header, Status: protocol.StatusOK})
+	p.callers.reply(w, r, http.StatusOK, &protocol.KeptRemovedResponse{Header: header, Status: protocol.StatusOK})
 }
 
 // keptRemoveHandler serves POST /v1/kept-remove, for the role admin only.
-func (s *Server) keptRemoveHandler(verifier *webauth.Verifier) http.HandlerFunc {
+func (p *workerWrites) keptRemoveHandler(verifier *webauth.Verifier) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		q, ok := s.write(w, r, verifier)
+		q, ok := p.callers.write(w, r, verifier)
 		if !ok {
 			return
 		}
@@ -82,12 +82,12 @@ func (s *Server) keptRemoveHandler(verifier *webauth.Verifier) http.HandlerFunc 
 			}
 			one = &named[0]
 		}
-		asked, err := s.store.RequestKeptRemoval(r.Context(), request.User, request.Worker, q.reader.User, one)
+		asked, err := p.store.RequestKeptRemoval(r.Context(), request.User, request.Worker, q.reader.User, one)
 		switch {
 		case errors.Is(err, store.ErrNotFound):
 			q.refuse(http.StatusNotFound, protocol.RefusedNoKept)
 		case err != nil:
-			s.internal(w, r, err)
+			p.callers.internal(w, r, err)
 		default:
 			q.done("", protocol.KeptRemoveResponse{
 				Version: protocol.ReadVersion, User: request.User, Worker: request.Worker, Asked: asked,

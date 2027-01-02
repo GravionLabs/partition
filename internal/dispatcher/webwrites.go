@@ -6,11 +6,9 @@
 package dispatcher
 
 import (
+	"context"
 	"errors"
-	"io"
-	"mime"
 	"net/http"
-	"slices"
 	"strings"
 	"time"
 
@@ -20,72 +18,35 @@ import (
 	"github.com/GravionLabs/partition/internal/webauth"
 )
 
-// webWrite is one request of a person that changes something.
-type webWrite struct {
-	w       http.ResponseWriter
-	r       *http.Request
-	reader  store.Reader
-	account webauth.Account
+// workStore is what these writes change and read; *store.Store is one.
+type workStore interface {
+	ItemVisible(ctx context.Context, reader store.Reader, repoUsers map[string]string, item store.ItemRef) error
+	ReadReviews(ctx context.Context, reader store.Reader, repoUsers map[string]string, item store.ItemRef, role string) ([]store.Review, error)
+	Pause(ctx context.Context, repo, reason, by string, via ...store.Via) (held store.Pause, changed bool, err error)
+	PauseNewItems(ctx context.Context, repo, reason, by string, via ...store.Via) (held store.Pause, changed bool, err error)
+	Unpause(ctx context.Context, repo, by string, via ...store.Via) (held store.Pause, changed bool, err error)
+	Pauses(ctx context.Context) (store.Pauses, error)
+	SetPriority(ctx context.Context, ref store.ItemRef, to store.Priority, by string, via ...store.Via) (store.PriorityChange, error)
+	LimitSlots(ctx context.Context, user, worker string, n int, until time.Time, by string, via ...store.Via) (store.WorkerSlots, error)
+	UnlimitSlots(ctx context.Context, user, worker, by string, via ...store.Via) (w store.WorkerSlots, changed bool, err error)
 }
 
-// write signs the person of a write in.
-func (s *Server) write(w http.ResponseWriter, r *http.Request, verifier *webauth.Verifier) (webWrite, bool) {
-	reader, account, ok := s.person(w, r, verifier)
-	return webWrite{w: w, r: r, reader: reader, account: account}, ok
-}
-
-func (q webWrite) operator() bool { return slices.Contains(q.account.Roles, webauth.RoleOperator) }
-
-func (q webWrite) refuse(status int, code string) {
-	recordOf(q.r.Context()).set(func(r *record) { r.outcome = code })
-	httpError(q.w, status, code)
-}
-
-// refuseValue refuses with the message of the check of the command.
-func (q webWrite) refuseValue(err error) {
-	recordOf(q.r.Context()).set(func(r *record) { r.outcome = protocol.RefusedInvalidValue })
-	writeJSON(q.w, http.StatusBadRequest, map[string]string{
-		"error": protocol.RefusedInvalidValue, "message": err.Error(),
-	})
-}
-
-func (q webWrite) done(item string, answer any) {
-	recordOf(q.r.Context()).set(func(r *record) { r.outcome, r.item = "ok", item })
-	writeJSON(q.w, http.StatusOK, answer)
-}
-
-// decodeBody reads the body of a write, and answers when it cannot.
-func decodeBody[T any](q webWrite, decode func([]byte) (T, error)) (T, bool) {
-	return decodeBodyUpTo(q, protocol.MaxWriteBytes, decode)
-}
-
-// decodeBodyUpTo is decodeBody with a limit of the body.
-func decodeBodyUpTo[T any](q webWrite, limit int64, decode func([]byte) (T, error)) (T, bool) {
-	var zero T
-	if kind, _, err := mime.ParseMediaType(q.r.Header.Get("Content-Type")); err != nil || kind != "application/json" {
-		q.refuse(http.StatusUnsupportedMediaType, protocol.RefusedInvalid)
-		return zero, false
-	}
-	body, err := io.ReadAll(http.MaxBytesReader(q.w, q.r.Body, limit))
-	var tooLarge *http.MaxBytesError
-	if errors.As(err, &tooLarge) {
-		q.refuse(http.StatusRequestEntityTooLarge, protocol.RefusedTooLarge)
-		return zero, false
-	}
-	var request T
-	if err == nil {
-		request, err = decode(body)
-	}
-	if err != nil {
-		q.refuse(http.StatusBadRequest, protocol.RefusedInvalid)
-		return zero, false
-	}
-	return request, true
+// runningWork carries out the writes of a person on the work that runs: pauses,
+// priorities, slots, and items and tasks that are with a person or taken over.
+type runningWork struct {
+	callers      *callers
+	store        workStore
+	repositories func() ReadRepositories
+	// take, moveOn and dismiss each decide and write in one transaction.
+	// moveOn gives the item back or, with solve, asks for it to be solved.
+	take    func(ctx context.Context, ref store.ItemRef, who taker) error
+	moveOn  func(ctx context.Context, ref store.ItemRef, who taker, solve *flow.SolveRequested) error
+	dismiss func(ctx context.Context, ref store.ItemRef, who taker) (changed bool, err error)
 }
 
 // userOf is the user of a repository, empty for one that is not known.
-func (s *Server) userOf(repo string) string {
-	for name, user := range s.repositories().Users() {
+func userOf(set ReadRepositories, repo string) string {
+	for name, user := range set.Users() {
 		if strings.EqualFold(name, repo) {
 			return user
 		}
@@ -96,13 +57,13 @@ func (s *Server) userOf(repo string) string {
 // pauseHandler serves POST /v1/pause and, with pause false, /v1/unpause. The
 // instance needs the role admin; a repository also takes operator from its
 // user.
-func (s *Server) pauseHandler(verifier *webauth.Verifier, pause bool) http.HandlerFunc {
+func (p *runningWork) pauseHandler(verifier *webauth.Verifier, pause bool) http.HandlerFunc {
 	decode := protocol.DecodeUnpause
 	if pause {
 		decode = protocol.DecodePause
 	}
 	return func(w http.ResponseWriter, r *http.Request) {
-		q, ok := s.write(w, r, verifier)
+		q, ok := p.callers.write(w, r, verifier)
 		if !ok {
 			return
 		}
@@ -117,7 +78,7 @@ func (s *Server) pauseHandler(verifier *webauth.Verifier, pause bool) http.Handl
 		}
 		// A repository that is not known has no user, so an operator learns
 		// nothing about it.
-		if !admin && (request.Repo == "" || s.userOf(request.Repo) != q.reader.User) {
+		if !admin && (request.Repo == "" || userOf(p.repositories(), request.Repo) != q.reader.User) {
 			q.refuse(http.StatusForbidden, protocol.RefusedNoRight)
 			return
 		}
@@ -125,25 +86,25 @@ func (s *Server) pauseHandler(verifier *webauth.Verifier, pause bool) http.Handl
 		var changed bool
 		var err error
 		if pause {
-			set := s.store.Pause
+			set := p.store.Pause
 			if request.Kind == protocol.PauseNewItems {
-				set = s.store.PauseNewItems
+				set = p.store.PauseNewItems
 			}
 			held, changed, err = set(r.Context(), request.Repo, strings.TrimSpace(request.Reason), q.reader.User, store.ViaWeb)
 		} else {
-			_, changed, err = s.store.Unpause(r.Context(), request.Repo, q.reader.User, store.ViaWeb)
+			_, changed, err = p.store.Unpause(r.Context(), request.Repo, q.reader.User, store.ViaWeb)
 		}
 		switch {
 		case errors.Is(err, store.ErrNotGranted):
 			q.refuse(http.StatusNotFound, protocol.RefusedNoRepo)
 			return
 		case err != nil:
-			s.internal(w, r, err)
+			p.callers.internal(w, r, err)
 			return
 		}
-		holding, err := s.store.Pauses(r.Context())
+		holding, err := p.store.Pauses(r.Context())
 		if err != nil {
-			s.internal(w, r, err)
+			p.callers.internal(w, r, err)
 			return
 		}
 		out := protocol.PauseResponse{
@@ -160,9 +121,9 @@ func (s *Server) pauseHandler(verifier *webauth.Verifier, pause bool) http.Handl
 
 // priorityHandler serves POST /v1/priority, with the rights of the pause of a
 // repository: admin for every one, operator for those of the person.
-func (s *Server) priorityHandler(verifier *webauth.Verifier) http.HandlerFunc {
+func (p *runningWork) priorityHandler(verifier *webauth.Verifier) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		q, ok := s.write(w, r, verifier)
+		q, ok := p.callers.write(w, r, verifier)
 		if !ok {
 			return
 		}
@@ -174,18 +135,18 @@ func (s *Server) priorityHandler(verifier *webauth.Verifier) http.HandlerFunc {
 		if !ok {
 			return
 		}
-		if !isAdmin(q.account) && s.userOf(request.Repo) != q.reader.User {
+		if !isAdmin(q.account) && userOf(p.repositories(), request.Repo) != q.reader.User {
 			q.refuse(http.StatusForbidden, protocol.RefusedNoRight)
 			return
 		}
 		ref := store.ItemRef{Repo: request.Repo, Number: request.Number}
-		change, err := s.store.SetPriority(r.Context(), ref, store.Priority(request.Priority), q.reader.User, store.ViaWeb)
+		change, err := p.store.SetPriority(r.Context(), ref, store.Priority(request.Priority), q.reader.User, store.ViaWeb)
 		switch {
 		case errors.Is(err, store.ErrNotGranted):
 			q.refuse(http.StatusNotFound, protocol.RefusedNoRepo)
 			return
 		case err != nil:
-			s.internal(w, r, err)
+			p.callers.internal(w, r, err)
 			return
 		}
 		out := protocol.PriorityResponse{
@@ -205,9 +166,9 @@ func (s *Server) priorityHandler(verifier *webauth.Verifier) http.HandlerFunc {
 
 // slotsHandler serves POST /v1/slots. It needs the role operator: with it a
 // person limits their own workers, with admin too every worker.
-func (s *Server) slotsHandler(verifier *webauth.Verifier) http.HandlerFunc {
+func (p *runningWork) slotsHandler(verifier *webauth.Verifier) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		q, ok := s.write(w, r, verifier)
+		q, ok := p.callers.write(w, r, verifier)
 		if !ok {
 			return
 		}
@@ -228,13 +189,13 @@ func (s *Server) slotsHandler(verifier *webauth.Verifier) http.HandlerFunc {
 		var slots store.WorkerSlots
 		var err error
 		if request.Slots == nil {
-			slots, _, err = s.store.UnlimitSlots(r.Context(), request.User, request.Worker, q.reader.User, store.ViaWeb)
+			slots, _, err = p.store.UnlimitSlots(r.Context(), request.User, request.Worker, q.reader.User, store.ViaWeb)
 		} else {
 			var until time.Time
 			if request.Until != nil {
 				until = *request.Until
 			}
-			slots, err = s.store.LimitSlots(r.Context(), request.User, request.Worker, *request.Slots, until, q.reader.User, store.ViaWeb)
+			slots, err = p.store.LimitSlots(r.Context(), request.User, request.Worker, *request.Slots, until, q.reader.User, store.ViaWeb)
 		}
 		var limit *store.LimitError
 		switch {
@@ -245,7 +206,7 @@ func (s *Server) slotsHandler(verifier *webauth.Verifier) http.HandlerFunc {
 			q.refuseValue(limit)
 			return
 		case err != nil:
-			s.internal(w, r, err)
+			p.callers.internal(w, r, err)
 			return
 		}
 		out := protocol.SlotsResponse{
@@ -263,9 +224,9 @@ func (s *Server) slotsHandler(verifier *webauth.Verifier) http.HandlerFunc {
 }
 
 // giveBackHandler serves POST /v1/give-back, with the rights of the take-over.
-func (s *Server) giveBackHandler(verifier *webauth.Verifier) http.HandlerFunc {
+func (p *runningWork) giveBackHandler(verifier *webauth.Verifier) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		q, ok := s.write(w, r, verifier)
+		q, ok := p.callers.write(w, r, verifier)
 		if !ok {
 			return
 		}
@@ -278,10 +239,10 @@ func (s *Server) giveBackHandler(verifier *webauth.Verifier) http.HandlerFunc {
 			return
 		}
 		ref := store.ItemRef{Repo: request.Repo, Number: request.Number}
-		err := s.store.ItemVisible(r.Context(), q.reader, s.repositories().Users(), ref)
+		err := p.store.ItemVisible(r.Context(), q.reader, p.repositories().Users(), ref)
 		if err == nil {
-			err = resume(r.Context(), s.store, s.flows, ref,
-				taker{by: q.reader.User, every: q.reader.All, web: true, repoUser: s.userOf(ref.Repo)})
+			err = p.moveOn(r.Context(), ref,
+				taker{by: q.reader.User, every: q.reader.All, web: true, repoUser: userOf(p.repositories(), ref.Repo)}, nil)
 		}
 		var refusal *takeRefusal
 		switch {
@@ -294,7 +255,7 @@ func (s *Server) giveBackHandler(verifier *webauth.Verifier) http.HandlerFunc {
 			}
 			q.refuse(status, refusal.code)
 		case err != nil:
-			s.internal(w, r, err)
+			p.callers.internal(w, r, err)
 		default:
 			q.done(ref.String(), protocol.GiveBackResponse{
 				Version: protocol.ReadVersion, Repo: ref.Repo, Number: ref.Number,
@@ -305,9 +266,9 @@ func (s *Server) giveBackHandler(verifier *webauth.Verifier) http.HandlerFunc {
 
 // solveHandler serves POST /v1/solve, Try to solve, with the rights of the
 // give-back. The session is told the findings of the latest review.
-func (s *Server) solveHandler(verifier *webauth.Verifier) http.HandlerFunc {
+func (p *runningWork) solveHandler(verifier *webauth.Verifier) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		q, ok := s.write(w, r, verifier)
+		q, ok := p.callers.write(w, r, verifier)
 		if !ok {
 			return
 		}
@@ -320,14 +281,14 @@ func (s *Server) solveHandler(verifier *webauth.Verifier) http.HandlerFunc {
 			return
 		}
 		ref := store.ItemRef{Repo: request.Repo, Number: request.Number}
-		reviews, err := s.store.ReadReviews(r.Context(), q.reader, s.repositories().Users(), ref, flow.RoleReview)
+		reviews, err := p.store.ReadReviews(r.Context(), q.reader, p.repositories().Users(), ref, flow.RoleReview)
 		if err == nil {
 			solve := flow.SolveRequested{Note: request.Note}
 			if len(reviews) > 0 {
 				solve.Findings = reviews[len(reviews)-1].Result.Findings
 			}
-			err = moveOn(r.Context(), s.store, s.flows, ref,
-				taker{by: q.reader.User, every: q.reader.All, web: true, repoUser: s.userOf(ref.Repo)}, &solve)
+			err = p.moveOn(r.Context(), ref,
+				taker{by: q.reader.User, every: q.reader.All, web: true, repoUser: userOf(p.repositories(), ref.Repo)}, &solve)
 		}
 		var refusal *takeRefusal
 		switch {
@@ -340,7 +301,7 @@ func (s *Server) solveHandler(verifier *webauth.Verifier) http.HandlerFunc {
 			}
 			q.refuse(status, refusal.code)
 		case err != nil:
-			s.internal(w, r, err)
+			p.callers.internal(w, r, err)
 		default:
 			q.done(ref.String(), protocol.SolveResponse{
 				Version: protocol.ReadVersion, Repo: ref.Repo, Number: ref.Number,
@@ -351,9 +312,9 @@ func (s *Server) solveHandler(verifier *webauth.Verifier) http.HandlerFunc {
 
 // dismissTaskHandler serves POST /v1/dismiss-task, with the rights of the
 // give-back.
-func (s *Server) dismissTaskHandler(verifier *webauth.Verifier) http.HandlerFunc {
+func (p *runningWork) dismissTaskHandler(verifier *webauth.Verifier) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		q, ok := s.write(w, r, verifier)
+		q, ok := p.callers.write(w, r, verifier)
 		if !ok {
 			return
 		}
@@ -367,9 +328,9 @@ func (s *Server) dismissTaskHandler(verifier *webauth.Verifier) http.HandlerFunc
 		}
 		ref := store.ItemRef{Repo: request.Repo, Number: request.Number, Kind: store.KindTask}
 		changed := false
-		err := s.store.ItemVisible(r.Context(), q.reader, s.repositories().Users(), ref)
+		err := p.store.ItemVisible(r.Context(), q.reader, p.repositories().Users(), ref)
 		if err == nil {
-			changed, err = dismissTask(r.Context(), s.store, ref,
+			changed, err = p.dismiss(r.Context(), ref,
 				taker{by: q.reader.User, every: q.reader.All, web: true})
 		}
 		var refusal *takeRefusal
@@ -383,7 +344,7 @@ func (s *Server) dismissTaskHandler(verifier *webauth.Verifier) http.HandlerFunc
 			}
 			q.refuse(status, refusal.code)
 		case err != nil:
-			s.internal(w, r, err)
+			p.callers.internal(w, r, err)
 		default:
 			q.done(ref.String(), protocol.DismissTaskResponse{
 				Version: protocol.ReadVersion, Repo: ref.Repo, Number: ref.Number, Changed: changed,

@@ -132,7 +132,7 @@ type refineShown struct {
 	direct map[int]bool
 }
 
-func readRefineShown(ctx context.Context, s *store.Store, repo string, run int) (refineShown, error) {
+func readRefineShown(ctx context.Context, s refineRunStore, repo string, run int) (refineShown, error) {
 	out := refineShown{versions: map[int]refineShowRecord{}, released: map[int]bool{}, asked: map[int]bool{},
 		writing: map[int]refineWriting{}, direct: map[int]bool{}}
 	open := map[string][]int{}
@@ -290,7 +290,7 @@ func (r *Reactor) refineEntries(ctx context.Context, run *refineRun, log refineS
 
 // storedEntries are the entries as the log holds them, without how the issues
 // are now.
-func storedEntries(ctx context.Context, s *store.Store, run *refineRun, log refineShown) ([]refineEntry, error) {
+func storedEntries(ctx context.Context, s refineRunStore, run *refineRun, log refineShown) ([]refineEntry, error) {
 	tasks, err := refineTasks(ctx, s, run)
 	if err != nil {
 		return nil, err
@@ -517,7 +517,7 @@ func refinementMark(run *refineRun) string {
 }
 
 // refineResult reads the refinement of a task that is done.
-func refineResult(ctx context.Context, s *store.Store, ref store.ItemRef) (*protocol.Refinement, error) {
+func refineResult(ctx context.Context, s refineRunStore, ref store.ItemRef) (*protocol.Refinement, error) {
 	all, err := s.EventsAfter(ctx, ref, 0)
 	if err != nil {
 		return nil, err
