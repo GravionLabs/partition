@@ -9,6 +9,15 @@ import (
 	"strings"
 )
 
+// Replays is what a replay run reads and writes on GitHub, with the calls of the
+// client.
+type Replays struct {
+	client *Client
+}
+
+// NewReplays returns the replays on top of the client.
+func NewReplays(c *Client) *Replays { return &Replays{client: c} }
+
 // ReplayIssue is what a replay asks of an issue.
 type ReplayIssue struct {
 	Closed, PullRequest bool
@@ -16,8 +25,8 @@ type ReplayIssue struct {
 
 // ReplayIssue reads an issue of a replay set; ErrNotFound when the repository
 // has none of that number, also one that was moved away.
-func (c *Client) ReplayIssue(ctx context.Context, repo string, number int) (ReplayIssue, error) {
-	i, err := c.issue(ctx, repo, number)
+func (r *Replays) ReplayIssue(ctx context.Context, repo string, number int) (ReplayIssue, error) {
+	i, err := r.client.issue(ctx, repo, number)
 	if err != nil {
 		return ReplayIssue{}, err
 	}
@@ -28,8 +37,8 @@ func (c *Client) ReplayIssue(ctx context.Context, repo string, number int) (Repl
 }
 
 // HasCommit says whether the repository has the commit with this full id.
-func (c *Client) HasCommit(ctx context.Context, repo, sha string) (bool, error) {
-	found, _, err := c.Commit(ctx, repo, sha)
+func (r *Replays) HasCommit(ctx context.Context, repo, sha string) (bool, error) {
+	found, _, err := r.client.Commit(ctx, repo, sha)
 	// GitHub answers 422 to an id that names no commit.
 	var status *statusError
 	switch {

@@ -18,7 +18,7 @@ func TestReadReleaseRunTakesTheRunThatStartedLast(t *testing.T) {
 	c := newAppClient(t, f)
 	read := func() (int64, string) {
 		t.Helper()
-		got, err := c.ReadReleaseRun(context.Background(), repo, "release.yml", "abc")
+		got, err := NewReleases(c).ReadReleaseRun(context.Background(), repo, "release.yml", "abc")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -50,7 +50,7 @@ func TestReadReleaseRunNamesTheFailedJobOrTheVersion(t *testing.T) {
 		{"name": "stopped", "conclusion": "cancelled", "html_url": "https://x/job/1"},
 		{"name": "publish", "conclusion": "failure", "html_url": "https://x/job/2"},
 	}})
-	got, err := c.ReadReleaseRun(ctx, repo, "release.yml", "abc")
+	got, err := NewReleases(c).ReadReleaseRun(ctx, repo, "release.yml", "abc")
 	if err != nil || got.Job == nil || got.Job.Name != "publish" || got.Job.URL != "https://x/job/2" ||
 		got.Run.Attempt != 2 || !got.Run.Started.Equal(time.Date(2026, 12, 19, 11, 20, 0, 0, time.UTC)) {
 		t.Errorf("%+v, %v", got, err)
@@ -63,7 +63,7 @@ func TestReadReleaseRunNamesTheFailedJobOrTheVersion(t *testing.T) {
 		{"name": "v1.3.0", "commit": m{"sha": "old"}},
 	})
 	f.set("/releases/tags/v1.4.0", m{"html_url": "https://x/releases/v1.4.0"})
-	got, err = c.ReadReleaseRun(ctx, repo, "release.yml", "abc")
+	got, err = NewReleases(c).ReadReleaseRun(ctx, repo, "release.yml", "abc")
 	if err != nil || got.Version != "v1.4.0" || got.URL != "https://x/releases/v1.4.0" {
 		t.Errorf("%+v, %v", got, err)
 	}

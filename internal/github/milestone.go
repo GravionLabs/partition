@@ -127,7 +127,7 @@ var errIncomplete = errors.New("github: the answer about a milestone is incomple
 // Milestones returns the open milestones of the repository with their issues
 // and those below them; base is the one of the repository, on which the merges
 // are judged. A milestone that cannot be read in full carries why.
-func (c *Client) Milestones(ctx context.Context, repo, base string) ([]flow.Milestone, error) {
+func (rs *Releases) Milestones(ctx context.Context, repo, base string) ([]flow.Milestone, error) {
 	owner, name, ok := strings.Cut(repo, "/")
 	if !ok {
 		return nil, errors.New("github: a repository is owner/name")
@@ -149,7 +149,7 @@ func (c *Client) Milestones(ctx context.Context, repo, base string) ([]flow.Mile
 				} `json:"milestones"`
 			} `json:"repository"`
 		}
-		if err := c.graphql(ctx, repo, "milestones", milestonesQuery,
+		if err := rs.client.graphql(ctx, repo, "milestones", milestonesQuery,
 			map[string]any{"owner": owner, "name": name, "after": after}, &data); err != nil {
 			return nil, err
 		}
@@ -158,7 +158,7 @@ func (c *Client) Milestones(ctx context.Context, repo, base string) ([]flow.Mile
 		}
 		list := data.Repository.Milestones
 		for _, n := range list.Nodes {
-			m, err := c.Milestone(ctx, repo, base, n.Number)
+			m, err := rs.Milestone(ctx, repo, base, n.Number)
 			if err != nil {
 				m = flow.Milestone{Number: n.Number, Title: n.Title, Error: err.Error()}
 			}
@@ -172,16 +172,16 @@ func (c *Client) Milestones(ctx context.Context, repo, base string) ([]flow.Mile
 }
 
 // Milestone returns one milestone, open or closed.
-func (c *Client) Milestone(ctx context.Context, repo, base string, number int) (flow.Milestone, error) {
+func (rs *Releases) Milestone(ctx context.Context, repo, base string, number int) (flow.Milestone, error) {
 	out := flow.Milestone{Number: number}
-	nodes, title, err := c.issueNodes(ctx, repo, "milestoneIssues", milestoneIssuesQuery, number)
+	nodes, title, err := rs.issueNodes(ctx, repo, "milestoneIssues", milestoneIssuesQuery, number)
 	if err != nil {
 		return out, err
 	}
 	out.Title = title
 	read := &milestoneRead{repo: repo, base: base, seen: map[string]bool{}}
 	for _, n := range nodes {
-		i, err := c.milestoneIssue(ctx, read, n, 0)
+		i, err := rs.milestoneIssue(ctx, read, n, 0)
 		if err != nil {
 			return out, err
 		}
@@ -192,7 +192,7 @@ func (c *Client) Milestone(ctx context.Context, repo, base string, number int) (
 
 // issueNodes reads all pages of the issues of a milestone, whose title it
 // returns too, or of the sub-issues of an issue.
-func (c *Client) issueNodes(ctx context.Context, repo, name, query string, number int) ([]*milestoneNode, string, error) {
+func (rs *Releases) issueNodes(ctx context.Context, repo, name, query string, number int) ([]*milestoneNode, string, error) {
 	owner, repoName, _ := strings.Cut(repo, "/")
 	var out []*milestoneNode
 	var after *string
@@ -208,7 +208,7 @@ func (c *Client) issueNodes(ctx context.Context, repo, name, query string, numbe
 				} `json:"issue"`
 			} `json:"repository"`
 		}
-		if err := c.graphql(ctx, repo, name, query,
+		if err := rs.client.graphql(ctx, repo, name, query,
 			map[string]any{"owner": owner, "name": repoName, "number": number, "after": after}, &data); err != nil {
 			return nil, "", err
 		}
@@ -249,18 +249,18 @@ type milestoneRead struct {
 
 // mergedInto reports whether the merge of the pull request reached the base or
 // the default branch: it was merged into the base, or one of both holds it.
-func (c *Client) mergedInto(ctx context.Context, read *milestoneRead, p issuePull) (bool, error) {
+func (rs *Releases) mergedInto(ctx context.Context, read *milestoneRead, p issuePull) (bool, error) {
 	if p.BaseRef == read.base {
 		return true, nil
 	}
 	refs := []string{read.base, ""}
 	for _, ref := range refs {
-		if c.holds(read.repo, ref, p.MergeCommit.OID) {
+		if rs.holds(read.repo, ref, p.MergeCommit.OID) {
 			return true, nil
 		}
 	}
 	for _, ref := range refs {
-		lacking, err := c.Lacking(ctx, read.repo, ref, []string{p.MergeCommit.OID})
+		lacking, err := rs.Lacking(ctx, read.repo, ref, []string{p.MergeCommit.OID})
 		if err != nil || len(lacking) == 0 {
 			return err == nil, err
 		}
@@ -268,7 +268,7 @@ func (c *Client) mergedInto(ctx context.Context, read *milestoneRead, p issuePul
 	return false, nil
 }
 
-func (c *Client) milestoneIssue(ctx context.Context, read *milestoneRead, n *milestoneNode, depth int) (flow.MilestoneIssue, error) {
+func (rs *Releases) milestoneIssue(ctx context.Context, read *milestoneRead, n *milestoneNode, depth int) (flow.MilestoneIssue, error) {
 	if n == nil || n.Repository.NameWithOwner == "" || n.Closing.PageInfo.HasNextPage || n.Timeline.PageInfo.HasNextPage {
 		return flow.MilestoneIssue{}, errIncomplete
 	}
@@ -306,7 +306,7 @@ func (c *Client) milestoneIssue(ctx context.Context, read *milestoneRead, n *mil
 			reached := true
 			if strings.EqualFold(repo, read.repo) {
 				var err error
-				if reached, err = c.mergedInto(ctx, read, p); err != nil {
+				if reached, err = rs.mergedInto(ctx, read, p); err != nil {
 					return out, err
 				}
 			}
@@ -330,12 +330,12 @@ func (c *Client) milestoneIssue(ctx context.Context, read *milestoneRead, n *mil
 	}
 	read.seen[key] = true
 	defer delete(read.seen, key)
-	nodes, _, err := c.issueNodes(ctx, repo, "subIssues", subIssuesQuery, n.Number)
+	nodes, _, err := rs.issueNodes(ctx, repo, "subIssues", subIssuesQuery, n.Number)
 	if err != nil {
 		return out, err
 	}
 	for _, below := range nodes {
-		i, err := c.milestoneIssue(ctx, read, below, depth+1)
+		i, err := rs.milestoneIssue(ctx, read, below, depth+1)
 		if err != nil {
 			return out, err
 		}
@@ -345,8 +345,8 @@ func (c *Client) milestoneIssue(ctx context.Context, read *milestoneRead, n *mil
 }
 
 // CloseMilestone closes a milestone with the token that may write issues.
-func (c *Client) CloseMilestone(ctx context.Context, repo string, number int) error {
-	return c.write(ctx, http.MethodPatch, repo, "/milestones/{n}", "/milestones/"+strconv.Itoa(number),
+func (rs *Releases) CloseMilestone(ctx context.Context, repo string, number int) error {
+	return rs.client.write(ctx, http.MethodPatch, repo, "/milestones/{n}", "/milestones/"+strconv.Itoa(number),
 		map[string]any{"state": "closed"})
 }
 
@@ -355,17 +355,17 @@ func (c *Client) CloseMilestone(ctx context.Context, repo string, number int) er
 type heldCommit struct{ repo, ref, commit string }
 
 // holds reports whether GitHub said before that ref holds the commit.
-func (c *Client) holds(repo, ref, commit string) bool {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	return c.held[heldCommit{strings.ToLower(repo), ref, commit}]
+func (rs *Releases) holds(repo, ref, commit string) bool {
+	rs.mu.Lock()
+	defer rs.mu.Unlock()
+	return rs.held[heldCommit{strings.ToLower(repo), ref, commit}]
 }
 
 // Lacking returns those of the commits that ref does not hold; an empty ref is
 // the default branch. A commit that ref is known to hold is not asked again.
-func (c *Client) Lacking(ctx context.Context, repo, ref string, commits []string) ([]string, error) {
+func (rs *Releases) Lacking(ctx context.Context, repo, ref string, commits []string) ([]string, error) {
 	asked := ref
-	commits = slices.DeleteFunc(slices.Clone(commits), func(sha string) bool { return c.holds(repo, asked, sha) })
+	commits = slices.DeleteFunc(slices.Clone(commits), func(sha string) bool { return rs.holds(repo, asked, sha) })
 	if len(commits) == 0 {
 		return nil, nil
 	}
@@ -373,7 +373,7 @@ func (c *Client) Lacking(ctx context.Context, repo, ref string, commits []string
 		var data struct {
 			DefaultBranch string `json:"default_branch"`
 		}
-		if err := c.get(ctx, repo, "", "", &data); err != nil {
+		if err := rs.client.get(ctx, repo, "", "", &data); err != nil {
 			return nil, err
 		}
 		if ref = data.DefaultBranch; ref == "" {
@@ -385,7 +385,7 @@ func (c *Client) Lacking(ctx context.Context, repo, ref string, commits []string
 		var compare struct {
 			Status string `json:"status"`
 		}
-		if err := c.get(ctx, repo, "/compare/{base}...{head}",
+		if err := rs.client.get(ctx, repo, "/compare/{base}...{head}",
 			"/compare/"+url.PathEscape(sha)+"..."+url.PathEscape(ref)+"?per_page=1", &compare); err != nil {
 			return nil, err
 		}
@@ -393,9 +393,9 @@ func (c *Client) Lacking(ctx context.Context, repo, ref string, commits []string
 			lacking = append(lacking, sha)
 			continue
 		}
-		c.mu.Lock()
-		c.held[heldCommit{strings.ToLower(repo), asked, sha}] = true
-		c.mu.Unlock()
+		rs.mu.Lock()
+		rs.held[heldCommit{strings.ToLower(repo), asked, sha}] = true
+		rs.mu.Unlock()
 	}
 	return lacking, nil
 }

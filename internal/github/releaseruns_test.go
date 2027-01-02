@@ -35,12 +35,12 @@ func TestFindRunTakesTheRunOfTheRequestAndStopsAtOlderOnes(t *testing.T) {
 		runJSON(2, "Candidate release-1-1", "2026-12-19T11:20:00Z"),
 		runJSON(1, "Candidate release-2-1", "2026-12-18T11:00:00Z"),
 	}})
-	run, err := c.FindRun(context.Background(), repo, "candidate.yml", "release-1-1", since)
+	run, err := NewReleases(c).FindRun(context.Background(), repo, "candidate.yml", "release-1-1", since)
 	if err != nil || run == nil || run.ID != 2 {
 		t.Errorf("%+v, %v", run, err)
 	}
 	// One from before the release is another one of the same name.
-	if run, err = c.FindRun(context.Background(), repo, "candidate.yml", "release-2-1", since); err != nil || run != nil {
+	if run, err = NewReleases(c).FindRun(context.Background(), repo, "candidate.yml", "release-2-1", since); err != nil || run != nil {
 		t.Errorf("an old run: %+v, %v", run, err)
 	}
 }
@@ -70,7 +70,7 @@ func TestStartRunDispatchesWithATokenThatMayWriteOnlyActions(t *testing.T) {
 	}
 	c := newAppClient(t, f)
 	start := func() (*flow.ReleaseRun, error) {
-		return c.StartRun(context.Background(), repo, "candidate.yml", "release/next",
+		return NewReleases(c).StartRun(context.Background(), repo, "candidate.yml", "release/next",
 			map[string]string{"commit": sha1, "request": "release-1-1"})
 	}
 	run, err := start()
@@ -103,7 +103,7 @@ func TestStartRunWithoutTheRightNamesIt(t *testing.T) {
 	// The installation of the fake does not grant Actions.
 	f := newFake(t)
 	c := newAppClient(t, f)
-	_, err := c.StartRun(context.Background(), repo, "candidate.yml", "release/next", nil)
+	_, err := NewReleases(c).StartRun(context.Background(), repo, "candidate.yml", "release/next", nil)
 	if err == nil || !strings.Contains(err.Error(), "Actions: write") {
 		t.Errorf("error %v", err)
 	}
@@ -128,7 +128,7 @@ func TestTheCandidateIsThePreReleaseOfTheTagAtTheCommit(t *testing.T) {
 		"prerelease": true, "html_url": "https://github.com/x/releases/1.1.0",
 		"assets": []m{{"name": "shop.zip"}, {"name": "shop.zip.sha256"}},
 	})
-	got, err := c.FindCandidate(context.Background(), repo, sha1, 77)
+	got, err := NewReleases(c).FindCandidate(context.Background(), repo, sha1, 77)
 	want := &flow.Candidate{Commit: sha1, Version: "1.1.0", URL: "https://github.com/x/releases/1.1.0",
 		Tag: "candidate/1.1.0", Assets: []string{"shop.zip", "shop.zip.sha256"}}
 	if err != nil || !reflect.DeepEqual(got, want) {
@@ -136,7 +136,7 @@ func TestTheCandidateIsThePreReleaseOfTheTagAtTheCommit(t *testing.T) {
 	}
 	// A tag without a release, or a release that is no pre-release, is none.
 	f.set(wfPath+"?ref="+sha2, []m{})
-	if got, err = c.FindCandidate(context.Background(), repo, sha2, 77); err != nil || got != nil {
+	if got, err = NewReleases(c).FindCandidate(context.Background(), repo, sha2, 77); err != nil || got != nil {
 		t.Errorf("without a release: %+v, %v", got, err)
 	}
 }
@@ -147,14 +147,14 @@ func TestTheCandidateOfACommitThatChangesWorkflowsIsTheArtifact(t *testing.T) {
 	f.set(wfPath+"?ref="+sha1, []m{{"name": "ci.yml", "sha": "changed"}})
 	f.set(wfPath, []m{{"name": "ci.yml", "sha": "a"}})
 	f.set(artifacts, m{"artifacts": []m{{"name": "logs"}, {"name": "candidate-1.2.0"}}})
-	got, err := c.FindCandidate(context.Background(), repo, sha1, 77)
+	got, err := NewReleases(c).FindCandidate(context.Background(), repo, sha1, 77)
 	want := &flow.Candidate{Commit: sha1, Version: "1.2.0", Artifact: "candidate-1.2.0"}
 	if err != nil || !reflect.DeepEqual(got, want) {
 		t.Errorf("%+v, %v", got, err)
 	}
 	f.set(artifacts, m{"artifacts": []m{{"name": "candidate-1.2.0", "expired": true}}})
 	f.advance(time.Minute)
-	if got, err = c.FindCandidate(context.Background(), repo, sha1, 77); err != nil || got != nil {
+	if got, err = NewReleases(c).FindCandidate(context.Background(), repo, sha1, 77); err != nil || got != nil {
 		t.Errorf("expired: %+v, %v", got, err)
 	}
 }
@@ -163,12 +163,12 @@ func TestReadRunSaysHowFarARunIs(t *testing.T) {
 	f := newFake(t)
 	c := newAppClient(t, f)
 	f.set("/actions/runs/77", runJSON(77, "t", "2026-12-19T11:30:00Z"))
-	got, err := c.ReadRun(context.Background(), repo, 77)
+	got, err := NewReleases(c).ReadRun(context.Background(), repo, 77)
 	want := flow.RunRead{Status: "completed", Conclusion: "success", Updated: time.Date(2026, 12, 19, 11, 30, 0, 0, time.UTC)}
 	if err != nil || !reflect.DeepEqual(got, want) {
 		t.Errorf("%+v, %v", got, err)
 	}
-	if _, err := c.ReadRun(context.Background(), repo, 78); !errors.Is(err, ErrNotFound) {
+	if _, err := NewReleases(c).ReadRun(context.Background(), repo, 78); !errors.Is(err, ErrNotFound) {
 		t.Errorf("error %v", err)
 	}
 }

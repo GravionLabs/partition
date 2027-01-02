@@ -30,6 +30,15 @@ import (
 // train.BranchPrefix, which CI is told to run on.
 const trainBuildPrefix = "partition/train-build/"
 
+// Trains is what a merge train reads and writes on GitHub, with the calls of the
+// client.
+type Trains struct {
+	client *Client
+}
+
+// NewTrains returns the trains on top of the client.
+func NewTrains(c *Client) *Trains { return &Trains{client: c} }
+
 // writeRepo sends a write of a repository with the token of a scope.
 func (c *Client) writeRepo(ctx context.Context, s scope, method, repo, route, path string, body any) (answer, error) {
 	var data []byte
@@ -63,11 +72,11 @@ func (c *Client) deleteRef(ctx context.Context, repo, branch string) error {
 	return err
 }
 
-func (c *Client) createRef(ctx context.Context, s scope, repo, branch, sha string) error {
-	if err := c.deleteRef(ctx, repo, branch); err != nil {
+func (t *Trains) createRef(ctx context.Context, s scope, repo, branch, sha string) error {
+	if err := t.client.deleteRef(ctx, repo, branch); err != nil {
 		return err
 	}
-	_, err := c.writeRepo(ctx, s, http.MethodPost, repo, "/git/refs", "/git/refs",
+	_, err := t.client.writeRepo(ctx, s, http.MethodPost, repo, "/git/refs", "/git/refs",
 		map[string]string{"ref": "refs/heads/" + branch, "sha": sha})
 	return err
 }
@@ -77,26 +86,26 @@ func (c *Client) createRef(ctx context.Context, s scope, repo, branch, sha strin
 // left out, by its index. A result whose tree is one of known gets no branch, so
 // that no CI starts for it. With workflows, a head changes workflow files the
 // accepted text releases, and the token may write them.
-func (c *Client) BuildTrain(ctx context.Context, repo, branch, base string, heads, known []string, workflows bool) (out events.TrainBuild, err error) {
+func (t *Trains) BuildTrain(ctx context.Context, repo, branch, base string, heads, known []string, workflows bool) (out events.TrainBuild, err error) {
 	s := scopeMerge
 	if workflows {
 		s = scopeWorkflows
 	}
 	build := trainBuildPrefix + strings.TrimPrefix(branch, train.BranchPrefix)
-	if err := c.createRef(ctx, s, repo, build, base); err != nil {
+	if err := t.createRef(ctx, s, repo, build, base); err != nil {
 		return out, err
 	}
 	// Deleted on every way out: a later build may have another number, so
 	// nothing would replace it.
 	defer func() {
-		if failed := c.deleteRef(context.WithoutCancel(ctx), repo, build); failed != nil {
+		if failed := t.client.deleteRef(context.WithoutCancel(ctx), repo, build); failed != nil {
 			err = errors.Join(err, failed)
 		}
 	}()
 	at, tree := base, ""
 	var conflicts []int
 	for i, head := range heads {
-		a, err := c.writeRepo(ctx, s, http.MethodPost, repo, "/merges", "/merges",
+		a, err := t.client.writeRepo(ctx, s, http.MethodPost, repo, "/merges", "/merges",
 			map[string]string{"base": build, "head": head, "commit_message": "Merge " + head + " into " + branch})
 		var refused *statusError
 		switch {
@@ -128,12 +137,12 @@ func (c *Client) BuildTrain(ctx context.Context, repo, branch, base string, head
 	}
 	if tree == "" {
 		// Every head was merged already, so no answer named the tree.
-		if tree, err = c.CommitTree(ctx, repo, at); err != nil {
+		if tree, err = t.CommitTree(ctx, repo, at); err != nil {
 			return out, err
 		}
 	}
 	if !slices.Contains(known, tree) {
-		if err := c.createRef(ctx, s, repo, branch, at); err != nil {
+		if err := t.createRef(ctx, s, repo, branch, at); err != nil {
 			return out, err
 		}
 	}
@@ -141,21 +150,21 @@ func (c *Client) BuildTrain(ctx context.Context, repo, branch, base string, head
 }
 
 // DeleteTrainBranch deletes the branch of a train. It deletes no other branch.
-func (c *Client) DeleteTrainBranch(ctx context.Context, repo, branch string) error {
+func (t *Trains) DeleteTrainBranch(ctx context.Context, repo, branch string) error {
 	if !strings.HasPrefix(branch, train.BranchPrefix) {
 		return fmt.Errorf("github: %s is no branch of a train", branch)
 	}
-	return c.deleteRef(ctx, repo, branch)
+	return t.client.deleteRef(ctx, repo, branch)
 }
 
 // CommitTree returns the tree of a commit.
-func (c *Client) CommitTree(ctx context.Context, repo, sha string) (string, error) {
+func (t *Trains) CommitTree(ctx context.Context, repo, sha string) (string, error) {
 	var out struct {
 		Tree struct {
 			SHA string `json:"sha"`
 		} `json:"tree"`
 	}
-	if err := c.get(ctx, repo, "/git/commits/{sha}", "/git/commits/"+url.PathEscape(sha), &out); err != nil {
+	if err := t.client.get(ctx, repo, "/git/commits/{sha}", "/git/commits/"+url.PathEscape(sha), &out); err != nil {
 		return "", err
 	}
 	if !commit.MatchString(out.Tree.SHA) {
@@ -170,7 +179,7 @@ var failedRuns = map[string]bool{"failure": true, "cancelled": true, "timed_out"
 // TrainChecks reads the runs of the workflows a push of the commit to the
 // branch started. They are done once there is one and all have ended. With
 // attempt 2, a run that failed in the first is started again.
-func (c *Client) TrainChecks(ctx context.Context, repo, branch, sha string, attempt int) (events.TrainChecks, error) {
+func (t *Trains) TrainChecks(ctx context.Context, repo, branch, sha string, attempt int) (events.TrainChecks, error) {
 	var none events.TrainChecks
 	var out struct {
 		Total int `json:"total_count"`
@@ -184,7 +193,7 @@ func (c *Client) TrainChecks(ctx context.Context, repo, branch, sha string, atte
 		} `json:"workflow_runs"`
 	}
 	query := url.Values{"head_sha": {sha}, "branch": {branch}, "event": {"push"}, "per_page": {"100"}}
-	if err := c.get(ctx, repo, "/actions/runs", "/actions/runs?"+query.Encode(), &out); err != nil {
+	if err := t.client.get(ctx, repo, "/actions/runs", "/actions/runs?"+query.Encode(), &out); err != nil {
 		return none, err
 	}
 	if out.Total > len(out.Runs) {
@@ -206,7 +215,7 @@ func (c *Client) TrainChecks(ctx context.Context, repo, branch, sha string, atte
 		case run.Attempt < attempt:
 			done = false
 			path := "/actions/runs/" + strconv.FormatInt(run.ID, 10) + "/rerun-failed-jobs"
-			if _, err := c.writeRepo(ctx, scopeActions, http.MethodPost, repo, "/actions/runs/{run}/rerun-failed-jobs", path, nil); err != nil {
+			if _, err := t.client.writeRepo(ctx, scopeActions, http.MethodPost, repo, "/actions/runs/{run}/rerun-failed-jobs", path, nil); err != nil {
 				return none, err
 			}
 		case !slices.Contains(failed, run.Name):
@@ -222,7 +231,7 @@ func (c *Client) TrainChecks(ctx context.Context, repo, branch, sha string, atte
 // CancelTrainRuns cancels the runs a push to the branch of a train started and
 // that have not ended. It cancels none of another branch. One that cannot be
 // canceled does not keep the others running.
-func (c *Client) CancelTrainRuns(ctx context.Context, repo, branch string) error {
+func (t *Trains) CancelTrainRuns(ctx context.Context, repo, branch string) error {
 	if !strings.HasPrefix(branch, train.BranchPrefix) {
 		return fmt.Errorf("github: %s is no branch of a train", branch)
 	}
@@ -236,7 +245,7 @@ func (c *Client) CancelTrainRuns(ctx context.Context, repo, branch string) error
 		} `json:"workflow_runs"`
 	}
 	query := url.Values{"branch": {branch}, "event": {"push"}, "per_page": {"100"}}
-	if err := c.get(ctx, repo, "/actions/runs", "/actions/runs?"+query.Encode(), &out); err != nil {
+	if err := t.client.get(ctx, repo, "/actions/runs", "/actions/runs?"+query.Encode(), &out); err != nil {
 		return err
 	}
 	var failed []error
@@ -250,7 +259,7 @@ func (c *Client) CancelTrainRuns(ctx context.Context, repo, branch string) error
 			continue
 		}
 		path := "/actions/runs/" + strconv.FormatInt(run.ID, 10) + "/cancel"
-		_, err := c.writeRepo(ctx, scopeActions, http.MethodPost, repo, "/actions/runs/{run}/cancel", path, nil)
+		_, err := t.client.writeRepo(ctx, scopeActions, http.MethodPost, repo, "/actions/runs/{run}/cancel", path, nil)
 		var refused *statusError
 		if errors.As(err, &refused) && refused.status == http.StatusConflict {
 			// It ended since it was read.
@@ -266,13 +275,13 @@ func (c *Client) CancelTrainRuns(ctx context.Context, repo, branch string) error
 // TrainCI reports whether a workflow at the ref runs on a push to the branch of
 // a train of ref. A workflow with a filter of paths does not count: a train of
 // other paths would wait for it without an end.
-func (c *Client) TrainCI(ctx context.Context, repo, ref string) (bool, error) {
+func (t *Trains) TrainCI(ctx context.Context, repo, ref string) (bool, error) {
 	var entries []struct {
 		Name string `json:"name"`
 		Path string `json:"path"`
 		Type string `json:"type"`
 	}
-	err := c.get(ctx, repo, "/contents/{path}", "/contents/.github/workflows?ref="+url.QueryEscape(ref), &entries)
+	err := t.client.get(ctx, repo, "/contents/{path}", "/contents/.github/workflows?ref="+url.QueryEscape(ref), &entries)
 	if errors.Is(err, ErrNotFound) {
 		return false, nil
 	}
@@ -283,7 +292,7 @@ func (c *Client) TrainCI(ctx context.Context, repo, ref string) (bool, error) {
 		if e.Type != "file" || !strings.HasSuffix(e.Name, ".yml") && !strings.HasSuffix(e.Name, ".yaml") {
 			continue
 		}
-		data, err := c.File(ctx, repo, e.Path, ref)
+		data, err := t.client.File(ctx, repo, e.Path, ref)
 		if err != nil {
 			return false, err
 		}

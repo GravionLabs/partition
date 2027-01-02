@@ -50,14 +50,14 @@ func TestTheCommitsOfAReleaseFollowTheFirstParentsOverPages(t *testing.T) {
 		[]m{f.commitNode(sha3, sha2, "PENDING", time.Hour, 0), f.commitNode(sha4, sha3, "FAILURE", time.Hour, 12)},
 	)
 	c := newAppClient(t, f)
-	got, err := c.ReleaseCommits(context.Background(), repo, branch, "")
+	got, err := NewReleases(c).ReleaseCommits(context.Background(), repo, branch, "")
 	want := []flow.ReleaseCommit{
 		{Commit: sha4, Checks: "failure", Item: 2}, {Commit: sha3}, {Commit: sha2, Checks: "success", Item: 1},
 	}
 	if err != nil || !reflect.DeepEqual(got, want) {
 		t.Errorf("got %+v, %v; want %+v", got, err, want)
 	}
-	got, err = c.ReleaseCommits(context.Background(), repo, branch, sha2)
+	got, err = NewReleases(c).ReleaseCommits(context.Background(), repo, branch, sha2)
 	if err != nil || !reflect.DeepEqual(got, want[:2]) {
 		t.Errorf("since %s: %+v, %v", sha2, got, err)
 	}
@@ -67,12 +67,12 @@ func TestABaseWithNothingNewHasNoCommitsAndAMissingOneIsAnError(t *testing.T) {
 	f := newFake(t)
 	f.ahead(sha4, []m{})
 	c := newAppClient(t, f)
-	if got, err := c.ReleaseCommits(context.Background(), repo, branch, ""); err != nil || len(got) != 0 {
+	if got, err := NewReleases(c).ReleaseCommits(context.Background(), repo, branch, ""); err != nil || len(got) != 0 {
 		t.Errorf("%+v, %v", got, err)
 	}
 	f.override = nil
 	f.graphql = `{"data":{"repository":{"head":null,"defaultBranchRef":{"compare":null}}}}`
-	if _, err := c.ReleaseCommits(context.Background(), repo, branch, ""); !errors.Is(err, ErrNotFound) {
+	if _, err := NewReleases(c).ReleaseCommits(context.Background(), repo, branch, ""); !errors.Is(err, ErrNotFound) {
 		t.Errorf("error %v", err)
 	}
 }

@@ -211,7 +211,7 @@ func TestOfTheRunsOfAWorkflowOnlyTheNewestCounts(t *testing.T) {
 			if got := baseConclusion(base.states); got != c.base || !slices.Equal(names(base.failed), c.failed) {
 				t.Errorf("the reader reads the base %q %q, want %q %q", got, names(base.failed), c.base, c.failed)
 			}
-			commits, err := s.client.ReleaseCommits(context.Background(), repo, branch, "")
+			commits, err := NewReleases(s.client).ReleaseCommits(context.Background(), repo, branch, "")
 			if err != nil || len(commits) != 1 || commits[0].Checks != c.base {
 				t.Errorf("a release reads %+v, %v; want %q", commits, err, c.base)
 			}

@@ -84,7 +84,7 @@ func (c *Client) DeleteMergedBranch(ctx context.Context, repo string, number int
 	case head != p.Head.SHA:
 		return branch, "it moved on to " + head + " since the merge of " + p.Head.SHA, nil
 	}
-	_, err = c.writeRelease(ctx, http.MethodDelete, repo, "/git/refs/heads/{branch}", "/git/refs/heads/"+path, nil)
+	_, err = c.writeRepo(ctx, scopeMerge, http.MethodDelete, repo, "/git/refs/heads/{branch}", "/git/refs/heads/"+path, nil)
 	// GitHub may have deleted it meanwhile.
 	if errors.Is(err, ErrNotFound) || err != nil && strings.Contains(err.Error(), "Reference does not exist") {
 		err = nil

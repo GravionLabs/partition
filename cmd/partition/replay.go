@@ -109,10 +109,10 @@ func sandboxRepository(ctx context.Context, s *store.Store, name string) (string
 	return stored.Repos[i].Repo, nil
 }
 
-// replayApp is the client of the GitHub App of the environment or of the
+// replayApp is what reads with the GitHub App of the environment or of the
 // partition.yaml at path, which may be empty and needs no github section when
 // the environment names the app.
-func replayApp(path string) (*github.Client, error) {
+func replayApp(path string) (*githubSettings, error) {
 	var section config.GitHub
 	if path != "" {
 		settings, err := config.Load(path, flow.Builtin())
@@ -129,14 +129,14 @@ func replayApp(path string) (*github.Client, error) {
 		return nil, fmt.Errorf("the GitHub App cannot be loaded: name a partition.yaml with a github section with --config, or set %s and %s; "+
 			"partition config check says what is wrong with a file", config.EnvAppID, config.EnvAppKeyFile)
 	}
-	return gh.client, nil
+	return gh, nil
 }
 
 // checkReplaySet returns every fault of the issues and their commits. A read
 // that fails ends the check.
-func checkReplaySet(ctx context.Context, gh *github.Client, repo string, issues []config.ReplayIssue) ([]string, error) {
+func checkReplaySet(ctx context.Context, gh *githubSettings, repo string, issues []config.ReplayIssue) ([]string, error) {
 	// Without the app every issue would seem to be missing.
-	if _, err := gh.Installation(ctx, repo); errors.Is(err, github.ErrNotFound) {
+	if _, err := gh.client.Installation(ctx, repo); errors.Is(err, github.ErrNotFound) {
 		return nil, fmt.Errorf("the GitHub App is not installed for %s", repo)
 	} else if err != nil {
 		return nil, err
@@ -146,7 +146,7 @@ func checkReplaySet(ctx context.Context, gh *github.Client, repo string, issues 
 		fault := func(format string, args ...any) {
 			faults = append(faults, fmt.Sprintf("#%d: ", issue.Number)+fmt.Sprintf(format, args...))
 		}
-		found, err := gh.ReplayIssue(ctx, repo, issue.Number)
+		found, err := gh.parts.replays.ReplayIssue(ctx, repo, issue.Number)
 		switch {
 		case errors.Is(err, github.ErrNotFound):
 			fault("the repository has no such issue")
@@ -157,7 +157,7 @@ func checkReplaySet(ctx context.Context, gh *github.Client, repo string, issues 
 		case !found.Closed:
 			fault("the issue is open")
 		}
-		has, err := gh.HasCommit(ctx, repo, issue.Commit)
+		has, err := gh.parts.replays.HasCommit(ctx, repo, issue.Commit)
 		if err != nil {
 			return nil, err
 		}

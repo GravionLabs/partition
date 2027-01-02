@@ -98,8 +98,8 @@ func (t withdrawalText) of(version, login string) bool {
 // PlanWithdrawal reads what the withdrawal of a version would write and writes
 // nothing. issue is the open issue a person names, or 0; login is that of the
 // token.
-func (c *Client) PlanWithdrawal(ctx context.Context, repo, version, reason string, issue int, login string) (*Withdrawal, error) {
-	releases, err := list[PublishedRelease](ctx, c, repo, "/releases", "/releases?per_page=100")
+func (rs *Releases) PlanWithdrawal(ctx context.Context, repo, version, reason string, issue int, login string) (*Withdrawal, error) {
+	releases, err := list[PublishedRelease](ctx, rs.client, repo, "/releases", "/releases?per_page=100")
 	if err != nil {
 		return nil, err
 	}
@@ -131,7 +131,7 @@ func (c *Client) PlanWithdrawal(ctx context.Context, repo, version, reason strin
 			w.Before, before = &r, v
 		}
 	}
-	if w.Latest, err = c.LatestRelease(ctx, repo); err != nil {
+	if w.Latest, err = rs.LatestRelease(ctx, repo); err != nil {
 		return nil, err
 	}
 	if w.Latest == w.Release.Tag {
@@ -144,7 +144,7 @@ func (c *Client) PlanWithdrawal(ctx context.Context, repo, version, reason strin
 	case issue != 0:
 		w.Issue = issue
 		item := store.ItemRef{Repo: repo, Number: issue}
-		i, err := c.issue(ctx, repo, issue)
+		i, err := rs.client.issue(ctx, repo, issue)
 		if errors.Is(err, ErrNotFound) {
 			return nil, fmt.Errorf("there is no issue %s", item)
 		}
@@ -154,7 +154,7 @@ func (c *Client) PlanWithdrawal(ctx context.Context, repo, version, reason strin
 		if _, err := showOf(item, i); err != nil {
 			return nil, err
 		}
-		comments, err := list[withdrawalText](ctx, c, repo, "/issues/{n}/comments",
+		comments, err := list[withdrawalText](ctx, rs.client, repo, "/issues/{n}/comments",
 			"/issues/"+strconv.Itoa(issue)+"/comments?per_page=100")
 		if err != nil {
 			return nil, err
@@ -166,7 +166,7 @@ func (c *Client) PlanWithdrawal(ctx context.Context, repo, version, reason strin
 	default:
 		// The newest ones: the one of a call that stopped is among them.
 		var issues []withdrawalText
-		if err := c.get(ctx, repo, "/issues",
+		if err := rs.client.get(ctx, repo, "/issues",
 			"/issues?state=all&labels="+bugLabel+"&sort=created&direction=desc&per_page=100", &issues); err != nil {
 			return nil, err
 		}
@@ -181,9 +181,9 @@ func (c *Client) PlanWithdrawal(ctx context.Context, repo, version, reason strin
 }
 
 // LatestRelease returns the tag of the latest release, empty when there is none.
-func (c *Client) LatestRelease(ctx context.Context, repo string) (string, error) {
+func (rs *Releases) LatestRelease(ctx context.Context, repo string) (string, error) {
 	var latest PublishedRelease
-	err := c.get(ctx, repo, "/releases/latest", "/releases/latest", &latest)
+	err := rs.client.get(ctx, repo, "/releases/latest", "/releases/latest", &latest)
 	if errors.Is(err, ErrNotFound) {
 		return "", nil
 	}
@@ -194,9 +194,9 @@ func (c *Client) LatestRelease(ctx context.Context, repo string) (string, error)
 // issue, then the release itself. So a release with its note is withdrawn in
 // full, and a call that stopped before is finished by a new plan. It sets
 // w.Issue when it opens one.
-func (c *Client) Withdraw(ctx context.Context, w *Withdrawal) error {
+func (rs *Releases) Withdraw(ctx context.Context, w *Withdrawal) error {
 	release := func(r PublishedRelease, body map[string]any) error {
-		return c.write(ctx, http.MethodPatch, w.repo, "/releases/{id}", "/releases/"+strconv.FormatInt(r.ID, 10), body)
+		return rs.client.write(ctx, http.MethodPatch, w.repo, "/releases/{id}", "/releases/"+strconv.FormatInt(r.ID, 10), body)
 	}
 	if w.MakeLatest {
 		if err := release(*w.Before, map[string]any{"make_latest": "true"}); err != nil {
@@ -204,7 +204,7 @@ func (c *Client) Withdraw(ctx context.Context, w *Withdrawal) error {
 		}
 	}
 	if w.Note {
-		if err := c.fileWithdrawal(ctx, w); err != nil {
+		if err := rs.fileWithdrawal(ctx, w); err != nil {
 			return fmt.Errorf("writing the issue: %w", err)
 		}
 	}
@@ -229,17 +229,17 @@ func (c *Client) Withdraw(ctx context.Context, w *Withdrawal) error {
 	return nil
 }
 
-func (c *Client) fileWithdrawal(ctx context.Context, w *Withdrawal) error {
+func (rs *Releases) fileWithdrawal(ctx context.Context, w *Withdrawal) error {
 	if w.Issue != 0 && !w.Comment {
 		return nil
 	}
 	text := fmt.Sprintf("%s\nThe release v%s is withdrawn as faulty: %s\n\n%s\n\n%s\n\n%s\n",
 		withdrawalMark(w.Version), w.Version, w.Release.URL, update.ReasonHeading, quoted(w.Reason), NotWithdrawn)
 	if w.Issue != 0 {
-		return c.post(ctx, w.repo, "/issues/{n}/comments", "/issues/"+strconv.Itoa(w.Issue)+"/comments",
+		return rs.client.post(ctx, w.repo, "/issues/{n}/comments", "/issues/"+strconv.Itoa(w.Issue)+"/comments",
 			map[string]any{"body": text})
 	}
-	data, err := c.writeAnswer(ctx, http.MethodPost, w.repo, "/issues", "/issues", map[string]any{
+	data, err := rs.client.writeAnswer(ctx, http.MethodPost, w.repo, "/issues", "/issues", map[string]any{
 		"title": fmt.Sprintf("fix: the release v%s is faulty", w.Version), "body": text, "labels": []string{bugLabel},
 	})
 	if err != nil {

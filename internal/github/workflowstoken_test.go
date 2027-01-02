@@ -49,7 +49,7 @@ func TestOnlyTheMergeOfWorkflowFilesAsksForTheRight(t *testing.T) {
 	if _, err := c.Merge(t.Context(), repo, 12, sha1, "squash"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := c.BuildTrain(t.Context(), repo, "partition/train/main/1", sha1, []string{sha2}, nil, false); err != nil {
+	if _, err := NewTrains(c).BuildTrain(t.Context(), repo, "partition/train/main/1", sha1, []string{sha2}, nil, false); err != nil {
 		t.Fatal(err)
 	}
 	if got := tokensWithWorkflows(f); !slices.Equal(got, []bool{false}) {
@@ -70,7 +70,7 @@ func TestOnlyTheMergeOfWorkflowFilesAsksForTheRight(t *testing.T) {
 func TestTheBranchOfATrainWithWorkflowFilesAsksForTheRight(t *testing.T) {
 	permissions, status := mayWorkflows, http.StatusOK
 	f := workflowsFake(t, &permissions, &status)
-	built, err := newAppClient(t, f).BuildTrain(t.Context(), repo, "partition/train/main/1", sha1, []string{sha2}, nil, true)
+	built, err := NewTrains(newAppClient(t, f)).BuildTrain(t.Context(), repo, "partition/train/main/1", sha1, []string{sha2}, nil, true)
 	if err != nil || built.Commit != sha2 {
 		t.Fatalf("%+v, %v", built, err)
 	}
