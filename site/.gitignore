@@ -39,6 +39,7 @@ dist/
 /src/content/docs/worker.md
 /src/content/docs/worker-account.md
 /src/content/docs/flow.md
+/src/content/docs/routines.md
 /src/content/docs/protocol.md
 /src/content/docs/store.md
 /src/content/docs/read.md

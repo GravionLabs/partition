@@ -96,7 +96,7 @@ partition refine show acme/website
 
 `refine start` says what it took and what it left out, with the reason: an issue that is closed, accepted or in work, one without `pbi` or `bug`, one over the limit and, without `--issue`, one whose text is still that of its last refinement. A run also starts by itself with [`--refine-at` or `--refine-on-label`](flow.md#runs-that-start-by-themselves); `refine show` says when the next one does, or why none does. A repository has one open run at a time.
 
-From here on the dispatcher takes the run further by itself, in its [routine](flow.md#the-reaction-loop) `refine`: each event, such as the end of a task or your comment, leads to the next step at once, and what waits for a time is looked at every 30 seconds. A delivery that takes long holds none of it up.
+From here on the dispatcher takes the run further by itself, in its [routine](routines.md) `refine`: each event, such as the end of a task or your comment, leads to the next step at once, and what waits for a time is looked at every 30 seconds. A delivery that takes long holds none of it up.
 
 ### 3. Clear refinements are written
 
