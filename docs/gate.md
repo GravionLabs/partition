@@ -63,6 +63,8 @@ A new vulnerability fails the gate without any change of the repository. Raise t
 
 Each names the fault and what to do about it, and ends with an exit code other than 0. `-count=1` keeps Go from answering with an earlier result, which would miss a new file. The check of the words runs its test only when the difference to the merge base with `origin/release/next`, uncommitted and new files included, names `web/src`, a page of the manual or the test, or when there is no such base. It needs the packages of the site (`npm ci` in `site/`) and says so when they are missing. An entry that takes more than 10 seconds is not `fast`.
 
+The limits of the file sizes are 800 lines for a Go file, 500 for a file of the web app, 100 for a Go function, and for a Go type 40 methods and, when it has a method, 25 fields, counted over all files of its package. Tests have no limit. What was above a limit when it came has an entry with its number in `scripts/filesize/longer/`, one file each; a number only falls, and an entry that is no longer needed is deleted.
+
 The checks are not the gate. The [gate](#the-gate) is one script that selects by the change and runs lint, builds and tests, and CI requires it for a merge; `checks` only calls a few of those tests earlier. CI and `scripts/verify.sh` do not read `checks`, so a new check there adds nothing to what a pull request has to pass.
 
 ### Who runs it
