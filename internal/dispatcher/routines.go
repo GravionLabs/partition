@@ -32,6 +32,12 @@ type RoutineOptions struct {
 	// Rhythms is what a start by a rhythm reads of GitHub; without it none
 	// about a base starts.
 	Rhythms RhythmHost
+	// Plans takes the plan label off an issue whose planning task is done; nil
+	// leaves it.
+	Plans PlanTracker
+	// Breakdowns reads the Features with the breakdown label and takes the
+	// label off; without it no label starts a breakdown.
+	Breakdowns BreakdownTracker
 	// Refine reads the issues of the refine runs that start by themselves; nil
 	// starts none.
 	Refine RefineSource
@@ -56,6 +62,10 @@ type RoutineOptions struct {
 	// session and the findings of published reports and of project reviews are
 	// written as issues.
 	ProposalRepos []string
+	// BreakdownRepos are the repositories in which the issues of a done
+	// breakdown are written as sub-issues, which ReactorOptions.Refinements
+	// does.
+	BreakdownRepos []string
 	// PatternRepos are the repositories in which a pattern of disturbances
 	// starts an observation (observe_patterns).
 	PatternRepos []string
@@ -90,9 +100,15 @@ func routines(r *Reactor, of RoutineOptions) []routine {
 		r.releaseSyncRoutine(),
 		onboardChecks{store: s, host: of.Onboard, log: log, calls: newCallRetries(now)}.routine(every),
 		r.replayRoutine(),
-		r.plansRoutine(),
-		r.breakdownsRoutine(),
-		r.acceptRoutine(reads),
+		plans{
+			store: s, settings: func() planSettings { return repos.current() }, tracker: of.Plans, startTask: startTask,
+			log: log, calls: newCallRetries(now),
+		}.routine(every),
+		breakdowns{
+			store: s, settings: func() breakdownSettings { return repos.current() }, tracker: of.Breakdowns, issues: r.refinements,
+			limits: limitReadsOf(s), startTask: startTask, now: now, log: log, writes: newCallRetries(now), calls: newCallRetries(now),
+		}.routine(every),
+		acceptanceOf(s, repos, r.accepted, r.issueReleases, reads, now, log).routine(every),
 		newRefiner(s, flows, of.Refine, r.accepted != nil, refiner{
 			pin:     func(ctx context.Context) (context.Context, refineRunSettings) { return repos.pin(ctx) },
 			tracker: r.refinements, releases: r.issueReleases, reads: reads, now: now, log: log,
@@ -119,6 +135,18 @@ func routines(r *Reactor, of RoutineOptions) []routine {
 		}.routine(every, func() rhythmSettings { return repos.current() }),
 		proposalRunOf(s, repos, of, now, log).routine(every),
 		workersUpdate{store: s, version: of.Version, started: now(), now: now, log: log}.routine(every),
+	}
+}
+
+// acceptanceOf gives the routine of the accepted label what it uses of the refine
+// runs.
+func acceptanceOf(s *store.Store, repos *repositoryStates, host AcceptedLabelHost, releases *IssueReleases, reads *refineReads,
+	now func() time.Time, log *slog.Logger) acceptance {
+	collecting := collectingLabel{store: s, reads: reads}
+	return acceptance{
+		store: s, pin: func(ctx context.Context) (context.Context, acceptSettings) { return repos.pin(ctx) },
+		host: host, releases: releases, judgeCollecting: collecting.judge, releaseOver: collecting.over,
+		log: log, calls: newCallRetries(now),
 	}
 }
 

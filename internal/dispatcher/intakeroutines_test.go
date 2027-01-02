@@ -41,9 +41,9 @@ func TestARefineRunGoesOnByEventsBesideTheOtherRoutines(t *testing.T) {
 	}
 	log := &logBuffer{}
 	e := &releaseLabelEnv{shownEnv: &shownEnv{refineEnv: &refineEnv{file: file, source: issues{labeled(1, "pbi"), labeled(2, "pbi")}}, to: to}}
-	e.reactEnv = newReactEnv(t, ReactorOptions{TaskPolicy: configured, Refinements: to, Sweep: time.Hour, BreakdownRepos: []string{repo}, LearnRepos: []string{repo},
-		Logger: slog.New(slog.NewTextHandler(log, nil))})
-	e.reactor.plans, e.reactor.labels = e.tracker, e.tracker
+	e.reactEnv = newRoutineEnv(t, ReactorOptions{TaskPolicy: configured, Refinements: to, Sweep: time.Hour, LearnRepos: []string{repo},
+		Logger: slog.New(slog.NewTextHandler(log, nil))}, RoutineOptions{BreakdownRepos: []string{repo}})
+	e.routineOpts.Plans, e.routineOpts.Breakdowns = e.tracker, e.tracker
 	e.on = &labelHost{e: e}
 	e.releasing()
 	e.connect()

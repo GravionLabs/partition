@@ -213,13 +213,13 @@ func TestAllRoutinesRunBesideTheLoop(t *testing.T) {
 		BlockedOf: blocked.of, PatternRepos: []string{repo}, ProposalRepos: []string{repo}, ReleaseRepos: []string{repo},
 		Rhythms: &rhythmGitHub{heads: map[string]string{repo: headA}},
 	}
-	opts.LearnRepos, opts.BreakdownRepos = []string{repo}, []string{repo}
+	opts.LearnRepos, of.BreakdownRepos = []string{repo}, []string{repo}
 	opts.ReleasePolicy = releaseOptions().ReleasePolicy
 	opts.Repositories = func() ReactorRepositories {
 		return loopRepos{rhythmRepos{fixedReactor{e.reactor, e.routineOpts}, &list, nil}}
 	}
 	e = newMovedEnv(t, opts, of)
-	e.reactor.plans, e.reactor.labels, e.reactor.releaseHost = e.tracker, e.tracker, e.host
+	e.routineOpts.Plans, e.routineOpts.Breakdowns, e.reactor.releaseHost = e.tracker, e.tracker, e.host
 	e.routineOpts.Proposals = e.writes
 	e.newRoutines()
 	e.host.SetMilestones(repo, doneMilestone(3, commitA))

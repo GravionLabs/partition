@@ -39,8 +39,8 @@ func newBreakdownEnv(t *testing.T) *breakdownEnv {
 	t.Helper()
 	to := &fake.Refinements{Issues: map[int]events.RefinedIssue{5: {Open: true}, 3: {Open: true}}}
 	e := &breakdownEnv{to: to, switchedOn: true,
-		reactEnv: newReactOn(t, newEnv(t, readOptions()), ReactorOptions{
-			TaskPolicy: configured, Refinements: to, BreakdownRepos: []string{repo}, LearnRepos: []string{repo}})}
+		reactEnv: newRoutinesOn(t, newEnv(t, readOptions()), ReactorOptions{
+			TaskPolicy: configured, Refinements: to, LearnRepos: []string{repo}}, RoutineOptions{BreakdownRepos: []string{repo}})}
 	current := e.reactor.repositories.current
 	e.reactor.repositories.current = func() ReactorRepositories { return switches{current(), e} }
 	return e

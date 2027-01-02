@@ -194,28 +194,39 @@ func collectingRun(ctx context.Context, s repoEventStore, repo string, number in
 	return nil, nil
 }
 
-// judgeCollecting decides what a setting of the label does on a collecting
+// collectingLabelStore is what the accepted label on a collecting issue needs of the
+// store.
+type collectingLabelStore interface {
+	repoEventStore
+	eventByKeyStore
+	settingHistoryStore
+}
+
+// collectingLabel is what the routine of the accepted label is given of the
+// refine runs.
+type collectingLabel struct {
+	store collectingLabelStore
+	reads *refineReads
+}
+
+// judge decides what a setting of the label does on a collecting
 // issue, which it never accepts; collecting is false for another issue. The
 // outcome is nil while the setting has to wait.
-func judgeCollecting(ctx context.Context, s *store.Store, reads *refineReads, p events.AcceptedLabel, issue github.RefineIssue,
-	newest bool) (collecting bool, out *acceptedJudged, err error) {
+func (r collectingLabel) judge(ctx context.Context, p events.AcceptedLabel, issue github.RefineIssue, newest bool) (collecting bool, out *acceptedJudged, err error) {
 	if issue.Pull {
 		return false, nil, nil
 	}
-	run, err := collectingRun(ctx, s, p.Repo, p.Issue)
+	run, err := collectingRun(ctx, r.store, p.Repo, p.Issue)
 	if err != nil {
 		return false, nil, err
 	}
 	if run == nil && !p.Collecting && !hasName(issue.Labels, config.RefinementLabel) {
 		return false, nil, nil
 	}
-	switch {
-	case !newest:
-		return true, &acceptedJudged{Outcome: labelLeft, Reason: labelSuperseded}, nil
-	case !hasName(issue.Labels, p.Label):
-		return true, &acceptedJudged{Outcome: labelLeft, Reason: labelTakenOff}, nil
+	if left := leftLabel(p, issue, newest); left != nil {
+		return true, left, nil
 	}
-	setting, known, err := labelSetting(ctx, s, p)
+	setting, known, err := labelSetting(ctx, r.store, p)
 	if err != nil || !known {
 		return true, nil, err
 	}
@@ -226,7 +237,7 @@ func judgeCollecting(ctx context.Context, s *store.Store, reads *refineReads, p 
 		setting.Kind = flow.LabeledOver
 	case issue.State != "open":
 		// The close discards the run, and then the run is over.
-		reads.clear(run)
+		r.reads.clear(run)
 		return true, nil, nil
 	default:
 		setting.Kind = flow.LabeledCollecting
@@ -237,10 +248,10 @@ func judgeCollecting(ctx context.Context, s *store.Store, reads *refineReads, p 
 	return true, &acceptedJudged{Outcome: labelReleases}, nil
 }
 
-// releaseOver reports whether the release by the label still waits. When the
+// over reports whether the release by the label still waits. When the
 // run ended before it was dealt with, judged becomes what the comment says.
-func releaseOver(ctx context.Context, s *store.Store, p events.AcceptedLabel, judged *acceptedJudged) (waits bool, err error) {
-	run, err := collectingRun(ctx, s, p.Repo, p.Issue)
+func (r collectingLabel) over(ctx context.Context, p events.AcceptedLabel, judged *acceptedJudged) (waits bool, err error) {
+	run, err := collectingRun(ctx, r.store, p.Repo, p.Issue)
 	if err != nil {
 		return false, err
 	}
@@ -248,13 +259,13 @@ func releaseOver(ctx context.Context, s *store.Store, p events.AcceptedLabel, ju
 		return false, fmt.Errorf("the log does not hold the run of %s#%d", p.Repo, p.Issue)
 	}
 	from := releaseSource{LabelEvent: p.LabelEvent}
-	if done, err := anyLogged(ctx, s, releaseKey(run, EventRefineReleaseAnswered, from)); done || err != nil {
+	if done, err := anyLogged(ctx, r.store, releaseKey(run, EventRefineReleaseAnswered, from)); done || err != nil {
 		return false, err
 	}
 	if run.open() {
 		return true, nil
 	}
-	begun, err := anyLogged(ctx, s, releaseKey(run, EventRefineReleaseAsked, from))
+	begun, err := anyLogged(ctx, r.store, releaseKey(run, EventRefineReleaseAsked, from))
 	if err != nil {
 		return false, err
 	}

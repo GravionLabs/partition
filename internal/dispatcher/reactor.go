@@ -73,7 +73,7 @@ type ReactorOptions struct {
 	Route func(repo string, labels []string) (flowName string, version int, policy flow.Policy, err error)
 	// Repositories gives the current repositories and their settings; with it
 	// Route, TaskPolicy, ReleasePolicy, CloseIssues, ProtectedPaths, BaseOf,
-	// RedBaseRepos, RedRepairRepos, LearnRepos, BreakdownRepos and the settings
+	// RedBaseRepos, RedRepairRepos, LearnRepos and the settings
 	// of RoutineOptions are not used. A decision, and each other piece of work
 	// of a pass, asks once.
 	Repositories func() ReactorRepositories
@@ -122,11 +122,8 @@ type ReactorOptions struct {
 	RedRepairRepos []string
 	// RedRepairs writes the issues of those repairs.
 	RedRepairs RedRepairTracker
-	// BreakdownRepos are the repositories in which the issues of a done
-	// breakdown are written as sub-issues, which Refinements does.
-	BreakdownRepos []string
 	// Refinements reads the issues of a refine run and writes its collecting
-	// issue; nil writes none.
+	// issue, and the issues of a done breakdown; nil writes none.
 	Refinements RefinementTracker
 	// BaseOf gives the base branch of a repository; nil knows of none.
 	BaseOf func(repo string) string
@@ -137,12 +134,6 @@ type ReactorOptions struct {
 	// Sync is what the sessions that resolve a conflict of a release pull
 	// request ask of the code host; nil fails each call.
 	Sync SyncHost
-	// Plans takes the plan label off an issue whose planning task is done; nil
-	// leaves it.
-	Plans PlanTracker
-	// Breakdowns reads the Features with the breakdown label and takes the
-	// label off; without it no label starts a breakdown.
-	Breakdowns BreakdownTracker
 	// AcceptedLabels writes the comment about an accepted label and takes the
 	// label off; without it, Marks or Writes the label accepts nothing.
 	AcceptedLabels AcceptedLabelHost
@@ -220,17 +211,13 @@ type Reactor struct {
 	redRepairRepos []string
 	redRepairs     RedRepairTracker
 	syncHost       SyncHost
-	plans          PlanTracker
 	learnRepos     []string
 	refinements    RefinementTracker
-	// breakdownRepos is ReactorOptions.BreakdownRepos.
-	breakdownRepos []string
-	// labels is ReactorOptions.Breakdowns.
-	labels BreakdownTracker
 
 	// issueReleases releases issues, for the routines and the web app.
 	issueReleases *IssueReleases
-	// accepted is ReactorOptions.AcceptedLabels.
+	// accepted is ReactorOptions.AcceptedLabels; the refine runs ask whether
+	// something works the label.
 	accepted AcceptedLabelHost
 	replays  ReplayHost
 
@@ -251,13 +238,10 @@ func NewReactor(opts ReactorOptions, of RoutineOptions) (*Reactor, error) {
 		redBaseRepos: opts.RedBaseRepos, redRepairRepos: opts.RedRepairRepos, redRepairs: opts.RedRepairs,
 		syncHost: opts.Sync, base: opts.BaseOf,
 		releases: opts.ReleasePolicy, releaseHost: opts.Releases,
-		plans:          opts.Plans,
-		labels:         opts.Breakdowns,
-		learnRepos:     opts.LearnRepos,
-		breakdownRepos: opts.BreakdownRepos,
-		accepted:       opts.AcceptedLabels,
-		replays:        opts.Replays,
-		refinements:    opts.Refinements,
+		learnRepos:  opts.LearnRepos,
+		accepted:    opts.AcceptedLabels,
+		replays:     opts.Replays,
+		refinements: opts.Refinements,
 	}
 	r.repositories = &repositoryStates{current: opts.Repositories}
 	if opts.Repositories == nil {

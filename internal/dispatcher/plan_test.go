@@ -18,7 +18,8 @@ type planEnv struct{ *reactEnv }
 func newPlanEnv(t *testing.T) planEnv {
 	t.Helper()
 	e := newReactEnv(t, ReactorOptions{TaskPolicy: configured})
-	e.reactor.plans = e.tracker
+	e.routineOpts.Plans = e.tracker
+	e.newRoutines()
 	return planEnv{e}
 }
 
