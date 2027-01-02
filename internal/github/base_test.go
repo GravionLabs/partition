@@ -25,7 +25,7 @@ func baseSource(t *testing.T, f *fake, log *memory) *Source {
 	t.Helper()
 	f.set("/issues?state=open&labels=ready&per_page=100", []m{})
 	f.pulls()
-	s, err := NewSource(newAppClient(t, f), log, []string{repo}, nil)
+	s, err := NewSource(checksOf(newAppClient(t, f)), log, []string{repo}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -257,14 +257,14 @@ func TestTheReaderAndTheMergeJudgeABaseAlike(t *testing.T) {
 			runs = append(runs, checkRun(string(rune('a'+i)), state))
 		}
 		f.base(sha1, runs...)
-		read, err := newAppClient(t, f).readBase(context.Background(), repo, branch)
+		read, err := checksOf(newAppClient(t, f)).readBase(context.Background(), repo, branch)
 		if err != nil {
 			t.Fatal(err)
 		}
 		f.graphql = `{"data":{"repository":{"pullRequest":{"state":"OPEN","headRefOid":"` + sha1 + `","mergeable":"MERGEABLE",
 			"baseRef":{"target":{"statusCheckRollup":{"contexts":{"checkRunCountsByState":[{"state":"FAILURE","count":0}` +
 			counts(strings.ToUpper(states)) + `]}}}},"commits":{"nodes":[{"commit":{"oid":"` + sha1 + `","statusCheckRollup":null}}]}}}}}`
-		merge, err := newAppClient(t, f).PullFacts(context.Background(), repo, 12)
+		merge, err := pullsOf(newAppClient(t, f)).PullFacts(context.Background(), repo, 12)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -291,7 +291,7 @@ func TestARunWithoutChecksIsNeitherRedNorGreen(t *testing.T) {
 		f := newFake(t)
 		f.base(sha1, checkRun("close-issues", c.check))
 		f.runs(sha1, "success", c.run)
-		read, err := newAppClient(t, f).readBase(context.Background(), repo, branch)
+		read, err := checksOf(newAppClient(t, f)).readBase(context.Background(), repo, branch)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -307,7 +307,7 @@ func TestARunWithoutChecksIsNeitherRedNorGreen(t *testing.T) {
 		f.graphql = `{"data":{"repository":{"pullRequest":{"state":"OPEN","headRefOid":"` + sha1 + `","mergeable":"MERGEABLE",
 			"baseRef":{"target":{"statusCheckRollup":{"contexts":{"checkRunCountsByState":[{"state":"FAILURE","count":0}` +
 			counts(strings.ToUpper(c.check)) + `]}},"checkSuites":` + suites + `}},"commits":{"nodes":[{"commit":{"oid":"` + sha1 + `","statusCheckRollup":null}}]}}}}}`
-		merge, err := newAppClient(t, f).PullFacts(context.Background(), repo, 12)
+		merge, err := pullsOf(newAppClient(t, f)).PullFacts(context.Background(), repo, 12)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -317,7 +317,7 @@ func TestARunWithoutChecksIsNeitherRedNorGreen(t *testing.T) {
 		node := f.commitNode(sha1, "", strings.ToUpper(c.check), time.Hour, 0)
 		node["checkSuites"] = json.RawMessage(suites)
 		f.ahead(sha1, []m{node})
-		commits, err := NewReleases(newAppClient(t, f)).ReleaseCommits(context.Background(), repo, branch, "")
+		commits, err := NewReleases(checksOf(newAppClient(t, f))).ReleaseCommits(context.Background(), repo, branch, "")
 		if err != nil || len(commits) != 1 || commits[0].Checks != c.want {
 			t.Errorf("%+v: a release reads %+v, %v", c, commits, err)
 		}

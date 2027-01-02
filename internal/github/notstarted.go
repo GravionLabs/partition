@@ -17,7 +17,7 @@ import (
 // count; of at most events.MaxFailedChecks of them the job is
 // read, and the message of the first of them that has one. What it found is
 // returned also with an error, which says what could not be read.
-func (c *Client) NotStartedChecks(ctx context.Context, repo, head string) ([]flow.NotStartedCheck, error) {
+func (cs *Checks) NotStartedChecks(ctx context.Context, repo, head string) ([]flow.NotStartedCheck, error) {
 	if !commit.MatchString(head) {
 		return nil, errors.New("github: the head is no commit")
 	}
@@ -27,7 +27,7 @@ func (c *Client) NotStartedChecks(ctx context.Context, repo, head string) ([]flo
 	}
 	var failed []run
 	suites := map[int64]bool{}
-	err := c.pages(ctx, repo, "/commits/{sha}/check-runs", "/commits/"+head+"/check-runs?filter=latest&per_page=100",
+	err := cs.client.pages(ctx, repo, "/commits/{sha}/check-runs", "/commits/"+head+"/check-runs?filter=latest&per_page=100",
 		true, func(body []byte) error {
 			var page struct {
 				Runs []struct {
@@ -60,7 +60,7 @@ func (c *Client) NotStartedChecks(ctx context.Context, repo, head string) ([]flo
 		return nil, err
 	}
 	if len(failed) > 0 && len(suites) > 1 {
-		runs, err := c.workflowRuns(ctx, repo, head)
+		runs, err := cs.workflowRuns(ctx, repo, head)
 		if err != nil {
 			return nil, err
 		}
@@ -81,7 +81,7 @@ func (c *Client) NotStartedChecks(ctx context.Context, repo, head string) ([]flo
 			} `json:"steps"`
 		}
 		// The id of a check run of GitHub Actions is that of its job.
-		if err := c.get(ctx, repo, "/actions/jobs/{job}", "/actions/jobs/"+id, &job); err != nil {
+		if err := cs.client.get(ctx, repo, "/actions/jobs/{job}", "/actions/jobs/"+id, &job); err != nil {
 			unread = append(unread, err)
 			continue
 		}
@@ -90,7 +90,7 @@ func (c *Client) NotStartedChecks(ctx context.Context, repo, head string) ([]flo
 		}
 		check := flow.NotStartedCheck{Name: r.Name}
 		if message == "" {
-			if message, err = c.failureAnnotation(ctx, repo, id); err != nil {
+			if message, err = cs.failureAnnotation(ctx, repo, id); err != nil {
 				unread = append(unread, err)
 			}
 			check.Message = message
@@ -102,12 +102,12 @@ func (c *Client) NotStartedChecks(ctx context.Context, repo, head string) ([]flo
 
 // failureAnnotation returns the message of the first annotation of the level
 // failure of a check run, empty without one.
-func (c *Client) failureAnnotation(ctx context.Context, repo, checkRun string) (string, error) {
+func (cs *Checks) failureAnnotation(ctx context.Context, repo, checkRun string) (string, error) {
 	var annotations []struct {
 		Level   string `json:"annotation_level"`
 		Message string `json:"message"`
 	}
-	if err := c.get(ctx, repo, "/check-runs/{check}/annotations", "/check-runs/"+checkRun+"/annotations", &annotations); err != nil {
+	if err := cs.client.get(ctx, repo, "/check-runs/{check}/annotations", "/check-runs/"+checkRun+"/annotations", &annotations); err != nil {
 		return "", err
 	}
 	for _, a := range annotations {

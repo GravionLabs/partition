@@ -152,7 +152,7 @@ func TestAFailedReadOfTheRecordIsAnError(t *testing.T) {
 	f.ready(body7)
 	f.set("/issues/7/comments?per_page=100", []m{appMarkJSON(body7, 1, "")})
 	log := &memory{}
-	s, err := NewSource(newAppClient(t, f), brokenLog{log}, []string{repo}, nil)
+	s, err := NewSource(checksOf(newAppClient(t, f)), brokenLog{log}, []string{repo}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

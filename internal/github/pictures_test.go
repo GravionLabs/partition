@@ -66,7 +66,7 @@ func TestAPullRequestThatCarriesTheBranchOfThePictures(t *testing.T) {
 		"a picture removed":         {"", "", []m{file("removed", "docs/a.png", "", sha1)}, ""},
 	} {
 		t.Run(name, func(t *testing.T) {
-			why, err := newAppClient(t, carried(t, c.shared, c.status, picture, c.files...)).
+			why, err := pullsOf(newAppClient(t, carried(t, c.shared, c.status, picture, c.files...))).
 				CarriesPictures(context.Background(), repo, 12, events.PullState{Head: sha1, ChangedFiles: len(c.files)})
 			if err != nil {
 				t.Fatal(err)
@@ -78,7 +78,7 @@ func TestAPullRequestThatCarriesTheBranchOfThePictures(t *testing.T) {
 	}
 	// A repository without the branch costs one request.
 	none := newFake(t)
-	why, err := newAppClient(t, none).CarriesPictures(context.Background(), repo, 12, events.PullState{Head: sha1, ChangedFiles: 1})
+	why, err := pullsOf(newAppClient(t, none)).CarriesPictures(context.Background(), repo, 12, events.PullState{Head: sha1, ChangedFiles: 1})
 	if err != nil || why != "" {
 		t.Errorf("without the branch: %q, %v", why, err)
 	}

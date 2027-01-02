@@ -9,7 +9,7 @@ import (
 
 // Commit returns the full id of a commit, named by its id or a start of it,
 // and when it was committed.
-func (c *Client) Commit(ctx context.Context, repo, ref string) (string, time.Time, error) {
+func (ps *Pulls) Commit(ctx context.Context, repo, ref string) (string, time.Time, error) {
 	var out struct {
 		SHA    string `json:"sha"`
 		Commit struct {
@@ -18,7 +18,7 @@ func (c *Client) Commit(ctx context.Context, repo, ref string) (string, time.Tim
 			} `json:"committer"`
 		} `json:"commit"`
 	}
-	if err := c.get(ctx, repo, "/commits/{ref}", "/commits/"+url.PathEscape(ref), &out); err != nil {
+	if err := ps.client.get(ctx, repo, "/commits/{ref}", "/commits/"+url.PathEscape(ref), &out); err != nil {
 		return "", time.Time{}, err
 	}
 	if out.SHA == "" || out.Commit.Committer.Date.IsZero() {

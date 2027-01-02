@@ -135,18 +135,19 @@ func openRepositories(ctx context.Context, s *store.Store, settings *config.File
 	return repos, nil
 }
 
-// newSource returns the reader of GitHub, nil without a GitHub App.
+// newSource builds the parts of GitHub, now that the store can name the commits
+// of its trains, and returns the reader on top of them, nil without a GitHub App.
 func newSource(gh *githubSettings, s *store.Store, repos *dispatcher.StoredRepositories, logger *slog.Logger) (*github.Source, error) {
 	if gh == nil {
 		return nil, nil
 	}
-	source, err := github.NewSource(gh.client, s, repos.Current().Repositories(), logger)
+	gh.parts = newGithubParts(gh.client, gh.repository, dispatcher.TrainSteps(s))
+	source, err := github.NewSource(gh.parts.checks, s, repos.Current().Repositories(), logger)
 	if err != nil {
 		return nil, err
 	}
 	source.UseRepositories(func() github.Repositories { return repos.Current() })
 	source.UseItems(s)
-	gh.client.UseTrainSteps(dispatcher.TrainSteps(s))
 	source.UseReleasers(s)
 	repos.OnChange(func(f *config.File) { source.KeepUnreadable(f) })
 	source.UseCollecting(func(ctx context.Context, repo string) ([]int, error) {
@@ -223,11 +224,11 @@ func newDispatchReactor(gh *githubSettings, source *github.Source, s *dispatchSt
 	of := dispatcher.RoutineOptions{BlockedOf: blockedOf, Version: s.version, Seen: proposals}
 	if gh != nil {
 		opts.Closed = source.Wake
-		opts.Tracker, opts.CodeHost, opts.Trains = gh.client, gh.client, gh.parts.trains
-		opts.Gate = gh.client
+		opts.Tracker, opts.CodeHost, opts.Trains = gh.client, gh.parts.codeHost, gh.parts.trains
+		opts.Gate = gh.parts.checks
 		of.Issues, of.Dependencies, of.Proposals = gh.client, gh.client, gh.client
-		of.Onboard, of.Rhythms = gh.client, gh.client
-		opts.Plans, opts.Releases, opts.Sync = gh.client, gh.parts.releases, gh.client
+		of.Onboard, of.Rhythms = gh.client, gh.parts.rhythms
+		opts.Plans, opts.Releases, opts.Sync = gh.client, gh.parts.releases, gh.parts.codeHost
 		opts.Marks, opts.Refine, opts.Refinements = gh.client, gh.client, gh.client
 		opts.Breakdowns, opts.AcceptedLabels = gh.client, gh.client
 		opts.RedRepairs, opts.Replays = gh.client, gh.parts.replays

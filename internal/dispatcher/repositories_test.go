@@ -134,7 +134,7 @@ func newLiveEnv(t *testing.T) *liveEnv {
 			return blockedOf(repos)
 		},
 	})
-	le.source, err = github.NewSource(client, le.store, file.Repositories(), nil)
+	le.source, err = github.NewSource(github.NewChecks(client, nil), le.store, file.Repositories(), nil)
 	if err != nil {
 		t.Fatal(err)
 	}

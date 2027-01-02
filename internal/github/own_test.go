@@ -42,7 +42,7 @@ var ownPlaces = map[string]func(t *testing.T, f *fake, c *Client, by stamp) bool
 	"the issue of a fault": func(t *testing.T, f *fake, c *Client, by stamp) bool {
 		mark := events.FaultMark{Release: 4, Candidate: 1, Fault: 2}
 		f.set("/issues?state=all&since=2026-12-19T00%3A00%3A00Z&per_page=100", []m{by("user", issueJSON(1, "open", mark.String()))})
-		got, err := NewReleases(c).FaultIssues(context.Background(), repo, events.FaultMark{Release: 4}, time.Date(2026, 12, 19, 0, 0, 0, 0, time.UTC), nil)
+		got, err := NewReleases(checksOf(c)).FaultIssues(context.Background(), repo, events.FaultMark{Release: 4}, time.Date(2026, 12, 19, 0, 0, 0, 0, time.UTC), nil)
 		ok(t, err)
 		return len(got) == 1 && got[0].Mark == mark
 	},
@@ -50,7 +50,7 @@ var ownPlaces = map[string]func(t *testing.T, f *fake, c *Client, by stamp) bool
 		mark := events.FaultMark{Release: 4, Candidate: 1, Fault: 2}
 		f.set("/issues/7/comments?per_page=100", []m{by("user", m{"body": mark.String() + "\nseen"})})
 		written := f.writes(t, nil, nil)
-		ok(t, NewReleases(c).CommentFault(context.Background(), repo, 7, mark, mark.String()+"\nseen"))
+		ok(t, NewReleases(checksOf(c)).CommentFault(context.Background(), repo, 7, mark, mark.String()+"\nseen"))
 		return len(*written) == 0
 	},
 	"the issue of a flaky check": func(t *testing.T, f *fake, c *Client, by stamp) bool {
@@ -119,7 +119,7 @@ var ownPlaces = map[string]func(t *testing.T, f *fake, c *Client, by stamp) bool
 		f.set("/pulls?state=open&head=GravionLabs%3Apartition%2Frelease-1-1&per_page=100", []m{{"number": 12, "state": "open"}})
 		f.set("/issues/12/comments?per_page=100", []m{by("user", m{"body": releaseMark + "\nclosed"})})
 		written := f.writes(t, nil, nil)
-		ok(t, NewReleases(c).CloseRelease(context.Background(), repo, "partition/release-1-1", "why"))
+		ok(t, NewReleases(checksOf(c)).CloseRelease(context.Background(), repo, "partition/release-1-1", "why"))
 		return !slices.ContainsFunc(*written, func(w string) bool { return strings.HasPrefix(w, "POST ") })
 	},
 	"the comment of a report": func(t *testing.T, f *fake, c *Client, by stamp) bool {
@@ -160,7 +160,7 @@ var ownPlaces = map[string]func(t *testing.T, f *fake, c *Client, by stamp) bool
 	"a comment on a pull request": func(t *testing.T, f *fake, c *Client, by stamp) bool {
 		f.set("/issues/3/comments?per_page=100", []m{by("user", m{"body": "<!-- partition: k -->\ntext"})})
 		written := f.writes(t, nil, nil)
-		ok(t, c.CommentRelease(context.Background(), repo, 3, "<!-- partition: k -->", "text"))
+		ok(t, pullsOf(c).CommentRelease(context.Background(), repo, 3, "<!-- partition: k -->", "text"))
 		return len(*written) == 0
 	},
 	"the comment of a close": func(t *testing.T, f *fake, c *Client, by stamp) bool {
@@ -243,7 +243,7 @@ func TestAFailedReadOfTheBotLoginWritesNothing(t *testing.T) {
 		}
 		return false
 	}
-	err := newAppClient(t, f).CommentRelease(context.Background(), repo, 7, releaseMark, "text")
+	err := pullsOf(newAppClient(t, f)).CommentRelease(context.Background(), repo, 7, releaseMark, "text")
 	if err == nil || writes != 0 {
 		t.Errorf("error %v, %d writes", err, writes)
 	}

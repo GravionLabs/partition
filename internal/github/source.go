@@ -33,7 +33,9 @@ const (
 // reader share it, so both derive the same events with the same keys.
 type Source struct {
 	client *Client
-	log    events.Log
+	// ci is on top of client.
+	ci  *Checks
+	log events.Log
 	// list are the repositories of NewSource; current gives those the source
 	// works with, see UseRepositories.
 	list    []string
@@ -100,32 +102,38 @@ type Source struct {
 	// woken tells Run that due is not empty.
 	woken chan struct{}
 
-	// unrecorded are the calls since the last record of them, which was at
-	// recordedAt; recordEvery is RecordEvery, shorter in tests.
-	unrecorded  map[routeToken]CallCount
-	recordedAt  time.Time
-	recordEvery time.Duration
+	record callRecord
 	// handoverEvery is HandoverEvery, shorter in tests.
 	handoverEvery time.Duration
+}
+
+// callRecord is what the next record of the calls needs.
+type callRecord struct {
+	// unrecorded are the calls since the last record, which was at last.
+	unrecorded map[routeToken]CallCount
+	last       time.Time
+	// every is RecordEvery, shorter in tests.
+	every time.Duration
 }
 
 // SourceCount counts the events of one path.
 type SourceCount struct{ New, Duplicate int }
 
-// NewSource returns the source of the repositories.
-func NewSource(client *Client, log events.Log, repositories []string, logger *slog.Logger) (*Source, error) {
-	if client == nil || log == nil {
-		return nil, errors.New("github: a source needs a client and a log")
+// NewSource returns the source of the repositories. It reads with the client of
+// the checks and judges with them.
+func NewSource(checks *Checks, log events.Log, repositories []string, logger *slog.Logger) (*Source, error) {
+	if checks == nil || log == nil {
+		return nil, errors.New("github: a source needs the checks and a log")
 	}
 	if logger == nil {
 		logger = slog.New(slog.DiscardHandler)
 	}
 	s := &Source{
-		client: client, log: log, logger: logger, list: repositories,
+		client: checks.client, ci: checks, log: log, logger: logger, list: repositories,
 		locks:  map[string]*sync.Mutex{},
 		counts: map[Via]*SourceCount{}, open: map[string]map[int]bool{}, reopened: map[string]map[int]bool{},
 		releases: map[string]releaseHeads{},
-		due:      map[string]bool{}, woken: make(chan struct{}, 1), recordEvery: RecordEvery,
+		due:      map[string]bool{}, woken: make(chan struct{}, 1), record: callRecord{every: RecordEvery},
 		handoverEvery: HandoverEvery,
 		blocked:       map[string]map[int]blockedIssue{}, held: map[string]map[int]heldIssue{}, read: map[string]bool{},
 		unreadable:  map[string]store.UnreadableRepo{},
@@ -615,7 +623,7 @@ var passing = map[string]bool{"success": true, "neutral": true, "skipped": true}
 // is appended once those have passed, see requiredPassed, and not before.
 func (s *Source) observeChecks(ctx context.Context, via Via, repo string, number int, head string) error {
 	defer s.lock(repo, number)()
-	suites, err := s.client.readSuites(ctx, repo, head)
+	suites, err := s.ci.readSuites(ctx, repo, head)
 	if err != nil {
 		return err
 	}
@@ -654,7 +662,7 @@ func (s *Source) observeChecks(ctx context.Context, via Via, repo string, number
 	// event back, but a rate limit stops the read as everywhere.
 	var limit *RateLimitError
 	if conclusion == events.ConclusionFailure {
-		checks.Failed, err = s.client.failedChecks(ctx, repo, head, suites.order)
+		checks.Failed, err = s.ci.failedChecks(ctx, repo, head, suites.order)
 		switch {
 		case ctx.Err() != nil:
 			return ctx.Err()
@@ -687,7 +695,7 @@ func (s *Source) requiredPassed(ctx context.Context, repo string, number int, he
 	if err != nil || logged != nil {
 		return logged != nil && !running, err
 	}
-	conclusion, err := s.client.RequiredChecks(ctx, repo, number, head)
+	conclusion, err := s.ci.RequiredChecks(ctx, repo, number, head)
 	return conclusion == events.ConclusionSuccess, err
 }
 
