@@ -83,7 +83,7 @@ func startRun(t *testing.T, e *reactEnv, issues int) {
 func newReplayEnv(t *testing.T) (*reactEnv, *replayHost, *marks) {
 	t.Helper()
 	host, m := &replayHost{}, &marks{}
-	e := newReactEnv(t, ReactorOptions{Replays: host, Marks: m})
+	e := newRoutineEnv(t, ReactorOptions{Marks: m}, RoutineOptions{Replays: host})
 	m.store = e.store
 	e.sandbox(true)
 	return e, host, m

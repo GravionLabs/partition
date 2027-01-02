@@ -83,8 +83,8 @@ func (e *reactEnv) resolve(job *store.ClaimedJob, pull int, commit string) {
 // restartSync replaces the reaction loop by a new one on the same store.
 func (e *reactEnv) restartSync(opts ReactorOptions) {
 	e.t.Helper()
-	opts.Store, opts.Tracker, opts.CodeHost, opts.Sync, opts.Now = e.store, e.tracker, e.host, e.host, e.clock.Now
-	r, err := NewReactor(opts, RoutineOptions{})
+	opts.Store, opts.Tracker, opts.CodeHost, opts.Now = e.store, e.tracker, e.host, e.clock.Now
+	r, err := NewReactor(opts, RoutineOptions{Sync: e.host})
 	if err != nil {
 		e.t.Fatal(err)
 	}

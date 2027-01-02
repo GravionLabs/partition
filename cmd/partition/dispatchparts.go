@@ -227,10 +227,10 @@ func newDispatchReactor(gh *githubSettings, source *github.Source, s *dispatchSt
 		opts.Gate = gh.client
 		of.Issues, of.Dependencies, of.Proposals = gh.client, gh.client, gh.client
 		of.Onboard, of.Rhythms = gh.client, gh.client
-		opts.Plans, opts.Releases, opts.Sync = gh.client, gh.parts.releases, gh.client
+		opts.Plans, opts.Releases = gh.client, gh.parts.releases
 		opts.Marks, opts.Refine, opts.Refinements = gh.client, gh.client, gh.client
 		opts.Breakdowns, opts.AcceptedLabels = gh.client, gh.client
-		opts.RedRepairs, opts.Replays = gh.client, gh.parts.replays
+		of.RedRepairs, of.Sync, of.Replays = gh.client, gh.client, gh.parts.replays
 		opts.Writes = gh.client
 	}
 	return dispatcher.NewReactor(opts, of)

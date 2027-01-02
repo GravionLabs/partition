@@ -70,11 +70,10 @@ func (r *Reactor) repairFaults(ctx context.Context, held store.Held, ref store.I
 	}
 	var log []store.Event
 	err := held.InTx(ctx, func(ctx context.Context, tx store.Tx) error {
-		replay, err := r.store.ReplayItemTx(ctx, tx, ref)
-		if err != nil {
+		var err error
+		if list.replay, err = r.replay.has(ctx, tx, ref); err != nil {
 			return err
 		}
-		list.replay = replay != nil
 		log, err = r.store.EventsAfterTx(ctx, tx, ref, w.position)
 		return err
 	})
@@ -100,7 +99,7 @@ func (r *Reactor) repairFaults(ctx context.Context, held store.Held, ref store.I
 			if fault != 1 {
 				return nil
 			}
-			return r.nameRepairOf(ctx, tx, ref, written.Issue, w.position)
+			return repairNames{store: r.store, log: r.log}.ofSession(ctx, tx, ref, written.Issue, w.position)
 		}
 	}
 	return list, nil

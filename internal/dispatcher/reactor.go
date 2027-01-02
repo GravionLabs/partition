@@ -73,9 +73,8 @@ type ReactorOptions struct {
 	Route func(repo string, labels []string) (flowName string, version int, policy flow.Policy, err error)
 	// Repositories gives the current repositories and their settings; with it
 	// Route, TaskPolicy, ReleasePolicy, CloseIssues, ProtectedPaths, BaseOf,
-	// RedBaseRepos, RedRepairRepos, LearnRepos, BreakdownRepos and the settings
-	// of RoutineOptions are not used. A decision, and each other piece of work
-	// of a pass, asks once.
+	// LearnRepos, BreakdownRepos and the settings of RoutineOptions are not
+	// used. A decision, and each other piece of work of a pass, asks once.
 	Repositories func() ReactorRepositories
 	// TaskPolicy gives the policy of a task of a kind in a repository,
 	// flow.ErrRepoNotConfigured for one that is not configured; nil
@@ -114,14 +113,6 @@ type ReactorOptions struct {
 	// Closed is called after such a close with the repository, so that its
 	// reader can look for the issues that waited. It must not block. May be nil.
 	Closed func(repo string)
-	// RedBaseRepos are the repositories whose base, when it turns red, gets
-	// a task of the kind flow.KindRedBase.
-	RedBaseRepos []string
-	// RedRepairRepos are those of RedBaseRepos whose repair the dispatcher
-	// releases itself; it needs Marks and RedRepairs.
-	RedRepairRepos []string
-	// RedRepairs writes the issues of those repairs.
-	RedRepairs RedRepairTracker
 	// BreakdownRepos are the repositories in which the issues of a done
 	// breakdown are written as sub-issues, which Refinements does.
 	BreakdownRepos []string
@@ -134,9 +125,6 @@ type ReactorOptions struct {
 	// written as issues with RoutineOptions.Proposals, whatever ProposalRepos
 	// says.
 	LearnRepos []string
-	// Sync is what the sessions that resolve a conflict of a release pull
-	// request ask of the code host; nil fails each call.
-	Sync SyncHost
 	// Plans takes the plan label off an issue whose planning task is done; nil
 	// leaves it.
 	Plans PlanTracker
@@ -155,8 +143,6 @@ type ReactorOptions struct {
 	// Refine reads the issues of the refine runs that start by themselves; nil
 	// starts none.
 	Refine RefineSource
-	// Replays writes the branches and issues of replay runs; nil writes none.
-	Replays ReplayHost
 	// Now is the clock of the timers, of those runs and of the rhythms; nil is
 	// time.Now.
 	Now func() time.Time
@@ -217,15 +203,11 @@ type Reactor struct {
 	retries map[timedWrite]retry
 	// mergeWaits holds the merges that wait for that of another item, by the
 	// key of their request. After a restart each is read at once.
-	mergeWaits     map[string]mergeWait
-	base           func(repo string) string
-	redBaseRepos   []string
-	redRepairRepos []string
-	redRepairs     RedRepairTracker
-	syncHost       SyncHost
-	plans          PlanTracker
-	learnRepos     []string
-	refinements    RefinementTracker
+	mergeWaits  map[string]mergeWait
+	base        func(repo string) string
+	plans       PlanTracker
+	learnRepos  []string
+	refinements RefinementTracker
 	// refineRead holds when the issues of each run were last read. The routine of
 	// the accepted label clears it too, so it is under mu.
 	refineRead map[string]time.Time
@@ -240,7 +222,8 @@ type Reactor struct {
 	issueReleases *IssueReleases
 	// accepted is ReactorOptions.AcceptedLabels.
 	accepted AcceptedLabelHost
-	replays  ReplayHost
+	// replay answers what the loop asks about an item of a replay run.
+	replay replayAsks
 
 	// fault, when set, runs in the transaction of a decision before the
 	// commit. Tests use it to fail a decision after its writes.
@@ -256,16 +239,13 @@ func NewReactor(opts ReactorOptions, of RoutineOptions) (*Reactor, error) {
 		store: opts.Store, flows: opts.Flows, route: opts.Route, tasks: opts.TaskPolicy, tracker: opts.Tracker, host: opts.CodeHost,
 		trains: opts.Trains, gate: opts.Gate, gateWaits: map[string]gateWait{}, trainCI: map[string]time.Time{}, now: opts.Now, sweep: opts.Sweep, pause: opts.ConflictPause, log: opts.Logger,
 		closeIssues: opts.CloseIssues, protectedPaths: opts.ProtectedPaths, requiredChecksOnly: opts.RequiredChecksOnly, deleteBranches: opts.DeleteBranches, closed: opts.Closed, retries: map[timedWrite]retry{}, mergeWaits: map[string]mergeWait{},
-		redBaseRepos: opts.RedBaseRepos, redRepairRepos: opts.RedRepairRepos, redRepairs: opts.RedRepairs,
-		syncHost: opts.Sync, base: opts.BaseOf,
-		releases: opts.ReleasePolicy, releaseHost: opts.Releases,
+		base: opts.BaseOf, releases: opts.ReleasePolicy, releaseHost: opts.Releases,
 		plans:          opts.Plans,
 		labels:         opts.Breakdowns,
 		learnRepos:     opts.LearnRepos,
 		breakdownRepos: opts.BreakdownRepos,
 		accepted:       opts.AcceptedLabels,
 		refine:         opts.Refine,
-		replays:        opts.Replays,
 		refinements:    opts.Refinements, refineRead: map[string]time.Time{},
 	}
 	r.repositories = &repositoryStates{current: opts.Repositories}
@@ -302,6 +282,7 @@ func NewReactor(opts ReactorOptions, of RoutineOptions) (*Reactor, error) {
 	if r.closed == nil {
 		r.closed = func(string) {}
 	}
+	r.replay = replayItems{store: r.store, flows: r.flows}.asks()
 	r.issueReleases = newIssueReleases(r.store, opts.Marks, opts.Writes, r.repositories, r.now, r.log)
 	r.runner = newRunner(routines(r, of), r.now, r.sweep, r.log)
 	return r, nil
@@ -587,7 +568,7 @@ func (r *Reactor) step(ctx context.Context, ref store.ItemRef) (*store.Event, er
 		}
 		// Before a replay run names its own.
 		owner := item.Owner
-		if err := r.replayPolicy(ctx, tx, &item); err != nil {
+		if err := r.replay.policy(ctx, tx, &item); err != nil {
 			return fmt.Errorf("item %s: %w", ref, err)
 		}
 		policy, err := r.policyOf(set, &item, ev.Type, labels)

@@ -141,10 +141,10 @@ func (e *scheduleEnv) discard() {
 func (e *scheduleEnv) restart() {
 	e.t.Helper()
 	r, err := NewReactor(ReactorOptions{
-		Store: e.store, Now: e.clock.Now, Tracker: e.tracker, CodeHost: e.host, Sync: e.host, Refine: e,
+		Store: e.store, Now: e.clock.Now, Tracker: e.tracker, CodeHost: e.host, Refine: e,
 		Route:        fixedRoute("default", flow.DefaultPolicy("owner", "main")),
 		Repositories: func() ReactorRepositories { return e.repos.Current() },
-	}, RoutineOptions{})
+	}, RoutineOptions{Sync: e.host})
 	if err != nil {
 		e.t.Fatal(err)
 	}

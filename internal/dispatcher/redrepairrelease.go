@@ -48,9 +48,9 @@ const (
 
 // redBaseTaskInput is the input of the task of a red base. Where the dispatcher
 // releases the repair, the session writes no issue of its own.
-func (r *Reactor) redBaseTaskInput(set ReactorRepositories, repo string, red events.RedBase) string {
+func redBaseTaskInput(repairs bool, red events.RedBase) string {
 	input := redBaseInput(red)
-	if !set.RedBaseRepairs(repo) {
+	if !repairs {
 		return input
 	}
 	return input + "\nIn this repository partition writes and releases the repair issue itself. This replaces what you are " +
@@ -58,25 +58,23 @@ func (r *Reactor) redBaseTaskInput(set ReactorRepositories, repo string, red eve
 		"and the summary, and set `red_cause` to \"flaky\" for a flaky check, \"runner\" for a broken runner, else \"merge\".\n"
 }
 
-// redRepairsDue switches the setting off where too many repairs were taken
+// repairsDue switches the setting off where too many repairs were taken
 // back, takes back the issues of phases that are over before their item
 // started, and releases the repair of each current red phase.
-func (r *Reactor) redRepairsDue(ctx context.Context) error {
-	if r.redRepairs == nil || r.issueReleases.marks == nil {
+func (r redBases) repairsDue(ctx context.Context, set redBaseSettings) error {
+	if r.tracker == nil || r.releases.marks == nil {
 		return nil
 	}
-	ctx, set := r.pin(ctx)
 	var failed error
 	for _, repo := range set.RedBaseRepositories() {
-		if err := r.redRepair(ctx, repo); err != nil {
+		if err := r.repairOf(ctx, set, repo); err != nil {
 			failed = errors.Join(failed, fmt.Errorf("the repair of the red base of %s: %w", repo, err))
 		}
 	}
 	return failed
 }
 
-func (r *Reactor) redRepair(ctx context.Context, repo string) error {
-	_, set := r.pin(ctx)
+func (r redBases) repairOf(ctx context.Context, set redBaseSettings, repo string) error {
 	latest, err := r.store.LatestPerSubject(ctx, events.SourceGitHub, repo, events.BaseRed, events.BaseGreen)
 	if err != nil {
 		return err
@@ -86,13 +84,11 @@ func (r *Reactor) redRepair(ctx context.Context, repo string) error {
 	if err != nil {
 		return err
 	}
+	next := nextRedRepair(last, set.Accepting(repo), records)
 	// Also with the setting off: a base that is green again takes back what
 	// has not started.
-	for _, rec := range records {
-		if rec.Proposed || rec.withdrawn || (last.Type == events.BaseRed && last.Key == rec.Phase) {
-			continue
-		}
-		if err := r.withdrawRedRepair(ctx, rec.RedRepair); err != nil {
+	for _, rec := range next.over {
+		if err := r.withdrawRedRepair(ctx, rec); err != nil {
 			return err
 		}
 	}
@@ -102,28 +98,68 @@ func (r *Reactor) redRepair(ctx context.Context, repo string) error {
 	if stopped, err := r.stopRedRepairs(ctx, repo, records); err != nil || stopped {
 		return err
 	}
-	if last.Type != events.BaseRed || !set.Accepting(repo) {
-		return nil
-	}
-	for _, rec := range records {
-		if rec.Phase != last.Key {
-			continue
-		}
-		if rec.Proposed || rec.withdrawn {
-			return nil
-		}
+	switch {
+	case next.write:
+		return r.writeRedRepair(ctx, set, repo, last, records)
+	case next.release != nil:
 		// A stop may have come between the record and the release.
-		released, err := r.store.EventByKey(ctx, store.SourceDispatcher, events.ReleaseKey(repo, rec.Issue, rec.BodySHA256))
+		released, err := r.store.EventByKey(ctx, store.SourceDispatcher, events.ReleaseKey(repo, next.release.Issue, next.release.BodySHA256))
 		if err != nil || released != nil {
 			return err
 		}
-		return r.releaseRedRepair(ctx, rec.RedRepair)
+		return r.releaseRedRepair(ctx, *next.release)
 	}
-	return r.writeRedRepair(ctx, repo, last, records)
+	return nil
+}
+
+// redRepairNext is what the repairs of a base need next.
+type redRepairNext struct {
+	// over are the repairs of phases that are over and not taken back.
+	over []events.RedRepair
+	// write says that the current red phase has no issue yet, release is the
+	// repair of it that is to be released, unless it was.
+	write   bool
+	release *events.RedRepair
+}
+
+// nextRedRepair decides from the last event of a base and the repairs of all its
+// phases. A phase gets one repair: what was proposed or taken back stays so.
+func nextRedRepair(last store.Event, accepting bool, records []redRepairRecord) redRepairNext {
+	var next redRepairNext
+	red := last.Type == events.BaseRed
+	var current *redRepairRecord
+	for i, rec := range records {
+		if red && rec.Phase == last.Key {
+			if current == nil {
+				current = &records[i]
+			}
+			continue
+		}
+		if !rec.Proposed && !rec.withdrawn {
+			next.over = append(next.over, rec.RedRepair)
+		}
+	}
+	switch {
+	case !red || !accepting:
+	case current == nil:
+		next.write = true
+	case !current.Proposed && !current.withdrawn:
+		next.release = &current.RedRepair
+	}
+	return next
+}
+
+// checksToRepair are the failed checks a repair is for: none when the session
+// found a flaky check or a broken runner, and none that is known as flaky.
+func checksToRepair(cause string, failed []events.FailedCheck, flaky map[string]bool) []events.FailedCheck {
+	if cause == "flaky" || cause == "runner" {
+		return nil
+	}
+	return slices.DeleteFunc(slices.Clone(failed), func(c events.FailedCheck) bool { return flaky[c.Name] })
 }
 
 // flakyChecks are the names of the checks known as flaky in the repository.
-func (r *Reactor) flakyChecks(ctx context.Context, repo string) (map[string]bool, error) {
+func (r redBases) flakyChecks(ctx context.Context, repo string) (map[string]bool, error) {
 	flaky, err := r.store.RepoEventsSince(ctx, events.SourceGitHub, events.CheckFlaky, r.now().Add(-flakyWindow))
 	if err != nil {
 		return nil, err
@@ -147,7 +183,7 @@ type redRepairRecord struct {
 	withdrawn bool
 }
 
-func (r *Reactor) redRepairRecords(ctx context.Context, repo string) ([]redRepairRecord, error) {
+func (r redBases) redRepairRecords(ctx context.Context, repo string) ([]redRepairRecord, error) {
 	all, err := r.store.RepoEventsSince(ctx, store.SourceDispatcher, events.RedRepairReleased, time.Time{})
 	if err != nil {
 		return nil, err
@@ -177,19 +213,19 @@ func redRepairItem(rec events.RedRepair) store.ItemRef {
 
 // withdrawRedRepair closes the issue of a phase that is over, unless its item
 // has started.
-func (r *Reactor) withdrawRedRepair(ctx context.Context, rec events.RedRepair) error {
+func (r redBases) withdrawRedRepair(ctx context.Context, rec events.RedRepair) error {
 	started, err := r.store.ItemStarted(ctx, redRepairItem(rec))
 	if err != nil || started {
 		return err
 	}
-	if err := r.redRepairs.WithdrawRedRepair(ctx, rec.Repo, rec.Issue,
+	if err := r.tracker.WithdrawRedRepair(ctx, rec.Repo, rec.Issue,
 		"The base is green again before the work on this repair started, so partition takes the issue back."); err != nil {
 		return err
 	}
 	return r.appendRedRepair(ctx, events.RedRepairWithdrawn, events.RedRepairWithdrawnKey(rec.Phase), rec)
 }
 
-func (r *Reactor) appendRedRepair(ctx context.Context, typ, key string, payload any) error {
+func (r redBases) appendRedRepair(ctx context.Context, typ, key string, payload any) error {
 	data, err := json.Marshal(payload)
 	if err != nil {
 		return err
@@ -200,7 +236,7 @@ func (r *Reactor) appendRedRepair(ctx context.Context, typ, key string, payload 
 
 // stopRedRepairs switches the setting off when redRepairsTakenBack repairs
 // were taken back within redRepairWindow and since it was last switched off.
-func (r *Reactor) stopRedRepairs(ctx context.Context, repo string, records []redRepairRecord) (bool, error) {
+func (r redBases) stopRedRepairs(ctx context.Context, repo string, records []redRepairRecord) (bool, error) {
 	stops, err := r.store.RepoEventsSince(ctx, store.SourceDispatcher, events.RedRepairStopped, time.Time{})
 	if err != nil {
 		return false, err
@@ -236,14 +272,7 @@ func (r *Reactor) stopRedRepairs(ctx context.Context, repo string, records []red
 		return false, nil
 	}
 	// The setting first: a stop between the two switches it off again.
-	if _, _, err := changeRepository(ctx, r.store, repo, redRepairBy,
-		func(_ context.Context, _ store.Tx, c *config.Repo, exists bool) error {
-			if !exists {
-				return fmt.Errorf("the store holds no setting of %s", repo)
-			}
-			c.RedBaseRepairs = false
-			return nil
-		}); err != nil {
+	if err := r.repairsOff(ctx, repo); err != nil {
 		return false, err
 	}
 	r.log.Warn("repairs of a red base were taken back; the setting red_base_repairs is off until a person switches it on",
@@ -254,7 +283,7 @@ func (r *Reactor) stopRedRepairs(ctx context.Context, repo string, records []red
 
 // writeRedRepair writes the issue of the current red phase once its task is
 // done, and releases it or only proposes it.
-func (r *Reactor) writeRedRepair(ctx context.Context, repo string, red store.Event, records []redRepairRecord) error {
+func (r redBases) writeRedRepair(ctx context.Context, set redBaseSettings, repo string, red store.Event, records []redRepairRecord) error {
 	var base events.RedBase
 	if err := json.Unmarshal(red.Payload, &base); err != nil {
 		return fmt.Errorf("event %d: %w", red.Position, err)
@@ -270,18 +299,15 @@ func (r *Reactor) writeRedRepair(ctx context.Context, repo string, red store.Eve
 			return nil
 		}
 	}
-	found, done, err := r.redBaseFinding(ctx, repo, red)
+	found, done, err := r.redBaseFinding(ctx, set, repo, red, base)
 	if err != nil || !done {
 		return err
-	}
-	if found.cause == "flaky" || found.cause == "runner" {
-		return nil
 	}
 	known, err := r.flakyChecks(ctx, repo)
 	if err != nil {
 		return err
 	}
-	failed := slices.DeleteFunc(slices.Clone(base.Failed), func(c events.FailedCheck) bool { return known[c.Name] })
+	failed := checksToRepair(found.cause, base.Failed, known)
 	if len(failed) == 0 {
 		return nil
 	}
@@ -298,12 +324,12 @@ func (r *Reactor) writeRedRepair(ctx context.Context, repo string, red store.Eve
 		issue.Labels = append(issue.Labels, config.ProposalLabel)
 	}
 	mark := events.RedRepairMark(red.Key)
-	number, open, err := r.redRepairs.FindRedRepair(ctx, repo, mark)
+	number, open, err := r.tracker.FindRedRepair(ctx, repo, mark)
 	if err != nil {
 		return err
 	}
 	if number == 0 {
-		if number, err = r.redRepairs.CreateProposal(ctx, repo, issue); err != nil {
+		if number, err = r.tracker.CreateProposal(ctx, repo, issue); err != nil {
 			return err
 		}
 		open = true
@@ -328,17 +354,15 @@ func (r *Reactor) writeRedRepair(ctx context.Context, repo string, red store.Eve
 
 // releaseRedRepair names the issue as the repair of its phase, so its sessions
 // run first, and releases it.
-func (r *Reactor) releaseRedRepair(ctx context.Context, rec events.RedRepair) error {
-	err := r.store.InTx(ctx, func(ctx context.Context, tx store.Tx) error {
-		return r.store.NameRepairTx(ctx, tx, store.BaseRepairSpec{
-			Repo: rec.Repo, Number: rec.Issue, Phase: rec.Phase, Via: events.ReleaseKindRedRepair, By: redRepairBy,
-			Key: events.ReleaseKindRedRepair,
-		})
+func (r redBases) releaseRedRepair(ctx context.Context, rec events.RedRepair) error {
+	err := r.nameRepair(ctx, store.BaseRepairSpec{
+		Repo: rec.Repo, Number: rec.Issue, Phase: rec.Phase, Via: events.ReleaseKindRedRepair, By: redRepairBy,
+		Key: events.ReleaseKindRedRepair,
 	})
 	if err != nil {
 		return err
 	}
-	err = r.issueReleases.ReleaseIssue(ctx, events.Release{
+	err = r.releases.ReleaseIssue(ctx, events.Release{
 		Repo: rec.Repo, Issue: rec.Issue, Kind: events.ReleaseKindRedRepair, BodySHA256: rec.BodySHA256, By: redRepairBy,
 		Reason: "the repair of a red base (red_base_repairs)",
 	})
@@ -351,7 +375,7 @@ func (r *Reactor) releaseRedRepair(ctx context.Context, rec events.RedRepair) er
 // redAgain says whether one of the checks had a repair within redRepairAgain
 // before the base turned red at at: from its merge, or from its release when it
 // was not merged.
-func (r *Reactor) redAgain(ctx context.Context, records []redRepairRecord, checks []string, at time.Time) (bool, error) {
+func (r redBases) redAgain(ctx context.Context, records []redRepairRecord, checks []string, at time.Time) (bool, error) {
 	for _, rec := range records {
 		if rec.Proposed || rec.withdrawn ||
 			!slices.ContainsFunc(rec.Checks, func(c string) bool { return slices.Contains(checks, c) }) {
@@ -378,17 +402,12 @@ type redFinding struct{ cause, text string }
 
 // redBaseFinding is what the task of the red phase found; done says that it
 // ended with a result.
-func (r *Reactor) redBaseFinding(ctx context.Context, repo string, red store.Event) (redFinding, bool, error) {
-	var base events.RedBase
-	if err := json.Unmarshal(red.Payload, &base); err != nil {
-		return redFinding{}, false, fmt.Errorf("event %d: %w", red.Position, err)
-	}
-	// StartTask finds the task of the cause again and starts no second one. It
-	// starts the task where base.red came after redBases of this run, so the
-	// input is that of redBase.
-	_, set := r.pin(ctx)
-	ref, _, err := StartTask(ctx, r.store, r.flows, TaskRequest{
-		Kind: flow.KindRedBase, Repo: repo, Cause: red.Key, Input: r.redBaseTaskInput(set, repo, base),
+func (r redBases) redBaseFinding(ctx context.Context, set redBaseSettings, repo string, red store.Event, base events.RedBase) (redFinding, bool, error) {
+	// The start of a task finds that of the cause again and starts no second
+	// one. It starts the task where base.red came after tasksDue of this run, so
+	// the input is that of tasksOf.
+	ref, _, err := r.startTask(ctx, TaskRequest{
+		Kind: flow.KindRedBase, Repo: repo, Cause: red.Key, Input: redBaseTaskInput(set.RedBaseRepairs(repo), base),
 	})
 	if err != nil {
 		return redFinding{}, false, err

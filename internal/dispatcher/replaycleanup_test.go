@@ -207,6 +207,7 @@ func repairOfReplay(t *testing.T, red bool) *reportingRepair {
 	t.Helper()
 	e := replayed(t)
 	e.reactor.releaseHost = e.host
+	e.newRoutines()
 	e.host.Retarget(repo, 12, "partition/replay-first-1")
 	conclusion := events.ConclusionSuccess
 	if red {
@@ -265,7 +266,8 @@ func TestTheCleanUpClosesTheIssuesOfTheFaultsOfAReplayRunOnly(t *testing.T) {
 	t.Parallel()
 	e := replayed(t)
 	e.reactor.releaseHost = e.host
-	host := e.reactor.replays.(*replayHost)
+	e.newRoutines()
+	host := e.routineOpts.Replays.(*replayHost)
 	for _, item := range []int{7, 7, 8} {
 		mark := events.FaultMark{Item: item, Write: 5, Fault: 1}
 		if _, err := e.host.CreateFault(e.ctx, repo, events.NewProposal{Title: "fault", Body: mark.String() + "\n"}); err != nil {

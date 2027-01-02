@@ -16,7 +16,7 @@ import (
 // routinesOfTheLoop are the routines that are still built from a *Reactor. The
 // list only shrinks: a new routine is a struct that names what it needs
 // (docs/routines.md).
-var routinesOfTheLoop = []string{"accept", "breakdowns", "plans", "red-base", "refine", "release-sync", "replay"}
+var routinesOfTheLoop = []string{"accept", "breakdowns", "plans", "refine"}
 
 // loopSource is the source of the package, to find what is built from the loop.
 type loopSource struct {
@@ -184,7 +184,7 @@ func TestTheRoutinesNameWhatTheyNeed(t *testing.T) {
 		}
 	}
 
-	const list = "		r.redBaseRoutine(),\n"
+	const list = "		r.plansRoutine(),\n"
 	if strings.Count(sources["routines.go"], list) != 1 {
 		t.Fatalf("%q is not once in routines.go", list)
 	}
