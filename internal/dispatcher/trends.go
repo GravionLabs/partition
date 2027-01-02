@@ -13,14 +13,14 @@ import (
 	"github.com/GravionLabs/partition/internal/store"
 )
 
-func (s *Server) trends(w http.ResponseWriter, r *http.Request) {
-	if reader, _, ok := s.reader(w, r); ok {
-		s.writeTrends(w, r, reader)
+func (f *periodFigures) trends(w http.ResponseWriter, r *http.Request) {
+	if reader, _, ok := f.callers.reader(w, r); ok {
+		f.writeTrends(w, r, reader)
 	}
 }
 
 // writeTrends answers GET /v1/trends for a reader, on either listener.
-func (s *Server) writeTrends(w http.ResponseWriter, r *http.Request, reader store.Reader) {
+func (f *periodFigures) writeTrends(w http.ResponseWriter, r *http.Request, reader store.Reader) {
 	rec := recordOf(r.Context())
 	query := r.URL.Query()
 	refuse := func(message string) {
@@ -34,7 +34,7 @@ func (s *Server) writeTrends(w http.ResponseWriter, r *http.Request, reader stor
 		refuse("time_zone=<name> of the time zone database, such as Europe/Berlin, is required")
 		return
 	}
-	s.writePeriod(w, r, reader, keptTrends, zone, func(period *report.Period, p keptPeriod) ([]byte, error) {
+	f.writePeriod(w, r, reader, keptTrends, zone, func(period *report.Period, p keptPeriod) ([]byte, error) {
 		trends, err := period.Trends(location)
 		if err != nil {
 			return nil, err

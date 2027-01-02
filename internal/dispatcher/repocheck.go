@@ -16,7 +16,6 @@ import (
 
 	"github.com/GravionLabs/partition/internal/config"
 	"github.com/GravionLabs/partition/internal/github"
-	"github.com/GravionLabs/partition/internal/store"
 )
 
 // The answers of a line of the list.
@@ -273,8 +272,14 @@ func RepositoryToCheck(current *config.File, name string) config.Repo {
 	return config.Repo{Repo: name}
 }
 
+// userGrantStore is what StoreGrant reads from; *store.Store is one.
+type userGrantStore interface {
+	grantStore
+	UserExists(ctx context.Context, name string) (bool, error)
+}
+
 // StoreGrant answers RepositoryCheck.Grant from the store.
-func StoreGrant(s *store.Store) func(context.Context, string, string) (bool, bool, error) {
+func StoreGrant(s userGrantStore) func(context.Context, string, string) (bool, bool, error) {
 	return func(ctx context.Context, user, repo string) (bool, bool, error) {
 		exists, err := s.UserExists(ctx, user)
 		if err != nil || !exists {

@@ -228,11 +228,12 @@ func TestAnswersThatAreTooOldAreRemoved(t *testing.T) {
 // closed.
 func countReads(s *Server, release <-chan struct{}) *atomic.Int32 {
 	var reads atomic.Int32
-	s.readPeriod = func(ctx context.Context, st *store.Store, reader store.Reader, users map[string]string,
+	readPeriod := s.figures.readPeriod
+	s.figures.readPeriod = func(ctx context.Context, reader store.Reader, users map[string]string,
 		since, until, now time.Time, name string) (*report.Period, error) {
 		reads.Add(1)
 		<-release
-		return report.ReadPeriod(ctx, st, reader, users, since, until, now, name)
+		return readPeriod(ctx, reader, users, since, until, now, name)
 	}
 	return &reads
 }
@@ -255,9 +256,9 @@ func (w *reportWorld) together(release chan struct{}, requests [][2]string) []st
 		})
 	}
 	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(time.Millisecond) {
-		w.server.kept.mu.Lock()
-		waiting := len(w.server.kept.answers)
-		w.server.kept.mu.Unlock()
+		w.server.figures.kept.mu.Lock()
+		waiting := len(w.server.figures.kept.answers)
+		w.server.figures.kept.mu.Unlock()
 		if waiting == len(requests) {
 			break
 		}
@@ -303,7 +304,7 @@ func TestALoadOfTheDashboardReadsTheLogOncePerPeriod(t *testing.T) {
 
 	// Each alone, without a kept answer: the same.
 	for i, r := range load {
-		w.server.kept.prune(w.clock.Now().Add(totalsStale + time.Second))
+		w.server.figures.kept.prune(w.clock.Now().Add(totalsStale + time.Second))
 		resp := get(t, w.ctx, w.http.Client(), w.http.URL+r[1], r[0])
 		body, err := io.ReadAll(resp.Body)
 		resp.Body.Close()
@@ -367,8 +368,8 @@ func TestNeitherAReadNorAnAnswerIsGivenToAnother(t *testing.T) {
 		}
 	}
 	ask(2)
-	set := w.server.repositories()
-	w.server.repositories = func() ReadRepositories { return changedRepositories{set} }
+	set := w.server.figures.repositories()
+	w.server.figures.repositories = func() ReadRepositories { return changedRepositories{set} }
 	ask(3)
 }
 

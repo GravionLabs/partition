@@ -40,9 +40,9 @@ func (g trackedIssues) OpenIssue(_ context.Context, _ string, number int) (proto
 
 // serve lets the dispatcher of the run answer for its open issues.
 func (e *directEnv) serve() {
-	e.server.openReader = trackedIssues{e}
+	e.server.openIssues.github = trackedIssues{e}
 	set := &fixedRead{users: readOptions().RepoUsers}
-	e.server.repositories = func() ReadRepositories { return set }
+	e.server.openIssues.repositories = func() ReadRepositories { return set }
 }
 
 // isRefined is what the list, read anew, says of the issues it has.

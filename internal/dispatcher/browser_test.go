@@ -812,7 +812,7 @@ func TestTheControlRoomInABrowser(t *testing.T) {
 
 	// An admin chooses two of those the GitHub App can reach, which start
 	// switched off, and removes one of them again.
-	e.server.listReachable = func(context.Context) (protocol.ReachableRepositories, error) {
+	e.server.reachable.list = func(context.Context) (protocol.ReachableRepositories, error) {
 		return protocol.ReachableRepositories{
 			Repositories: []protocol.ReachableRepository{
 				{Repo: repo, DefaultBranch: "main"},

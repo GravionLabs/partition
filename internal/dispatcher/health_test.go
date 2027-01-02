@@ -77,7 +77,7 @@ func newHealth(t *testing.T, github bool) *healthSetup {
 	if err != nil {
 		t.Fatal(err)
 	}
-	server.pingStore = func(context.Context) error {
+	server.health.ping = func(context.Context) error {
 		h.pings.Add(1)
 		if h.down.Load() {
 			return errors.New("connect to secretdb at 10.1.2.3 refused")
@@ -172,7 +172,7 @@ func TestHealthNamesAFailingRoutineInTheLogOnly(t *testing.T) {
 	t.Parallel()
 	h := newHealth(t, false)
 	var failing []string
-	h.server.reactorLoop.FailingRoutines = func(since, now time.Time) []string {
+	h.server.health.reactor.FailingRoutines = func(since, now time.Time) []string {
 		if !since.Equal(start) || !now.Equal(h.clock.Now()) {
 			t.Errorf("asked for %s to %s", since, now)
 		}
@@ -245,7 +245,7 @@ func TestHealthOfALateStoreIsFailingAndDoesNotHang(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	server.pingStore = func(ctx context.Context) error {
+	server.health.ping = func(ctx context.Context) error {
 		<-ctx.Done()
 		return ctx.Err()
 	}
@@ -275,9 +275,9 @@ func TestHealthLoopsFailAfterThreeIntervals(t *testing.T) {
 				h.clock.Advance(d)
 				h.passed(other)
 				// An answer is held for some seconds.
-				h.server.healthMu.Lock()
-				h.server.healthParts = nil
-				h.server.healthMu.Unlock()
+				h.server.health.mu.Lock()
+				h.server.health.kept = nil
+				h.server.health.mu.Unlock()
 			}
 			// Before the first pass it is ok until the time is over.
 			advance(3 * c.every)
@@ -331,11 +331,11 @@ func TestHealthAnswersAreHeldAndCostOneReadOfTheStore(t *testing.T) {
 func TestHealthDoesNotReadWithTheContextOfTheRequest(t *testing.T) {
 	t.Parallel()
 	h := newHealth(t, false)
-	h.server.pingStore = func(ctx context.Context) error { return ctx.Err() }
+	h.server.health.ping = func(ctx context.Context) error { return ctx.Err() }
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	req := httptest.NewRequestWithContext(ctx, http.MethodGet, protocol.PathHealth, nil)
-	h.server.healthz(httptest.NewRecorder(), req)
+	h.server.health.healthz(httptest.NewRecorder(), req)
 	h.wantHealth(t, []string{"store", "reactor"})
 }
 

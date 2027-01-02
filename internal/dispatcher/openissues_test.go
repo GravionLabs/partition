@@ -344,7 +344,7 @@ func TestRequestsAtTheSameTimeReadTheOpenIssuesOnce(t *testing.T) {
 	var wg sync.WaitGroup
 	for range 8 {
 		wg.Go(func() {
-			list, err := e.server.listOpen(e.ctx, repo, true)
+			list, err := e.server.openIssues.listOpen(e.ctx, repo, true)
 			if err != nil || len(list.issues) != 1 {
 				t.Errorf("%+v %v", list, err)
 			}
@@ -354,7 +354,7 @@ func TestRequestsAtTheSameTimeReadTheOpenIssuesOnce(t *testing.T) {
 	// A request that ends does not end the read of the others.
 	ended, cancel := context.WithCancel(e.ctx)
 	cancel()
-	if _, err := e.server.listOpen(ended, repo, true); !errors.Is(err, context.Canceled) {
+	if _, err := e.server.openIssues.listOpen(ended, repo, true); !errors.Is(err, context.Canceled) {
 		t.Errorf("canceled: %v", err)
 	}
 	// Give the others time to join the read that runs: nothing outside shows

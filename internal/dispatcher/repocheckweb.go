@@ -31,9 +31,26 @@ type RepositoryCheckSource struct {
 	GitHub   RepositoryReader
 }
 
-// repositoryChecks are the kept answers and the reads that run, by the name of
-// the repository in lower case.
+// repositoryCheckStore is what the check asks of the store for each answer;
+// *store.Store is one.
+type repositoryCheckStore interface {
+	repositorySettings
+	userGrantStore
+}
+
+// repositoryChecks answers for what a repository lacks to be delivered.
 type repositoryChecks struct {
+	callers *callers
+	store   repositoryCheckStore
+	// source is nil without a GitHub App.
+	source *RepositoryCheckSource
+	now    func() time.Time
+	// A read of GitHub ends after timeout, or when stopping does.
+	timeout  time.Duration
+	stopping context.Context
+
+	// The kept answers and the reads that run, by the name of the repository
+	// in lower case.
 	mu      sync.Mutex
 	kept    map[string]*checkRead
 	running map[string]*checkRead
@@ -63,11 +80,10 @@ func checkKey(current *config.File, repo config.Repo) (string, error) {
 // same settings, unless anew, and else the read that runs or a new one. The
 // read does not end with the request that started it, but after the request
 // timeout.
-func (s *Server) checkedRepository(ctx context.Context, check RepositoryCheck, key string, anew bool) (*checkRead, error) {
-	c := &s.checks
+func (c *repositoryChecks) checkedRepository(ctx context.Context, check RepositoryCheck, key string, anew bool) (*checkRead, error) {
 	name := strings.ToLower(check.Repo.Repo)
 	c.mu.Lock()
-	if kept := c.kept[name]; !anew && kept != nil && kept.key == key && s.now().Sub(kept.readAt) < repoCheckKept {
+	if kept := c.kept[name]; !anew && kept != nil && kept.key == key && c.now().Sub(kept.readAt) < repoCheckKept {
 		c.mu.Unlock()
 		return kept, nil
 	}
@@ -78,7 +94,7 @@ func (s *Server) checkedRepository(ctx context.Context, check RepositoryCheck, k
 			c.running, c.kept = map[string]*checkRead{}, map[string]*checkRead{}
 		}
 		c.running[name] = read
-		go s.readCheck(read, name, check)
+		go c.readCheck(read, name, check)
 	}
 	c.mu.Unlock()
 	select {
@@ -89,16 +105,15 @@ func (s *Server) checkedRepository(ctx context.Context, check RepositoryCheck, k
 	}
 }
 
-func (s *Server) readCheck(read *checkRead, name string, check RepositoryCheck) {
-	ctx, cancel := context.WithTimeout(s.stopping, s.timeout)
+func (c *repositoryChecks) readCheck(read *checkRead, name string, check RepositoryCheck) {
+	ctx, cancel := context.WithTimeout(c.stopping, c.timeout)
 	defer cancel()
 	answering := &answeringReader{reader: check.GitHub}
 	check.GitHub = answering
 	read.lines, read.base = checkRepository(ctx, check)
-	read.readAt = s.now().UTC()
+	read.readAt = c.now().UTC()
 	// A read that was cut off, or of which GitHub answered nothing, failed.
 	read.answered = answering.answered && ctx.Err() == nil
-	c := &s.checks
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.running[name] == read {
@@ -106,7 +121,7 @@ func (s *Server) readCheck(read *checkRead, name string, check RepositoryCheck) 
 	}
 	if read.answered {
 		for other, kept := range c.kept {
-			if s.now().Sub(kept.readAt) >= repoCheckKept {
+			if c.now().Sub(kept.readAt) >= repoCheckKept {
 				delete(c.kept, other)
 			}
 		}
@@ -171,9 +186,9 @@ func (a *answeringReader) File(ctx context.Context, repo, path, ref string) ([]b
 }
 
 // repositoryCheckHandler serves GET /v1/github/repository-check to an admin.
-func (s *Server) repositoryCheckHandler(verifier *webauth.Verifier) http.HandlerFunc {
+func (c *repositoryChecks) repositoryCheckHandler(verifier *webauth.Verifier) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		_, account, ok := s.person(w, r, verifier)
+		_, account, ok := c.callers.person(w, r, verifier)
 		if !ok {
 			return
 		}
@@ -191,35 +206,35 @@ func (s *Server) repositoryCheckHandler(verifier *webauth.Verifier) http.Handler
 			refuse(http.StatusBadRequest, protocol.RefusedInvalid)
 			return
 		}
-		if s.checkSource == nil {
+		if c.source == nil {
 			refuse(http.StatusNotFound, protocol.RefusedNoGitHub)
 			return
 		}
-		settings, err := s.store.Settings(r.Context())
+		settings, err := c.store.Settings(r.Context())
 		if err != nil {
-			s.internal(w, r, err)
+			c.callers.internal(w, r, err)
 			return
 		}
 		stored, err := DecodeRepositories(settings)
 		if err != nil {
-			s.internal(w, r, err)
+			c.callers.internal(w, r, err)
 			return
 		}
-		current, err := s.checkSource.Settings(stored)
+		current, err := c.source.Settings(stored)
 		if err != nil {
-			s.internal(w, r, err)
+			c.callers.internal(w, r, err)
 			return
 		}
 		check := RepositoryCheck{
 			Settings: current, Repo: RepositoryToCheck(current, name),
-			GitHub: s.checkSource.GitHub, Grant: StoreGrant(s.store),
+			GitHub: c.source.GitHub, Grant: StoreGrant(c.store),
 		}
 		key, err := checkKey(current, check.Repo)
 		if err != nil {
-			s.internal(w, r, err)
+			c.callers.internal(w, r, err)
 			return
 		}
-		read, err := s.checkedRepository(r.Context(), check, key, anew == "true")
+		read, err := c.checkedRepository(r.Context(), check, key, anew == "true")
 		if err != nil {
 			// The request ended before the read.
 			refuse(http.StatusBadGateway, protocol.RefusedGitHubRead)

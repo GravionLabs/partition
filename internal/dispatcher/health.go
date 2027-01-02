@@ -2,8 +2,10 @@ package dispatcher
 
 import (
 	"context"
+	"log/slog"
 	"net/http"
 	"slices"
+	"sync"
 	"time"
 
 	"github.com/GravionLabs/partition/internal/protocol"
@@ -46,8 +48,26 @@ func (l *Loop) failing(started, now time.Time) bool {
 	return now.Sub(last) > missedPasses*l.Every
 }
 
-func (s *Server) healthz(w http.ResponseWriter, _ *http.Request) {
-	parts := s.health()
+// healthCheck answers GET /healthz.
+type healthCheck struct {
+	// reactor and reader are the loops it judges, nil for none.
+	reactor, reader *Loop
+	ping            func(context.Context) error
+	now             func() time.Time
+	// started is when the server was made.
+	started time.Time
+	// timeout is that of a request.
+	timeout time.Duration
+	log     *slog.Logger
+
+	mu sync.Mutex
+	// kept is the last answer, nil before the first, and keptAt its time.
+	kept   []protocol.HealthPart
+	keptAt time.Time
+}
+
+func (h *healthCheck) healthz(w http.ResponseWriter, _ *http.Request) {
+	parts := h.parts()
 	status := http.StatusOK
 	if slices.ContainsFunc(parts, func(p protocol.HealthPart) bool { return p.State != protocol.PartOK }) {
 		status = http.StatusServiceUnavailable
@@ -55,23 +75,23 @@ func (s *Server) healthz(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, status, parts)
 }
 
-// health is the state of the parts, computed at most once within healthHolds.
+// parts is the state of the parts, computed at most once within healthHolds.
 // Requests that come meanwhile wait for that one.
-func (s *Server) health() []protocol.HealthPart {
-	s.healthMu.Lock()
-	defer s.healthMu.Unlock()
-	if age := s.now().Sub(s.healthAt); s.healthParts != nil && age >= 0 && age < healthHolds {
-		return s.healthParts
+func (h *healthCheck) parts() []protocol.HealthPart {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if age := h.now().Sub(h.keptAt); h.kept != nil && age >= 0 && age < healthHolds {
+		return h.kept
 	}
 	// Not the context of the request: a client that leaves must not make the
 	// answer of the others "failing".
-	ctx, cancel := context.WithTimeout(context.Background(), min(storeCheckTimeout, s.timeout/2))
+	ctx, cancel := context.WithTimeout(context.Background(), min(storeCheckTimeout, h.timeout/2))
 	defer cancel()
-	err := s.pingStore(ctx)
+	err := h.ping(ctx)
 	if err != nil {
-		s.log.Warn("health: the store does not answer", "error", err)
+		h.log.Warn("health: the store does not answer", "error", err)
 	}
-	now := s.now()
+	now := h.now()
 	var parts []protocol.HealthPart
 	add := func(name string, failing bool) {
 		state := protocol.PartOK
@@ -81,22 +101,22 @@ func (s *Server) health() []protocol.HealthPart {
 		parts = append(parts, protocol.HealthPart{Name: name, State: state})
 	}
 	add(protocol.PartStore, err != nil)
-	if s.reactorLoop != nil {
-		add(protocol.PartReactor, s.reactorLoop.failing(s.started, now))
+	if h.reactor != nil {
+		add(protocol.PartReactor, h.reactor.failing(h.started, now))
 	}
-	if loop := s.reactorLoop; loop != nil && loop.FailingRoutines != nil {
-		failing := loop.FailingRoutines(s.started, now)
+	if loop := h.reactor; loop != nil && loop.FailingRoutines != nil {
+		failing := loop.FailingRoutines(h.started, now)
 		for _, name := range failing {
 			if !slices.Contains(loop.named, name) {
-				s.log.Error("health: a routine had no good run for too long", "routine", name)
+				h.log.Error("health: a routine had no good run for too long", "routine", name)
 			}
 		}
 		loop.named = failing
 		add(protocol.PartRoutines, len(failing) > 0)
 	}
-	if s.readerLoop != nil {
-		add(protocol.PartReader, s.readerLoop.failing(s.started, now))
+	if h.reader != nil {
+		add(protocol.PartReader, h.reader.failing(h.started, now))
 	}
-	s.healthParts, s.healthAt = parts, now
+	h.kept, h.keptAt = parts, now
 	return parts
 }

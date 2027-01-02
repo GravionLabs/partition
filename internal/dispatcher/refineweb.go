@@ -234,7 +234,7 @@ func (s *Server) refineQuestions(ctx context.Context, reader store.Reader, opera
 		if !run.ready || !run.open() {
 			continue
 		}
-		name, err := s.openRepo(ctx, set, reader, operator, run.repo)
+		name, err := openRepo(ctx, s.store, set, reader, operator, run.repo)
 		if err != nil {
 			return out, err
 		}
