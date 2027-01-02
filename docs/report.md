@@ -4,7 +4,7 @@
 
 ## Report
 
-On `server`, with `PARTITION_DATABASE_URL` set. It only reads, so it can run at any time:
+On the dispatcher host, with `PARTITION_DATABASE_URL` set. It only reads, so it can run at any time:
 
 ```sh
 partition report --since 2026-12-22 --until 2026-12-22T18:00 --repo acme/website
@@ -178,7 +178,7 @@ A figure that is not known is `null`.
 
 `--compare <start>` adds a second period and shows both beside each other, with the difference. It is as long as the first one; `--compare-until <end>` gives it another length. Periods must not overlap; one may end where the other starts. `--repo` and `--format` work as above.
 
-Before and after an update: you updated `server` and the workers on 2026-12-15 at 08:00 UTC, and a week has passed.
+Before and after an update: you updated the dispatcher host and the workers on 2026-12-15 at 08:00 UTC, and a week has passed.
 
 ```sh
 partition report --since 2026-12-15T08:00 --until 2026-12-22T08:00 --compare 2026-12-08T08:00

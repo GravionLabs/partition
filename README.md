@@ -6,14 +6,14 @@ partition is a [software factory](https://gravionlabs.github.io/partition/softwa
 
 [How it works](https://gravionlabs.github.io/partition/overview) · [Run it](https://gravionlabs.github.io/partition/quick-start)
 
-![A laptop and a server work from one event log; an issue goes in, merged code comes out.](site/src/assets/hero.svg)
+![Worker machines and a dispatcher work from one event log; an issue goes in, merged code comes out.](site/src/assets/hero.svg)
 
 A dispatcher holds the state of every issue. [Workers](GLOSSARY.md#worker) on your machines run the [sessions](GLOSSARY.md#session): implement, review, fix. The dispatcher merges only the commit its own review approved.
 
-- **No issue is taken twice.** Every session has a lease with a fencing token; a late result is refused.
-- **Events, not polling.** Everything that happens is an event in one log, and the flow of an issue reacts to it.
-- **The right machine.** An issue that needs macOS goes to a Mac, and only to a worker with a free slot.
-- **A person when it matters.** An issue partition cannot finish is handed over with the reason, and can be given back.
+- **No issue is taken twice.** A lease with a fencing token refuses a late result.
+- **Events, not polling.** The flow of an issue reacts to one event log.
+- **The right machine.** An issue goes only to a worker with the tools and a free slot.
+- **A person when it matters.** What partition cannot finish is handed over with the reason.
 
 [The diagram of the software factory](https://gravionlabs.github.io/partition/software-factory#the-stations) shows its stations, what works today and where a person decides.
 
@@ -88,7 +88,7 @@ This section is about the project itself: nothing in it is needed to use partiti
 
 partition began as research; the study ended on 2026-12-22 with a go ([ADR 0005](docs/adr/0005-go-the-dispatcher-moves-from-study-to-operation.md)). It comes from the delivery of GravionLabs, whose deliver loop ([GravionLabs/skills](https://github.com/GravionLabs/skills)) it replaces there; on 2026-12-16 and 2026-12-19 two machines with such loops used up the GitHub quota of their login.
 
-partition is young: started by a person, by hand or as services of their account, in one home LAN, with Claude Code and GitHub. So far it runs with one user; a second one is shown in tests. Every run used the reader, none webhooks.
+partition is young: started by a person, by hand or as services of their account, in one local network, with Claude Code and GitHub. So far it runs with one user; a second one is shown in tests. Every run used the reader, none webhooks.
 
 ### State
 
@@ -111,4 +111,4 @@ partition keeps its own workers: poimen-server does not become one.
 
 ### Out of scope
 
-Access to the dispatcher from outside the home LAN (only the webhook ingress, ADR 0004), units of the system (services of a person are fine), updates without a person, a declarative workflow language, changes to GravionLabs/skills.
+Access to the dispatcher from outside the local network (only the webhook ingress, ADR 0004), units of the system (services of a person are fine), updates without a person, a declarative workflow language, changes to GravionLabs/skills.

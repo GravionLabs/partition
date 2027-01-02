@@ -4,7 +4,7 @@ A display, for example [poimen](https://github.com/GravionLabs/poimen) (a deskto
 
 ## Read token
 
-On `server`, with `PARTITION_DATABASE_URL` set:
+On the dispatcher host, with `PARTITION_DATABASE_URL` set:
 
 ```sh
 (umask 077; partition token create-read alice > alice.read-token)        # what belongs to alice
@@ -30,8 +30,8 @@ The routes of both listeners are in the [reference of endpoints](endpoints.md), 
 All are served on the listener of the worker protocol, with its certificate, so a reader pins the same fingerprint. It presents `Authorization: Bearer <read token>`; without a token, or with an unknown, revoked or worker token, the status is 401.
 
 ```sh
-curl --cacert dispatcher.crt -H "Authorization: Bearer $(cat alice.read-token)" https://<server name>:8443/v1/state
-curl --cacert dispatcher.crt -H "Authorization: Bearer $(cat alice.read-token)" -N 'https://<server name>:8443/v1/events?after=128'
+curl --cacert dispatcher.crt -H "Authorization: Bearer $(cat alice.read-token)" https://<dispatcher host>:8443/v1/state
+curl --cacert dispatcher.crt -H "Authorization: Bearer $(cat alice.read-token)" -N 'https://<dispatcher host>:8443/v1/events?after=128'
 ```
 
 - **`GET /v1/state`** answers with the workers, items, waiting jobs and leases, and the `position` of the stream they were read at, all from one read-only transaction. It also names the [issues that wait for a blocker](#issues-that-wait-for-a-blocker), which come from the memory of the dispatcher.
@@ -97,7 +97,7 @@ The event log has them too, so figures can be read against versions: `dispatcher
 `partition_update` is about an [update of partition itself](updating.md#update-partition-in-the-web-app) that the web app or the dispatcher [itself](updating.md#update-partition-by-itself) started. A dispatcher without the web app sends none.
 
 - **`offered`** is true when one to the [newest release](#the-newest-release) can be started: it is newer, the dispatcher can do it and none goes on.
-- **`refused`** says why the web app starts none although there is a newer release, and **`command`** what to run on `server` instead. Only a reader of everything gets both.
+- **`refused`** says why the web app starts none although there is a newer release, and **`command`** what to run on the dispatcher host instead. Only a reader of everything gets both.
 - **`auto_refused`** says why the dispatcher does not [update itself](updating.md#update-partition-by-itself) although `update.auto` asks for it, for a reader of everything.
 - **`last`** is the one that was started last, absent before the first: `version`, `from`, `by`, `since` and the `state`, `goes_on`, `done` or `failed`. One that ended has `ended`; one that failed has the `reason`, for a reader of everything.
 
@@ -124,7 +124,7 @@ It is absent for every other item, also for a task and a release. An entry has `
 
 ### Remove kept worktrees
 
-`POST /v1/kept-remove` on the [web listener](web-setup.md#web-listener) asks a worker to [remove kept worktrees](worker.md#remove-kept-worktrees-from-the-web-app), for `partition-admin` only: `{"user":"alice","worker":"laptop","job":"job-41","lease":"lease-57"}` for one, or `{"user":"alice","worker":"laptop","all_safe":true}` for every one with `ended`. The answer has `version`, `user`, `worker` and `asked`, the number of removals that are new. It is refused with `no_right` (403), and with `no_kept` (404) when the worker is none or its last registration names nothing of what was asked for.
+`POST /v1/kept-remove` on the [web listener](web-setup.md#web-listener) asks a worker to [remove kept worktrees](worker.md#remove-kept-worktrees-from-the-web-app), for `partition-admin` only: `{"user":"alice","worker":"worker-2","job":"job-41","lease":"lease-57"}` for one, or `{"user":"alice","worker":"worker-2","all_safe":true}` for every one with `ended`. The answer has `version`, `user`, `worker` and `asked`, the number of removals that are new. It is refused with `no_right` (403), and with `no_kept` (404) when the worker is none or its last registration names nothing of what was asked for.
 
 ## Preconditions of fenced sessions
 
@@ -181,7 +181,7 @@ The trends are the [figures of a period](#figures-of-a-period) cut into days, fo
     "working_seconds": 3600, "waiting_seconds": 900
   }],
   "workers": [{
-    "user": "owner", "name": "laptop", "slots_last_registered": 2,
+    "user": "owner", "name": "worker-2", "slots_last_registered": 2,
     "days": [{"day": "2030-03-31", "busy_seconds": 3600}]
   }]
 }
@@ -368,7 +368,7 @@ A person may have 8 streams open at once, over all their accounts; another one i
 `GET /v1/github/repositories` on the [web listener](web-setup.md#web-listener) lists, for an admin, the repositories of all installations of the [GitHub App](github-app.md#list-the-repositories-of-the-app) of the instance. It only reads. The names of private repositories are in it, so it takes the role `partition-admin`: everyone else gets 403 `no_right`, an account without a link 403 `account_not_linked`, and no valid access token, also a read token or a worker token, 401. The listener of the workers does not have it.
 
 ```sh
-curl --cacert ca.crt -H "Authorization: Bearer <access token>" https://<server name>:<port>/v1/github/repositories
+curl --cacert ca.crt -H "Authorization: Bearer <access token>" https://<dispatcher host>:<port>/v1/github/repositories
 ```
 
 ```json
@@ -400,7 +400,7 @@ The read of the whole list takes at most `request_timeout`. A request that waits
 `GET /v1/github/repository-check?repo=<owner/repo>` on the [web listener](web-setup.md#web-listener) lists, for an admin, what a repository lacks to be delivered: the lines of [`partition repo check`](running.md#check-a-repository). It only reads. It takes the role `partition-admin` as the [list of repositories](#repositories-the-github-app-can-reach) does, with the same refusals, and the listener of the workers does not have it.
 
 ```sh
-curl --cacert ca.crt -H "Authorization: Bearer <access token>" "https://<server name>:<port>/v1/github/repository-check?repo=acme/api"
+curl --cacert ca.crt -H "Authorization: Bearer <access token>" "https://<dispatcher host>:<port>/v1/github/repository-check?repo=acme/api"
 ```
 
 ```json
@@ -430,11 +430,11 @@ A request that waits longer than `request_timeout` gets 503 `request timeout`. A
 
 ## Take an item over
 
-`POST /v1/take-over` on the [web listener](web-setup.md#web-listener) takes an item in work over for the signed-in person, as [`partition item take`](items.md#take-an-item-over) does for a person on `server`. The listener of the workers has no write of a person.
+`POST /v1/take-over` on the [web listener](web-setup.md#web-listener) takes an item in work over for the signed-in person, as [`partition item take`](items.md#take-an-item-over) does for a person on the dispatcher host. The listener of the workers has no write of a person.
 
 ```sh
 curl --cacert ca.crt -H "Authorization: Bearer <access token>" -H 'Content-Type: application/json' \
-  -d '{"repo":"owner/name","number":7}' https://<server name>:<port>/v1/take-over
+  -d '{"repo":"owner/name","number":7}' https://<dispatcher host>:<port>/v1/take-over
 ```
 
 The access token is read from the header `Authorization` only: a token in a cookie, the address or the body signs nobody in. It needs a role:
@@ -466,7 +466,7 @@ The event `item.taken_over` names the user in `by`, has `"via":"web"` and, for t
 
 ## Pause, slots and giving back
 
-These writes are `POST` requests on the [web listener](web-setup.md#web-listener) only, with the access token in the header `Authorization`, as for the [take-over](#take-an-item-over). The body is a JSON object with the keys named below and no other, at most 4 KiB, sent as `application/json`. Each does what its command does on `server`, and its event names the signed-in user in `by` and has `"via":"web"`.
+These writes are `POST` requests on the [web listener](web-setup.md#web-listener) only, with the access token in the header `Authorization`, as for the [take-over](#take-an-item-over). The body is a JSON object with the keys named below and no other, at most 4 KiB, sent as `application/json`. Each does what its command does on the dispatcher host, and its event names the signed-in user in `by` and has `"via":"web"`.
 
 A refusal changes nothing and is `{"error":"<code>"}`. All have 400 `invalid` (not JSON, unknown keys or another shape), 403 `no_right` (the role is missing, or it is not the person's), 403 `account_not_linked`, 413 `too_large` and 415 `invalid` (another content type). No valid access token is 401, also with a read token or a worker token. A `repo` is `owner/name` as in the [settings](#read-and-change-settings), at most 200 characters; `user` and `worker` are 1 to 200 characters without control characters; a `reason` has no NUL character. Anything else is another shape.
 
@@ -496,7 +496,7 @@ The answer is `{"version":1,"repo":"owner/name","number":12,"old":"normal","prio
 
 ### Limit the slots of a worker
 
-`POST /v1/slots` with `{"user":"alice","worker":"laptop","slots":1,"until":"2026-12-24T06:00:00Z"}` is [`partition slots`](queue.md#limit-the-slots-of-a-worker). `until` is optional, in RFC 3339. `"slots":null`, without `until`, removes the limit.
+`POST /v1/slots` with `{"user":"alice","worker":"worker-2","slots":1,"until":"2026-12-24T06:00:00Z"}` is [`partition slots`](queue.md#limit-the-slots-of-a-worker). `until` is optional, in RFC 3339. `"slots":null`, without `until`, removes the limit.
 
 | Roles of the person | May limit |
 | :-- | :-- |
@@ -504,7 +504,7 @@ The answer is `{"version":1,"repo":"owner/name","number":12,"old":"normal","prio
 | `partition-operator` and `partition-admin` | every worker |
 | `partition-admin` alone, or none | nothing |
 
-The answer is `{"version":1,"user":"alice","worker":"laptop","max":2,"used":0,"limit":{"slots":1,"until":"...","by":"alice"}}`; `limit` is that set by hand, `null` without one. Removing a limit that does not hold writes no event. More slots than the worker has and an end that is not in the future are 400 `invalid_value` with a `message`; an unknown worker is 404 `no_worker`.
+The answer is `{"version":1,"user":"alice","worker":"worker-2","max":2,"used":0,"limit":{"slots":1,"until":"...","by":"alice"}}`; `limit` is that set by hand, `null` without one. Removing a limit that does not hold writes no event. More slots than the worker has and an end that is not in the future are 400 `invalid_value` with a `message`; an unknown worker is 404 `no_worker`.
 
 ### Dismiss a failed task
 
@@ -638,7 +638,7 @@ A refusal writes nothing, but for `release_ended`:
 
 ## Read and change settings
 
-`GET /v1/settings` and `POST /v1/settings` on the [web listener](web-setup.md#web-listener) read and change, for the signed-in person, the [cost limit of the day](configuration.md#daily-cost-limit), the [schedules of the slots](configuration.md#schedule-of-the-slots), the [settings of the workers](configuration.md#settings-of-the-workers), the [repositories and labels of the instance](configuration.md#settings-in-the-store), the [limits of the policies of flows](configuration.md#limits-of-a-flow), the [limits of the kinds of task](configuration.md#tasks) and the [times of the backup](configuration.md#backup), as [`partition settings`](commands.md) does on `server`. The access token is read from the header `Authorization` only; a read token and a worker token are refused with 401, and the listener of the workers has neither exchange.
+`GET /v1/settings` and `POST /v1/settings` on the [web listener](web-setup.md#web-listener) read and change, for the signed-in person, the [cost limit of the day](configuration.md#daily-cost-limit), the [schedules of the slots](configuration.md#schedule-of-the-slots), the [settings of the workers](configuration.md#settings-of-the-workers), the [repositories and labels of the instance](configuration.md#settings-in-the-store), the [limits of the policies of flows](configuration.md#limits-of-a-flow), the [limits of the kinds of task](configuration.md#tasks) and the [times of the backup](configuration.md#backup), as [`partition settings`](commands.md) does on the dispatcher host. The access token is read from the header `Authorization` only; a read token and a worker token are refused with 401, and the listener of the workers has neither exchange.
 
 | Roles of the person | Reads | Changes |
 | :-- | :-- | :-- |
@@ -662,12 +662,12 @@ The answer of `GET` is `{"version":1,"settings":[...]}` with the settings the pe
 
 `item_user` (`releaser` or `repository`, [whom an item belongs to](configuration.md#settings-in-the-store)) may be absent or empty, and is then `releaser`; `dependency_issues`, `refine_issues`, `refine_proposals`, `refine_on_label`, `old_labels_ended` and `sandbox` may be absent, in a stored value and in a change, and are `false` then; `rhythms` may be absent too, and is then no [rhythm](configuration.md#rhythm-of-project-reviews), as `null` is. Its keys are `project-review`, [`observe` and `learn`](configuration.md#rhythms-of-observe-and-learn), each with `at`, `time_zone` and one of `every_weeks` or, not for `project-review`, `every_days`; `accept_by_label`, whether [the accepted label](github-app.md#the-accepted-label) accepts an issue, may be absent or `null`, and is then `true`; `refine_clears` may be absent too, and is then empty; `refine_write` and `refine_split` may be absent or `null`, and are then `true`: a clear refinement is [written without a person](flow.md#writing-clear-versions), and a split too; `accepted_label`, `refine_label`, `refine_limit`, `review_proposals_limit` and `refine_at` (`HH:MM` and a time zone) may be absent too, and are then the default, as `null` is; `old_labels_ended` ends the changeover to the [new label names](configuration.md#the-old-names-of-the-labels). `sandbox` `true` marks a [sandbox of replays](replay.md); only an admin changes it, and a change of another person that differs in it is refused with `no_right`. Every other key is required.
 
-A label that is `null` is that of the instance or the default, `release` `null` makes no releases. A new repository, of `revision` 0, has `on` `false`; it is switched on by a later change, once its user has the grant (`partition user grant` on `server`). An admin removes a repository with the `value` `null` and the `revision` it has, as [`partition settings repo remove`](configuration.md#repositories-and-labels) does; it is refused with 400 `invalid_value` and a `message` that names what is open while the repository is switched on or has an issue, task or release in work. The answer, as that of a removal of a repository the store does not hold from `revision` 0, has `value` `null` and `revision` 0. `GET` does not list a removed repository, and it is added again from `revision` 0. Every key that [stays in the file](configuration.md#settings-in-the-store) are unknown here.
+A label that is `null` is that of the instance or the default, `release` `null` makes no releases. A new repository, of `revision` 0, has `on` `false`; it is switched on by a later change, once its user has the grant (`partition user grant` on the dispatcher host). An admin removes a repository with the `value` `null` and the `revision` it has, as [`partition settings repo remove`](configuration.md#repositories-and-labels) does; it is refused with 400 `invalid_value` and a `message` that names what is open while the repository is switched on or has an issue, task or release in work. The answer, as that of a removal of a repository the store does not hold from `revision` 0, has `value` `null` and `revision` 0. `GET` does not list a removed repository, and it is added again from `revision` 0. Every key that [stays in the file](configuration.md#settings-in-the-store) are unknown here.
 
 ```sh
 curl --cacert ca.crt -H "Authorization: Bearer <access token>" -H 'Content-Type: application/json' \
   -d '{"name":"daily_cost_limit","revision":0,"value":{"usd":10,"time_zone":"Europe/Berlin"}}' \
-  https://<server name>:<port>/v1/settings
+  https://<dispatcher host>:<port>/v1/settings
 ```
 
 The body of `POST` has `name`, for a schedule and for `worker` also `user` and `worker`, for a repository `repo`, then `revision` and `value` and nothing else, at most 16 KiB, sent as `application/json`. `revision` names the state the change was made from: that of the setting as it was read, 0 for one that was not listed. `value` `null` removes the limit, the schedule or the settings of workers and sets a label back to its default. The value is checked as the command checks it, and the change is the event [`setting.changed`](#settings) with the signed-in user in `by`. A limit or schedule applies from the next claim on, a repository or label at once, and settings of workers are sent from the next exchange on. The answer is `{"version":1,"setting":{...}}` with the setting as it is now. A change to the value the setting has, and removing what was never set, write no event.
@@ -716,7 +716,7 @@ The body of `POST` is `{"role":"review","revision":0,"text":"..."}` and nothing 
 
 ## Add and remove workers
 
-`POST /v1/workers` on the [web listener](web-setup.md#web-listener) adds a worker, gives it a new token or removes it, for the signed-in person. Every action needs `partition-admin`, for the workers of every user; `partition-operator` alone, or no role, is 403 `no_right`, also for their own workers. The access token is read from the header `Authorization` only, and the listener of the workers has no such exchange. The body is `{"action":"add","user":"alice","worker":"laptop"}` with `action` `add`, `new_token` or `remove` and nothing else, at most 4 KiB, sent as `application/json`.
+`POST /v1/workers` on the [web listener](web-setup.md#web-listener) adds a worker, gives it a new token or removes it, for the signed-in person. Every action needs `partition-admin`, for the workers of every user; `partition-operator` alone, or no role, is 403 `no_right`, also for their own workers. The access token is read from the header `Authorization` only, and the listener of the workers has no such exchange. The body is `{"action":"add","user":"alice","worker":"worker-2"}` with `action` `add`, `new_token` or `remove` and nothing else, at most 4 KiB, sent as `application/json`.
 
 | `action` | Does |
 | :-- | :-- |
@@ -724,7 +724,7 @@ The body of `POST` is `{"role":"review","revision":0,"text":"..."}` and nothing 
 | `new_token` | gives a worker that is not removed a new token. The old one stops working, so the running worker ends at its next request |
 | `remove` | revokes the token and removes its schedule, its other settings and a limit set by hand, so it leaves the state and the settings. Its events, leases and [figures](#trends-of-a-period) stay. A worker with a running session is refused. Removing what is removed already changes nothing |
 
-The answer of `add` and `new_token` is `{"version":1,"user":"alice","worker":"laptop","token":"ptn_…","command":"partition worker …","config":"…"}`: the token, the command that starts the worker with the token in the file `<worker>.token`, and a [`worker.yaml`](worker.md#configuration) to begin with, with the fingerprint of the dispatcher. The dispatcher names itself as its certificate does, at the port of `--listen`. **The token is in this answer only.** The store keeps its hash, no log and no event has it, and the answer is `Cache-Control: no-store`. When the answer is lost, ask for a `new_token`. The answer of `remove` has `version`, `user` and `worker`. partition starts no process on any machine: the worker is started there by a person.
+The answer of `add` and `new_token` is `{"version":1,"user":"alice","worker":"worker-2","token":"ptn_…","command":"partition worker …","config":"…"}`: the token, the command that starts the worker with the token in the file `<worker>.token`, and a [`worker.yaml`](worker.md#configuration) to begin with, with the fingerprint of the dispatcher. The dispatcher names itself as its certificate does, at the port of `--listen`. **The token is in this answer only.** The store keeps its hash, no log and no event has it, and the answer is `Cache-Control: no-store`. When the answer is lost, ask for a `new_token`. The answer of `remove` has `version`, `user` and `worker`. partition starts no process on any machine: the worker is started there by a person.
 
 A refusal changes nothing and is `{"error":"<code>"}`, beside those of [all writes](#pause-slots-and-giving-back):
 

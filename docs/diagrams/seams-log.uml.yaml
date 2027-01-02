@@ -1,0 +1,50 @@
+kind: class-diagram
+version: 1
+name: The seams of the event log
+classes:
+  - id: Store
+    name: Store
+    stereotype: Postgres
+    position: { x: 0, y: 0 }
+  - id: Log
+    name: Log
+    stereotype: interface
+    methods:
+      - visibility: "+"
+        name: AppendEvent
+        params: event
+      - visibility: "+"
+        name: LatestPerSubject
+        params: source, repo, types
+      - visibility: "+"
+        name: EventByKey
+        params: source, key
+      - visibility: "+"
+        name: RepoEventsSince
+        params: source, type, since
+    position: { x: 330, y: 0 }
+  - id: Source
+    name: Source
+    stereotype: GitHub reader and webhook
+    position: { x: 330, y: 230 }
+  - id: Client
+    name: Client
+    stereotype: GitHub API
+    position: { x: 330, y: 380 }
+relations:
+  - id: Store-Log
+    kind: realization
+    from: Store
+    to: Log
+  - id: Source-Log
+    kind: association
+    from: Source
+    to: Log
+    navigable: to
+    label: writes
+  - id: Source-Client
+    kind: association
+    from: Source
+    to: Client
+    navigable: to
+    label: reads with

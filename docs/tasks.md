@@ -6,7 +6,7 @@ The tier, budget and cost limits of a kind are [settings of the store](configura
 
 ## Start a task
 
-A [task](flow.md#tasks) is a session that delivers no issue. On `server`, with `PARTITION_DATABASE_URL` set:
+A [task](flow.md#tasks) is a session that delivers no issue. On the dispatcher host, with `PARTITION_DATABASE_URL` set:
 
 ```sh
 partition task start acceptance acme/website

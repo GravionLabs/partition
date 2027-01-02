@@ -266,7 +266,7 @@ Every key of `partition.yaml`. A section, map or list has a row of its own. "req
 | `github.ingress` | string | none | how changes on GitHub arrive beside the rounds of the reader: `reader`, only by them, or `deliveries`, within seconds from the [delivery log](github-app.md#the-delivery-log) of the app; another value is refused, and so is the key together with `github.webhook_secret_file`. Without the key webhooks are taken when `github.webhook_secret_file` is set |
 | `github.deliveries_every` | duration | `10s` | the interval of the reads of the delivery log; only with `github.ingress: deliveries` |
 | `github.reconcile` | duration | `5m` | the interval of the reader; `--reconcile` overrides it |
-| `github.reader` | string | `rest` | where the reader takes its candidate issues from: `rest` or `pinax`, which needs [pinax](https://github.com/GravionLabs/pinax), a local read copy of GitHub issues, 0.13.0 or newer on the `PATH` of the dispatcher on `server` ([github-app.md](github-app.md)); another value is refused |
+| `github.reader` | string | `rest` | where the reader takes its candidate issues from: `rest` or `pinax`, which needs [pinax](https://github.com/GravionLabs/pinax), a local read copy of GitHub issues, 0.13.0 or newer on the `PATH` of the dispatcher on the dispatcher host ([github-app.md](github-app.md)); another value is refused |
 | `notify` | section | none | where the dispatcher sends its [messages](#notifications) |
 | `notify.url_file` | string | required | a file, mode 0600, with the https address that gets the [messages](#notifications); without it nothing is sent |
 | `update` | section | none | the update of partition itself |
@@ -283,7 +283,7 @@ Every key of `partition.yaml`. A section, map or list has a row of its own. "req
 | `web.operator_role` | string | required | the name of the role of operators in that claim; it differs from `web.admin_role` |
 | `web.prompt_editor_role` | string | `partition-prompt-editor` | the name of the role that changes [prompts](read.md#read-and-change-prompts) in that claim; it differs from the two above |
 | `web.docs_url` | string | `https://gravionlabs.github.io/partition` | the address of the documentation the web app [links into](web-app.md#help-in-the-web-app), an `http` or `https` address without user, query and fragment; a slash at its end makes no difference, and an empty value switches the links off. An instance without internet access points it elsewhere |
-| `web.log_viewer_url` | string | none | the address of the pages of the [log viewer](logs.md#logs-seq-on-server), an `https` address without user, query and fragment, such as `https://<server name>:8444`; a slash at its end makes no difference. With it the page of an item [links into the viewer](web-app.md#open-the-logs-of-an-item). It is not the address of `--logs-url`, which takes the lines in on another port (45341); without the key, or with an empty value, there is no link |
+| `web.log_viewer_url` | string | none | the address of the pages of the [log viewer](logs.md#logs-seq), an `https` address without user, query and fragment, such as `https://<dispatcher host>:8444`; a slash at its end makes no difference. With it the page of an item [links into the viewer](web-app.md#open-the-logs-of-an-item). It is not the address of `--logs-url`, which takes the lines in on another port (45341); without the key, or with an empty value, there is no link |
 | `repositories` | map | none | what stays in the file of a repository the store holds, by `owner/repo` |
 | `repositories.<owner/repo>` | section | none | one repository |
 | `repositories.<owner/repo>.protected_paths` | list of strings | none | the folders and files of the repository, such as `secret/` or `Makefile`, that the dispatcher merges a change of only when the accepted text names them ([protected paths](#protected-paths)); no patterns; refused when empty |
@@ -377,7 +377,7 @@ To stop it, run `partition settings backup --default at --by <user>`; no restart
 
 A setting that changes in operation, at short notice, is in the store and not in `partition.yaml`: the [repositories and labels](#repositories-and-labels), the [daily cost limit](#daily-cost-limit), the [targets](#targets), the [schedule of the slots](#schedule-of-the-slots) of each worker, the [settings of the workers](#settings-of-the-workers), the [limits of the policies of flows](#limits-of-a-flow), the [tier, budget and cost limits of the kinds of task](#tasks) and the [times of the backup](#backup). The old keys of the repositories and labels, the cost limit and the schedule, `repos`, `github.accept_label`, `github.skip_labels`, `daily_cost_limit` and `workers`, the [limits of a flow](#limits-of-a-flow) below `flows`, those of a [kind of task](#tasks) below `tasks` and the three keys of the [backup](#backup) but `command`, are moved keys: the dispatcher, `config check` and every command that reads the file refuse a file that still has one of them, also without a value, and an [exchange](updating.md#exchange-the-running-dispatcher) with such a file is refused, so the running dispatcher goes on. An existing file is [taken over](updating.md#take-the-settings-over-into-the-store) with `partition config import`.
 
-Every change is an event with the user, the time, the old and the new value. `partition settings show` prints the settings with who changed each and when. Only an admin changes a setting of the instance; a schedule and the settings of one worker are settings of that worker, the defaults of the workers one of the instance: on `server` whoever can write the database counts as one, and `--by` names the user of the event. A change applies without a restart.
+Every change is an event with the user, the time, the old and the new value. `partition settings show` prints the settings with who changed each and when. Only an admin changes a setting of the instance; a schedule and the settings of one worker are settings of that worker, the defaults of the workers one of the instance: on the dispatcher host whoever can write the database counts as one, and `--by` names the user of the event. A change applies without a restart.
 
 ## Limits of a flow
 
@@ -438,12 +438,12 @@ Every change is the event `setting.changed` with the user, and `partition settin
 
 ## Schedule of the slots
 
-To have a worker use fewer of its slots at some times, for example while someone works on its machine by day, give it a schedule, a [setting in the store](#settings-in-the-store). On `server`, with `PARTITION_DATABASE_URL` set:
+To have a worker use fewer of its slots at some times, for example while someone works on its machine by day, give it a schedule, a [setting in the store](#settings-in-the-store). On the dispatcher host, with `PARTITION_DATABASE_URL` set:
 
 ```sh
-partition settings schedule alice laptop                             # show it
-partition settings schedule alice laptop laptop.yaml --by alice      # set it
-partition settings schedule alice laptop --clear --by alice
+partition settings schedule alice worker-2                             # show it
+partition settings schedule alice worker-2 worker-2.yaml --by alice      # set it
+partition settings schedule alice worker-2 --clear --by alice
 ```
 
 The file has one schedule:
@@ -475,9 +475,9 @@ The store holds how the workers operate, as defaults for all of them and for one
 ```sh
 partition settings worker-defaults                                   # show them
 partition settings worker-defaults defaults.yaml --by alice          # set them
-partition settings worker alice laptop laptop.yaml --by alice        # of one worker
-partition settings worker alice laptop --clear --by alice
-partition settings worker alice laptop --from worker.yaml --by alice  # take the values of its file over
+partition settings worker alice worker-2 worker-2.yaml --by alice        # of one worker
+partition settings worker alice worker-2 --clear --by alice
+partition settings worker alice worker-2 --from worker.yaml --by alice  # take the values of its file over
 ```
 
 `--from` reads a whole `worker.yaml` and adds the [keys that moved](worker.md#keys-that-moved) for which the store has neither a value of the worker nor a default ([take the settings of a worker over](updating.md#take-the-settings-of-a-worker-over)).
@@ -661,7 +661,7 @@ The keys are cached for 10 minutes. An unknown key id reads them again, at most 
 
 The listener also serves the [read side to a signed-in person](read.md#a-signed-in-person).
 
-A sign-in makes no user and no link. A person on `server` links an account by its `sub`, which the 403 names, to a user; a user may have several accounts, an account one user:
+A sign-in makes no user and no link. A person on the dispatcher host links an account by its `sub`, which the 403 names, to a user; a user may have several accounts, an account one user:
 
 ```sh
 partition user link alice <sub>

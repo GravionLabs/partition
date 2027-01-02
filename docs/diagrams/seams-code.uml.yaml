@@ -1,0 +1,144 @@
+kind: class-diagram
+version: 1
+name: The seams of code and releases
+classes:
+  - id: Client
+    name: Client
+    stereotype: GitHub API
+    position: { x: 0, y: 480 }
+  - id: CodeHost
+    name: CodeHost
+    stereotype: interface
+    methods:
+      - visibility: "+"
+        name: PullFacts
+        params: repo, number
+      - visibility: "+"
+        name: RequiredChecks
+        params: repo, number, head
+      - visibility: "+"
+        name: NotStartedChecks
+        params: repo, head
+      - visibility: "+"
+        name: WorkflowFiles
+        params: repo, number, facts
+      - visibility: "+"
+        name: MayMergeWorkflows
+        params: repo
+      - visibility: "+"
+        name: PullFiles
+        params: repo, number, facts
+      - visibility: "+"
+        name: SyncNeedsPerson
+        params: repo, number, facts, sync
+      - visibility: "+"
+        name: CarriesPictures
+        params: repo, number, facts
+      - visibility: "+"
+        name: Merge
+        params: repo, number, head, method
+      - visibility: "+"
+        name: MergeWorkflows
+        params: repo, number, head, method
+      - visibility: "+"
+        name: DeleteMergedBranch
+        params: repo, number, base
+    position: { x: 230, y: 0 }
+  - id: SyncHost
+    name: SyncHost
+    stereotype: interface
+    methods:
+      - visibility: "+"
+        name: CommentRelease
+        params: repo, pull, mark, body
+      - visibility: "+"
+        name: Contains
+        params: repo, commit, head
+      - visibility: "+"
+        name: PullOpen
+        params: repo, pull
+    position: { x: 230, y: 360 }
+  - id: ReleaseHost
+    name: ReleaseHost
+    stereotype: interface
+    methods:
+      - visibility: "+"
+        name: ReleaseCommits
+        params: repo, base, since
+      - visibility: "+"
+        name: FindRun
+        params: repo, workflow, request, since
+      - visibility: "+"
+        name: StartRun
+        params: repo, workflow, ref, inputs
+      - visibility: "+"
+        name: ReadRun
+        params: repo, id
+      - visibility: "+"
+        name: ReadReleaseRun
+        params: repo, workflow, commit
+      - visibility: "+"
+        name: FindCandidate
+        params: repo, commit, run
+      - visibility: "+"
+        name: IssueText
+        params: repo, number
+      - visibility: "+"
+        name: FaultIssues
+        params: repo, of, since, known
+      - visibility: "+"
+        name: CreateFault
+        params: repo, issue
+      - visibility: "+"
+        name: CommentFault
+        params: repo, number, mark, body
+      - visibility: "+"
+        name: OpenRelease
+        params: repo, branch, commit, title, body
+      - visibility: "+"
+        name: ReadRelease
+        params: repo, pull, commit
+      - visibility: "+"
+        name: CloseRelease
+        params: repo, branch, reason
+      - visibility: "+"
+        name: Milestones
+        params: repo, base
+      - visibility: "+"
+        name: Milestone
+        params: repo, base, number
+      - visibility: "+"
+        name: CloseMilestone
+        params: repo, number
+      - visibility: "+"
+        name: Lacking
+        params: repo, ref, commits
+    position: { x: 230, y: 530 }
+  - id: Fake
+    name: Fake
+    position: { x: 620, y: 480 }
+relations:
+  - id: Client-CodeHost
+    kind: realization
+    from: Client
+    to: CodeHost
+  - id: Fake-CodeHost
+    kind: realization
+    from: Fake
+    to: CodeHost
+  - id: Client-ReleaseHost
+    kind: realization
+    from: Client
+    to: ReleaseHost
+  - id: Client-SyncHost
+    kind: realization
+    from: Client
+    to: SyncHost
+  - id: Fake-ReleaseHost
+    kind: realization
+    from: Fake
+    to: ReleaseHost
+  - id: Fake-SyncHost
+    kind: realization
+    from: Fake
+    to: SyncHost

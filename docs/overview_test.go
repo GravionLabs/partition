@@ -145,7 +145,7 @@ func TestStateDiagramIsTheDefaultFlow(t *testing.T) {
 	}
 
 	drawn := map[string]bool{}
-	for _, name := range []string{"item-way", "handover"} {
+	for _, name := range []string{"item-way", "item-repair", "item-wait", "person-merged", "handover", "handback", "closed"} {
 		states := readDiagram(t, "The default flow", name, "state-diagram")
 		names, types := map[string]string{}, map[string]string{}
 		for _, state := range states.States {
@@ -249,37 +249,39 @@ func TestClassDiagramHasTheSeams(t *testing.T) {
 			t.Fatalf("the sources have no interface %s", name)
 		}
 	}
-	drawn := readDiagram(t, "Built to change", "seams", "class-diagram")
-	seen, ids := map[string]bool{}, map[string]string{}
-	for _, class := range drawn.Classes {
-		ids[class.ID] = class.Name
-		if class.Stereotype != "interface" {
-			continue
+	seen, implements := map[string]bool{}, map[string]bool{}
+	for _, name := range []string{"seams", "seams-code", "seams-log"} {
+		drawn := readDiagram(t, "Built to change", name, "class-diagram")
+		ids := map[string]string{}
+		for _, class := range drawn.Classes {
+			ids[class.ID] = class.Name
+			if class.Stereotype != "interface" {
+				continue
+			}
+			seam, known := seams[class.Name]
+			if !known {
+				t.Errorf("seams draws the interface %s, which is none of the seams", class.Name)
+				continue
+			}
+			seen[class.Name] = true
+			var methods []string
+			for _, method := range class.Methods {
+				methods = append(methods, method.Name)
+			}
+			for _, attribute := range class.Attributes {
+				methods = append(methods, attribute.Name)
+			}
+			has := slices.Clone(seam)
+			slices.Sort(methods)
+			slices.Sort(has)
+			if !slices.Equal(methods, has) {
+				t.Errorf("seams draws %s with %v, it has %v", class.Name, methods, has)
+			}
 		}
-		seam, known := seams[class.Name]
-		if !known {
-			t.Errorf("seams draws the interface %s, which is none of the seams", class.Name)
-			continue
-		}
-		seen[class.Name] = true
-		var methods []string
-		for _, method := range class.Methods {
-			methods = append(methods, method.Name)
-		}
-		for _, attribute := range class.Attributes {
-			methods = append(methods, attribute.Name)
-		}
-		has := slices.Clone(seam)
-		slices.Sort(methods)
-		slices.Sort(has)
-		if !slices.Equal(methods, has) {
-			t.Errorf("seams draws %s with %v, it has %v", class.Name, methods, has)
-		}
-	}
-	implements := map[string]bool{}
-	for _, relation := range drawn.Relations {
-		if relation.Kind == "realization" {
-			implements[ids[relation.From]+" "+ids[relation.To]] = true
+		for _, relation := range drawn.Relations {
+			if relation.Kind == "realization" {
+				implements[ids[relation.From]+" "+ids[relation.To]] = true
+			}
 		}
 	}
 	for name := range seams {
@@ -296,12 +298,13 @@ func TestClassDiagramHasTheSeams(t *testing.T) {
 
 func TestArchitectureShowsEveryPart(t *testing.T) {
 	t.Parallel()
-	drawn := readDiagram(t, "Architecture", "parts", "component-diagram")
 	var names, optional []string
-	for _, element := range drawn.Elements {
-		names = append(names, element.Name)
-		if element.Stereotype == "optional" {
-			optional = append(optional, element.ID)
+	for _, name := range []string{"parts", "parts-optional"} {
+		for _, element := range readDiagram(t, "Architecture", name, "component-diagram").Elements {
+			names = append(names, element.Name)
+			if element.Stereotype == "optional" {
+				optional = append(optional, element.ID)
+			}
 		}
 	}
 	all := strings.Join(names, "\n")

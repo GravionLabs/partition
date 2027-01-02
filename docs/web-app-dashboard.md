@@ -82,7 +82,7 @@ For each repository it shows the open release, or **Open release: none**:
 - what it waits for, in the words of the dispatcher, with its addresses as links; while the [test of the candidate](flow.md#the-test-of-a-candidate) has no worker, that it waits for a worker for that test, with the reason of the waiting session, such as that no suitable worker has a free slot;
 - the candidate and the run, as links to GitHub;
 - its items, each a link to the [page of the item](web-app-items.md#the-page-of-an-item);
-- where it needs a person, **What you can do**: each command that [applies now](read.md#releases), with user, repository and candidate filled in, and a button that copies it. Run it on `server`. With a dispatcher of an older version, which names no command, only its sentence is shown.
+- where it needs a person, **What you can do**: each command that [applies now](read.md#releases), with user, repository and candidate filled in, and a button that copies it. Run it on the dispatcher host. With a dispatcher of an older version, which names no command, only its sentence is shown.
 
 Below it, **Last ended release** has when it ended and how: **Released**, **Stopped**, **Failed** or **Nothing new**, and, except for **Nothing new**, why. A released one shows as **Version** what its release run published, which can differ from the version of the candidate. Where that is not known, and for every other end, it shows the version of its candidate as **Candidate** (without one the commit). The page shows and links only: it starts, approves and stops nothing.
 

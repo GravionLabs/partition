@@ -2,7 +2,7 @@
 
 Every command of the `partition` binary, with [its flags](#flags). `partition help` prints them with their arguments. What the words mean is in the [glossary](../GLOSSARY.md), such as [version](../GLOSSARY.md#version) of partition and [release](../GLOSSARY.md#release) of software.
 
-`db`, `user`, `token`, `item`, `release`, `task`, `pause`, `unpause`, `priority`, `redbase`, `slots`, `settings`, `labels`, `repo check`, `replay check`, `replay start`, `replay show`, `replay stop`, `config import`, `report`, `demo` and `dispatch` use the database of `PARTITION_DATABASE_URL` (`release withdraw` does not), and `config check` uses it for the repositories of the store and their users when it is set; `issue ready` reads the labels there; they run on `server`. `dispatch` and `worker` also [send their log lines](logs.md#send-the-log-lines) to the viewer with `--logs-url`, `--logs-key-file` and `--logs-fingerprint`.
+`db`, `user`, `token`, `item`, `release`, `task`, `pause`, `unpause`, `priority`, `redbase`, `slots`, `settings`, `labels`, `repo check`, `replay check`, `replay start`, `replay show`, `replay stop`, `config import`, `report`, `demo` and `dispatch` use the database of `PARTITION_DATABASE_URL` (`release withdraw` does not), and `config check` uses it for the repositories of the store and their users when it is set; `issue ready` reads the labels there; they run on the dispatcher host. `dispatch` and `worker` also [send their log lines](logs.md#send-the-log-lines) to the viewer with `--logs-url`, `--logs-key-file` and `--logs-fingerprint`.
 
 The [image of the dispatcher](container.md#the-dispatcher-in-a-container) has this binary as its entry point, so a command follows the name of the service: `docker compose -f deploy/compose.dispatcher.yaml run --rm dispatcher db migrate`. `update` and `restart` are for the binary, not the container; `worker` runs on its machine; `db backup` needs a shell and the tools of your command, which the image does not have; `issue ready`, `labels rename`, `item revert` and `release withdraw` need the `gh` login of a person, which the image does not have.
 
@@ -10,7 +10,7 @@ The [image of the dispatcher](container.md#the-dispatcher-in-a-container) has th
 
 | Command | Purpose | Details |
 | :-- | :-- | :-- |
-| `partition dispatch` | run the dispatcher until SIGINT or SIGTERM: serve the workers, read GitHub, run the flows and merge | [start](running.md#5-start-the-dispatcher-on-server) |
+| `partition dispatch` | run the dispatcher until SIGINT or SIGTERM: serve the workers, read GitHub, run the flows and merge | [start](running.md#5-start-the-dispatcher) |
 | `partition worker` | run the jobs of the dispatcher as sessions on this machine | [worker](worker.md) |
 | `partition worker kept list` | list the worktrees and branches that workers kept on this machine | [kept branches](worker.md#kept-branches) |
 | `partition worker kept remove` | ask, then remove kept worktrees with their branches, one by name or all older than a duration | [kept branches](worker.md#kept-branches) |
@@ -20,7 +20,7 @@ The [image of the dispatcher](container.md#the-dispatcher-in-a-container) has th
 
 | Command | Purpose | Details |
 | :-- | :-- | :-- |
-| `partition db migrate` | create or update the tables of the store | [database](running.md#1-database-on-server) |
+| `partition db migrate` | create or update the tables of the store | [database](running.md#1-database) |
 | `partition db pending` | name the migrations the database is missing or this version does not know | [store](store.md#migrations-and-the-dispatcher) |
 | `partition db backup [--config <file>]` | run `backup.command` of `partition.yaml` and record the run | [running](updating.md#back-up-the-database) |
 | `partition user create` | add a user | [users and tokens](running.md#3-the-user-the-repository-and-the-tokens) |
@@ -62,7 +62,7 @@ The [image of the dispatcher](container.md#the-dispatcher-in-a-container) has th
 | `partition settings repo off` | switch a repository off: no new item and no new task but `onboard`, items in work go on | [repositories and labels](configuration.md#repositories-and-labels) |
 | `partition settings repo remove` | take a repository that is switched off and has nothing in work out of the store; its history stays | [repositories and labels](configuration.md#repositories-and-labels) |
 | `partition settings repo show` | print the repositories of the store | [repositories and labels](configuration.md#repositories-and-labels) |
-| `partition cert init` | make the self-signed certificate of the dispatcher and print the fingerprint workers pin; `--keep` leaves a pair that is there | [certificate](running.md#2-certificate-on-server) |
+| `partition cert init` | make the self-signed certificate of the dispatcher and print the fingerprint workers pin; `--keep` leaves a pair that is there | [certificate](running.md#2-certificate) |
 | `partition cert ca` | make a CA for browsers, limited to one host name or IP address | [certificates for browsers](web-setup.md#certificates-for-browsers) |
 | `partition cert server` | make or renew a certificate signed by that CA | [renew](web-setup.md#renew) |
 
@@ -411,7 +411,7 @@ Without a flag that changes something it prints every key with its value and `de
 
 | Flag | Meaning |
 | :-- | :-- |
-| `--host <name>` | the host name or IP address workers reach `server` at; required |
+| `--host <name>` | the host name or IP address workers reach the dispatcher host at; required |
 | `--cert <file>` | where to write the certificate, default `dispatcher.crt` |
 | `--key <file>` | where to write the key, mode 0600, default `dispatcher.key` |
 | `--keep` | leave a certificate and key that are there as they are |

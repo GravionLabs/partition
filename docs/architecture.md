@@ -1,165 +1,269 @@
 # How partition is designed
 
-partition takes ready GitHub issues and delivers them as reviewed, merged code, with the coding agents of several machines at the same time. A dispatcher holds the state of every issue, [workers](../GLOSSARY.md#worker) run the [sessions](../GLOSSARY.md#session) (implement, review, fix), and the dispatcher merges only the commit its own review approved.
+partition takes ready GitHub issues and delivers them as reviewed, merged code, with the coding agents of several machines at once. A dispatcher holds the state of every issue. [Workers](../GLOSSARY.md#worker) run the [sessions](../GLOSSARY.md#session): implement, review, fix.
 
-It is an **event-driven multi-user, multi-agent system**: everything that happens is an event in one log, and the agents of several people on several machines work from it without doing anything twice.
+It is an **event-driven multi-user, multi-agent system**: everything that happens is an event in one log. The dispatcher merges only the commit its own review approved.
 
-## Why
+## Roles and what each needs
 
-- Without partition, every person runs their own loop of agents. Each loop polls GitHub on its own, holds its state in its own head and knows nothing of the other loops. Two people (or two machines of one person) can take the same issue.
-- Work is split between machines by hand. Nothing sends an item to the machine that can do it (macOS signing, Linux) or that has a free slot.
-- Agents only act when a loop asks them. An agent that should react to something (a review on "pull request opened", a fix on "check red") has to be polled into it.
-- Polling also costs: every process with the same login shares one GitHub quota (5,000 REST requests an hour), and several agents that poll can use it up. The quota is a constraint of the design, not its goal.
+There are two roles. One machine can have both.
 
-The answer: **everything that happens is an event in one log**. GitHub, workers and agent sessions write events; the flow of an item reacts to them and creates jobs; workers of any user pull the jobs they can take.
+| | Dispatcher host | Worker machine |
+| :-- | :-- | :-- |
+| How many | one | at least one, any number |
+| Runs | the dispatcher and the store | `partition worker` and its sessions |
+| Operating system | Linux is what the guides use | Linux or macOS |
+| Reachability | serves HTTPS that every worker can reach; reaches GitHub | reaches the dispatcher over HTTPS and GitHub |
+| Tools | Docker for Postgres; a GitHub App or token | `git`, `gh`, Claude Code, what the builds need |
 
-## Principles
-
-- **Events, not polling.** Every change is an event in the event log of the store. GitHub changes arrive through a reader or as webhooks, posted or read from the delivery log of the app; workers and sessions report in the [agent-events](https://github.com/GravionLabs/agent-events) format, a specification of JSON lines for the progress of an agent run (core plus a `partition.` profile), so [poimen](https://github.com/GravionLabs/poimen), a desktop app that runs terminals and coding agents, and other displays read the same stream.
-- **Agents react to events.** A flow subscribes to event types (`item.accepted`, `job.result`, `checks.completed`). What it decides becomes a job (implement, review, fix, repair); no agent polls.
-- **Multi-user in the model.** Users, their workers, their harness accounts and their rights are part of the data model and the protocol from the start. A further user needs no change to the protocol.
-- **One authority.** The store holds the state of every item. Trackers and code hosts are adapters; GitHub is the first one.
-- **Started by you.** By hand in terminals, or as services of your own account from example files; partition installs no service and no timer.
+partition is young. The tried setup is one local network, one user, Claude Code and GitHub. Access from outside that network, such as to the web app, is [not built yet](running.md#not-built-yet).
 
 ## The parts
 
-Two machines take part here: `server`, a Linux machine that runs the dispatcher, the store and a worker, and `laptop`, a Mac that runs a worker (and takes the jobs that need macOS).
-
 | Part | Where | What it does | Needed |
 | :-- | :-- | :-- | :-- |
-| Dispatcher, `partition dispatch` | server | Reads GitHub or takes in webhooks, runs the flow of each item in its reaction loop, does the recurring work as [routines](routines.md), hands out jobs with leases, merges approved commits | yes |
-| Store, Postgres + River | server (Docker) | Event log, state of items, jobs, leases, users, workers | yes |
-| Worker, `partition worker` | laptop, server | Pulls jobs for its user, runs each session (`claude -p`) in a git worktree, heartbeats, reports events and the result | yes, at least one |
-| [Web app](web-app.md#web-app) | a browser, served by the dispatcher on a listener of its own | Shows what runs, waits and needs a person; settings, slot limits and hand-over | optional |
-| [Sign-in](web-setup.md#sign-in-keycloak-on-server) | server, an identity provider such as Keycloak | Signs people in for the web app | optional, needed for the web app |
-| [Log viewer](logs.md#logs-seq-on-server) | server, Seq | Takes the log lines of dispatcher and workers and the events | optional |
-| [MCP server](watching.md#ask-from-a-coding-agent), `partition mcp` | a machine of a person | Lets a coding agent ask for the state; it changes nothing | optional |
-| [Notifier](watching.md#notifications) | part of the dispatcher | Sends a short message when an item needs a person or a worker is silent | optional |
+| Dispatcher, `partition dispatch` | dispatcher host | Reads GitHub or takes webhooks, runs the flows, hands out jobs with leases, merges approved commits | yes |
+| Store, Postgres + River | dispatcher host | Event log, items, jobs, leases, users, workers | yes |
+| Worker, `partition worker` | worker machine | Pulls jobs for its user, runs each session (`claude -p`) in a git worktree, reports events and the result | yes, at least one |
+| [Web app](web-app.md#web-app) | a browser, served by the dispatcher | Shows what runs, waits and needs a person; settings, slot limits, hand-over | optional |
+| [Sign-in](web-setup.md#sign-in-keycloak) | an identity provider such as Keycloak | Signs people in for the web app | needed for the web app |
+| [Log viewer](logs.md#logs-seq) | Seq | Takes the log lines and events | optional |
+| [MCP server](watching.md#ask-from-a-coding-agent), `partition mcp` | a machine of a person | Lets a coding agent ask for the state; changes nothing | optional |
+| [Notifier](watching.md#notifications) | in the dispatcher | Sends a message when an item needs a person or a worker is silent | optional |
 
-Workers reach the dispatcher over HTTPS in the home LAN with one token each; a token belongs to a user. The laptop takes part while it is at home.
+## Why
 
-One reader with the token of a GitHub App and ETags turns GitHub changes into events. The dispatcher also takes webhooks, which give the same events with the same keys, but they need an endpoint GitHub can reach, which the home LAN is not. With `github.ingress: deliveries` the dispatcher reads the same webhooks from the [delivery log](github-app.md#the-delivery-log) of the app, where GitHub keeps them, and nothing has to be reachable. partition sets up no ingress for posted webhooks.
+Without partition, every person runs an own loop of agents:
+
+- Two loops can take the same issue.
+- Work is split between machines by hand. Nothing sends an item to the machine that can do it (macOS signing, Linux) or has a free slot.
+- Agents only act when a loop asks them. A review or a fix has to be polled into them.
+- Polling shares one GitHub quota (5,000 REST requests an hour) per login.
+
+The answer is one event log. GitHub, workers and sessions write events. The flow of an item reacts and creates jobs. Workers of any user pull the jobs they can take.
+
+## Principles
+
+| Principle | What it means |
+| :-- | :-- |
+| Events, not polling | Every change is an event in the log of the store. |
+| Agents react to events | A flow subscribes to event types (`item.accepted`, `job.result`, `checks.completed`) and creates jobs. No agent polls. |
+| Multi-user in the model | Users, workers, harness accounts and rights are in the data model and the protocol. A further user needs no protocol change. |
+| One authority | The store holds the state of every item. Trackers and code hosts are adapters; GitHub is the first. |
+| Started by you | By hand or as services of your account. partition installs no service and no timer. |
 
 ## Architecture
 
-A part with the stereotype «optional» is not needed, the one with «later» does not take part yet, and every other one is needed.
+A part with the stereotype «optional» is not needed, «later» does not take part yet, every other one is needed. Workers push branches and open pull requests with the login of their user.
 
-![Component diagram of the parts: GitHub with issues and pull requests; on server the dispatcher, the store, a worker, the notifier, sign-in and the log viewer; on laptop a second worker; the web app and the MCP server of a person; arrows name what goes between them.](https://gravionlabs.github.io/partition/pictures/diagram-parts-light.png)
+![Component diagram from top to bottom: GitHub, then the dispatcher host with dispatcher and store, then the worker machines with their workers.](https://gravionlabs.github.io/partition/pictures/diagram-parts-light.png)
 
-The picture [at full size](https://gravionlabs.github.io/partition/pictures/diagram-parts-light.png) and [in the dark theme](https://gravionlabs.github.io/partition/pictures/diagram-parts-dark.png); its source is [parts.uml.yaml](diagrams/parts.uml.yaml).
+Full size: [light](https://gravionlabs.github.io/partition/pictures/diagram-parts-light.png), [dark](https://gravionlabs.github.io/partition/pictures/diagram-parts-dark.png). Source: [parts.uml.yaml](diagrams/parts.uml.yaml).
+
+The optional parts around the dispatcher:
+
+![Component diagram of the optional parts: web app and MCP server of a person, sign-in, log viewer and notifier beside the dispatcher, and a receiver of messages.](https://gravionlabs.github.io/partition/pictures/diagram-parts-optional-light.png)
+
+Full size: [light](https://gravionlabs.github.io/partition/pictures/diagram-parts-optional-light.png), [dark](https://gravionlabs.github.io/partition/pictures/diagram-parts-optional-dark.png). Source: [parts-optional.uml.yaml](diagrams/parts-optional.uml.yaml).
 
 ## Events and reactions
 
-![Sequence diagram: GitHub, the event log, the flow of the item, the job queue and a worker, from the accepted item over implement, review and fix to the merge of the approved commit.](https://gravionlabs.github.io/partition/pictures/diagram-events-light.png)
+![Sequence diagram: GitHub, the event log, the flow, the job queue and a worker, from the accepted item over implement, review and fix to the merge.](https://gravionlabs.github.io/partition/pictures/diagram-events-light.png)
 
-The picture [at full size](https://gravionlabs.github.io/partition/pictures/diagram-events-light.png) and [in the dark theme](https://gravionlabs.github.io/partition/pictures/diagram-events-dark.png); its source is [events.uml.yaml](diagrams/events.uml.yaml).
+Full size: [light](https://gravionlabs.github.io/partition/pictures/diagram-events-light.png), [dark](https://gravionlabs.github.io/partition/pictures/diagram-events-dark.png). Source: [events.uml.yaml](diagrams/events.uml.yaml).
 
 The messages in their order:
 
-1. GitHub → Event log: item.accepted (ready mark)
-2. Event log → Flow of the item: event
-3. Flow of the item → Job queue: job implement (role, tags, tier)
-4. Worker → Job queue: pull
-5. Job queue → Worker: job + lease
-6. Worker → Event log: session events (agent-events)
-7. Worker → Event log: job.result (pull request)
-8. Event log → Flow of the item: event
-9. Flow of the item → Job queue: job review
-10. Worker → Job queue: pull
-11. Job queue → Worker: job + lease
-12. Worker → Event log: job.result (verdict: changes)
-13. Event log → Flow of the item: event
-14. Flow of the item → Job queue: job fix, then a review of the new commit
-15. Worker → Event log: job.result (verdict: approve, commit)
-16. Event log → Flow of the item: event
-17. Flow of the item → Event log: merge requested
-18. Event log → GitHub: the dispatcher merges the approved commit
+1. GitHub → Log: item.accepted
+2. Log → Flow: event
+3. Flow → Queue: job implement
+4. Worker → Queue: pull
+5. Queue → Worker: job + lease
+6. Worker → Log: session events
+7. Worker → Log: job.result
+8. Log → Flow: event
+9. Flow → Queue: job review
+10. Worker → Queue: pull
+11. Queue → Worker: job + lease
+12. Worker → Log: verdict: changes
+13. Log → Flow: event
+14. Flow → Queue: job fix, review
+15. Worker → Log: verdict: approve
+16. Log → Flow: event
+17. Flow → Log: merge requested
+18. Log → GitHub: merge approved commit
 
-Every event is stored once with its source and a key, so a webhook that arrives twice is one event. A flow reads the events of its item in order and decides; it never calls GitHub itself. A verdict counts only as the result of a review session the flow started, never as a review on GitHub.
+**How events arrive.** A reader with the token of a GitHub App turns GitHub changes into events. Workers and sessions report in the [agent-events](https://github.com/GravionLabs/agent-events) format, which [poimen](https://github.com/GravionLabs/poimen) and other displays can read too.
 
-**The loop and the routines.** The dispatcher has one reaction loop. It fires the timers, hands the events of each item to its flow, carries out what the decisions ask for, such as a merge or a write, and drives the merge trains. Everything that recurs, such as reading milestones, writing proposals or starting refine runs, runs as [routines](routines.md) beside the loop, each with an interval of its own. A routine writes events, which wake the loop, and never changes the step of an item; one that is slow or failing holds up no item ([ADR 0026](adr/0026-recurring-work-runs-beside-the-reaction-loop.md)).
+| Way | Needs |
+| :-- | :-- |
+| Reader (default) | nothing reachable from outside |
+| `github.ingress: deliveries`, webhooks read from the [delivery log](github-app.md#the-delivery-log) of the app | nothing reachable from outside |
+| Webhooks posted to the dispatcher | an endpoint GitHub can reach; partition sets up none |
 
-**Where decisions live.** What a flow does for an item, a reaction of the dispatcher that starts something by itself does too: reading and deciding are apart. One function reads the facts from the store into a value, and functions without I/O decide from this value and the time. [Refine runs](refinement.md), the rhythms of [tasks](tasks.md), the [patterns](flow.md#patterns), the [proposals](flow.md#proposals-from-a-report) and the merges work this way: the single merge, the merge train, the order of merges after a conflict, the note of a moved base and the issues of flaky checks; other reactions of the dispatcher still mix the two. The rules have table tests without Postgres.
+Every event is stored once with its source and a key, so a repeated webhook is one event. A flow reads the events of its item in order and decides; it never calls GitHub. A verdict counts only as the result of a review session the flow started, never as a review on GitHub.
 
-None of these knows the database. Each declares an interface with only the methods it uses, such as `patternStore`, the proposals one for each source, and `*store.Store` fulfills it without knowing of it. What another part does or what needs a transaction, such as the start of a task, the count of the open proposals or the merge of an item under its hold, is passed in as a function; `internal/dispatcher/schedules.go` and, for the merges, `internal/dispatcher/merges.go` put them together. What has to be in the log together is one method of the store, such as `SaveTrain` for a train with its events. So what a reaction reads, decides and writes is tested with a fake in memory, `memoryStore`. The tests `TestStores…` hold fake and store together: they run against the fake always, and against the store when there is a Postgres. What a test newly rests on in the fake is first asked of both there. A few tests with Postgres per reaction show that the parts work together: what is due starts once and is in the log, and a restart does not start it again or write a second issue. For the merges they also show that two passes at the same moment merge once, and that a train goes on after a restart in each of its states.
+**The loop and the routines.** One reaction loop fires timers, hands events to flows, carries out decisions and drives the merge trains. Recurring work runs as [routines](routines.md) beside it. A routine writes events and never changes the step of an item ([ADR 0026](adr/0026-recurring-work-runs-beside-the-reaction-loop.md)).
 
 ## A job and its lease
 
-A job is one agent session. It is flow-agnostic: the protocol carries a role, a prompt, a code reference, a tier, a harness and the expected result shape, and knows nothing about implement, review, fix or repair. A job belongs to a user; a worker only gets jobs its user may take.
+A job is one agent session. The protocol carries a role, a prompt, a code reference, a tier, a harness and the expected result shape. It knows nothing about flows. A job belongs to a user; a worker only gets jobs its user may take.
 
-![Sequence diagram of a worker, the dispatcher and the store: registration, a loop that pulls, runs and reports a session with heartbeats beside it, and what happens when a lease is lost.](https://gravionlabs.github.io/partition/pictures/diagram-job-and-lease-light.png)
+![Sequence diagram of a worker, the dispatcher and the store: registration, a loop that pulls, runs and reports a session with heartbeats, and a lost lease.](https://gravionlabs.github.io/partition/pictures/diagram-job-and-lease-light.png)
 
-The picture [at full size](https://gravionlabs.github.io/partition/pictures/diagram-job-and-lease-light.png) and [in the dark theme](https://gravionlabs.github.io/partition/pictures/diagram-job-and-lease-dark.png); its source is [job-and-lease.uml.yaml](diagrams/job-and-lease.uml.yaml).
+Full size: [light](https://gravionlabs.github.io/partition/pictures/diagram-job-and-lease-light.png), [dark](https://gravionlabs.github.io/partition/pictures/diagram-job-and-lease-dark.png). Source: [job-and-lease.uml.yaml](diagrams/job-and-lease.uml.yaml).
 
-The messages in their order. Messages 2 to 10 repeat while slots are free; while the session runs (6), the worker sends a heartbeat every 30 s (7 and 8).
+Messages 2 to 10 repeat while slots are free. While the session runs (6), the worker sends a heartbeat every 30 s (7, 8).
 
-1. Worker → Dispatcher: register(user token, tags, harnesses, slots)
-2. Worker → Dispatcher: pull(free slots, account limits)
-3. Dispatcher → Store: ClaimJob(tags, slots, limits)
-4. Store → Dispatcher: job + lease + fencing token
-5. Dispatcher → Worker: session (role, prompt, ref, tier, result shape)
-6. Worker → Worker: worktree + claude -p
-7. Worker → Dispatcher: heartbeat(lease, fencing token)
+1. Worker → Dispatcher: register(token, tags, slots)
+2. Worker → Dispatcher: pull(free slots, limits)
+3. Dispatcher → Store: ClaimJob
+4. Store → Dispatcher: job, lease, token
+5. Dispatcher → Worker: session to run
+6. Worker → Worker: claude -p
+7. Worker → Dispatcher: heartbeat(token)
 8. Dispatcher → Worker: lease extended
-9. Worker → Dispatcher: result(lease, fencing token, outcome, result)
-10. Dispatcher → Store: Complete, stores job.result
-11. Dispatcher → Store: ExpireLeases → job discarded, job.lease_lost
-12. Worker → Dispatcher: heartbeat(old fencing token)
-13. Dispatcher → Worker: lease_lost → stop the session, send nothing
+9. Worker → Dispatcher: result(token, outcome)
+10. Dispatcher → Store: Complete: job.result
+11. Dispatcher → Store: ExpireLeases
+12. Worker → Dispatcher: heartbeat(old token)
+13. Dispatcher → Worker: lease_lost: stop
 
-After message 10 the flow decides on `job.result`. Messages 11 to 13 are what happens when the lease is lost (laptop asleep for more than 2 minutes); after message 11 the flow enqueues the session again as a new job.
+- After message 10 the flow decides on `job.result`.
+- Messages 11 to 13 happen when a lease is lost, such as a machine asleep for more than 2 minutes. After 11 the flow enqueues the session again as a new job.
+- An expired job is never leased again. The new job counts against the budget of the item if the old one did; a review and a repair do not count.
 
-An expired job is never leased again. The new job counts against the budget of the item if the old one did; a review and a repair do not count.
+A worker gets a job only when all of these hold:
 
-A job requires the tags of the item's `needs:<tag>` labels (e.g. `needs:macos`). A worker gets a job only when its tags cover them, it has a free slot, and its harness account is not at its limit. Two jobs of the same item are never leased at the same time.
+- Its tags cover those of the item's `needs:<tag>` labels, such as `needs:macos`.
+- It has a free slot and its harness account is not at its limit.
+- No other job of the same item is leased.
 
 ## The default flow
 
-The dispatcher hands every event of an item to its flow. The default flow (`default`; [docs/flow.md](flow.md#the-default-flow) has its versions) implements an issue, reviews the exact commit in a session of its own, fixes what the review finds and merges the approved commit. An approval counts only with evidence for every acceptance criterion, and each finding names its kind. The session that implements checks its work before it ends. A person can [take an item over](items.md#take-an-item-over). By default an item gets at most 5 worker sessions (`budget` of a policy), reviews not counted; conflicts with the base have a budget of their own. Before a technical disturbance reaches a person, a repair session looks at it. What still cannot go on is handed over to a person; [when an item is handed to you](handover.md) says what to do then.
+The dispatcher hands every event of an item to its flow. The default flow (`default`; [its versions](flow.md#the-default-flow)) does this:
 
-The way of an item. A step an item only waits in, such as a merge while the base is red too, is no arrow:
+1. Implement the issue. The session checks its work before it ends.
+2. Review the exact commit in a session of its own. An approval needs evidence for every acceptance criterion; each finding names its kind.
+3. Fix what the review finds.
+4. Merge the approved commit. No label or comment on GitHub authorizes a merge.
 
-![State diagram of the way of an item: from implement over review, fix and merge to merged, with repair after disturbances; every arrow is named.](https://gravionlabs.github.io/partition/pictures/diagram-item-way-light.png)
+| Limit or exit | What happens |
+| :-- | :-- |
+| Budget | at most 5 worker sessions per item (`budget` of a policy), reviews not counted; conflicts have their own |
+| Technical disturbance | a repair session looks at it before a person |
+| Cannot go on | handed over to a person: [what to do](handover.md) |
+| A person wants it | [take the item over](items.md#take-an-item-over) |
 
-The picture [at full size](https://gravionlabs.github.io/partition/pictures/diagram-item-way-light.png) and [in the dark theme](https://gravionlabs.github.io/partition/pictures/diagram-item-way-dark.png); its source is [item-way.uml.yaml](diagrams/item-way.uml.yaml).
+[docs/flow.md](flow.md) has every rule. A step an item only waits in, such as a merge while the base is red, is no arrow.
 
-Into a handover and out of it. `closed` is where a handed-over item ends whose issue a person closed:
+### The way of an item
 
-![State diagram into and out of a handover: every step can hand an item over; from handover it goes back to a step, to merged or to closed, and from closed it can be accepted again.](https://gravionlabs.github.io/partition/pictures/diagram-handover-light.png)
+![State diagram from implement over review, fix and merge to merged, and back to implement when accepted again.](https://gravionlabs.github.io/partition/pictures/diagram-item-way-light.png)
 
-The picture [at full size](https://gravionlabs.github.io/partition/pictures/diagram-handover-light.png) and [in the dark theme](https://gravionlabs.github.io/partition/pictures/diagram-handover-dark.png); its source is [handover.uml.yaml](diagrams/handover.uml.yaml).
+Full size: [light](https://gravionlabs.github.io/partition/pictures/diagram-item-way-light.png), [dark](https://gravionlabs.github.io/partition/pictures/diagram-item-way-dark.png). Source: [item-way.uml.yaml](diagrams/item-way.uml.yaml).
 
-[docs/flow.md](flow.md) has every rule. The dispatcher merges only the commit its own review approved; no label or comment on GitHub authorizes a merge.
+### Repair
+
+Every step can go to repair: after two failed sessions, a used conflict budget, a red base, checks that do not finish or a merge that keeps failing. Repair goes back when it can go on; to review also on a new head.
+
+![State diagram: implement, review, fix and merge lead into repair, and repair leads back to each of them.](https://gravionlabs.github.io/partition/pictures/diagram-item-repair-light.png)
+
+Full size: [light](https://gravionlabs.github.io/partition/pictures/diagram-item-repair-light.png), [dark](https://gravionlabs.github.io/partition/pictures/diagram-item-repair-dark.png). Source: [item-repair.uml.yaml](diagrams/item-repair.uml.yaml).
+
+### Waiting
+
+![State diagram: review and fix lead to wait when a cause ends at a known time, and wait leads back.](https://gravionlabs.github.io/partition/pictures/diagram-item-wait-light.png)
+
+Full size: [light](https://gravionlabs.github.io/partition/pictures/diagram-item-wait-light.png), [dark](https://gravionlabs.github.io/partition/pictures/diagram-item-wait-dark.png). Source: [item-wait.uml.yaml](diagrams/item-wait.uml.yaml).
+
+### A person merged it
+
+![State diagram: from implement, review, fix, repair and wait to merged when a person merged the pull request.](https://gravionlabs.github.io/partition/pictures/diagram-person-merged-light.png)
+
+Full size: [light](https://gravionlabs.github.io/partition/pictures/diagram-person-merged-light.png), [dark](https://gravionlabs.github.io/partition/pictures/diagram-person-merged-dark.png). Source: [person-merged.uml.yaml](diagrams/person-merged.uml.yaml).
+
+### Into a handover
+
+Every step hands over when it cannot go on; all but repair also when a person takes the item over.
+
+![State diagram: the start and every step lead into handover.](https://gravionlabs.github.io/partition/pictures/diagram-handover-light.png)
+
+Full size: [light](https://gravionlabs.github.io/partition/pictures/diagram-handover-light.png), [dark](https://gravionlabs.github.io/partition/pictures/diagram-handover-dark.png). Source: [handover.uml.yaml](diagrams/handover.uml.yaml).
+
+### Out of a handover
+
+![State diagram: from handover to implement, review, merge, repair, closed or merged.](https://gravionlabs.github.io/partition/pictures/diagram-handback-light.png)
+
+Full size: [light](https://gravionlabs.github.io/partition/pictures/diagram-handback-light.png), [dark](https://gravionlabs.github.io/partition/pictures/diagram-handback-dark.png). Source: [handback.uml.yaml](diagrams/handback.uml.yaml).
+
+### A closed item
+
+`closed` is where a handed-over item ends whose issue a person closed.
+
+![State diagram: from closed to implement, review, handover, merged or the end.](https://gravionlabs.github.io/partition/pictures/diagram-closed-light.png)
+
+Full size: [light](https://gravionlabs.github.io/partition/pictures/diagram-closed-light.png), [dark](https://gravionlabs.github.io/partition/pictures/diagram-closed-dark.png). Source: [closed.uml.yaml](diagrams/closed.uml.yaml).
 
 ## Built to change
 
 Three things are expected to change, so the design keeps them behind seams.
 
-**The flow.** A declarative workflow language would need code escape hatches for the control flow. So the flow is code, but exchangeable:
+### The flow
 
-- A flow is a pure function: item state, event and policy in, a decision out (next step, jobs, actions such as merge or handover). It does no I/O.
-- Its types are JSON-serializable and its contract tests run from JSON fixtures, so every flow passes the same tests.
-- Configuration chooses the flow per repository or label and sets its policy: prompt, tier and harness per role, budget.
+The flow is code, but exchangeable:
+
+- A flow is a pure function: item state, event and policy in, a decision out. It does no I/O.
+- Its types are JSON-serializable and its contract tests run from JSON fixtures.
+- Configuration chooses the flow per repository or label and sets prompt, tier, harness and budget.
 - An item finishes on the flow version it started with, as long as partition [has that version](flow.md#registry-and-versions).
-- Flows are Go in this repository first. A flow as a subprocess and gates that are scripts are [not built yet](running.md#not-built-yet).
+- Flows in a subprocess and gates that are scripts are [not built yet](running.md#not-built-yet).
 
-**The merge train.** A [merge train](../GLOSSARY.md#merge-train) tests several approved pull requests together before it merges them. Its rules are a package of their own, `internal/train`; the dispatcher drives it for the policies with `merge: train` and only carries its decisions out ([merge train](flow.md#merge-train)), and a GitHub Action could do so later.
+Reactions of the dispatcher that start something by themselves follow the same split: read the facts into a value, decide without I/O. Examples are [refine runs](refinement.md), [task](tasks.md) rhythms, [patterns](flow.md#patterns), [proposals](flow.md#proposals-from-a-report) and merges. Other reactions still mix the two.
 
-- It is a pure function, as a flow is: the state of the train of one base and an event in, a new state and decisions out. It does no I/O, reads no clock and imports no other package of this repository.
-- State, events and decisions are plain data that JSON holds without a loss. They name pull requests, commits and branches, never items, jobs or leases.
-- A train leaves when it is full or the first one has waited long enough. Its heads are merged onto the head of the base on the branch `partition/train/<base>/<number>`; one that conflicts is left out.
-- Green, the pull requests are merged one after the other, each with the head it has to have and the commit the base has to be at. Red, the checks run once more on the same commit; green then names them as flaky, red again splits the train in halves, the first the larger one. One that is red twice by itself is left out. A half with a tree that was red twice since the train left counts as red twice without a run.
-- A changed head, a withdrawal and a base moved by another hand drop the train, and those still on it are built anew. While a merge is under way they wait for its answer. A merge the host refuses for no such reason leaves that pull request out.
-- Whoever drives it hands over events in the order in which they happened, gives every new one a time later than the one before (also when the host gives both the same; a redelivery keeps its own, and a new event with the time of another may be ignored), makes a merge only for the head and the base the decision names, reports a changed head or a moved base before the failed merge they cause, and tries a build, a run of the checks or a failure that may pass again by itself.
-- Fixtures in `testdata/train/` and random runs with a simulated host hold it to these rules.
+Each declares a small interface, such as `patternStore`, that `*store.Store` fulfills. `internal/dispatcher/schedules.go` and `merges.go` put them together. A fake, `memoryStore`, serves the tests; the `TestStores…` tests hold it and the store together.
 
-**The tracker.** GitHub is the first adapter, not the model:
+### The merge train
 
-![Class diagram of the seams: the interfaces Tracker, IssueTracker, CodeHost, PlanTracker, ProposalTracker, DependencyTracker, ReleaseHost and SyncHost, implemented by the GitHub client and a fake, and Log, implemented by the store and written by the GitHub source.](https://gravionlabs.github.io/partition/pictures/diagram-seams-light.png)
+A [merge train](../GLOSSARY.md#merge-train) tests several approved pull requests together before it merges them ([rules](flow.md#merge-train)). The rules are a package of their own, `internal/train`, used by policies with `merge: train`.
 
-The picture [at full size](https://gravionlabs.github.io/partition/pictures/diagram-seams-light.png) and [in the dark theme](https://gravionlabs.github.io/partition/pictures/diagram-seams-dark.png); its source is [seams.uml.yaml](diagrams/seams.uml.yaml).
+| Case | What the train does |
+| :-- | :-- |
+| Leaving | when full or the first one waited long enough; heads are merged onto the base on `partition/train/<base>/<number>`, a conflicting one is left out |
+| Green | merges one after the other, each with the expected head and base |
+| Red | runs the checks again; green names them flaky, red splits the train in halves, the first the larger |
+| Red twice alone | that pull request is left out |
+| Changed head, withdrawal, moved base | drops the train and builds it anew; while a merge runs, waits for its answer |
 
-- The store (Postgres) is the authority: the event log and the state of every item. The step of an item is not written to the tracker: `item.step_changed` in the log shows it.
-- Events come from a source that writes into the log: the GitHub source reads or takes in webhooks and turns changes into events.
-- A fake tracker and code host prove the seam in tests: the dispatcher and the flow run without GitHub.
+It is a pure function over JSON data: state and event in, new state and decisions out. It does no I/O, reads no clock and knows no items or jobs. Fixtures in `testdata/train/` and random runs hold it to this.
+
+Whoever drives it:
+
+- hands over events in order, each later than the one before (a redelivery keeps its time);
+- merges only the head and base a decision names;
+- reports a changed head or moved base before the failed merge they cause;
+- retries a build, a check run or a passing failure by itself.
+
+### The tracker
+
+GitHub is the first adapter, not the model. The seams of items:
+
+![Class diagram: Tracker, IssueTracker, PlanTracker, ProposalTracker and DependencyTracker, implemented by the GitHub client and a fake.](https://gravionlabs.github.io/partition/pictures/diagram-seams-light.png)
+
+Full size: [light](https://gravionlabs.github.io/partition/pictures/diagram-seams-light.png), [dark](https://gravionlabs.github.io/partition/pictures/diagram-seams-dark.png). Source: [seams.uml.yaml](diagrams/seams.uml.yaml).
+
+Code and releases:
+
+![Class diagram: CodeHost, SyncHost and ReleaseHost, implemented by the GitHub client and a fake.](https://gravionlabs.github.io/partition/pictures/diagram-seams-code-light.png)
+
+Full size: [light](https://gravionlabs.github.io/partition/pictures/diagram-seams-code-light.png), [dark](https://gravionlabs.github.io/partition/pictures/diagram-seams-code-dark.png). Source: [seams-code.uml.yaml](diagrams/seams-code.uml.yaml).
+
+The event log:
+
+![Class diagram: Log, implemented by the store and written by the GitHub source, which reads with the client.](https://gravionlabs.github.io/partition/pictures/diagram-seams-log-light.png)
+
+Full size: [light](https://gravionlabs.github.io/partition/pictures/diagram-seams-log-light.png), [dark](https://gravionlabs.github.io/partition/pictures/diagram-seams-log-dark.png). Source: [seams-log.uml.yaml](diagrams/seams-log.uml.yaml).
+
+- The store is the authority. The step of an item is not written to the tracker; `item.step_changed` in the log shows it.
+- A fake tracker and code host run dispatcher and flow without GitHub.
 - Other trackers (Linear, Azure DevOps, a local file) are not planned.

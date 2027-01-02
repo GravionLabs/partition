@@ -16,7 +16,7 @@ var subjects = map[string][]string{
 	"watching.md":             {"read-the-state", "health", "ask-from-a-coding-agent", "notifications"},
 	"services.md":             {"run-as-services"},
 	"container.md":            {"the-dispatcher-in-a-container"},
-	"logs.md":                 {"logs-seq-on-server", "send-the-log-lines"},
+	"logs.md":                 {"logs-seq", "send-the-log-lines"},
 	"releases.md":             {"releases", "withdraw-a-release", "a-release-candidate", "try-a-candidate"},
 	"gate.md":                 {"the-gate", "heavy-tests-take-turns"},
 	"web-app.md":              {"web-app", "first-steps"},
@@ -24,7 +24,7 @@ var subjects = map[string][]string{
 	"web-app-items.md":        {"the-page-of-an-item", "all-items", "the-intake"},
 	"web-app-dashboard.md":    {"the-dashboard", "the-releases"},
 	"web-app-settings.md":     {"settings", "the-flows"},
-	"web-setup.md":            {"certificates-for-browsers", "install-the-ca-on-a-device", "sign-in-keycloak-on-server", "web-listener", "open-the-app"},
+	"web-setup.md":            {"certificates-for-browsers", "install-the-ca-on-a-device", "sign-in-keycloak", "web-listener", "open-the-app"},
 }
 
 func TestEachSubjectHasAPageOfItsOwn(t *testing.T) {
@@ -35,7 +35,7 @@ func TestEachSubjectHasAPageOfItsOwn(t *testing.T) {
 		t.Errorf("running.md has %d lines, at most 500", lines)
 	}
 	kept := anchorsOf(running)
-	for _, want := range []string{"prerequisites", "a-demo", "install-from-a-release", "1-database-on-server", "2-certificate-on-server", "3-the-user-the-repository-and-the-tokens", "4-configuration", "5-start-the-dispatcher-on-server", "stop", "remove"} {
+	for _, want := range []string{"prerequisites", "a-demo", "install-from-a-release", "1-database", "2-certificate", "3-the-user-the-repository-and-the-tokens", "4-configuration", "5-start-the-dispatcher", "stop", "remove"} {
 		if !slices.Contains(kept, want) {
 			t.Errorf("running.md has no section %s", want)
 		}
@@ -84,7 +84,7 @@ func TestTheSetupOfTheWebAppHasAPageOfItsOwn(t *testing.T) {
 	t.Parallel()
 	setup := anchorsOf(read(t, "web-setup.md"))
 	last := -1
-	for _, section := range []string{"certificates-for-browsers", "sign-in-keycloak-on-server", "web-listener", "open-the-app"} {
+	for _, section := range []string{"certificates-for-browsers", "sign-in-keycloak", "web-listener", "open-the-app"} {
 		at := slices.Index(setup, section)
 		if at <= last {
 			t.Errorf("web-setup.md has no section %s after the one before", section)

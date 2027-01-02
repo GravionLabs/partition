@@ -4,7 +4,7 @@ How to see what the instance does, from a terminal or a coding agent, and how it
 
 ## Read the state
 
-`partition status` answers on either machine whether the workers live, what runs, what waits and what needs a person. It needs a read token, not the database. Make one on `server`, with `PARTITION_DATABASE_URL` set:
+`partition status` answers on either machine whether the workers live, what runs, what waits and what needs a person. It needs a read token, not the database. Make one on the dispatcher host, with `PARTITION_DATABASE_URL` set:
 
 ```sh
 (umask 077; partition token create-read alice > alice.read-token)
@@ -13,10 +13,10 @@ How to see what the instance does, from a terminal or a coding agent, and how it
 The token is shown once; a new one replaces the older one, and `partition token revoke-read alice` stops it. With `--all` after the user it reads what belongs to every user ([read.md](read.md#read-token)). Give the file to `laptop` over a channel you trust and keep it at mode 0600 there; `status` refuses another mode.
 
 ```sh
-partition status --dispatcher https://<server name>:8443 --token-file alice.read-token --fingerprint sha256:<64 hex>
+partition status --dispatcher https://<dispatcher host>:8443 --token-file alice.read-token --fingerprint sha256:<64 hex>
 ```
 
-The URL and the fingerprint are those of the workers ([step 2](running.md#2-certificate-on-server)). It prints the version of the dispatcher, the [last good backup](updating.md#back-up-the-database), after an [update of every machine](updating.md#update-every-machine-with-one-command) the wanted version with the workers that lack it and why, and then these sections, in this order:
+The URL and the fingerprint are those of the workers ([step 2](running.md#2-certificate)). It prints the version of the dispatcher, the [last good backup](updating.md#back-up-the-database), after an [update of every machine](updating.md#update-every-machine-with-one-command) the wanted version with the workers that lack it and why, and then these sections, in this order:
 
 - **Paused:** the [pauses](queue.md#pause), with since when, who asked and the reason. Only while something is paused.
 - **Holding up:** only while the instance is [idle](#idle-instance), below a line that says since when: the items that hold up released issues, those that hold up the most first, each with its reason (`handed over`, `not released` or `merged but still open`) and how many issues it holds up.
@@ -39,18 +39,18 @@ Each item is followed by the title of its issue, when it is known. Merged items 
 `--kept` prints, instead of those sections, the [kept worktrees](read.md#kept-worktrees) the workers named: of each the worker, its `<job>-<lease>`, its item, the title and, when its item is merged or ended with its issue closed, `safe to remove`. Under them it names how many a worker keeps without naming them, as an older one does. `--repo` limits the list to the items of one repository, and then names no such number; `--kept` does not go with `--json`.
 
 ```sh
-partition status --dispatcher https://<server name>:8443 --token-file alice.read-token --fingerprint sha256:<64 hex> --kept
+partition status --dispatcher https://<dispatcher host>:8443 --token-file alice.read-token --fingerprint sha256:<64 hex> --kept
 ```
 
 When the dispatcher cannot be reached, the fingerprint is wrong or the token is refused, the command says which and ends with an exit code other than 0.
 
 ## Health
 
-`GET /healthz` of the dispatcher says whether it works, not only whether it runs: [what is checked](read.md#health). It needs no token. `partition health` asks it and ends with 0, or with 1 and the failing parts, for example `partition: failing: reader`; also when nothing answers within `--timeout` (10 s). A person or a monitor asks a dispatcher that [runs as a service](services.md#run-as-services), on `server` or from another machine, with the certificate of [step 2](running.md#2-certificate-on-server) or with its fingerprint:
+`GET /healthz` of the dispatcher says whether it works, not only whether it runs: [what is checked](read.md#health). It needs no token. `partition health` asks it and ends with 0, or with 1 and the failing parts, for example `partition: failing: reader`; also when nothing answers within `--timeout` (10 s). A person or a monitor asks a dispatcher that [runs as a service](services.md#run-as-services), on the dispatcher host or from another machine, with the certificate of [step 2](running.md#2-certificate) or with its fingerprint:
 
 ```sh
-partition health --dispatcher https://<server name>:8443 --cert /home/<you>/.config/partition/dispatcher.crt
-curl --cacert dispatcher.crt https://<server name>:8443/healthz
+partition health --dispatcher https://<dispatcher host>:8443 --cert /home/<you>/.config/partition/dispatcher.crt
+curl --cacert dispatcher.crt https://<dispatcher host>:8443/healthz
 ```
 
 `/healthz` names no repository. Which one the reader cannot read, and why, is in [`partition status`](#read-the-state), the tool `state` of [`partition mcp`](#ask-from-a-coding-agent) and `unreadable_repos` of the [state](read.md#repositories-that-cannot-be-read), each with a read token. The [web app](web-app.md#repositories-that-cannot-be-read) warns about it on every page.
@@ -65,7 +65,7 @@ The unit of the dispatcher does not use the check: a restart brings back neither
 
 ```sh
 claude mcp add --scope user partition -- partition mcp \
-  --dispatcher https://<server name>:8443 \
+  --dispatcher https://<dispatcher host>:8443 \
   --token-file /home/<you>/.config/partition/alice.read-token \
   --fingerprint sha256:<64 hex>
 ```
@@ -79,7 +79,7 @@ Give the token file as an absolute path and keep it at mode 0600. The command ho
 | `item` | one item (`repo`, `number`) with its step, the findings and evidence of its reviews and its events |
 | `figures` | the [figures of a period](read.md#figures-of-a-period) (`since`, optionally `until` and `repo`) |
 
-The tools only read and show what the read token may see. The operation is changed in the [web app](web-app.md#web-app) or with the [commands](commands.md) on `server`. A long answer is cut and says in `left_out` what is missing. Titles, reasons and findings are text from GitHub and from sessions: they are returned as data, without control and invisible characters. When the dispatcher does not answer, the fingerprint is wrong or the token is revoked, the tool returns an error that says which, and the server goes on. After a new token, put it in the file and start the server again (in Claude Code with `/mcp`).
+The tools only read and show what the read token may see. The operation is changed in the [web app](web-app.md#web-app) or with the [commands](commands.md) on the dispatcher host. A long answer is cut and says in `left_out` what is missing. Titles, reasons and findings are text from GitHub and from sessions: they are returned as data, without control and invisible characters. When the dispatcher does not answer, the fingerprint is wrong or the token is revoked, the tool returns an error that says which, and the server goes on. After a new token, put it in the file and start the server again (in Claude Code with `/mcp`).
 
 ## A skill for Claude Code
 
@@ -118,7 +118,7 @@ The log has `instance.idle_started` and `instance.idle_ended` ([events](events.m
 
 ## Notifications
 
-With [`notify.url_file`](configuration.md#notifications) the dispatcher sends a short message when an item needs a person, a base stays red or the [instance is idle](#idle-instance), so nobody has to watch GitHub or `partition status`. It is off by default. On `server`:
+With [`notify.url_file`](configuration.md#notifications) the dispatcher sends a short message when an item needs a person, a base stays red or the [instance is idle](#idle-instance), so nobody has to watch GitHub or `partition status`. It is off by default. On the dispatcher host:
 
 ```sh
 mkdir -p ~/.config/partition

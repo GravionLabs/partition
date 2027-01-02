@@ -89,7 +89,7 @@ The same page [in the dark theme](https://gravionlabs.github.io/partition/pictur
 
 ### Add and remove workers
 
-Only `partition-admin` sees and does this, for the workers of every user ([read.md](read.md#add-and-remove-workers)). It does what [`token create` and `token revoke`](store.md) do on `server`, and more for a removal. partition starts and stops no process: you start the worker on its machine.
+Only `partition-admin` sees and does this, for the workers of every user ([read.md](read.md#add-and-remove-workers)). It does what [`token create` and `token revoke`](store.md) do on the dispatcher host, and more for a removal. partition starts and stops no process: you start the worker on its machine.
 
 - **Add worker**, on the page **Add a worker**, asks for the user, who has to exist, and the name. The app shows the token once, with the command that puts it into a file at mode 0600, a `worker.yaml` to begin with that has the fingerprint of the dispatcher, and the command that starts the worker. **Done** closes it; the token is kept nowhere in the browser.
 - **New token**, on the tab **Token and removal** of a worker, asks first: the running worker ends at its next request and does not report its sessions. Use it also when the answer with a token was lost.
@@ -123,7 +123,7 @@ To add repositories from the web app:
 1. On the page **Repositories**, press **Add repositories**. The dialog lists the [repositories your GitHub App can reach](read.md#repositories-the-github-app-can-reach): **Search by name** narrows the list, and you choose one or several. Those partition has are marked `added already` and cannot be chosen; archived ones are marked `archived`. **Read the list again** asks GitHub anew, for example after you installed the app on another repository. A repository that is not listed, or every one when the list cannot be read (the dialog says why), is chosen by writing `owner/name` and pressing **Choose this name**.
 2. Give the user whose workers take the jobs, once for all chosen ones; that user has to exist ([step 3](running.md#3-the-user-the-repository-and-the-tokens)). The base branch of each starts with its default branch and can be changed. For a typed name that is not listed, write it.
 3. Press **Add the chosen** and confirm. They are added one after the other, and the dialog says what became of each beside its name: added, or why not. A refusal does not stop the others, and what was not added stays chosen. Closing the dialog meanwhile does not stop them either; open it again to see the result.
-4. Every added repository starts switched off. On `server`, give the user the grant: `partition user grant <user> <owner/repo>`. For a repository on GitHub, [install your app](github-app.md#create-your-app) on it.
+4. Every added repository starts switched off. On the dispatcher host, give the user the grant: `partition user grant <user> <owner/repo>`. For a repository on GitHub, [install your app](github-app.md#create-your-app) on it.
 5. On its page, change what you want in each group, and switch it on in **General**.
 
 To remove one, open the group **Remove** of its page and press **Remove**. The app says what goes, its [settings](configuration.md#repositories-and-labels), and what stays, such as the repository on GitHub, the events, merged items and figures and the grants, and asks. The dispatcher refuses while the repository is switched on or has an issue, a task or a release in work, and the page shows what is still open.

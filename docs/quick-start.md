@@ -1,6 +1,6 @@
 # Quick start
 
-A checklist from nothing to the first merged issue, with everything on one Linux machine, `server`. Do the steps in their order, in one directory. It explains no option: each step links to the page that does. `acme/shop`, `alice`, `<server name>` (the name of the machine in your network) and `<server LAN address>` stand for your own values.
+A checklist from nothing to the first merged issue, with everything on one Linux machine, the dispatcher host. Do the steps in their order, in one directory. It explains no option: each step links to the page that does. `acme/shop`, `alice`, `<dispatcher host>` (the name of the machine in your network) and `<server LAN address>` stand for your own values.
 
 ## A first delivery
 
@@ -26,15 +26,15 @@ A checklist from nothing to the first merged issue, with everything on one Linux
   partition db migrate
   ```
 
-  Expect the container to start and `db migrate` to print an `Applied migration <n>.` line for each. Set the variable again in each new terminal that runs a command of this page. Details: [database on server](running.md#1-database-on-server).
+  Expect the container to start and `db migrate` to print an `Applied migration <n>.` line for each. Set the variable again in each new terminal that runs a command of this page. Details: [database on server](running.md#1-database).
 
 - [ ] **4. Make the certificate of the dispatcher.**
 
   ```sh
-  partition cert init --host <server name>
+  partition cert init --host <dispatcher host>
   ```
 
-  Expect `dispatcher.crt`, `dispatcher.key` and a fingerprint `sha256:<64 hex>`; keep the fingerprint. Details: [certificate on server](running.md#2-certificate-on-server).
+  Expect `dispatcher.crt`, `dispatcher.key` and a fingerprint `sha256:<64 hex>`; keep the fingerprint. Details: [certificate](running.md#2-certificate).
 
 - [ ] **5. Add your user, the repository and the token of the worker.**
 
@@ -43,10 +43,10 @@ A checklist from nothing to the first merged issue, with everything on one Linux
   partition settings repo add acme/shop --base main --user alice --by alice
   partition user grant alice acme/shop
   partition settings repo on acme/shop --by alice
-  (umask 077; partition token create alice server > server.token)
+  (umask 077; partition token create alice server > worker-1.token)
   ```
 
-  Expect `Created user alice.`, the repository `switched off`, the grant, then `switched on`, and the token in `server.token`. Details: [the user, the repository and the tokens](running.md#3-the-user-the-repository-and-the-tokens).
+  Expect `Created user alice.`, the repository `switched off`, the grant, then `switched on`, and the token in `worker-1.token`. Details: [the user, the repository and the tokens](running.md#3-the-user-the-repository-and-the-tokens).
 
 - [ ] **6. Write `partition.yaml`.** Copy the example, set `github.app_id` and `github.app_key_file` of step 2, then check the file and the repository.
 
@@ -64,16 +64,16 @@ A checklist from nothing to the first merged issue, with everything on one Linux
   partition dispatch --listen <server LAN address>:8443 --config partition.yaml --cert dispatcher.crt --key dispatcher.key
   ```
 
-  Expect `Dispatching on https://<server LAN address>:8443; stop with Ctrl-C.`, the command to stay in the foreground, and no `reconcile failed` in its log, which would mean that it cannot read the repository. Details: [start the dispatcher](running.md#5-start-the-dispatcher-on-server).
+  Expect `Dispatching on https://<server LAN address>:8443; stop with Ctrl-C.`, the command to stay in the foreground, and no `reconcile failed` in its log, which would mean that it cannot read the repository. Details: [start the dispatcher](running.md#5-start-the-dispatcher).
 
 - [ ] **8. Start a worker** in a second terminal. Between the two commands, set `dispatcher_fingerprint` of step 4 in `worker.yaml`, and the account of your `claude` login in `harnesses[].accounts`.
 
   ```sh
   cp deploy/worker.example.yaml worker.yaml
-  partition worker --dispatcher https://<server name>:8443 --token-file server.token --config worker.yaml
+  partition worker --dispatcher https://<dispatcher host>:8443 --token-file worker-1.token --config worker.yaml
   ```
 
-  Expect `Working for https://<server name>:8443; stop with Ctrl-C` and a log line with `msg=registered`; then it waits for jobs. Details: [start the workers](running.md#6-start-the-workers), [worker.md](worker.md).
+  Expect `Working for https://<dispatcher host>:8443; stop with Ctrl-C` and a log line with `msg=registered`; then it waits for jobs. Details: [start the workers](running.md#6-start-the-workers), [worker.md](worker.md).
 
 - [ ] **9. Mark the first issue as ready,** in a terminal with `PARTITION_DATABASE_URL`. [What partition reads from an issue](issues.md) says how to write it.
 
@@ -87,7 +87,7 @@ A checklist from nothing to the first merged issue, with everything on one Linux
 
   ```sh
   (umask 077; partition token create-read alice > alice.read-token)
-  partition status --dispatcher https://<server name>:8443 --token-file alice.read-token --fingerprint sha256:<64 hex>
+  partition status --dispatcher https://<dispatcher host>:8443 --token-file alice.read-token --fingerprint sha256:<64 hex>
   ```
 
   Expect your worker under **Workers**, the issue under **Waiting** or **Running** after the dispatcher has read GitHub, and in the end a merged pull request and the item counted as merged. Details: [read the state](watching.md#read-the-state); when it is handed to you, [what to do](handover.md). To end: [stop](running.md#stop).
@@ -99,7 +99,7 @@ The first delivery needs none of this. The binary of a release holds the app.
 - [ ] **11. Make the certificates for browsers** and [install the CA on your device](web-setup.md#install-the-ca-on-a-device).
 
   ```sh
-  partition cert ca --host <server name>
+  partition cert ca --host <dispatcher host>
   partition cert server --cert web.crt --key web.key
   partition cert server --cert keycloak.crt --key keycloak.key
   ```
@@ -112,7 +112,7 @@ The first delivery needs none of this. The binary of a release holds the app.
   docker compose -f deploy/compose.keycloak.yaml up -d
   ```
 
-  Expect, after about a minute, the discovery document from `curl --cacert ca.crt https://<server name>:8445/realms/partition/.well-known/openid-configuration`. Details: [sign-in](web-setup.md#sign-in-keycloak-on-server).
+  Expect, after about a minute, the discovery document from `curl --cacert ca.crt https://<dispatcher host>:8445/realms/partition/.well-known/openid-configuration`. Details: [sign-in](web-setup.md#sign-in-keycloak).
 
 - [ ] **13. Make your account:** the [first administrator](web-setup.md#first-administrator), then the [first account](web-setup.md#first-account).
 
@@ -126,7 +126,7 @@ The first delivery needs none of this. The binary of a release holds the app.
 
   Expect `Serving the web app on https://<server LAN address>:8446.` below the line of step 7. Details: [web listener](web-setup.md#web-listener).
 
-- [ ] **15. Link your account and open the control room.** Open `https://<server name>:8446/` and sign in, setting a password of your own the first time; the app says `Your account is not linked` and shows its id. In a terminal with `PARTITION_DATABASE_URL`, link it, then load the page again.
+- [ ] **15. Link your account and open the control room.** Open `https://<dispatcher host>:8446/` and sign in, setting a password of your own the first time; the app says `Your account is not linked` and shows its id. In a terminal with `PARTITION_DATABASE_URL`, link it, then load the page again.
 
   ```sh
   partition user link alice <id>

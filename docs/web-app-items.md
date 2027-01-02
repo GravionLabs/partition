@@ -4,7 +4,7 @@ Part of the manual of [the web app](web-app.md#web-app).
 
 ## The page of an item
 
-`https://<server name>:8446/items/<owner>/<repo>/<number>` tells what happened to one item, also a merged one. The address can be kept and shared; who may not see the item is told the same as for one that does not exist.
+`https://<dispatcher host>:8446/items/<owner>/<repo>/<number>` tells what happened to one item, also a merged one. The address can be kept and shared; who may not see the item is told the same as for one that does not exist.
 
 ![The page of the handed-over item acme/field-service-mobile-app #44 of the demo: its title with the other actions, the notice why it needs a person with the button Review and merge #205, tags, five figures, the choice of the priority, and the tab Timeline with its sessions and events.](https://gravionlabs.github.io/partition/pictures/item-handed-over-light.png)
 
@@ -70,7 +70,7 @@ A session is closed at first and shows:
 - the [tier](../GLOSSARY.md#tier) it ran on and in brackets the [tier of the issue](flow.md#the-tier-of-an-issue), turns and the number of tool calls with the last one, and per model its tokens in and out. Tokens in are those the harness counts as input, without those read from or written to its cache. What the worker did not report is left out;
 - that its result came too late and was not taken, when so.
 
-An address that names a session, its **Link**, and the actions **Read the last findings** and **Open the last session** open its details and bring it into view. Choosing a step in the diagram marks its sessions and leaves them as they are. What arrives live closes nothing that is open and opens nothing that is closed; what is open is not kept over a reload. A running session grows without a reload. The text of a session and its single tool calls are not here; they are in the [log viewer](logs.md#logs-seq-on-server).
+An address that names a session, its **Link**, and the actions **Read the last findings** and **Open the last session** open its details and bring it into view. Choosing a step in the diagram marks its sessions and leaves them as they are. What arrives live closes nothing that is open and opens nothing that is closed; what is open is not kept over a reload. A running session grows without a reload. The text of a session and its single tool calls are not here; they are in the [log viewer](logs.md#logs-seq).
 
 What happened outside a session, such as a merge or a handover, has entries of its own. Step changes, requests and their outcomes, closes and the like that belong to one transition, each within a minute of the one before and with no session between, are one entry, named by the most telling of them; an opened pull request, new commits and finished checks stay entries of their own; a refused merge is one entry with the request, the refusal, the step change and the handover. Its **details** hold each of these events. A handover ends a transition, and a merge by a person, an acceptance, a give-back and a take-over begin one. Bookkeeping of the dispatcher, such as timers, claims and finished writes, is not shown, and neither is the withdrawal that GitHub's close of a merged item records. An event of a type the app does not know is shown by its name.
 
@@ -202,7 +202,7 @@ It answers **What waits to be accepted?**
 
 Each entry has the number and title of the issue (the number alone for one without a title) as a link to GitHub, the reason in words and how long ago the issue was opened, or **Age unknown**. A reason the app does not know is shown as the dispatcher names it.
 
-- A proposal, an issue without a [ready mark](github-app.md#the-ready-mark) and one whose mark is for another text show [`partition issue ready <owner/repo#n>`](items.md#mark-an-issue-as-ready) with a button that copies it. Run it on `server`; it shows the text and asks first.
+- A proposal, an issue without a [ready mark](github-app.md#the-ready-mark) and one whose mark is for another text show [`partition issue ready <owner/repo#n>`](items.md#mark-an-issue-as-ready) with a button that copies it. Run it on the dispatcher host; it shows the text and asks first.
 - A skip label, an open blocker, a `Requires:` line that is not met and a refused [kind of work](../GLOSSARY.md#kind-of-work) show what ends the wait, and no command.
 
 A repository whose issues were not read completely since the dispatcher started is named as such. Without an entry and without such a repository the page says **Nothing waits.** It says when the list cannot be read, and when the dispatcher runs an older version without it. A person with the right also [hands an issue over](#hand-an-issue-over) there.

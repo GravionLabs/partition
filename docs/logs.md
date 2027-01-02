@@ -2,21 +2,21 @@
 
 The log viewer is optional: an instance [set up without it](running.md) works the same.
 
-## Logs: Seq on server
+## Logs: Seq
 
 [Seq](https://datalust.co/docs) is the log viewer. The dispatcher and the workers [send their log lines](#send-the-log-lines) to it when asked to, and run the same without it. The free Individual license covers [one person](https://datalust.co/pricing) who uses the web interface; do not share the login.
 
-The UI is on port 8444 and the ingestion on port 45341, both over TLS, on one private IPv4 address of `server`. Plain HTTP is not published.
+The UI is on port 8444 and the ingestion on port 45341, both over TLS, on one private IPv4 address of the dispatcher host. Plain HTTP is not published.
 
 ### Certificate
 
-On `server`, outside the repository. `<server name>` is the name that browsers and workers will use:
+On the dispatcher host, outside the repository. `<dispatcher host>` is the name that browsers and workers will use:
 
 ```sh
 mkdir -p ~/partition-seq && cd ~/partition-seq
 (umask 077; openssl req -x509 -newkey rsa:2048 -nodes -days 825 \
-  -keyout seq.key -out seq.crt -subj "/CN=<server name>" \
-  -addext "subjectAltName=DNS:<server name>,IP:<server LAN address>" \
+  -keyout seq.key -out seq.crt -subj "/CN=<dispatcher host>" \
+  -addext "subjectAltName=DNS:<dispatcher host>,IP:<server LAN address>" \
   -addext "basicConstraints=critical,CA:FALSE" \
   -addext "extendedKeyUsage=serverAuth")
 openssl x509 -in seq.crt -noout -fingerprint -sha256
@@ -28,7 +28,7 @@ Keep the fingerprint. The certificate is self-signed, so each machine that opens
 - **Linux** (Chrome, Chromium; needs `certutil`): `certutil -d sql:$HOME/.pki/nssdb -A -t P,, -n partition-seq -i seq.crt`
 - **Firefox:** open the UI, compare the fingerprint the warning shows, and accept the exception.
 
-`curl` needs no trust store: `curl --cacert seq.crt https://<server name>:8444/`. After 825 days, or for another name, make a new certificate the same way, trust it again and restart Seq.
+`curl` needs no trust store: `curl --cacert seq.crt https://<dispatcher host>:8444/`. After 825 days, or for another name, make a new certificate the same way, trust it again and restart Seq.
 
 ### Start
 
@@ -39,11 +39,11 @@ Read the [license terms](https://datalust.co/doc/eula-current.pdf) first. Then m
  printf '%s' "$password" | docker run --rm -i -e ACCEPT_EULA=Y datalust/seq:2026.2.17959 config hash)
 ```
 
-Set these in `deploy/.env` (mode 0600, made in [step 1](running.md#1-database-on-server)):
+Set these in `deploy/.env` (mode 0600, made in [step 1](running.md#1-database)):
 
 | Variable | Value |
 | :-- | :-- |
-| `SEQ_BIND_ADDRESS` | the private IPv4 address of `server` in the home LAN; any other, also `0.0.0.0`, is refused |
+| `SEQ_BIND_ADDRESS` | the private IPv4 address of the dispatcher host in the private network; any other, also `0.0.0.0`, is refused |
 | `SEQ_ACCEPT_EULA` | `Y`, when you accept the license terms |
 | `SEQ_ADMIN_PASSWORD_HASH` | the hash, in single quotes |
 | `SEQ_CERT_FILE` | the full path of `seq.crt` |
@@ -58,7 +58,7 @@ Compose refuses to start while one of the values is missing.
 
 ### First login
 
-Open `https://<server name>:8444/` and log in as `admin` with the password. The hash counts only for the first start of an empty volume; change the password later in the UI.
+Open `https://<dispatcher host>:8444/` and log in as `admin` with the password. The hash counts only for the first start of an empty volume; change the password later in the UI.
 
 Then set how long logs are kept: **Data → Storage → Add retention policy**, choose all events, delete them after **14 days**, and save. That policy is stored in the volume, and it is the one place where the 14 days are set. Until it exists Seq deletes nothing.
 
@@ -70,13 +70,13 @@ Ingestion without a key is refused. In the UI: **Data → Ingestion → Add API 
 (umask 077; read -rs key && printf '%s\n' "$key" > seq.key.txt)
 ```
 
-To try it from `server`, in the directory of `seq.crt`; the event then shows in the UI:
+To try it from the dispatcher host, in the directory of `seq.crt`; the event then shows in the UI:
 
 ```sh
 printf 'X-Seq-ApiKey: %s\n' "$(cat seq.key.txt)" |
   curl --cacert seq.crt -H @- -H 'Content-Type: application/vnd.serilog.clef' \
     --data-binary "{\"@t\":\"$(date -u +%Y-%m-%dT%H:%M:%SZ)\",\"@m\":\"hello\"}" \
-    https://<server name>:45341/ingest/clef
+    https://<dispatcher host>:45341/ingest/clef
 ```
 
 ### Send the log lines
@@ -85,7 +85,7 @@ printf 'X-Seq-ApiKey: %s\n' "$(cat seq.key.txt)" |
 
 | Flag | Value |
 | :-- | :-- |
-| `--logs-url` | the ingestion, `https://<server name>:45341` |
+| `--logs-url` | the ingestion, `https://<dispatcher host>:45341` |
 | `--logs-key-file` | the file with the API key, mode 0600, or the command refuses to start |
 | `--logs-fingerprint` | the fingerprint of `seq.crt`, as `sha256:<64 hex>` |
 
@@ -95,11 +95,11 @@ The fingerprint in that form, in the directory of `seq.crt`:
 openssl x509 -in seq.crt -noout -fingerprint -sha256 | cut -d= -f2 | tr -d : | tr A-F a-f | sed 's/^/sha256:/'
 ```
 
-Add the flags to the command of [step 5](running.md#5-start-the-dispatcher-on-server) or [6](running.md#6-start-the-workers), for example:
+Add the flags to the command of [step 5](running.md#5-start-the-dispatcher) or [6](running.md#6-start-the-workers), for example:
 
 ```sh
 partition worker --dispatcher https://server.lan:8443 --token-file worker.token --config worker.yaml \
-  --logs-url https://<server name>:45341 --logs-key-file seq.key.txt --logs-fingerprint sha256:<64 hex>
+  --logs-url https://<dispatcher host>:45341 --logs-key-file seq.key.txt --logs-fingerprint sha256:<64 hex>
 ```
 
 Only the certificate with that fingerprint is trusted, so `seq.crt` need not be copied to a machine that only sends, and after a new certificate every command needs the new value. No flag turns the check off.
