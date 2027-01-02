@@ -35,14 +35,26 @@ The rows are in the order of [`routines.go`](../internal/dispatcher/routines.go)
 
 ## Add a routine
 
-1. **The file.** Put the work in a file of `internal/dispatcher/` with a method `func (r *Reactor) <name>Routine() routine`. It returns the routine: `name` (what the log and the health call it), `every` (`r.sweep` unless the work is dear; three intervals, at least 90 s, without a good run make the health fail, so it is longer than a run takes), `onEvent` and `run`.
-2. **The entry.** Add `r.<name>Routine()` to the list in [`routines.go`](../internal/dispatcher/routines.go). The loop does not change: it knows no routine, and `TestTheLoopHasNoRecurringStep` fails when it gets a recurring step.
+1. **The struct.** Put the work in a file of `internal/dispatcher/` as a struct of its own that names what it needs, as `baseMoves` in [`basemoved.go`](../internal/dispatcher/basemoved.go) does. Its fields are:
+   - the store, as an interface declared in that file with only the methods the routine calls, such as `patternStore`;
+   - what it asks of GitHub, nil while the dispatcher does not read GitHub;
+   - the settings of the repositories, as a function that returns an interface with only those it follows;
+   - the clock, the log and its [state](#state).
+
+   It holds no `*Reactor`, also not embedded or as a method passed in, and it reaches no other routine. What another part does is passed in as a function. A method `routine(every time.Duration) routine` returns the routine: `name` (what the log and the health call it), `every` (the interval of the sweep, which the list passes in, unless the work is dear; three intervals, at least 90 s, without a good run make the health fail, so it is longer than a run takes), `onEvent` and `run`.
+2. **The entry.** Put the struct together in the list in [`routines.go`](../internal/dispatcher/routines.go). What only routines need of the outside is a field of `RoutineOptions` there, not of `Reactor` or `ReactorOptions`. `TestTheRoutinesNameWhatTheyNeed` fails when a routine is built from the `Reactor`; its list of those that still are only shrinks. The loop does not change: it knows no routine, and `TestTheLoopHasNoRecurringStep` fails when it gets a recurring step.
 3. **The row.** Add it to [the list](#the-list), in the same place.
 4. **Tests.** Test the work with the run of the routine alone: `due("<name>")` runs it by its interval, as after a lost notification. Add a test for what two runs or two routines at the same time could do twice, with `-race` and a database. A rule that decides from facts and the time is a function without I/O with a table test ([design](architecture.md#events-and-reactions)).
 
 ### State
 
-State in memory, such as retries or the times of the last reads, belongs to one routine: declare it in the function that builds the routine and keep it in the closure. Work that shares state or needs an order is one routine, its parts one after the other. Only what something else also reads or clears is on the `Reactor`, under a mutex. A routine starts empty after a restart, so what must not happen twice is in the store.
+State in memory, such as retries or the times of the last reads, belongs to one routine: it is a field of its struct, made where the list is put together. Work that shares state or needs an order is one routine, its parts one after the other. What something else also reads or changes is a small type of its own with a lock of its own, and each part that uses it is given the same one:
+
+- `IssueReleases`: the release of an issue and the writes that failed, for the web app and the routines that release an issue.
+- `observations`: held from the look at the running observations to the start of one, for `patterns` and `rhythms`.
+- `SeenProposals`: what `proposals` last read of each proposal, for the web app.
+
+A routine starts empty after a restart, so what must not happen twice is in the store.
 
 ### Keys
 
@@ -50,7 +62,7 @@ A routine can run again at any time, and other routines, the loop and the web ap
 
 ### Pauses and settings
 
-Read the repositories once for a run with `r.pin(ctx)`, which also gives the context the calls below see the same settings. Skip a repository that is switched off. A routine that starts new work reads the pauses from the store (`Pauses`) and starts nothing for a paused repository; what is due stays open and is looked at again at the next run.
+Read the settings of the repositories once for a run and hand them on, so that all of it sees one state. Skip a repository that is switched off. A routine that starts new work reads the pauses from the store (`Pauses`) and starts nothing for a paused repository; what is due stays open and is looked at again at the next run.
 
 ### Failures
 

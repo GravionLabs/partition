@@ -16,7 +16,7 @@ import (
 // newLearnEnv writes the proposals of learn tasks only: proposals is off.
 func newLearnEnv(t *testing.T) *proposeEnv {
 	t.Helper()
-	return newProposeEnv(t, ReactorOptions{ProposalRepos: []string{}, LearnRepos: []string{repo}})
+	return newProposeEnv(t, ReactorOptions{LearnRepos: []string{repo}}, RoutineOptions{ProposalRepos: []string{}})
 }
 
 // review appends the result of a review of an issue and returns the ID of its

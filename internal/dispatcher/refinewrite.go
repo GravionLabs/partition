@@ -239,8 +239,8 @@ func (r *refiner) writeClear(ctx context.Context, set ReactorRepositories, run *
 		return final, nil
 	}
 	// No one accepts the issue in the web app between the read and the write.
-	r.releaseMu.Lock()
-	defer r.releaseMu.Unlock()
+	r.issueReleases.mu.Lock()
+	defer r.issueReleases.mu.Unlock()
 	now, err := r.refinements.RefinedIssue(ctx, run.repo, number)
 	if err != nil {
 		return false, &refineTrackerError{err}

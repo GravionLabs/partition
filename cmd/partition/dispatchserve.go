@@ -196,11 +196,8 @@ func (d *dispatchService) newServer(resumed bool) (*dispatcher.Server, error) {
 		SelfUpdate:            d.selfUpdate,
 		WorkerListener:        workerListener(d.files.pair, d.flags.listen),
 		Reactor:               d.reactor.Loop(),
-		Issues:                d.reactor,
+		Issues:                d.reactor.IssueReleases(),
 		Now:                   d.store.now,
-	}
-	if opts.SeenProposal == nil {
-		opts.SeenProposal = d.reactor.SeenProposal
 	}
 	if d.source != nil {
 		opts.Reader = &dispatcher.Loop{LastGood: d.source.LastRead, Every: gh.interval}

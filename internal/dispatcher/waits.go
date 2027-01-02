@@ -50,32 +50,51 @@ func waitKey(repo string, number int) string {
 	return strings.ToLower(repo) + "#" + strconv.Itoa(number)
 }
 
+// waitStore is what the routine of the waits needs of the store.
+type waitStore interface {
+	repoEventStore
+	appendStore
+	GetItem(ctx context.Context, ref store.ItemRef) (store.Item, error)
+	InTx(ctx context.Context, fn func(ctx context.Context, tx store.Tx) error) error
+	LockItem(ctx context.Context, tx store.Tx, ref store.ItemRef) error
+	// HandedOverItems returns the items in the step with their last event of the
+	// types in intake and their last write of the kinds; tx may be nil.
+	HandedOverItems(ctx context.Context, tx store.Tx, step, writeType string, intake, kinds []string,
+		only *store.ItemRef) ([]store.HandedOverItem, error)
+	EventsAfterTx(ctx context.Context, tx store.Tx, item store.ItemRef, position int64) ([]store.Event, error)
+	AppendEventTx(ctx context.Context, tx store.Tx, ev store.NewEvent) (position int64, duplicate bool, err error)
+}
+
+// waitSettings name the repositories whose issues may wait.
+type waitSettings interface{ Repositories() []string }
+
 // waitsFollower is the routine of the released issues that wait for blockers.
 type waitsFollower struct {
-	*Reactor
+	store    waitStore
+	settings func() waitSettings
+	flows    *flow.Registry
+	// blockedOf is RoutineOptions.BlockedOf, nil without it.
+	blockedOf func(repos []string) ([]store.BlockedIssue, []string)
 	// waits is what the log last said of each of them, by ref in lower case; nil
 	// before it was read.
 	waits map[string]issueWait
 }
 
-// waitsRoutine notes the waits and then sets the labels of the handovers that
-// wait or no longer do.
-func (r *Reactor) waitsRoutine() routine {
-	w := &waitsFollower{Reactor: r}
-	return routine{name: "waits", every: r.sweep, onEvent: true, run: func(ctx context.Context) error {
-		ctx, _ = r.pin(ctx)
-		return errors.Join(w.noteWaits(ctx), r.followBlockers(ctx))
+// routine notes the waits and then sets the labels of the handovers that wait or
+// no longer do.
+func (r *waitsFollower) routine(every time.Duration) routine {
+	return routine{name: "waits", every: every, onEvent: true, run: func(ctx context.Context) error {
+		if r.blockedOf == nil {
+			return nil
+		}
+		return errors.Join(r.noteWaits(ctx), r.followBlockers(ctx))
 	}}
 }
 
 // noteWaits writes what changed of the released issues that wait for blockers.
 // A repository that was not read yet says nothing of what ended.
 func (r *waitsFollower) noteWaits(ctx context.Context) error {
-	if r.blockedOf == nil {
-		return nil
-	}
-	ctx, set := r.pin(ctx)
-	issues, unread := r.blockedOf(set.Repositories())
+	issues, unread := r.blockedOf(r.settings().Repositories())
 	if r.waits == nil {
 		logged, err := r.store.RepoEventsSince(ctx, store.SourceDispatcher, EventIssueWaiting, time.Time{})
 		if err != nil {
@@ -144,7 +163,7 @@ func (r *waitsFollower) noteWaits(ctx context.Context) error {
 	return nil
 }
 
-func (r *Reactor) blockerState(ctx context.Context, ref store.ItemRef) (string, error) {
+func (r *waitsFollower) blockerState(ctx context.Context, ref store.ItemRef) (string, error) {
 	item, err := r.store.GetItem(ctx, ref)
 	switch {
 	case errors.Is(err, store.ErrNotFound):

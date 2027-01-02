@@ -73,7 +73,7 @@ func newLoader(pool *pgxpool.Pool, settings *config.File, opts Options) (*loader
 	d.tracker, d.host = fake.NewTracker(d.store), fake.NewCodeHost(d.store)
 	d.reactor, err = dispatcher.NewReactor(dispatcher.ReactorOptions{
 		Store: d.store, Route: settings.Route, TaskPolicy: settings.TaskPolicy, Tracker: d.tracker, CodeHost: d.host, Now: now,
-	})
+	}, dispatcher.RoutineOptions{})
 	return d, err
 }
 

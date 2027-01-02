@@ -11,7 +11,6 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/GravionLabs/partition/internal/config"
 	"github.com/GravionLabs/partition/internal/events"
 	"github.com/GravionLabs/partition/internal/flow"
 	"github.com/GravionLabs/partition/internal/store"
@@ -73,10 +72,10 @@ type ReactorOptions struct {
 	// version and policy of then. Required.
 	Route func(repo string, labels []string) (flowName string, version int, policy flow.Policy, err error)
 	// Repositories gives the current repositories and their settings; with it
-	// Route, TaskPolicy, ReleasePolicy, CloseIssues, FlakyIssues,
-	// ProtectedPaths, RedBaseRepos, RedRepairRepos, ProposalRepos, LearnRepos and
-	// BreakdownRepos are not used. A decision, and
-	// each other piece of work of a pass, asks once.
+	// Route, TaskPolicy, ReleasePolicy, CloseIssues, ProtectedPaths, BaseOf,
+	// RedBaseRepos, RedRepairRepos, LearnRepos, BreakdownRepos and the settings
+	// of RoutineOptions are not used. A decision, and each other piece of work
+	// of a pass, asks once.
 	Repositories func() ReactorRepositories
 	// TaskPolicy gives the policy of a task of a kind in a repository,
 	// flow.ErrRepoNotConfigured for one that is not configured; nil
@@ -88,15 +87,6 @@ type ReactorOptions struct {
 	ReleasePolicy func(repo string) (flow.Policy, error)
 	// Releases is what a release asks of the code host; nil fails each call.
 	Releases ReleaseHost
-	// ReleaseRepos are the repositories whose milestones are read,
-	// MilestoneRepos those where a done one starts a release and a released one
-	// is closed.
-	ReleaseRepos   []string
-	MilestoneRepos []string
-	// BlockedOf gives the issues of the repositories that wait only for open
-	// blockers, and the repositories that were not read yet, see
-	// followBlockers; nil knows of none, and then no label is changed.
-	BlockedOf func(repos []string) ([]store.BlockedIssue, []string)
 	// Tracker receives the writes to the tracker; nil fails each write,
 	// and the failure is recorded as an event.
 	Tracker Tracker
@@ -124,16 +114,6 @@ type ReactorOptions struct {
 	// Closed is called after such a close with the repository, so that its
 	// reader can look for the issues that waited. It must not block. May be nil.
 	Closed func(repo string)
-	// FlakyIssues says whether a flaky check of this repository gets an issue,
-	// which Issues writes; nil, of either, creates none.
-	FlakyIssues func(repo string) bool
-	Issues      IssueTracker
-	// DependencyRepos are the repositories whose dependency alerts get an
-	// issue, which Dependencies writes; nil, of either, writes none.
-	// DependencyBase gives their base branch.
-	DependencyRepos []string
-	DependencyBase  func(repo string) string
-	Dependencies    DependencyTracker
 	// RedBaseRepos are the repositories whose base, when it turns red, gets
 	// a task of the kind flow.KindRedBase.
 	RedBaseRepos []string
@@ -142,32 +122,21 @@ type ReactorOptions struct {
 	RedRepairRepos []string
 	// RedRepairs writes the issues of those repairs.
 	RedRepairs RedRepairTracker
-	// ProposalRepos are the repositories for which the report of a watching
-	// session and the findings of published reports and of project reviews are
-	// written as issues, which Proposals does; nil writes none.
-	ProposalRepos []string
-	// PatternRepos are the repositories in which a pattern of disturbances
-	// starts an observation (observe_patterns).
-	PatternRepos []string
-	Proposals    ProposalTracker
 	// BreakdownRepos are the repositories in which the issues of a done
 	// breakdown are written as sub-issues, which Refinements does.
 	BreakdownRepos []string
-	// ReviewProposals are the limit and labels of the proposals of project
-	// reviews; nil uses the defaults.
-	ReviewProposals func(repo string) config.ReviewProposals
 	// Refinements reads the issues of a refine run and writes its collecting
 	// issue; nil writes none.
 	Refinements RefinementTracker
-	// LearnRepos are the repositories whose proposals of learn tasks are
-	// written as issues with Proposals, whatever ProposalRepos says.
+	// BaseOf gives the base branch of a repository; nil knows of none.
+	BaseOf func(repo string) string
+	// LearnRepos are all repositories, whose proposals of learn tasks are
+	// written as issues with RoutineOptions.Proposals, whatever ProposalRepos
+	// says.
 	LearnRepos []string
 	// Sync is what the sessions that resolve a conflict of a release pull
 	// request ask of the code host; nil fails each call.
 	Sync SyncHost
-	// Onboard reads the pull request of a done onboard task, to hold it to
-	// what it has to say; nil checks none.
-	Onboard OnboardHost
 	// Plans takes the plan label off an issue whose planning task is done; nil
 	// leaves it.
 	Plans PlanTracker
@@ -186,14 +155,8 @@ type ReactorOptions struct {
 	// Refine reads the issues of the refine runs that start by themselves; nil
 	// starts none.
 	Refine RefineSource
-	// Rhythms is what a start by a rhythm reads of GitHub; without it none
-	// starts.
-	Rhythms RhythmHost
 	// Replays writes the branches and issues of replay runs; nil writes none.
 	Replays ReplayHost
-	// Version is that of the running binary; an update of the instance goes on
-	// only with it (updateworkers.go).
-	Version string
 	// Now is the clock of the timers, of those runs and of the rhythms; nil is
 	// time.Now.
 	Now func() time.Time
@@ -221,8 +184,7 @@ type Reactor struct {
 	// under mu; after a restart each merge is read at once.
 	gateWaits     map[string]gateWait
 	statusMissing bool
-	// repositories gives the current repositories, see state.
-	repositories func() ReactorRepositories
+	repositories  *repositoryStates
 
 	store   *store.Store
 	flows   *flow.Registry
@@ -230,21 +192,15 @@ type Reactor struct {
 	tasks   func(repo, kind string) (flow.Policy, error)
 	tracker Tracker
 	host    CodeHost
-	// blockedOf is ReactorOptions.BlockedOf, nil without it.
-	blockedOf func(repos []string) ([]store.BlockedIssue, []string)
 
-	releases                     func(repo string) (flow.Policy, error)
-	releaseHost                  ReleaseHost
-	releaseRepos, milestoneRepos []string
+	releases    func(repo string) (flow.Policy, error)
+	releaseHost ReleaseHost
 	// runner runs the routines beside the loop.
 	runner *runner
 	now    func() time.Time
-	// started is when this loop was made, version that of the binary.
-	started time.Time
-	version string
-	sweep   time.Duration
-	pause   time.Duration
-	log     *slog.Logger
+	sweep  time.Duration
+	pause  time.Duration
+	log    *slog.Logger
 
 	closeIssues func(repo string) bool
 	// deleteBranches is ReactorOptions.DeleteBranches.
@@ -261,88 +217,60 @@ type Reactor struct {
 	retries map[timedWrite]retry
 	// mergeWaits holds the merges that wait for that of another item, by the
 	// key of their request. After a restart each is read at once.
-	mergeWaits      map[string]mergeWait
-	flakyIssues     func(repo string) bool
-	issues          IssueTracker
-	dependencies    DependencyTracker
-	dependencyRepos []string
-	dependencyBase  func(repo string) string
-	redBaseRepos    []string
-	redRepairRepos  []string
-	redRepairs      RedRepairTracker
-	syncHost        SyncHost
-	onboardHost     OnboardHost
-	plans           PlanTracker
-	proposalRepos   []string
-	reviewProposals func(repo string) config.ReviewProposals
-	learnRepos      []string
-	patternRepos    []string
-	proposer        ProposalTracker
-	refinements     RefinementTracker
+	mergeWaits     map[string]mergeWait
+	base           func(repo string) string
+	redBaseRepos   []string
+	redRepairRepos []string
+	redRepairs     RedRepairTracker
+	syncHost       SyncHost
+	plans          PlanTracker
+	learnRepos     []string
+	refinements    RefinementTracker
 	// refineRead holds when the issues of each run were last read. The routine of
 	// the accepted label clears it too, so it is under mu.
 	refineRead map[string]time.Time
 	// breakdownRepos is ReactorOptions.BreakdownRepos.
 	breakdownRepos []string
-	// proposalSeen holds what the routine of the proposals last read of each, by
-	// repository in lower case and number, under mu: see SeenProposal.
-	proposalSeen map[string]map[int]SeenProposal
 	// labels is ReactorOptions.Breakdowns.
 	labels BreakdownTracker
 
-	refine     RefineSource
-	rhythmHost RhythmHost
-	// observing is held from the look at the running observations to the start of
-	// one, as both the patterns and the rhythms start them and only one runs.
-	observing sync.Mutex
+	refine RefineSource
 
-	marks  MarkTracker
-	writes IssueWriteHost
+	// issueReleases releases issues, for the routines and the web app.
+	issueReleases *IssueReleases
 	// accepted is ReactorOptions.AcceptedLabels.
 	accepted AcceptedLabelHost
 	replays  ReplayHost
-
-	// releaseMu lets one write of a release run at a time; markRetries holds
-	// those that failed, by the key of their record.
-	releaseMu   sync.Mutex
-	markRetries map[string]retry
 
 	// fault, when set, runs in the transaction of a decision before the
 	// commit. Tests use it to fail a decision after its writes.
 	fault func(ctx context.Context, tx store.Tx) error
 }
 
-// NewReactor returns a reaction loop.
-func NewReactor(opts ReactorOptions) (*Reactor, error) {
+// NewReactor returns a reaction loop, with the routines beside it.
+func NewReactor(opts ReactorOptions, of RoutineOptions) (*Reactor, error) {
 	if opts.Store == nil {
 		return nil, errors.New("dispatcher: a reaction loop needs a store")
 	}
 	r := &Reactor{
 		store: opts.Store, flows: opts.Flows, route: opts.Route, tasks: opts.TaskPolicy, tracker: opts.Tracker, host: opts.CodeHost,
-		trains: opts.Trains, gate: opts.Gate, gateWaits: map[string]gateWait{}, version: opts.Version, trainCI: map[string]time.Time{}, now: opts.Now, sweep: opts.Sweep, pause: opts.ConflictPause, log: opts.Logger,
+		trains: opts.Trains, gate: opts.Gate, gateWaits: map[string]gateWait{}, trainCI: map[string]time.Time{}, now: opts.Now, sweep: opts.Sweep, pause: opts.ConflictPause, log: opts.Logger,
 		closeIssues: opts.CloseIssues, protectedPaths: opts.ProtectedPaths, requiredChecksOnly: opts.RequiredChecksOnly, deleteBranches: opts.DeleteBranches, closed: opts.Closed, retries: map[timedWrite]retry{}, mergeWaits: map[string]mergeWait{},
-		flakyIssues: opts.FlakyIssues, issues: opts.Issues,
 		redBaseRepos: opts.RedBaseRepos, redRepairRepos: opts.RedRepairRepos, redRepairs: opts.RedRepairs,
-		syncHost: opts.Sync, onboardHost: opts.Onboard,
-		dependencyRepos: opts.DependencyRepos, dependencyBase: opts.DependencyBase,
-		dependencies: opts.Dependencies,
-		releases:     opts.ReleasePolicy, releaseHost: opts.Releases, blockedOf: opts.BlockedOf,
-		releaseRepos: opts.ReleaseRepos, milestoneRepos: opts.MilestoneRepos,
-		plans:         opts.Plans,
-		labels:        opts.Breakdowns,
-		proposalRepos: opts.ProposalRepos, patternRepos: opts.PatternRepos, learnRepos: opts.LearnRepos, proposer: opts.Proposals,
-		breakdownRepos:  opts.BreakdownRepos,
-		proposalSeen:    map[string]map[int]SeenProposal{},
-		reviewProposals: opts.ReviewProposals,
-		marks:           opts.Marks, markRetries: map[string]retry{}, writes: opts.Writes, accepted: opts.AcceptedLabels,
-		refine:      opts.Refine,
-		replays:     opts.Replays,
-		rhythmHost:  opts.Rhythms,
-		refinements: opts.Refinements, refineRead: map[string]time.Time{},
+		syncHost: opts.Sync, base: opts.BaseOf,
+		releases: opts.ReleasePolicy, releaseHost: opts.Releases,
+		plans:          opts.Plans,
+		labels:         opts.Breakdowns,
+		learnRepos:     opts.LearnRepos,
+		breakdownRepos: opts.BreakdownRepos,
+		accepted:       opts.AcceptedLabels,
+		refine:         opts.Refine,
+		replays:        opts.Replays,
+		refinements:    opts.Refinements, refineRead: map[string]time.Time{},
 	}
-	r.repositories = opts.Repositories
-	if r.repositories == nil {
-		r.repositories = func() ReactorRepositories { return fixedReactor{r} }
+	r.repositories = &repositoryStates{current: opts.Repositories}
+	if opts.Repositories == nil {
+		r.repositories.current = func() ReactorRepositories { return fixedReactor{r, of} }
 	}
 	if r.route == nil && opts.Repositories == nil {
 		return nil, errors.New("dispatcher: a reaction loop needs a route to policies")
@@ -356,7 +284,6 @@ func NewReactor(opts ReactorOptions) (*Reactor, error) {
 	if r.now == nil {
 		r.now = time.Now
 	}
-	r.started = r.now()
 	if r.flows == nil {
 		r.flows = flow.Builtin()
 	}
@@ -375,20 +302,17 @@ func NewReactor(opts ReactorOptions) (*Reactor, error) {
 	if r.closed == nil {
 		r.closed = func(string) {}
 	}
-	r.runner = newRunner(r.routines(), r.now, r.sweep, r.log)
+	r.issueReleases = newIssueReleases(r.store, opts.Marks, opts.Writes, r.repositories, r.now, r.log)
+	r.runner = newRunner(routines(r, of), r.now, r.sweep, r.log)
 	return r, nil
 }
 
-type reactorStateKey struct{ reactor *Reactor }
+// IssueReleases releases issues beside the routines, for the web app.
+func (r *Reactor) IssueReleases() *IssueReleases { return r.issueReleases }
 
-// pin returns the state of the repositories that the work of ctx sees: the one
-// pinned before, else the current one, which it pins.
+// pin is that of the repositories.
 func (r *Reactor) pin(ctx context.Context) (context.Context, ReactorRepositories) {
-	if set, ok := ctx.Value(reactorStateKey{r}).(ReactorRepositories); ok {
-		return ctx, set
-	}
-	set := r.repositories()
-	return context.WithValue(ctx, reactorStateKey{r}, set), set
+	return r.repositories.pin(ctx)
 }
 
 // slowAfter is the time after which a pass of the loop, a run of a routine and a

@@ -344,7 +344,7 @@ func TestAFailedPassOfTheReactorIsNotNoted(t *testing.T) {
 	r, err := NewReactor(ReactorOptions{
 		Store: unreachableStore(t),
 		Route: func(string, []string) (string, int, flow.Policy, error) { return "", 0, flow.Policy{}, nil },
-	})
+	}, RoutineOptions{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -362,7 +362,7 @@ func TestAGoodPassOfTheReactorIsNoted(t *testing.T) {
 	r, err := NewReactor(ReactorOptions{
 		Store: e.store, Now: e.clock.Now, Sweep: time.Minute,
 		Route: func(string, []string) (string, int, flow.Policy, error) { return "", 0, flow.Policy{}, nil },
-	})
+	}, RoutineOptions{})
 	if err != nil {
 		t.Fatal(err)
 	}

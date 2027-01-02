@@ -11,6 +11,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"slices"
 	"strconv"
 	"strings"
@@ -63,27 +64,62 @@ type releaseCause struct {
 	Milestone flow.ReleaseMilestone `json:"milestone"`
 }
 
+// milestoneStore is what the routine of the milestones needs of the store.
+type milestoneStore interface {
+	appendStore
+	eventByKeyStore
+	releaseMergeStore
+	Pauses(ctx context.Context) (store.Pauses, error)
+	// LatestRelease returns the newest release of the repository.
+	LatestRelease(ctx context.Context, repo string) (store.Item, error)
+	// MilestoneReleased says whether a release of the milestone was requested.
+	MilestoneReleased(ctx context.Context, repo, requested string, milestone int) (bool, error)
+	StartRelease(ctx context.Context, release store.NewRelease) (ref store.ItemRef, started bool, err error)
+	// LastRepoNote returns the last event of the type about the repository.
+	LastRepoNote(ctx context.Context, typ, repo string) (int64, json.RawMessage, error)
+}
+
+// milestoneHost is what it asks of the code host, as ReleaseHost says.
+type milestoneHost interface {
+	releaseCommitHost
+	Milestones(ctx context.Context, repo, base string) ([]flow.Milestone, error)
+	CloseMilestone(ctx context.Context, repo string, number int) error
+	Lacking(ctx context.Context, repo, commit string, merges []string) ([]string, error)
+}
+
+// milestoneSettings are those of the repositories that it follows.
+type milestoneSettings interface {
+	ReleaseRepositories() []string
+	ReleasePolicy(repo string) (flow.Policy, error)
+	StartsByMilestone(repo string) bool
+}
+
 // milestoneReads is the routine of the milestones.
 type milestoneReads struct {
-	*Reactor
+	store    milestoneStore
+	settings func() milestoneSettings
+	// host is nil while the dispatcher does not read GitHub.
+	host  milestoneHost
+	flows *flow.Registry
+	now   func() time.Time
+	log   *slog.Logger
 	// onDefault holds the merges seen on the default branch, which stay there.
 	onDefault map[string]bool
 }
 
-func (r *Reactor) milestonesRoutine() routine {
-	m := &milestoneReads{Reactor: r, onDefault: map[string]bool{}}
+func (r *milestoneReads) routine() routine {
 	// A read of large milestones takes minutes.
-	return routine{name: "milestones", every: MilestoneEvery, run: m.startMilestones}
+	return routine{name: "milestones", every: MilestoneEvery, run: r.startMilestones}
 }
 
 // startMilestones reads the milestones of every repository
 // with releases. A read of GitHub that fails is logged and tried again at the
 // next run; it starts nothing.
 func (r *milestoneReads) startMilestones(ctx context.Context) error {
-	if r.releaseHost == nil {
+	if r.host == nil {
 		return nil
 	}
-	ctx, set := r.pin(ctx)
+	set := r.settings()
 	var failed error
 	for _, repo := range set.ReleaseRepositories() {
 		if ctx.Err() != nil {
@@ -98,13 +134,13 @@ func (r *milestoneReads) startMilestones(ctx context.Context) error {
 	return failed
 }
 
-func (r *milestoneReads) judgeMilestones(ctx context.Context, set ReactorRepositories, repo string) error {
+func (r *milestoneReads) judgeMilestones(ctx context.Context, set milestoneSettings, repo string) error {
 	policy, err := set.ReleasePolicy(repo)
 	if err != nil {
 		r.log.Warn("the milestones cannot be read", "repo", repo, "error", err)
 		return nil
 	}
-	read, err := r.releaseHost.Milestones(ctx, repo, policy.Base)
+	read, err := r.host.Milestones(ctx, repo, policy.Base)
 	if ctx.Err() != nil {
 		return ctx.Err()
 	}
@@ -236,7 +272,7 @@ func (r *milestoneReads) closeMilestone(ctx context.Context, repo string, m flow
 	}
 	// The close and its event are no transaction: after a stop between them the
 	// milestone is closed and not read again.
-	if err := r.releaseHost.CloseMilestone(ctx, repo, m.Number); err != nil {
+	if err := r.host.CloseMilestone(ctx, repo, m.Number); err != nil {
 		r.log.Warn("a released milestone cannot be closed", "repo", repo, "milestone", m.Number, "error", err)
 		return "the close failed: " + err.Error(), nil
 	}
@@ -253,7 +289,7 @@ func (r *milestoneReads) lackingOnDefault(ctx context.Context, repo string, merg
 	if len(unknown) == 0 {
 		return nil, nil
 	}
-	lacking, err := r.releaseHost.Lacking(ctx, repo, "", unknown)
+	lacking, err := r.host.Lacking(ctx, repo, "", unknown)
 	if err != nil {
 		return nil, err
 	}
@@ -284,7 +320,7 @@ func (r *milestoneReads) startByMilestone(ctx context.Context, repo, base string
 			return false, nil
 		}
 	}
-	commits, err := r.releaseCommits(ctx, repo, base)
+	commits, err := releaseCommits(ctx, r.store, r.host, repo, base)
 	if err != nil {
 		return warn(err)
 	}
@@ -312,7 +348,7 @@ func (r *milestoneReads) startByMilestone(ctx context.Context, repo, base string
 
 // noteMilestones writes what holds the milestones and why done ones are not
 // closed, when that changed.
-func (r *Reactor) noteMilestones(ctx context.Context, repo string, read []flow.Milestone, unclosed map[int]string) error {
+func (r *milestoneReads) noteMilestones(ctx context.Context, repo string, read []flow.Milestone, unclosed map[int]string) error {
 	note := MilestonesJudged{Repo: repo, Milestones: []JudgedMilestone{}}
 	for _, m := range read {
 		switch {

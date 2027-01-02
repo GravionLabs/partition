@@ -31,8 +31,8 @@ func (e *updateEnv) startDispatcher(version string) {
 	e.t.Cleanup(ts.Close)
 	e.http.Close()
 	e.server, e.http = server, ts
-	if e.reactor, err = NewReactor(ReactorOptions{Store: e.store, Now: e.clock.Now, Version: version,
-		Route: fixedRoute("default", flow.DefaultPolicy("owner", "main"))}); err != nil {
+	if e.reactor, err = NewReactor(ReactorOptions{Store: e.store, Now: e.clock.Now,
+		Route: fixedRoute("default", flow.DefaultPolicy("owner", "main"))}, RoutineOptions{Version: version}); err != nil {
 		e.t.Fatal(err)
 	}
 }

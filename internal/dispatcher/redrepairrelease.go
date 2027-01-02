@@ -62,7 +62,7 @@ func (r *Reactor) redBaseTaskInput(set ReactorRepositories, repo string, red eve
 // back, takes back the issues of phases that are over before their item
 // started, and releases the repair of each current red phase.
 func (r *Reactor) redRepairsDue(ctx context.Context) error {
-	if r.redRepairs == nil || r.marks == nil {
+	if r.redRepairs == nil || r.issueReleases.marks == nil {
 		return nil
 	}
 	ctx, set := r.pin(ctx)
@@ -338,7 +338,7 @@ func (r *Reactor) releaseRedRepair(ctx context.Context, rec events.RedRepair) er
 	if err != nil {
 		return err
 	}
-	err = r.ReleaseIssue(ctx, events.Release{
+	err = r.issueReleases.ReleaseIssue(ctx, events.Release{
 		Repo: rec.Repo, Issue: rec.Issue, Kind: events.ReleaseKindRedRepair, BodySHA256: rec.BodySHA256, By: redRepairBy,
 		Reason: "the repair of a red base (red_base_repairs)",
 	})

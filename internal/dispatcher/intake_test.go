@@ -195,9 +195,9 @@ func TestAProposalLeavesTheIntake(t *testing.T) {
 
 func TestTheIntakeNamesAProposalAsItWasLastRead(t *testing.T) {
 	t.Parallel()
-	p := newProposeEnv(t, ReactorOptions{})
+	p := newProposeEnv(t, ReactorOptions{}, RoutineOptions{})
 	opts := readOptions()
-	server, err := New(Options{Store: p.store, RepoUsers: opts.RepoUsers, SeenProposal: p.reactor.SeenProposal})
+	server, err := New(Options{Store: p.store, RepoUsers: opts.RepoUsers, SeenProposal: p.routineOpts.Seen.Of})
 	if err != nil {
 		t.Fatal(err)
 	}

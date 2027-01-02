@@ -19,7 +19,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/GravionLabs/partition/internal/events"
@@ -103,25 +102,38 @@ type patternWatch struct {
 	// lines of its patterns.
 	input     func(ctx context.Context, repo string, since, now time.Time, lines []string) (string, error)
 	startTask func(ctx context.Context, request TaskRequest) (store.ItemRef, bool, error)
-	// comment is that of ProposalTracker.
-	comment func(ctx context.Context, repo string, issue int, mark, body string) error
-	now     func() time.Time
-	log     *slog.Logger
-	// observing is Reactor.observing.
-	observing *sync.Mutex
+	// tracker is nil while the dispatcher does not write to GitHub.
+	tracker   proposalComments
+	now       func() time.Time
+	log       *slog.Logger
+	observing *observations
 }
 
-// patternsRoutine looks at the patterns of the repositories.
-func (r *Reactor) patternsRoutine() routine {
-	return routine{name: "patterns", every: r.sweep, onEvent: true, run: r.observePatterns}
+// proposalComments writes comments on proposals, as ProposalTracker says.
+type proposalComments interface {
+	CommentProposal(ctx context.Context, repo string, number int, mark, body string) error
+}
+
+// patternSettings are those of the repositories that the patterns follow.
+type patternSettings interface {
+	PatternRepositories() []string
+	Accepting(repo string) bool
+}
+
+// routine looks at the patterns of each repository that asks for it.
+func (w patternWatch) routine(every time.Duration, settings func() patternSettings) routine {
+	return routine{name: "patterns", every: every, onEvent: true, run: func(ctx context.Context) error {
+		// Without a tracker no proposal could be written, so no session is spent.
+		if w.tracker == nil {
+			return nil
+		}
+		return w.run(ctx, patternRepositories(settings()))
+	}}
 }
 
 // patternRepositories are the repositories that ask for patterns and are
 // switched on.
-func patternRepositories(set interface {
-	PatternRepositories() []string
-	Accepting(repo string) bool
-}) []string {
+func patternRepositories(set patternSettings) []string {
 	return slices.DeleteFunc(slices.Clone(set.PatternRepositories()), func(repo string) bool { return !set.Accepting(repo) })
 }
 
@@ -745,7 +757,7 @@ func (w patternWatch) addFigures(ctx context.Context, repo string, log proposalL
 	}
 	for _, c := range patternCommentsDue(repo, log, written, latest, now) {
 		mark := fmt.Sprintf("<!-- partition:pattern through=%d -->", c.through())
-		if err := w.comment(ctx, repo, c.issue, mark, c.body()); err != nil {
+		if err := w.tracker.CommentProposal(ctx, repo, c.issue, mark, c.body()); err != nil {
 			// Without a record it is tried again at a later pass.
 			w.log.Warn("the figures of a pattern were not added", "repo", repo, "issue", c.issue, "error", err)
 			continue

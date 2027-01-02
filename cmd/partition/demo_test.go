@@ -298,7 +298,7 @@ func TestDemoLoadBringsInOneMomentOfADelivery(t *testing.T) {
 	if err != nil || gh != nil {
 		t.Fatalf("GitHub %v, %v", gh, err)
 	}
-	reactor, err := dispatcher.NewReactor(dispatcher.ReactorOptions{Store: s, Route: settings.Route})
+	reactor, err := dispatcher.NewReactor(dispatcher.ReactorOptions{Store: s, Route: settings.Route}, dispatcher.RoutineOptions{})
 	if err != nil {
 		t.Fatal(err)
 	}

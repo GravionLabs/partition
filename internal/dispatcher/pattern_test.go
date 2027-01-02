@@ -9,7 +9,6 @@ import (
 	"maps"
 	"slices"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 
@@ -20,14 +19,14 @@ import (
 	"github.com/GravionLabs/partition/internal/store"
 )
 
-func newPatternEnv(t *testing.T, opts ReactorOptions) *proposeEnv {
+func newPatternEnv(t *testing.T, of RoutineOptions) *proposeEnv {
 	t.Helper()
-	if opts.PatternRepos == nil {
-		opts.PatternRepos = []string{repo}
+	if of.PatternRepos == nil {
+		of.PatternRepos = []string{repo}
 	}
 	// Proposals of reports are off: those of patterns need no other setting.
-	opts.ProposalRepos = []string{}
-	return newProposeEnv(t, opts)
+	of.ProposalRepos = []string{}
+	return newProposeEnv(t, ReactorOptions{}, of)
 }
 
 // conflicted records the result of a session of an item with conflicts.
@@ -95,7 +94,7 @@ func (e *proposeEnv) spendJob(job *store.ClaimedJob, result string) {
 
 func TestAnIdleInstanceLeadsToOneTaskWhereTheMostIsHeld(t *testing.T) {
 	t.Parallel()
-	e := newPatternEnv(t, ReactorOptions{PatternRepos: []string{repo, "acme/other"}})
+	e := newPatternEnv(t, RoutineOptions{PatternRepos: []string{repo, "acme/other"}})
 	position := e.event(store.SourceDispatcher, store.EventIdleStarted, nil,
 		store.Idle{Since: e.clock.Now(), Repo: "acme/other", Number: 1, HoldsMost: repo})
 	e.started(1)
@@ -124,7 +123,7 @@ func TestTheRepositoryThatHoldsTheMostIsNamed(t *testing.T) {
 
 func TestAPatternStartsOneTaskAndWritesOneProposal(t *testing.T) {
 	t.Parallel()
-	e := newPatternEnv(t, ReactorOptions{})
+	e := newPatternEnv(t, RoutineOptions{})
 	e.fiveConflicts("internal/a.go")
 	e.started(1)
 	job := e.take()
@@ -157,7 +156,7 @@ func TestAPatternStartsOneTaskAndWritesOneProposal(t *testing.T) {
 func TestAnObservationKnowsWhatWaitedAndWhenItWasIdle(t *testing.T) {
 	t.Parallel()
 	var blocked []store.BlockedIssue
-	e := newPatternEnv(t, ReactorOptions{BlockedOf: func([]string) ([]store.BlockedIssue, []string) { return blocked, nil }})
+	e := newPatternEnv(t, RoutineOptions{BlockedOf: func([]string) ([]store.BlockedIssue, []string) { return blocked, nil }})
 	since := e.clock.Now()
 	for number, step := range map[int]string{2: flow.StepHandover, 3: flow.StepMerged} {
 		err := e.store.InTx(e.ctx, func(ctx context.Context, tx store.Tx) error {
@@ -246,17 +245,19 @@ type memoryPatterns struct {
 func newMemoryPatterns(t *testing.T) *memoryPatterns {
 	t.Helper()
 	m := &memoryPatterns{memoryStore: newMemoryStore(t), repos: []string{repo}}
-	m.watch = patternWatch{store: m, limits: m.limits(), startTask: m.startTask, now: m.clock.Now, log: slog.New(slog.DiscardHandler), observing: &sync.Mutex{},
+	m.watch = patternWatch{store: m, limits: m.limits(), startTask: m.startTask, now: m.clock.Now, log: slog.New(slog.DiscardHandler), observing: &observations{},
 		input: func(_ context.Context, _ string, since, now time.Time, lines []string) (string, error) {
 			return fmt.Sprintf("%s to %s\n%s", since.Format(time.RFC3339), now.Format(time.RFC3339), strings.Join(lines, "\n")), nil
 		},
-		comment: func(_ context.Context, repo string, issue int, mark, body string) error {
-			if m.down == nil {
-				m.comments = append(m.comments, fmt.Sprintf("%s#%d %s\n%s", repo, issue, mark, body))
-			}
-			return m.down
-		}}
+		tracker: m}
 	return m
+}
+
+func (m *memoryPatterns) CommentProposal(_ context.Context, repo string, issue int, mark, body string) error {
+	if m.down == nil {
+		m.comments = append(m.comments, fmt.Sprintf("%s#%d %s\n%s", repo, issue, mark, body))
+	}
+	return m.down
 }
 
 // started looks twice and compares the repositories of the observations.

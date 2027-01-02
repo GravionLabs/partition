@@ -94,7 +94,7 @@ type acceptedClosed struct {
 func (r *Reactor) acceptRoutine() routine {
 	calls := newCallRetries(r.now)
 	return routine{name: "accept", every: r.sweep, onEvent: true, run: func(ctx context.Context) error {
-		return errors.Join(r.finishReleases(ctx), r.acceptByLabel(ctx, calls))
+		return errors.Join(r.issueReleases.finishReleases(ctx), r.acceptByLabel(ctx, calls))
 	}}
 }
 
@@ -102,7 +102,7 @@ func (r *Reactor) acceptRoutine() routine {
 // over. One of a repository that is switched off, or whose label is off or
 // another one now, waits. A pause holds none back: it holds back sessions.
 func (r *Reactor) acceptByLabel(ctx context.Context, calls callRetries) error {
-	if r.accepted == nil || r.marks == nil || r.writes == nil {
+	if r.accepted == nil || r.issueReleases.marks == nil || r.issueReleases.writes == nil {
 		return nil
 	}
 	ctx, set := r.pin(ctx)
@@ -191,9 +191,9 @@ func (r *Reactor) acceptLabel(ctx context.Context, set ReactorRepositories, requ
 // written, which finishReleases does, and when the label is another one by now.
 func (r *Reactor) judgeLabel(ctx context.Context, set ReactorRepositories, item store.ItemRef, p events.AcceptedLabel, newest bool) (*acceptedJudged, error) {
 	// Held from the read of the issue to the end of the write, as by ReadyIssue.
-	r.releaseMu.Lock()
-	defer r.releaseMu.Unlock()
-	issue, err := r.writes.RefineIssue(ctx, item.Repo, item.Number)
+	r.issueReleases.mu.Lock()
+	defer r.issueReleases.mu.Unlock()
+	issue, err := r.issueReleases.writes.RefineIssue(ctx, item.Repo, item.Number)
 	if errors.Is(err, github.ErrNotFound) {
 		return &acceptedJudged{Outcome: labelLeft, Reason: labelGone}, nil
 	}
@@ -244,7 +244,7 @@ func (r *Reactor) judgeLabel(ctx context.Context, set ReactorRepositories, item 
 		return &acceptedJudged{Outcome: labelRefused, Reason: reason}, nil
 	}
 
-	open, _, err := r.releaseState(ctx, item.Repo, item.Number, p.BodySHA256, math.MaxInt64)
+	open, _, err := r.issueReleases.releaseState(ctx, item.Repo, item.Number, p.BodySHA256, math.MaxInt64)
 	if err != nil || open {
 		return nil, err
 	}
@@ -253,7 +253,7 @@ func (r *Reactor) judgeLabel(ctx context.Context, set ReactorRepositories, item 
 		labeled = labeled || hasName(issue.Labels, name)
 	}
 	if labeled {
-		stands, err := r.writes.MarkStands(ctx, item, p.BodySHA256, r.recordedRelease(ctx, item))
+		stands, err := r.issueReleases.writes.MarkStands(ctx, item, p.BodySHA256, r.issueReleases.recordedRelease(ctx, item))
 		if err != nil {
 			return nil, err
 		}
@@ -261,14 +261,14 @@ func (r *Reactor) judgeLabel(ctx context.Context, set ReactorRepositories, item 
 			return &acceptedJudged{Outcome: labelStands}, nil
 		}
 	}
-	err = r.releaseLocked(ctx, events.Release{
+	err = r.issueReleases.releaseLocked(ctx, events.Release{
 		Repo: item.Repo, Issue: item.Number, BodySHA256: p.BodySHA256, TextSHA256: p.TextSHA256,
 		By: p.By, ByKind: events.ByGitHub, Reason: fmt.Sprintf("set the label %s on GitHub", p.Label),
 		NoAccept: interactive, LabelEvent: p.LabelEvent,
 	})
 	if errors.Is(err, events.ErrReleaseEnded) {
 		// Read again: the release ended for what changed since the first read.
-		if issue, err = r.writes.RefineIssue(ctx, item.Repo, item.Number); err != nil && !errors.Is(err, github.ErrNotFound) {
+		if issue, err = r.issueReleases.writes.RefineIssue(ctx, item.Repo, item.Number); err != nil && !errors.Is(err, github.ErrNotFound) {
 			return nil, err
 		}
 		return endedRelease(issue), nil

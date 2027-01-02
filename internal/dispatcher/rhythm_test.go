@@ -8,7 +8,6 @@ import (
 	"net/http"
 	"slices"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 
@@ -66,9 +65,11 @@ func newRhythmEnv(t *testing.T) *rhythmEnv {
 		gh:     &rhythmGitHub{heads: map[string]string{repo: headA, otherRepo: headA}},
 		others: map[string][]config.RepoRhythm{},
 	}
-	opts := ReactorOptions{TaskPolicy: configured, Rhythms: e.gh}
-	opts.Repositories = func() ReactorRepositories { return rhythmRepos{fixedReactor{e.reactor}, &e.list, e.others} }
-	e.reactEnv = newReactEnv(t, opts)
+	opts := ReactorOptions{TaskPolicy: configured}
+	opts.Repositories = func() ReactorRepositories {
+		return rhythmRepos{fixedReactor{e.reactor, e.routineOpts}, &e.list, e.others}
+	}
+	e.reactEnv = newRoutineEnv(t, opts, RoutineOptions{Rhythms: e.gh})
 	return e
 }
 
@@ -137,7 +138,7 @@ func TestAReviewStartsOnceWhenItsRhythmIsDueAlsoOverARestart(t *testing.T) {
 	}
 	restart := func() {
 		e.rhythmHostless(t)
-		e.reactor.rhythmHost = e.gh
+		e.newRoutines()
 	}
 	restart()
 	if n := e.at(first.Add(time.Hour)); n != 1 {
@@ -170,7 +171,7 @@ func newMemoryRhythms(t *testing.T) *memoryRhythms {
 	m := &memoryRhythms{memoryStore: newMemoryStore(t), others: map[string][]config.RepoRhythm{},
 		gh: &rhythmGitHub{heads: map[string]string{repo: headA, otherRepo: headA}}}
 	m.schedule = rhythmSchedule{store: m, limits: m.limits(), startTask: m.startTask,
-		host: m.gh, now: m.clock.Now, log: slog.New(slog.DiscardHandler), retries: map[string]retry{}, observing: &sync.Mutex{},
+		host: m.gh, now: m.clock.Now, log: slog.New(slog.DiscardHandler), retries: map[string]retry{}, observing: &observations{},
 		input: func(_ context.Context, kind, _ string, since, now time.Time) (string, error) {
 			return fmt.Sprintf("%s from %s to %s", kind, since.Format(time.RFC3339), now.Format(time.RFC3339)), nil
 		}}

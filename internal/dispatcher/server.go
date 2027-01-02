@@ -116,7 +116,7 @@ type Options struct {
 	// github.Source.HeldOf; nil says that none was read.
 	Held func(repos []string) ([]store.HeldIssue, []string)
 	// SeenProposal gives what was read of a proposal since the start, see
-	// Reactor.SeenProposal; nil knows of none.
+	// SeenProposals.Of; nil knows of none.
 	SeenProposal func(repo string, number int) (SeenProposal, bool)
 	// Issues carries out the writes of a person on an issue, see
 	// Reactor.ReadyIssue; without it they are refused as without a GitHub App.

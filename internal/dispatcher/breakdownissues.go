@@ -417,7 +417,7 @@ func (r *Reactor) ensureBreakdownIssue(ctx context.Context, w breakdownWrite, p 
 		r.log.Info("issue of a breakdown created", "task", w.task.String(), "feature", w.feature, "created", number)
 	}
 	record := proposalRecord{Repo: w.repo, Issue: number, Entry: of + print}
-	return carriedIssue{number: number, own: true}, r.recordProposal(ctx, events.ProposalWritten, key, record)
+	return carriedIssue{number: number, own: true}, recordProposal(ctx, r.store, events.ProposalWritten, key, record)
 }
 
 // breakdownFingerprint follows from the Feature and the title without its

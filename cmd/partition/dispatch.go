@@ -8,6 +8,7 @@ import (
 	"os/signal"
 	"syscall"
 
+	"github.com/GravionLabs/partition/internal/dispatcher"
 	"github.com/GravionLabs/partition/internal/restart"
 	"github.com/GravionLabs/partition/internal/store"
 )
@@ -100,7 +101,11 @@ func dispatch(flags *dispatchFlags, stdout, stderr io.Writer) error {
 	if err != nil {
 		return err
 	}
-	reactor, err := newDispatchReactor(files.github, source, s, repos, intake.blockedOf, logger)
+	proposals := &dispatcher.SeenProposals{}
+	if intake.seenProposal == nil {
+		intake.seenProposal = proposals.Of
+	}
+	reactor, err := newDispatchReactor(files.github, source, s, repos, intake.blockedOf, proposals, logger)
 	if err != nil {
 		return err
 	}

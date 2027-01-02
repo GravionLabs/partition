@@ -304,7 +304,7 @@ func (r *Reactor) anyLogged(ctx context.Context, keys ...string) (bool, error) {
 
 // labelOn is the accepted label of a repository, empty when nothing works it.
 func (r *Reactor) labelOn(set ReactorRepositories, repo string) string {
-	if r.accepted == nil || r.marks == nil || r.writes == nil {
+	if r.accepted == nil || r.issueReleases.marks == nil || r.issueReleases.writes == nil {
 		return ""
 	}
 	return set.AcceptedLabel(repo)

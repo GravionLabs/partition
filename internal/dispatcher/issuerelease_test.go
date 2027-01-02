@@ -52,7 +52,7 @@ func TestReleaseIssueRecordsFirstAndWrites(t *testing.T) {
 	m := &marks{}
 	e := newReactEnv(t, ReactorOptions{Marks: m})
 	m.store = e.store
-	if err := e.reactor.ReleaseIssue(e.ctx, releaseOf('a')); err != nil {
+	if err := e.reactor.issueReleases.ReleaseIssue(e.ctx, releaseOf('a')); err != nil {
 		t.Fatal(err)
 	}
 	if want := []string{repo + "#7 aaaa ready recorded=true"}; !slices.Equal(m.calls, want) {
@@ -76,7 +76,7 @@ func TestReleaseIssueRecordsFirstAndWrites(t *testing.T) {
 		t.Fatalf("calls = %q", m.calls)
 	}
 	for range 2 {
-		if err := e.reactor.ReleaseIssue(e.ctx, releaseOf('a')); err != nil {
+		if err := e.reactor.issueReleases.ReleaseIssue(e.ctx, releaseOf('a')); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -90,11 +90,11 @@ func TestAnInterruptedReleaseIsFinishedLater(t *testing.T) {
 	m := &marks{fail: errors.New("GitHub is down")}
 	e := newReactEnv(t, ReactorOptions{Marks: m})
 	m.store = e.store
-	if err := e.reactor.ReleaseIssue(e.ctx, releaseOf('a')); err == nil {
+	if err := e.reactor.issueReleases.ReleaseIssue(e.ctx, releaseOf('a')); err == nil {
 		t.Fatal("no error")
 	}
 	// The call again finishes the open record and appends none.
-	if err := e.reactor.ReleaseIssue(e.ctx, releaseOf('a')); err == nil {
+	if err := e.reactor.issueReleases.ReleaseIssue(e.ctx, releaseOf('a')); err == nil {
 		t.Fatal("no error")
 	}
 	if releaseEvents(t, e, events.IssueReleased) != 1 || releaseEvents(t, e, events.IssueReleaseMarked) != 0 {
@@ -108,7 +108,7 @@ func TestAnInterruptedReleaseIsFinishedLater(t *testing.T) {
 	}
 	// A new process finds the record and finishes it.
 	next, err := NewReactor(ReactorOptions{Store: e.store, Marks: m, Now: e.clock.Now,
-		Route: fixedRoute("default", flow.DefaultPolicy("owner", "main"))})
+		Route: fixedRoute("default", flow.DefaultPolicy("owner", "main"))}, RoutineOptions{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -125,7 +125,7 @@ func TestAReleaseThatCannotBeWrittenEnds(t *testing.T) {
 	m := &marks{fail: fmt.Errorf("%w: the text changed", events.ErrReleaseEnded)}
 	e := newReactEnv(t, ReactorOptions{Marks: m})
 	m.store = e.store
-	if err := e.reactor.ReleaseIssue(e.ctx, releaseOf('a')); !errors.Is(err, events.ErrReleaseEnded) {
+	if err := e.reactor.issueReleases.ReleaseIssue(e.ctx, releaseOf('a')); !errors.Is(err, events.ErrReleaseEnded) {
 		t.Fatalf("err = %v", err)
 	}
 	if err := e.reactor.ProcessAll(e.ctx); err != nil {
@@ -151,7 +151,7 @@ func TestReleaseIssueRefusesWhatIsNoRelease(t *testing.T) {
 	} {
 		release := releaseOf('a')
 		change(&release)
-		if err := e.reactor.ReleaseIssue(e.ctx, release); err == nil {
+		if err := e.reactor.issueReleases.ReleaseIssue(e.ctx, release); err == nil {
 			t.Errorf("%s: no error", name)
 		}
 	}

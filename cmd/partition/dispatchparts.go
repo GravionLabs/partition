@@ -184,7 +184,7 @@ type intakeReaders struct {
 	notFeatures  func() []github.NotFeature
 	held         func([]string) ([]store.HeldIssue, []string)
 	unreadableOf func([]string) []store.UnreadableRepo
-	// seenProposal is nil when the reactor knows the proposals.
+	// seenProposal is nil when the routine of the proposals reads them.
 	seenProposal func(string, int) (dispatcher.SeenProposal, bool)
 	openIssues   dispatcher.OpenIssueReader
 }
@@ -214,25 +214,26 @@ func newIntakeReaders(ctx context.Context, gh *githubSettings, source *github.So
 }
 
 // newDispatchReactor returns the reaction loop. Without a GitHub App what it
-// needs of GitHub stays nil.
-func newDispatchReactor(gh *githubSettings, source *github.Source, s *dispatchStore, repos *dispatcher.StoredRepositories, blockedOf func([]string) ([]store.BlockedIssue, []string), logger *slog.Logger) (*dispatcher.Reactor, error) {
+// needs of GitHub stays nil. proposals gets what its routine reads of them.
+func newDispatchReactor(gh *githubSettings, source *github.Source, s *dispatchStore, repos *dispatcher.StoredRepositories, blockedOf func([]string) ([]store.BlockedIssue, []string), proposals *dispatcher.SeenProposals, logger *slog.Logger) (*dispatcher.Reactor, error) {
 	opts := dispatcher.ReactorOptions{
 		Store: s.Store, Repositories: func() dispatcher.ReactorRepositories { return repos.Current() },
-		Logger: logger, BlockedOf: blockedOf, Now: s.now, Version: s.version,
+		Logger: logger, Now: s.now,
 	}
+	of := dispatcher.RoutineOptions{BlockedOf: blockedOf, Version: s.version, Seen: proposals}
 	if gh != nil {
 		opts.Closed = source.Wake
 		opts.Tracker, opts.CodeHost, opts.Trains = gh.client, gh.client, gh.client
 		opts.Gate = gh.client
-		opts.Issues, opts.Plans, opts.Proposals = gh.client, gh.client, gh.client
-		opts.Dependencies = gh.client
-		opts.Releases, opts.Sync, opts.Onboard = gh.client, gh.client, gh.client
+		of.Issues, of.Dependencies, of.Proposals = gh.client, gh.client, gh.client
+		of.Onboard, of.Rhythms = gh.client, gh.client
+		opts.Plans, opts.Releases, opts.Sync = gh.client, gh.client, gh.client
 		opts.Marks, opts.Refine, opts.Refinements = gh.client, gh.client, gh.client
 		opts.Breakdowns, opts.AcceptedLabels = gh.client, gh.client
 		opts.RedRepairs, opts.Replays = gh.client, gh.client
-		opts.Rhythms, opts.Writes = gh.client, gh.client
+		opts.Writes = gh.client
 	}
-	return dispatcher.NewReactor(opts)
+	return dispatcher.NewReactor(opts, of)
 }
 
 // loadWeb makes the sign-in of the web section.

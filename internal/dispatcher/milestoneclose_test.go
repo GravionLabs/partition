@@ -114,7 +114,7 @@ func TestWhatKeepsAMilestoneOpen(t *testing.T) {
 			}
 		},
 		"switched off": func(e *releaseEnv) {
-			e.opts.ReleaseRepos, e.opts.MilestoneRepos = nil, nil
+			e.routineOpts.ReleaseRepos, e.routineOpts.MilestoneRepos = nil, nil
 			e.restart()
 		},
 	} {
@@ -174,12 +174,12 @@ func TestAPausedMilestoneIsClosedAfterwards(t *testing.T) {
 func TestAMilestoneOfASwitchedOffRepositoryIsClosedAfterwards(t *testing.T) {
 	t.Parallel()
 	e := released(t, true)
-	on := e.opts
-	e.opts.ReleaseRepos, e.opts.MilestoneRepos = nil, nil
+	on := e.routineOpts
+	e.routineOpts.ReleaseRepos, e.routineOpts.MilestoneRepos = nil, nil
 	e.restart()
 	e.pass()
 	e.closedMilestones()
-	e.opts = on
+	e.routineOpts = on
 	e.restart()
 	e.pass()
 	e.closedMilestones(repo + "#3")
@@ -224,7 +224,7 @@ func TestAReleaseStartedByAnyoneClosesItsMilestones(t *testing.T) {
 func TestWithAReleaseWorkflowTheMilestoneIsClosedAfterItsRun(t *testing.T) {
 	t.Parallel()
 	e, _, pull := preparedWith(t, flow.ReleaseSettings{ReleaseWorkflow: "release.yml"})
-	e.opts.ReleaseRepos, e.opts.MilestoneRepos = []string{repo}, []string{repo}
+	e.routineOpts.ReleaseRepos, e.routineOpts.MilestoneRepos = []string{repo}, []string{repo}
 	e.restart()
 	e.host.SetMilestones(repo, doneMilestone(3, commitA))
 	e.green(pull)
@@ -308,9 +308,7 @@ func TestAFailedCloseIsTriedAgainAndHoldsNothingUp(t *testing.T) {
 	e.host.SetMilestones(repo, doneMilestone(3, commitA), doneMilestone(4, commitB))
 	e.host.FailCloseMilestone(errors.New("HTTP 403"))
 	e.clock.Advance(MilestoneEvery)
-	if err := e.reactor.milestonesRoutine().run(e.ctx); err != nil {
-		t.Fatal(err)
-	}
+	e.due("milestones")
 	if e.releases() != 2 {
 		t.Errorf("%d releases", e.releases())
 	}
