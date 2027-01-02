@@ -92,7 +92,8 @@ func (s *Source) observeRelease(ctx context.Context, repo string, p pull, seen r
 	if known {
 		return nil
 	}
-	state, heads, err := s.client.mergeable(ctx, repo, p.Number)
+	// The read keeps nothing in the releases, so these need not be the ones of the process.
+	state, heads, err := NewReleases(s.client).mergeable(ctx, repo, p.Number)
 	if err != nil {
 		return err
 	}
@@ -130,7 +131,7 @@ state mergeable headRefOid baseRef{target{oid}}}}}`
 // heads that answer is of. The answer of a pull request that is not open is
 // empty. Unlike PullState it reads no checks, of which a release pull request
 // may have more than PullState takes.
-func (c *Client) mergeable(ctx context.Context, repo string, number int) (string, releaseHeads, error) {
+func (rs *Releases) mergeable(ctx context.Context, repo string, number int) (string, releaseHeads, error) {
 	var data struct {
 		Repository struct {
 			PullRequest *struct {
@@ -147,7 +148,7 @@ func (c *Client) mergeable(ctx context.Context, repo string, number int) (string
 	if !ok {
 		return "", releaseHeads{}, errors.New("github: a repository is owner/name")
 	}
-	err := c.graphql(ctx, repo, "mergeable", mergeableQuery,
+	err := rs.client.graphql(ctx, repo, "mergeable", mergeableQuery,
 		map[string]any{"owner": owner, "name": name, "number": number}, &data)
 	if err != nil {
 		return "", releaseHeads{}, err

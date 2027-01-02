@@ -64,7 +64,9 @@ type ClientOptions struct {
 }
 
 // Client reads GitHub with the app. It caches answers by ETag per token and
-// URL, respects rate limits and counts its calls.
+// URL, respects rate limits and counts its calls. It is the transport of the
+// parts on top of it, Releases, Replays and Trains. There is one for an app in
+// a process, so that the parts share its tokens, kept answers and waits.
 type Client struct {
 	appID  string
 	key    *rsa.PrivateKey
@@ -96,9 +98,6 @@ type Client struct {
 	// missing holds what the requirements of blocked issues name in vain, with
 	// the hash of the body that names it.
 	missing map[requirement]string
-	// held are the commits GitHub said a ref holds. A branch never loses one,
-	// so only these answers are kept.
-	held map[heldCommit]bool
 }
 
 type cached struct {
@@ -147,7 +146,6 @@ func newClient(opts ClientOptions) *Client {
 		tokens: map[string]installationToken{}, cache: map[string]cached{},
 		blocked: map[string]time.Time{}, counts: map[routeToken]*CallCount{},
 		releases: map[string]release{}, missing: map[requirement]string{},
-		held: map[heldCommit]bool{},
 	}
 	if c.apiURL == "" {
 		c.apiURL = defaultAPIURL

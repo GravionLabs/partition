@@ -161,5 +161,6 @@ The picture [at full size](https://gravionlabs.github.io/partition/pictures/diag
 
 - The store (Postgres) is the authority: the event log and the state of every item. The step of an item is not written to the tracker: `item.step_changed` in the log shows it.
 - Events come from a source that writes into the log: the GitHub source reads or takes in webhooks and turns changes into events.
+- `Client` in `internal/github` is the transport: the tokens, the kept answers, the counts and the wait of a rate limit, and the reads and writes several parts need. What is done with it is in types on top of it, cut along the interfaces of `internal/dispatcher`: `Releases`, `Replays` and `Trains`. Each has a pointer to the client and the state only it uses. There is one client for an app in a process, so no part spends quota the others do not see. `cmd/partition` builds the parts once; where an interface needs methods of a part and of the client, the type for it is put together there.
 - A fake tracker and code host prove the seam in tests: the dispatcher and the flow run without GitHub.
 - Other trackers (Linear, Azure DevOps, a local file) are not planned.

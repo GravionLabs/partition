@@ -19,9 +19,9 @@ import (
 // event, whose latest attempt started last; no run when there is none. A skipped
 // run is none. A failed one comes with its first failed job, a succeeded one with
 // the tag on the commit and the release of that tag.
-func (c *Client) ReadReleaseRun(ctx context.Context, repo, workflow, sha string) (flow.ReleaseRunRead, error) {
+func (rs *Releases) ReadReleaseRun(ctx context.Context, repo, workflow, sha string) (flow.ReleaseRunRead, error) {
 	var out flow.ReleaseRunRead
-	err := c.pages(ctx, repo, "/actions/workflows/{workflow}/runs",
+	err := rs.client.pages(ctx, repo, "/actions/workflows/{workflow}/runs",
 		"/actions/workflows/"+url.PathEscape(workflow)+"/runs?head_sha="+url.QueryEscape(sha)+"&per_page=100", true, func(body []byte) error {
 			var page struct {
 				Runs []struct {
@@ -56,9 +56,9 @@ func (c *Client) ReadReleaseRun(ctx context.Context, repo, workflow, sha string)
 	case out.Run == nil || out.Status != "completed":
 		return out, nil
 	case out.Conclusion != "success":
-		out.Job, err = c.failedJob(ctx, repo, out.Run.ID)
+		out.Job, err = rs.failedJob(ctx, repo, out.Run.ID)
 	default:
-		out.Version, out.URL, err = c.versionOf(ctx, repo, sha)
+		out.Version, out.URL, err = rs.versionOf(ctx, repo, sha)
 	}
 	if err != nil {
 		return flow.ReleaseRunRead{}, err
@@ -68,9 +68,9 @@ func (c *Client) ReadReleaseRun(ctx context.Context, repo, workflow, sha string)
 
 // failedJob returns the first job of the latest attempt that failed or ran out
 // of time, else the first cancelled one, nil for none.
-func (c *Client) failedJob(ctx context.Context, repo string, run int64) (*flow.ReleaseJob, error) {
+func (rs *Releases) failedJob(ctx context.Context, repo string, run int64) (*flow.ReleaseJob, error) {
 	var failed, cancelled *flow.ReleaseJob
-	err := c.pages(ctx, repo, "/actions/runs/{run}/jobs",
+	err := rs.client.pages(ctx, repo, "/actions/runs/{run}/jobs",
 		"/actions/runs/"+strconv.FormatInt(run, 10)+"/jobs?filter=latest&per_page=100", true, func(body []byte) error {
 			var page struct {
 				Jobs []struct {
@@ -102,13 +102,13 @@ func (c *Client) failedJob(ctx context.Context, repo string, run int64) (*flow.R
 // versionOf returns the tag on the commit, not one of a candidate, and the page
 // of its release. Of several tags the longest with a release wins, so v1.2.3 is
 // taken before a moving v1. Both are empty without a tag.
-func (c *Client) versionOf(ctx context.Context, repo, sha string) (version, page string, err error) {
+func (rs *Releases) versionOf(ctx context.Context, repo, sha string) (version, page string, err error) {
 	tags, err := list[struct {
 		Name   string `json:"name"`
 		Commit struct {
 			SHA string `json:"sha"`
 		} `json:"commit"`
-	}](ctx, c, repo, "/tags", "/tags?per_page=100")
+	}](ctx, rs.client, repo, "/tags", "/tags?per_page=100")
 	if err != nil {
 		return "", "", err
 	}
@@ -119,7 +119,7 @@ func (c *Client) versionOf(ctx context.Context, repo, sha string) (version, page
 		var release struct {
 			HTMLURL string `json:"html_url"`
 		}
-		err := c.get(ctx, repo, "/releases/tags/{tag}", "/releases/tags/"+url.PathEscape(t.Name), &release)
+		err := rs.client.get(ctx, repo, "/releases/tags/{tag}", "/releases/tags/"+url.PathEscape(t.Name), &release)
 		if err != nil && !errors.Is(err, ErrNotFound) {
 			return "", "", err
 		}

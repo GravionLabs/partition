@@ -107,7 +107,7 @@ func startReplay(ctx context.Context, s *store.Store, configPath string, set *co
 	if err != nil || len(faults) != 0 {
 		return faults, err
 	}
-	items, err := replayItems(ctx, gh, file, run, set.Issues)
+	items, err := replayItems(ctx, gh.parts.replays, file, run, set.Issues)
 	if err != nil {
 		return nil, err
 	}
@@ -138,10 +138,10 @@ func replayConfig(ctx context.Context, s *store.Store, path string) (*config.Fil
 // replayItems reads the issues of the set and gives each the flow and policy of
 // its route in the file, with the branch of the item as base. A run merges
 // directly: a merge train builds on a base that runs CI for it.
-func replayItems(ctx context.Context, gh *github.Client, file *config.File, run store.ReplayRun, issues []config.ReplayIssue) ([]store.ReplayItem, error) {
+func replayItems(ctx context.Context, replays *github.Replays, file *config.File, run store.ReplayRun, issues []config.ReplayIssue) ([]store.ReplayItem, error) {
 	items := make([]store.ReplayItem, 0, len(issues))
 	for n, issue := range issues {
-		title, body, labels, err := gh.ReplayText(ctx, run.Repo, issue.Number)
+		title, body, labels, err := replays.ReplayText(ctx, run.Repo, issue.Number)
 		if err != nil {
 			return nil, err
 		}
