@@ -53,6 +53,7 @@ State in memory, such as retries or the times of the last reads, belongs to one 
 - `IssueReleases`: the release of an issue and the writes that failed, for the web app and the routines that release an issue.
 - `observations`: held from the look at the running observations to the start of one, for `patterns` and `rhythms`.
 - `SeenProposals`: what `proposals` last read of each proposal, for the web app.
+- `refineReads`: when the issues of each refine run were last read, for `refine`, and for `accept`, which has a run read at once.
 
 A routine starts empty after a restart, so what must not happen twice is in the store.
 

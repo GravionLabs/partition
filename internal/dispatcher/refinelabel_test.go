@@ -121,6 +121,8 @@ func (e *releaseLabelEnv) connect() {
 	e.reactor.accepted, e.reactor.issueReleases.writes = e.on, e.on
 	with := e.reactor.repositories.current
 	e.reactor.repositories.current = func() ReactorRepositories { return labelRepos{with(), e} }
+	// The refine runs are told at their start whether the label is worked.
+	e.newRoutines()
 }
 
 func labelShown(t *testing.T, change func(int, *protocol.Refinement), numbers ...int) *releaseLabelEnv {
@@ -183,7 +185,7 @@ func (e *releaseLabelEnv) set(event int64, change func(*events.AcceptedLabel)) {
 // next pass begins.
 func (e *releaseLabelEnv) judge() {
 	e.t.Helper()
-	if err := e.reactor.acceptByLabel(e.ctx, newCallRetries(e.clock.Now)); err != nil {
+	if err := e.reactor.acceptByLabel(e.ctx, newCallRetries(e.clock.Now), &refineReads{}); err != nil {
 		e.t.Fatal(err)
 	}
 	if e.events(EventAcceptedJudged) != 1 || e.events(EventRefineReleaseAsked) != 0 {
@@ -366,7 +368,7 @@ func TestTheLabelOnTheCollectingIssueOfARunThatIsOver(t *testing.T) {
 			}
 			return nil
 		}
-		if err := newRefiner(e.reactor).releaseRefines(e.ctx); err != nil {
+		if err := e.refiner().releaseRefines(e.ctx); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := DiscardRefine(e.ctx, e.store, repo); err != nil {
@@ -469,7 +471,7 @@ func TestAReleaseLineAndTheLabelReleaseEachIssueOnce(t *testing.T) {
 				stop()
 				e.answer(1, "/release all")
 				e.labelOff = false
-				if err := e.reactor.acceptByLabel(e.ctx, newCallRetries(e.clock.Now)); err != nil {
+				if err := e.reactor.acceptByLabel(e.ctx, newCallRetries(e.clock.Now), &refineReads{}); err != nil {
 					t.Fatal(err)
 				}
 				if e.events(EventAcceptedJudged) != 1 {
@@ -479,7 +481,7 @@ func TestAReleaseLineAndTheLabelReleaseEachIssueOnce(t *testing.T) {
 				e.set(77, nil)
 				e.judge()
 				stop()
-				if err := newRefiner(e.reactor).releaseRefines(e.ctx); err != nil {
+				if err := e.refiner().releaseRefines(e.ctx); err != nil {
 					t.Fatal(err)
 				}
 				e.answer(1, "/release all")
@@ -587,7 +589,7 @@ func TestACollectingIssueWithoutItsLabelIsStillNotAccepted(t *testing.T) {
 	e.passes()
 	p := events.AcceptedLabel{Repo: repo, Issue: 900, Label: acceptedName, LabelEvent: 77, At: e.clock.Now(), By: "a",
 		ByKind: events.SetByPerson, WriteAccess: true}
-	collecting, out, err := e.reactor.judgeCollecting(e.ctx, p, github.RefineIssue{Number: 900, State: "open", Labels: []string{acceptedName}}, true)
+	collecting, out, err := judgeCollecting(e.ctx, e.store, &refineReads{}, p, github.RefineIssue{Number: 900, State: "open", Labels: []string{acceptedName}}, true)
 	if err != nil || !collecting || out == nil || out.Reason != flow.WhyRunOver {
 		t.Errorf("%t %+v %v", collecting, out, err)
 	}
@@ -614,5 +616,23 @@ func TestTheNoteOnTheLabelMovesNoQuestionOutOfTheBody(t *testing.T) {
 		if !strings.Contains(body, "**Question 1**") || len(more) == 0 || !slices.Equal(first, more) || length(body) > githubLimit {
 			t.Errorf("%q: %d comments, %d characters", label, len(more), length(body))
 		}
+	}
+}
+
+// The routine accept waits on a closed collecting issue for the end of its run,
+// so the routine refine reads it at once and not after the time between reads.
+func TestTheLabelOnAClosedCollectingIssueHasItsRunReadAtOnce(t *testing.T) {
+	t.Parallel()
+	e := labelShown(t, nil, 1)
+	e.react()
+	e.to.Closed = map[int]bool{900: true}
+	e.react()
+	if e.events(EventRefineClosed) != 0 {
+		t.Fatal("the run was read again before its time")
+	}
+	e.set(77, nil)
+	e.react()
+	if e.events(EventRefineClosed) != 1 {
+		t.Error("the run has not ended")
 	}
 }

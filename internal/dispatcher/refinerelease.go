@@ -257,7 +257,7 @@ type releaseComment struct {
 
 // releaseComments are the comments of the collecting issue that release, in
 // the order they were recorded.
-func releaseComments(ctx context.Context, s *store.Store, repo string, collecting int) ([]releaseComment, error) {
+func releaseComments(ctx context.Context, s refineLogStore, repo string, collecting int) ([]releaseComment, error) {
 	all, err := s.RepoEventsSince(ctx, events.SourceGitHub, events.RefineCommented, time.Time{})
 	if err != nil {
 		return nil, err
@@ -281,7 +281,7 @@ func releaseComments(ctx context.Context, s *store.Store, repo string, collectin
 // releaseRefines deals with what releases issues of the runs: comments and the
 // accepted label.
 func (r *refiner) releaseRefines(ctx context.Context) error {
-	if r.refinements == nil || r.issueReleases.marks == nil {
+	if r.tracker == nil || r.releases.marks == nil {
 		return nil
 	}
 	runs, err := refineRuns(ctx, r.store)
@@ -314,7 +314,7 @@ func (r *refiner) releaseRefines(ctx context.Context) error {
 	return failed
 }
 
-func (r *Reactor) releaseRefine(ctx context.Context, run *refineRun) error {
+func (r *refiner) releaseRefine(ctx context.Context, run *refineRun) error {
 	ctx, set := r.pin(ctx)
 	// A repository that is switched off releases nothing: the comments wait.
 	if !set.Accepting(run.repo) {
@@ -328,7 +328,7 @@ func (r *Reactor) releaseRefine(ctx context.Context, run *refineRun) error {
 	if err := json.Unmarshal(listed[0].Payload, &at); err != nil {
 		return fmt.Errorf("event %d: %w", listed[0].Position, err)
 	}
-	asks, err := r.releaseAsks(ctx, set, run, at.Collecting)
+	asks, err := r.labels.releaseAsks(ctx, set, run, at.Collecting)
 	if err != nil {
 		return err
 	}
@@ -345,19 +345,19 @@ func releaseKey(run *refineRun, typ string, from releaseSource) string {
 	return run.key(strings.ReplaceAll(typ, ".", "-")) + "/" + from.id()
 }
 
-func (r *Reactor) releaseByComment(ctx context.Context, set ReactorRepositories, run *refineRun, collecting int, c releaseComment) error {
+func (r *refiner) releaseByComment(ctx context.Context, set refineRunSettings, run *refineRun, collecting int, c releaseComment) error {
 	from := c.source()
 	of := func(typ string) string { return releaseKey(run, typ, from) }
 	if done, err := r.store.EventByKey(ctx, store.SourceDispatcher, of(EventRefineReleaseAnswered)); err != nil || done != nil {
 		return err
 	}
 	// A closed collecting issue releases nothing; it discards the run.
-	issue, err := r.refinements.RefinedIssue(ctx, run.repo, collecting)
+	issue, err := r.tracker.RefinedIssue(ctx, run.repo, collecting)
 	if err != nil {
 		return &refineTrackerError{err}
 	}
 	if !issue.Open {
-		r.lookAgain(run)
+		r.reads.clear(run)
 		return nil
 	}
 
@@ -377,7 +377,7 @@ func (r *Reactor) releaseByComment(ctx context.Context, set ReactorRepositories,
 			return err
 		}
 		record = planRelease(run, log, listedEntries(entries), c)
-		if position, err = r.appendRelease(ctx, EventRefineReleaseAsked, of(EventRefineReleaseAsked), record); err != nil {
+		if position, err = appendRelease(ctx, r.store, EventRefineReleaseAsked, of(EventRefineReleaseAsked), record); err != nil {
 			return err
 		}
 	} else {
@@ -416,12 +416,12 @@ func (r *Reactor) releaseByComment(ctx context.Context, set ReactorRepositories,
 			case err != nil:
 				return err
 			default:
-				if out.Left, err = r.leftParts(ctx, run, i.Number, out.Parts); err != nil {
+				if out.Left, err = r.texts.leftParts(ctx, run, i.Number, out.Parts); err != nil {
 					return err
 				}
 			}
 			out.Skip = skip
-			if _, err := r.appendRelease(ctx, EventRefineReleased, key, out); err != nil {
+			if _, err := appendRelease(ctx, r.store, EventRefineReleased, key, out); err != nil {
 				return err
 			}
 			r.log.Info("release of a refined issue", "repo", run.repo, "run", run.number, "issue", i.Number, "left_out", out.Reason)
@@ -433,16 +433,16 @@ func (r *Reactor) releaseByComment(ctx context.Context, set ReactorRepositories,
 	}
 	if len(say) > 0 {
 		for _, text := range refinementComments(run.number, "release="+from.id(), "Release", say) {
-			if err := r.refinements.CommentRefinement(ctx, run.repo, collecting, text); err != nil {
+			if err := r.tracker.CommentRefinement(ctx, run.repo, collecting, text); err != nil {
 				return &refineTrackerError{err}
 			}
 		}
 	}
-	if _, err := r.appendRelease(ctx, EventRefineReleaseAnswered, of(EventRefineReleaseAnswered),
+	if _, err := appendRelease(ctx, r.store, EventRefineReleaseAnswered, of(EventRefineReleaseAnswered),
 		refineReleaseRecord{Repo: run.repo, Run: run.number, releaseSource: from}); err != nil {
 		return err
 	}
-	r.lookAgain(run)
+	r.reads.clear(run)
 	return nil
 }
 
@@ -474,20 +474,13 @@ func releaseSays(out refineReleaseRecord) []block {
 	return say
 }
 
-// lookAgain has the collecting issue of a run written and read at once.
-func (r *Reactor) lookAgain(run *refineRun) {
-	r.mu.Lock()
-	delete(r.refineRead, run.name())
-	r.mu.Unlock()
-}
-
 // appendRelease records an event of a release and returns its position.
-func (r *Reactor) appendRelease(ctx context.Context, typ, key string, record refineReleaseRecord) (int64, error) {
+func appendRelease(ctx context.Context, s appendStore, typ, key string, record refineReleaseRecord) (int64, error) {
 	data, err := json.Marshal(record)
 	if err != nil {
 		return 0, err
 	}
-	position, _, err := r.store.AppendEvent(context.WithoutCancel(ctx), store.NewEvent{
+	position, _, err := s.AppendEvent(context.WithoutCancel(ctx), store.NewEvent{
 		Source: store.SourceDispatcher, Key: key, Type: typ, Payload: data,
 	})
 	return position, err
@@ -579,20 +572,20 @@ func planRelease(run *refineRun, log refineShown, entries []refineEntry, c relea
 
 // releaseVersion writes one issue: title, text and blockers, the release and
 // then the labels. It returns the skip labels the issue keeps.
-func (r *Reactor) releaseVersion(ctx context.Context, set ReactorRepositories, run *refineRun, of refineRelease,
+func (r *refiner) releaseVersion(ctx context.Context, set refineRunSettings, run *refineRun, of refineRelease,
 	i refineReleaseIssue) ([]string, error) {
 	title := strings.TrimSpace(i.Text.Title)
 	body := strings.ReplaceAll(i.Text.Body, "\r\n", "\n")
 	digest := sha256.Sum256([]byte(body))
 	sum := hex.EncodeToString(digest[:])
-	open, marked, err := r.issueReleases.releaseState(ctx, run.repo, i.Number, sum, of.asked)
+	open, marked, err := r.releases.releaseState(ctx, run.repo, i.Number, sum, of.asked)
 	if err != nil {
 		return nil, err
 	}
 	if !marked {
 		// An open record says that text and blockers are written.
 		if !open {
-			from, same, err := r.writtenOver(ctx, run, i)
+			from, same, err := r.texts.writtenOver(ctx, run, i)
 			if err != nil {
 				return nil, err
 			}
@@ -601,7 +594,7 @@ func (r *Reactor) releaseVersion(ctx context.Context, set ReactorRepositories, r
 			if same {
 				w.Blockers = nil
 			}
-			err = r.refinements.WriteRefined(ctx, run.repo, i.Number, w)
+			err = r.tracker.WriteRefined(ctx, run.repo, i.Number, w)
 			if errors.Is(err, events.ErrRefineRefused) {
 				return nil, err
 			}
@@ -613,17 +606,17 @@ func (r *Reactor) releaseVersion(ctx context.Context, set ReactorRepositories, r
 			return nil, err
 		}
 	}
-	return r.clearRefineLabels(ctx, set, run, i.Number)
+	return r.texts.clearRefineLabels(ctx, set, run, i.Number)
 }
 
 // releaseText releases the text with the hash of an issue, without the accept
 // label when a person works on it.
-func (r *Reactor) releaseText(ctx context.Context, run *refineRun, of refineRelease, number int, sum string) error {
-	now, err := r.refinements.RefinedIssue(ctx, run.repo, number)
+func (r *refiner) releaseText(ctx context.Context, run *refineRun, of refineRelease, number int, sum string) error {
+	now, err := r.tracker.RefinedIssue(ctx, run.repo, number)
 	if err != nil {
 		return &refineTrackerError{err}
 	}
-	err = r.issueReleases.releaseOnce(ctx, events.Release{
+	err = r.releases.releaseOnce(ctx, events.Release{
 		Repo: run.repo, Issue: number, BodySHA256: sum, By: of.by, ByKind: events.ByGitHub,
 		Reason: of.reason(), NoAccept: hasName(now.Labels, interactiveLabel), LabelEvent: of.LabelEvent,
 	}, of.asked)
@@ -635,9 +628,9 @@ func (r *Reactor) releaseText(ctx context.Context, run *refineRun, of refineRele
 
 // clearRefineLabels takes the refine label and those of others off a released
 // issue and returns the skip labels it keeps.
-func (r *Reactor) clearRefineLabels(ctx context.Context, set ReactorRepositories, run *refineRun, number int) ([]string, error) {
+func (r refineTexts) clearRefineLabels(ctx context.Context, set refineRunSettings, run *refineRun, number int) ([]string, error) {
 	label, clears := set.RefineLabels(run.repo)
-	kept, err := r.refinements.RemoveIssueLabels(ctx, run.repo, number, append([]string{label}, clears...))
+	kept, err := r.tracker.RemoveIssueLabels(ctx, run.repo, number, append([]string{label}, clears...))
 	if err != nil {
 		return nil, &refineTrackerError{err}
 	}
@@ -666,7 +659,7 @@ func nothingLeft(entries []refineEntry, log refineShown) bool {
 
 // closeOver closes the collecting issue of a run that is over and ends the run.
 func (r *refiner) closeOver(ctx context.Context, run *refineRun, collecting int, outcome string) error {
-	if err := r.refinements.CloseRefinement(ctx, run.repo, collecting); err != nil {
+	if err := r.tracker.CloseRefinement(ctx, run.repo, collecting); err != nil {
 		return &refineTrackerError{err}
 	}
 	return r.endRefine(ctx, run, outcome)
@@ -682,7 +675,7 @@ func (r *refiner) discardClosed(ctx context.Context, run *refineRun, log refineS
 		if !log.lists(t.Number) || log.released[t.Number] || log.writing[t.Number].done != nil {
 			continue
 		}
-		if _, err := r.refinements.RemoveIssueLabels(ctx, run.repo, t.Number, []string{label}); err != nil {
+		if _, err := r.tracker.RemoveIssueLabels(ctx, run.repo, t.Number, []string{label}); err != nil {
 			return &refineTrackerError{err}
 		}
 	}
@@ -703,6 +696,6 @@ func (r *refiner) endRefine(ctx context.Context, run *refineRun, outcome string)
 	for _, t := range run.issues {
 		delete(r.retries, writingName(run, t.Number))
 	}
-	r.lookAgain(run)
+	r.reads.clear(run)
 	return nil
 }

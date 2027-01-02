@@ -203,12 +203,12 @@ func readRefineShown(ctx context.Context, s refineRunStore, repo string, run int
 	return out, nil
 }
 
-func (r *Reactor) recordShown(ctx context.Context, typ, key string, record refineShowRecord) error {
+func recordShown(ctx context.Context, s appendStore, typ, key string, record refineShowRecord) error {
 	data, err := json.Marshal(record)
 	if err != nil {
 		return err
 	}
-	_, _, err = r.store.AppendEvent(context.WithoutCancel(ctx), store.NewEvent{
+	_, _, err = s.AppendEvent(context.WithoutCancel(ctx), store.NewEvent{
 		Source: store.SourceDispatcher, Key: key, Type: typ, Payload: data,
 	})
 	return err
@@ -221,7 +221,7 @@ func (e *refineTrackerError) Unwrap() error { return e.err }
 
 // showRefines writes the collecting issues that are due.
 func (r *refiner) showRefines(ctx context.Context) error {
-	if r.refinements == nil {
+	if r.tracker == nil {
 		return nil
 	}
 	runs, err := refineRuns(ctx, r.store)
@@ -237,10 +237,7 @@ func (r *refiner) showRefines(ctx context.Context) error {
 		if now.Before(r.retries[name].at) {
 			continue
 		}
-		r.mu.Lock()
-		read := r.refineRead[name]
-		r.mu.Unlock()
-		err := r.showRefine(ctx, run, read)
+		err := r.showRefine(ctx, run, r.reads.last(run))
 		var tracker *refineTrackerError
 		switch {
 		case errors.As(err, &tracker):
@@ -275,13 +272,13 @@ type refineEntry struct {
 
 // refineEntries are the issues of a run with their latest versions and as they
 // are now.
-func (r *Reactor) refineEntries(ctx context.Context, run *refineRun, log refineShown) ([]refineEntry, error) {
+func (r *refiner) refineEntries(ctx context.Context, run *refineRun, log refineShown) ([]refineEntry, error) {
 	entries, err := storedEntries(ctx, r.store, run, log)
 	if err != nil {
 		return nil, err
 	}
 	for i, e := range entries {
-		if entries[i].now, err = r.refinements.RefinedIssue(ctx, run.repo, e.number); err != nil {
+		if entries[i].now, err = r.tracker.RefinedIssue(ctx, run.repo, e.number); err != nil {
 			return nil, &refineTrackerError{err}
 		}
 	}
@@ -336,7 +333,7 @@ func (e refineEntry) state(taken string) string {
 
 // recordVersions records the first version of each issue that has none, with the
 // comments that show it. entries get what the record says.
-func (r *Reactor) recordVersions(ctx context.Context, run *refineRun, entries []refineEntry, log refineShown) error {
+func (r *refiner) recordVersions(ctx context.Context, run *refineRun, entries []refineEntry, log refineShown) error {
 	ctx, set := r.pin(ctx)
 	for i, e := range entries {
 		if _, ok := log.versions[e.number]; ok || e.result == nil {
@@ -348,7 +345,7 @@ func (r *Reactor) recordVersions(ctx context.Context, run *refineRun, entries []
 		if e.result.Verdict != protocol.RefinementFine && e.result.Verdict != protocol.RefinementClosed {
 			v.Comments = versionComments(run.number, v.Version, e)
 		}
-		if err := r.recordShown(ctx, EventRefineVersion,
+		if err := recordShown(ctx, r.store, EventRefineVersion,
 			run.key("refine-version")+"/"+strconv.Itoa(e.number)+"/1", v); err != nil {
 			return err
 		}
@@ -361,7 +358,7 @@ func (r *Reactor) recordVersions(ctx context.Context, run *refineRun, entries []
 func (r *refiner) showRefine(ctx context.Context, run *refineRun, read time.Time) error {
 	// read is set once the run is shown. The wait is checked before the log is
 	// read, which holds the texts of all comments of the run.
-	if !run.discarded && r.now().Sub(read) < refineStates {
+	if !run.showDue(read, r.now()) {
 		return nil
 	}
 	log, err := readRefineShown(ctx, r.store, run.repo, run.number)
@@ -369,10 +366,8 @@ func (r *refiner) showRefine(ctx context.Context, run *refineRun, read time.Time
 		return err
 	}
 	// Nothing is written for a discarded run but the news that it was, in a
-	// collecting issue that exists. Every issue has its version before the
-	// collecting issue is created, so without one there is none.
-	if run.discarded && (log.last != nil && log.last.Discarded ||
-		log.collecting == 0 && len(log.versions) == 0) {
+	// collecting issue that exists.
+	if run.saidDiscarded(log) {
 		return r.closeDiscarded(ctx, run)
 	}
 	all, err := r.refineEntries(ctx, run, log)
@@ -392,8 +387,7 @@ func (r *refiner) showRefine(ctx context.Context, run *refineRun, read time.Time
 	}
 
 	mark := refinementMark(run)
-	body, questions, more := refinementBody(mark, run, entries, log, r.shownLabel(ctx, run.repo))
-	rounds := len(log.answered)
+	body, questions, more := refinementBody(mark, run, entries, log, r.labels.shownLabel(ctx, run.repo))
 	sum := sha256.Sum256([]byte(body))
 	hash := hex.EncodeToString(sum[:])
 
@@ -407,20 +401,20 @@ func (r *refiner) showRefine(ctx context.Context, run *refineRun, read time.Time
 		}
 	}
 
-	if log.last == nil || log.last.Rounds < rounds {
+	if log.commentsDue() {
 		for _, c := range append(more, unsaidComments(run, log, entries)...) {
-			if err := r.refinements.CommentRefinement(ctx, run.repo, log.collecting, c); err != nil {
+			if err := r.tracker.CommentRefinement(ctx, run.repo, log.collecting, c); err != nil {
 				return &refineTrackerError{err}
 			}
 		}
 	}
 
-	if log.last == nil || log.last.BodySHA256 != hash || log.last.Rounds != rounds {
+	if log.bodyDue(hash) {
 		if err := r.sayLeft(ctx, run, log, entries); err != nil {
 			return err
 		}
 		if !written {
-			if err := r.refinements.SetIssueBody(ctx, run.repo, log.collecting, body); err != nil {
+			if err := r.tracker.SetIssueBody(ctx, run.repo, log.collecting, body); err != nil {
 				return &refineTrackerError{err}
 			}
 		}
@@ -429,9 +423,9 @@ func (r *refiner) showRefine(ctx context.Context, run *refineRun, read time.Time
 		if log.last != nil {
 			key += "/" + strconv.FormatInt(r.now().UnixNano(), 10)
 		}
-		if err := r.recordShown(ctx, EventRefineShown, key, refineShowRecord{
+		if err := recordShown(ctx, r.store, EventRefineShown, key, refineShowRecord{
 			Repo: run.repo, Run: run.number, Collecting: log.collecting, Questions: questions,
-			Rounds: rounds, BodySHA256: hash, At: r.now().UTC(), First: log.last == nil && !run.discarded, Discarded: run.discarded,
+			Rounds: len(log.answered), BodySHA256: hash, At: r.now().UTC(), First: log.last == nil && !run.discarded, Discarded: run.discarded,
 		}); err != nil {
 			return err
 		}
@@ -457,7 +451,7 @@ func (r *refiner) createCollecting(ctx context.Context, run *refineRun, log refi
 	if since == nil {
 		return 0, false, errors.New("the log does not hold the start of the run")
 	}
-	number, err = r.refinements.FindRefinement(ctx, run.repo, mark, since.Time.Add(-refineFindMargin))
+	number, err = r.tracker.FindRefinement(ctx, run.repo, mark, since.Time.Add(-refineFindMargin))
 	if err != nil {
 		return 0, false, &refineTrackerError{err}
 	}
@@ -465,7 +459,7 @@ func (r *refiner) createCollecting(ctx context.Context, run *refineRun, log refi
 		return 0, false, nil
 	}
 	if number == 0 {
-		number, err = r.refinements.CreateProposal(ctx, run.repo, events.NewProposal{
+		number, err = r.tracker.CreateProposal(ctx, run.repo, events.NewProposal{
 			Title:  fmt.Sprintf("Refinement run %d: %s", run.number, count(issues, "issue")),
 			Body:   body,
 			Labels: []string{config.RefinementLabel},
@@ -476,7 +470,7 @@ func (r *refiner) createCollecting(ctx context.Context, run *refineRun, log refi
 		written = true
 		r.log.Info("collecting issue written", "repo", run.repo, "run", run.number, "issue", number)
 	}
-	return number, written, r.recordShown(ctx, EventRefineListed, run.key("refine-listed"),
+	return number, written, recordShown(ctx, r.store, EventRefineListed, run.key("refine-listed"),
 		refineShowRecord{Repo: run.repo, Run: run.number, Collecting: number, Listed: log.listed})
 }
 
