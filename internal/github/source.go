@@ -34,8 +34,10 @@ const (
 type Source struct {
 	client *Client
 	// ci is on top of client.
-	ci  *Checks
-	log events.Log
+	ci *Checks
+	// issues are on top of client, with the requirements its writes go by.
+	issues *Issues
+	log    events.Log
 	// list are the repositories of NewSource; current gives those the source
 	// works with, see UseRepositories.
 	list    []string
@@ -83,8 +85,6 @@ type Source struct {
 	pauses Pauses
 	// collecting is nil until UseCollecting.
 	collecting func(ctx context.Context, repo string) ([]int, error)
-	// due holds the repositories Wake named that no read has begun for since.
-	due map[string]bool
 	// blocked holds the issues that wait only for open blockers, read those
 	// repositories whose items were read completely once. seen counts the
 	// changes of blocked and held, see dropBlocked. held holds all issues with
@@ -99,12 +99,20 @@ type Source struct {
 	// changed are the repositories last given to KeepUnreadable, nil before.
 	changed Repositories
 
-	// woken tells Run that due is not empty.
-	woken chan struct{}
+	wake wakes
 
 	record callRecord
 	// handoverEvery is HandoverEvery, shorter in tests.
 	handoverEvery time.Duration
+}
+
+// wakes is what Wake leaves for Run.
+type wakes struct {
+	// due holds the repositories Wake named that no read has begun for since;
+	// Source.mu guards it.
+	due map[string]bool
+	// woken tells Run that due is not empty.
+	woken chan struct{}
 }
 
 // callRecord is what the next record of the calls needs.
@@ -120,20 +128,23 @@ type callRecord struct {
 type SourceCount struct{ New, Duplicate int }
 
 // NewSource returns the source of the repositories. It reads with the client of
-// the checks and judges with them.
-func NewSource(checks *Checks, log events.Log, repositories []string, logger *slog.Logger) (*Source, error) {
-	if checks == nil || log == nil {
-		return nil, errors.New("github: a source needs the checks and a log")
+// the checks and the issues, which has to be the same one, and judges with them.
+func NewSource(checks *Checks, issues *Issues, log events.Log, repositories []string, logger *slog.Logger) (*Source, error) {
+	if checks == nil || issues == nil || log == nil {
+		return nil, errors.New("github: a source needs the checks, the issues and a log")
+	}
+	if checks.client != issues.client {
+		return nil, errors.New("github: the checks and the issues of a source need the same client")
 	}
 	if logger == nil {
 		logger = slog.New(slog.DiscardHandler)
 	}
 	s := &Source{
-		client: checks.client, ci: checks, log: log, logger: logger, list: repositories,
+		client: checks.client, ci: checks, issues: issues, log: log, logger: logger, list: repositories,
 		locks:  map[string]*sync.Mutex{},
 		counts: map[Via]*SourceCount{}, open: map[string]map[int]bool{}, reopened: map[string]map[int]bool{},
 		releases: map[string]releaseHeads{},
-		due:      map[string]bool{}, woken: make(chan struct{}, 1), record: callRecord{every: RecordEvery},
+		wake:     wakes{due: map[string]bool{}, woken: make(chan struct{}, 1)}, record: callRecord{every: RecordEvery},
 		handoverEvery: HandoverEvery,
 		blocked:       map[string]map[int]blockedIssue{}, held: map[string]map[int]heldIssue{}, read: map[string]bool{},
 		unreadable:  map[string]store.UnreadableRepo{},
@@ -375,7 +386,7 @@ func (s *Source) ObserveItem(ctx context.Context, via Via, repo string, number i
 		ready, reason = false, store.IntakeSkipped
 	}
 	if ready {
-		marked, by, err := s.client.markBy(ctx, repo, number, s.released(ctx, repo, number))
+		marked, by, err := s.issues.markBy(ctx, repo, number, s.released(ctx, repo, number))
 		counted = by
 		if err != nil {
 			return err
@@ -421,7 +432,7 @@ func (s *Source) ObserveItem(ctx context.Context, via Via, repo string, number i
 			s.unhold(ctx, repo, number)
 		}
 		if refusal != "" && set.Accepting(repo) {
-			return s.client.sayRefused(ctx, repo, number, current, refusal)
+			return s.issues.sayRefused(ctx, repo, number, current, refusal)
 		}
 		return nil
 	}
@@ -430,7 +441,7 @@ func (s *Source) ObserveItem(ctx context.Context, via Via, repo string, number i
 		s.unhold(ctx, repo, number)
 		return nil
 	}
-	blockers, err := s.client.openBlockers(ctx, repo, number)
+	blockers, err := s.issues.openBlockers(ctx, repo, number)
 	if err != nil {
 		return err
 	}
@@ -442,7 +453,7 @@ func (s *Source) ObserveItem(ctx context.Context, via Via, repo string, number i
 			return err
 		}
 	}
-	met, err := s.client.requiresMet(ctx, repo, i)
+	met, err := s.issues.requirements.requiresMet(ctx, repo, i)
 	if err != nil {
 		return err
 	}
@@ -453,7 +464,7 @@ func (s *Source) ObserveItem(ctx context.Context, via Via, repo string, number i
 	}
 	// The number only orders the queue: a failed read does not hold the item
 	// back, but a rate limit stops the read as everywhere.
-	waiting, err := s.client.waiting(ctx, repo, i)
+	waiting, err := s.issues.waiting(ctx, repo, i)
 	var limit *RateLimitError
 	switch {
 	case ctx.Err() != nil:

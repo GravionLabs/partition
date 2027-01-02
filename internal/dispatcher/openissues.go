@@ -27,7 +27,7 @@ import (
 // openIssuesKept is how long a list of GitHub is kept.
 const openIssuesKept = 5 * time.Minute
 
-// OpenIssueReader reads the open issues on GitHub; *github.Client is one.
+// OpenIssueReader reads the open issues on GitHub; *github.Issues is one.
 type OpenIssueReader interface {
 	OpenIssues(ctx context.Context, repo string) ([]protocol.ReadListedIssue, error)
 	OpenIssue(ctx context.Context, repo string, number int) (protocol.ReadOpenIssue, []string, error)

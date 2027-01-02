@@ -186,7 +186,7 @@ func TestAReleaseWithoutAcceptWritesTheMarkOnly(t *testing.T) {
 	f.ready(body7)
 	a := &appWrites{body: body7, state: "open"}
 	a.serve(f)
-	if err := newAppClient(t, f).WriteReleaseMark(context.Background(), item7, hash7, nil, 4); err != nil {
+	if err := issuesOf(newAppClient(t, f)).WriteReleaseMark(context.Background(), item7, hash7, nil, 4); err != nil {
 		t.Fatal(err)
 	}
 	equal(t, a.writes, "POST /issues/7/comments")

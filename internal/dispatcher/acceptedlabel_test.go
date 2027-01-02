@@ -192,6 +192,13 @@ func (h *issueHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// acceptHost is the issues with what the client has of them, as cmd/partition
+// puts them together.
+type acceptHost struct {
+	*github.Client
+	*github.Issues
+}
+
 // acceptEnv is a source and a reaction loop on the hub and Postgres. The login
 // alice is that of the user owner.
 type acceptEnv struct {
@@ -199,6 +206,7 @@ type acceptEnv struct {
 	hub    *issueHub
 	source *github.Source
 	client *github.Client
+	issues *github.Issues
 	react  *Reactor
 	// current are the repositories, those of a file until useStored.
 	current func() *config.File
@@ -214,7 +222,8 @@ func newAcceptEnv(t *testing.T) *acceptEnv {
 	if e.client, err = github.NewClient(github.ClientOptions{AppID: "1", APIURL: api.URL, Key: acceptedKey(), Now: e.clock.Now}); err != nil {
 		t.Fatal(err)
 	}
-	if e.source, err = github.NewSource(github.NewChecks(e.client, nil), e.store, []string{repo}, nil); err != nil {
+	e.issues = github.NewIssues(github.NewRequirements(e.client))
+	if e.source, err = github.NewSource(github.NewChecks(e.client, nil), e.issues, e.store, []string{repo}, nil); err != nil {
 		t.Fatal(err)
 	}
 	e.source.UseRepositories(func() github.Repositories { return e.current() })
@@ -230,7 +239,7 @@ func newAcceptEnv(t *testing.T) *acceptEnv {
 func (e *acceptEnv) restart() {
 	e.t.Helper()
 	var err error
-	if e.react, err = NewReactor(ReactorOptions{Store: e.store, Now: e.clock.Now, Marks: e.client, Writes: e.client, AcceptedLabels: e.client,
+	if e.react, err = NewReactor(ReactorOptions{Store: e.store, Now: e.clock.Now, Marks: e.issues, Writes: acceptHost{e.client, e.issues}, AcceptedLabels: e.client,
 		Repositories: func() ReactorRepositories { return e.current() }}, RoutineOptions{}); err != nil {
 		e.t.Fatal(err)
 	}

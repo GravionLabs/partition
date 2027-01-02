@@ -12,9 +12,9 @@ func TestTheOpenIssuesAreReadWithAGitHubAppAndEitherReader(t *testing.T) {
 	if got := openIssues(nil); got != nil {
 		t.Errorf("without GitHub: %v", got)
 	}
-	client := &github.Client{}
+	issues := &github.Issues{}
 	for _, pinax := range []string{"", "/var/lib/partition/pinax"} {
-		if got := openIssues(&githubSettings{client: client, pinaxDir: pinax}); got != client {
+		if got := openIssues(&githubSettings{parts: githubParts{issues: issues}, pinaxDir: pinax}); got != issues {
 			t.Errorf("pinax %q: %v", pinax, got)
 		}
 	}

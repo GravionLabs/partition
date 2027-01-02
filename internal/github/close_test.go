@@ -60,12 +60,12 @@ func TestCloseCommentsOnceAndClosesAsCompleted(t *testing.T) {
 	got := closable(f, 1)
 	c := newAppClient(t, f)
 	item := store.ItemRef{Repo: repo, Number: 7}
-	if err := c.Close(context.Background(), item, 12); err == nil || !strings.Contains(err.Error(), "HTTP 502") {
+	if err := issuesOf(c).Close(context.Background(), item, 12); err == nil || !strings.Contains(err.Error(), "HTTP 502") {
 		t.Fatalf("Close = %v, want the 502", err)
 	}
 	// The repeat finds the comment; the call after it finds the issue closed.
 	for range 2 {
-		if err := c.Close(context.Background(), item, 12); err != nil {
+		if err := issuesOf(c).Close(context.Background(), item, 12); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -89,7 +89,7 @@ func TestCloseLeavesAnIssueAloneThatIsNotOpenHere(t *testing.T) {
 			if issue != nil {
 				f.set("/issues/7", issue)
 			}
-			if err := newAppClient(t, f).Close(context.Background(), store.ItemRef{Repo: repo, Number: 7}, 12); err != nil {
+			if err := issuesOf(newAppClient(t, f)).Close(context.Background(), store.ItemRef{Repo: repo, Number: 7}, 12); err != nil {
 				t.Fatal(err)
 			}
 			if len(*got) != 0 {
@@ -134,7 +134,8 @@ func countedReads(s *Source) bool {
 func running(t *testing.T, f *fake, interval time.Duration) (*Source, *memory, *syncBuffer) {
 	t.Helper()
 	out, log := &syncBuffer{}, &memory{}
-	s, err := NewSource(checksOf(newAppClient(t, f)), log, []string{repo}, slog.New(slog.NewTextHandler(out, nil)))
+	client := newAppClient(t, f)
+	s, err := NewSource(checksOf(client), issuesOf(client), log, []string{repo}, slog.New(slog.NewTextHandler(out, nil)))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -166,7 +167,7 @@ func TestAWakeAfterTheCloseAcceptsWhatWaited(t *testing.T) {
 	}
 	eventually(t, "the first read is counted", func() bool { return countedReads(s) })
 	s.LogCounts()
-	if err := s.client.Close(context.Background(), store.ItemRef{Repo: repo, Number: 7}, 12); err != nil {
+	if err := s.issues.Close(context.Background(), store.ItemRef{Repo: repo, Number: 7}, 12); err != nil {
 		t.Fatal(err)
 	}
 	s.Wake(strings.ToUpper(repo))
@@ -200,7 +201,8 @@ func TestWakesThatComeTogetherAreOneRead(t *testing.T) {
 		return false
 	}
 	log := &memory{}
-	s, err := NewSource(checksOf(newAppClient(t, f)), log, []string{repo}, nil)
+	client := newAppClient(t, f)
+	s, err := NewSource(checksOf(client), issuesOf(client), log, []string{repo}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

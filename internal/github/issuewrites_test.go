@@ -16,7 +16,7 @@ func TestIssueHoldsNamesOpenBlockersAndUnmetRequires(t *testing.T) {
 		"Requires: "+repo+"@M001 released\nRequires: "+repo+"@M002 released\nRequires: "+repo+"#99\n"))
 	f.set("/issues/7/dependencies/blocked_by?per_page=100", []m{issueJSON(8, "closed", ""), issueJSON(9, "open", "")})
 	f.set("/milestones?state=all&per_page=100", []m{{"title": "M001", "state": "closed"}, {"title": "M002", "state": "open"}})
-	blockers, requires, err := newAppClient(t, f).IssueHolds(context.Background(), repo, 7)
+	blockers, requires, err := issuesOf(newAppClient(t, f)).IssueHolds(context.Background(), repo, 7)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -30,7 +30,7 @@ func TestIssueHoldsNamesOpenBlockersAndUnmetRequires(t *testing.T) {
 func TestIssueHoldsIsEmptyForAFreeIssue(t *testing.T) {
 	f := newFake(t)
 	f.ready(body7)
-	blockers, requires, err := newAppClient(t, f).IssueHolds(context.Background(), repo, 7)
+	blockers, requires, err := issuesOf(newAppClient(t, f)).IssueHolds(context.Background(), repo, 7)
 	if err != nil || len(blockers) != 0 || len(requires) != 0 {
 		t.Errorf("%q %q %v", blockers, requires, err)
 	}
@@ -51,14 +51,14 @@ func TestTheMarkOfAReleaseOfTheWebStandsAndIsAccepted(t *testing.T) {
 		found, err := log.EventByKey(ctx, store.SourceDispatcher, events.ReleaseKey(repo, 7, hash))
 		return found != nil, err
 	}
-	if err := c.AddIssueLabel(ctx, repo, 7, "partition:refine"); err != nil {
+	if err := issuesOf(c).AddIssueLabel(ctx, repo, 7, "partition:refine"); err != nil {
 		t.Fatal(err)
 	}
 	equal(t, a.labels, "partition:refine")
-	if err := c.WriteReleaseMark(ctx, item, hash7, []string{"ready"}, 4); err != nil {
+	if err := issuesOf(c).WriteReleaseMark(ctx, item, hash7, []string{"ready"}, 4); err != nil {
 		t.Fatal(err)
 	}
-	stands, err := c.MarkStands(ctx, item, hash7, released)
+	stands, err := issuesOf(c).MarkStands(ctx, item, hash7, released)
 	if err != nil || stands {
 		t.Fatalf("without a record: %t %v", stands, err)
 	}
@@ -70,10 +70,10 @@ func TestTheMarkOfAReleaseOfTheWebStandsAndIsAccepted(t *testing.T) {
 		Key: events.ReleaseKey(repo, 7, hash7), Type: events.IssueReleased, Payload: data}); err != nil {
 		t.Fatal(err)
 	}
-	if stands, err := c.MarkStands(ctx, item, hash7, released); err != nil || !stands {
+	if stands, err := issuesOf(c).MarkStands(ctx, item, hash7, released); err != nil || !stands {
 		t.Errorf("with a record: %t %v", stands, err)
 	}
-	if stands, err := c.MarkStands(ctx, item, bodyHash("other"), released); err != nil || stands {
+	if stands, err := issuesOf(c).MarkStands(ctx, item, bodyHash("other"), released); err != nil || stands {
 		t.Errorf("another text: %t %v", stands, err)
 	}
 	observe7(t, s)

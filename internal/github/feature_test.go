@@ -36,15 +36,15 @@ func TestOnlyAnOpenFeatureIsBrokenDown(t *testing.T) {
 		t.Fatal(err)
 	}
 	ctx := context.Background()
-	f, err := c.Feature(ctx, "o/r", 1)
+	f, err := issuesOf(c).Feature(ctx, "o/r", 1)
 	if err != nil || f.Title != "[Feature] a thing" || f.Body != "Text" || fmt.Sprint(f.SubIssues) != "[{8 Part closed}]" {
 		t.Errorf("%+v %v", f, err)
 	}
-	if f, err = c.Feature(ctx, "o/r", 2); err != nil || len(f.SubIssues) != 0 {
+	if f, err = issuesOf(c).Feature(ctx, "o/r", 2); err != nil || len(f.SubIssues) != 0 {
 		t.Errorf("by its label: %+v %v", f, err)
 	}
 	for number, why := range map[int]string{3: "closed", 4: "pull request", 5: "not a Feature", 6: ""} {
-		if _, err := c.Feature(ctx, "o/r", number); err == nil || !strings.Contains(err.Error(), why) {
+		if _, err := issuesOf(c).Feature(ctx, "o/r", number); err == nil || !strings.Contains(err.Error(), why) {
 			t.Errorf("#%d: %v", number, err)
 		}
 	}

@@ -88,7 +88,8 @@ func (h *conflictHub) queried() []int {
 
 func (h *conflictHub) source(t *testing.T, log events.Log) *Source {
 	t.Helper()
-	s, err := NewSource(checksOf(newAppClient(t, h.fake)), log, []string{repo}, nil)
+	client := newAppClient(t, h.fake)
+	s, err := NewSource(checksOf(client), issuesOf(client), log, []string{repo}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -367,11 +367,11 @@ func knownIssues(ctx context.Context, repo string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	client, err := github.NewPersonClient(token, github.ClientOptions{APIURL: githubAPIURL})
+	issues, err := personIssues(token)
 	if err != nil {
 		return "", err
 	}
-	open, declined, err := client.KnownIssues(ctx, repo)
+	open, declined, err := issues.KnownIssues(ctx, repo)
 	if err != nil {
 		return "", err
 	}
@@ -412,11 +412,11 @@ func featureInput(ctx context.Context, repo string, number int) (string, error) 
 	if err != nil {
 		return "", err
 	}
-	client, err := github.NewPersonClient(token, github.ClientOptions{APIURL: githubAPIURL})
+	issues, err := personIssues(token)
 	if err != nil {
 		return "", err
 	}
-	feature, err := client.Feature(ctx, repo, number)
+	feature, err := issues.Feature(ctx, repo, number)
 	if err != nil {
 		return "", err
 	}

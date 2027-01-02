@@ -965,8 +965,8 @@ func TestThePolicyIsResolvedAtTheAcceptance(t *testing.T) {
 	}
 }
 
-// The GitHub client and the fake are trackers of the reaction loop.
+// The issues of GitHub and the fake are trackers of the reaction loop.
 var (
-	_ Tracker = (*github.Client)(nil)
+	_ Tracker = (*github.Issues)(nil)
 	_ Tracker = (*fake.Tracker)(nil)
 )

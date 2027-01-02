@@ -80,7 +80,7 @@ func (s *Source) listAccepted(ctx context.Context, repo, label string, numbers m
 	}
 	maps.Copy(numbers, labeled)
 	// GitHub lists the issues that have all labels it is asked for.
-	over, err := s.client.labeled(ctx, repo, label+","+config.RefinementLabel, "closed")
+	over, err := s.issues.labeled(ctx, repo, label+","+config.RefinementLabel, "closed")
 	if err != nil {
 		return err
 	}

@@ -27,17 +27,17 @@ var errEnough = errors.New("github: enough issues")
 
 // KnownIssues returns what is known of a repository: its open issues and those
 // closed as not planned, each at most MaxKnownIssues.
-func (c *Client) KnownIssues(ctx context.Context, repo string) (open, declined KnownIssueList, err error) {
-	if open, err = c.knownIssues(ctx, repo, "open", ""); err != nil {
+func (is *Issues) KnownIssues(ctx context.Context, repo string) (open, declined KnownIssueList, err error) {
+	if open, err = is.knownIssues(ctx, repo, "open", ""); err != nil {
 		return open, declined, err
 	}
-	declined, err = c.knownIssues(ctx, repo, "closed", "not_planned")
+	declined, err = is.knownIssues(ctx, repo, "closed", "not_planned")
 	return open, declined, err
 }
 
-func (c *Client) knownIssues(ctx context.Context, repo, state, reason string) (KnownIssueList, error) {
+func (is *Issues) knownIssues(ctx context.Context, repo, state, reason string) (KnownIssueList, error) {
 	var out KnownIssueList
-	err := c.pages(ctx, repo, "/issues", "/issues?state="+state+"&sort=created&direction=desc&per_page=100", false,
+	err := is.client.pages(ctx, repo, "/issues", "/issues?state="+state+"&sort=created&direction=desc&per_page=100", false,
 		func(body []byte) error {
 			var page []struct {
 				Number      int    `json:"number"`

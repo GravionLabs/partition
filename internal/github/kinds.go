@@ -51,17 +51,17 @@ func refusedMark(bodySHA256, reason string) string {
 
 // sayRefused comments on an issue why it is not accepted, unless the app did for
 // this text and reason.
-func (c *Client) sayRefused(ctx context.Context, repo string, number int, bodySHA256, reason string) error {
+func (is *Issues) sayRefused(ctx context.Context, repo string, number int, bodySHA256, reason string) error {
 	mark := refusedMark(bodySHA256, reason)
-	comments, err := c.comments(ctx, repo, number)
+	comments, err := is.client.comments(ctx, repo, number)
 	if err != nil {
 		return err
 	}
 	// Anyone can write the mark; only that of the app counts.
-	if said, err := c.ownComment(ctx, comments, mark); err != nil || said {
+	if said, err := is.client.ownComment(ctx, comments, mark); err != nil || said {
 		return err
 	}
-	return c.post(ctx, repo, "/issues/{n}/comments", "/issues/"+strconv.Itoa(number)+"/comments", map[string]any{
+	return is.client.post(ctx, repo, "/issues/{n}/comments", "/issues/"+strconv.Itoa(number)+"/comments", map[string]any{
 		"body": mark + "\nThe partition dispatcher does not accept this issue: " + reason + ".",
 	})
 }

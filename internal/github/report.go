@@ -18,18 +18,18 @@ import (
 // with a security flaw is withheld unless GitHub says that the repository is
 // private: the comment says only that there is one and the issue stays open. An
 // issue that is gone or transferred is left alone.
-func (c *Client) PublishReport(ctx context.Context, item store.ItemRef, report protocol.Report) (bool, error) {
+func (is *Issues) PublishReport(ctx context.Context, item store.ItemRef, report protocol.Report) (bool, error) {
 	withheld := false
 	if report.HasSecurity() {
 		var repo struct {
 			Private bool `json:"private"`
 		}
-		if err := c.get(ctx, item.Repo, "", "", &repo); err != nil {
+		if err := is.client.get(ctx, item.Repo, "", "", &repo); err != nil {
 			return false, err
 		}
 		withheld = !repo.Private
 	}
-	i, err := c.issue(ctx, item.Repo, item.Number)
+	i, err := is.client.issue(ctx, item.Repo, item.Number)
 	if errors.Is(err, ErrNotFound) {
 		return withheld, nil
 	}
@@ -40,7 +40,7 @@ func (c *Client) PublishReport(ctx context.Context, item store.ItemRef, report p
 		return withheld, nil
 	}
 	n := strconv.Itoa(item.Number)
-	comments, err := c.comments(ctx, item.Repo, item.Number)
+	comments, err := is.client.comments(ctx, item.Repo, item.Number)
 	if err != nil {
 		return false, err
 	}
@@ -51,7 +51,7 @@ func (c *Client) PublishReport(ctx context.Context, item store.ItemRef, report p
 		if !strings.HasPrefix(co.Body, protocol.ReportMark) {
 			continue
 		}
-		ours, err := c.own(ctx, co.User, co.App)
+		ours, err := is.client.own(ctx, co.User, co.App)
 		if err != nil {
 			return false, err
 		}
@@ -60,13 +60,13 @@ func (c *Client) PublishReport(ctx context.Context, item store.ItemRef, report p
 		}
 	}
 	if own != 0 {
-		err = c.write(ctx, http.MethodPatch, item.Repo, "/issues/comments/{id}", "/issues/comments/"+strconv.FormatInt(own, 10), body)
+		err = is.client.write(ctx, http.MethodPatch, item.Repo, "/issues/comments/{id}", "/issues/comments/"+strconv.FormatInt(own, 10), body)
 	} else {
-		err = c.post(ctx, item.Repo, "/issues/{n}/comments", "/issues/"+n+"/comments", body)
+		err = is.client.post(ctx, item.Repo, "/issues/{n}/comments", "/issues/"+n+"/comments", body)
 	}
 	if err != nil || withheld || i.State != "open" {
 		return withheld, err
 	}
-	return false, c.write(ctx, http.MethodPatch, item.Repo, "/issues/{n}", "/issues/"+n,
+	return false, is.client.write(ctx, http.MethodPatch, item.Repo, "/issues/{n}", "/issues/"+n,
 		map[string]any{"state": "closed", "state_reason": "completed"})
 }

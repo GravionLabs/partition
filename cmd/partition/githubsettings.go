@@ -21,7 +21,7 @@ func openIssues(gh *githubSettings) dispatcher.OpenIssueReader {
 	if gh == nil {
 		return nil
 	}
-	return gh.client
+	return gh.parts.issues
 }
 
 // repositoryCheckSource is what the dispatcher checks a repository with, as

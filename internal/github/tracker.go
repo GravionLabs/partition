@@ -136,7 +136,7 @@ func (c *Client) comments(ctx context.Context, repo string, number int) ([]comme
 // countingMark returns the index of the ready marker that counts, or -1: the
 // last one of an author with write access, or of the app of the client with a
 // release of its hash.
-func (c *Client) countingMark(ctx context.Context, repo string, comments []comment, released releases) (int, error) {
+func (is *Issues) countingMark(ctx context.Context, repo string, comments []comment, released releases) (int, error) {
 	for i, co := range slices.Backward(comments) {
 		if !marker.MatchString(co.Body) || co.User == nil || co.User.Login == "" {
 			continue
@@ -146,7 +146,7 @@ func (c *Client) countingMark(ctx context.Context, repo string, comments []comme
 			if released == nil {
 				continue
 			}
-			own, err := c.own(ctx, co.User, co.App)
+			own, err := is.client.own(ctx, co.User, co.App)
 			if err != nil {
 				return -1, err
 			}
@@ -162,7 +162,7 @@ func (c *Client) countingMark(ctx context.Context, repo string, comments []comme
 			}
 			continue
 		}
-		ok, err := c.writeAccess(ctx, repo, co)
+		ok, err := is.writeAccess(ctx, repo, co)
 		if err != nil {
 			return -1, err
 		}
@@ -175,11 +175,11 @@ func (c *Client) countingMark(ctx context.Context, repo string, comments []comme
 
 // writeAccess reports whether the author of a comment, who has a login, may
 // write to the repository: by the association and then mayWrite.
-func (c *Client) writeAccess(ctx context.Context, repo string, co comment) (bool, error) {
+func (is *Issues) writeAccess(ctx context.Context, repo string, co comment) (bool, error) {
 	if !slices.Contains(trusted, co.Association) {
 		return false, nil
 	}
-	return c.mayWrite(ctx, repo, co.User.Login)
+	return is.client.mayWrite(ctx, repo, co.User.Login)
 }
 
 // markedHash is the hash of a marker comment, empty for any other comment.
@@ -191,8 +191,8 @@ func markedHash(body string) string {
 }
 
 // markHolds reports whether the ready marker that counts holds the hash.
-func (c *Client) markHolds(ctx context.Context, repo string, number int, hash string, released releases) (bool, error) {
-	marked, err := c.mark(ctx, repo, number, released)
+func (is *Issues) markHolds(ctx context.Context, repo string, number int, hash string, released releases) (bool, error) {
+	marked, err := is.mark(ctx, repo, number, released)
 	return err == nil && marked != "" && marked == hash, err
 }
 
@@ -203,14 +203,14 @@ func (c *Client) issue(ctx context.Context, repo string, number int) (issue, err
 }
 
 // IssueText returns the title and body of an issue.
-func (c *Client) IssueText(ctx context.Context, repo string, number int) (title, body string, err error) {
-	i, err := c.issue(ctx, repo, number)
+func (is *Issues) IssueText(ctx context.Context, repo string, number int) (title, body string, err error) {
+	i, err := is.client.issue(ctx, repo, number)
 	return i.Title, i.Body, err
 }
 
 // openBlockers returns the open issues of the blocked-by links of the item.
-func (c *Client) openBlockers(ctx context.Context, repo string, number int) ([]issue, error) {
-	blockers, err := list[issue](ctx, c, repo, "/issues/{n}/dependencies/blocked_by",
+func (is *Issues) openBlockers(ctx context.Context, repo string, number int) ([]issue, error) {
+	blockers, err := list[issue](ctx, is.client, repo, "/issues/{n}/dependencies/blocked_by",
 		"/issues/"+strconv.Itoa(number)+"/dependencies/blocked_by?per_page=100")
 	if err != nil {
 		return nil, err
@@ -228,7 +228,7 @@ func (i issue) blocksNone() bool { return i.Dependencies != nil && i.Dependencie
 // directly or through others, each once. An issue that names how many it blocks
 // is not asked when it blocks none, so most items cost no read. After
 // maxWaitingReads, or with an error, the count is what was seen until then.
-func (c *Client) waiting(ctx context.Context, repo string, item issue) (int, error) {
+func (is *Issues) waiting(ctx context.Context, repo string, item issue) (int, error) {
 	seen := map[int]bool{item.Number: true}
 	next := []issue{item}
 	for reads := 0; len(next) > 0 && reads < maxWaitingReads; {
@@ -238,7 +238,7 @@ func (c *Client) waiting(ctx context.Context, repo string, item issue) (int, err
 			continue
 		}
 		reads++
-		blocked, err := list[issue](ctx, c, repo, "/issues/{n}/dependencies/blocking",
+		blocked, err := list[issue](ctx, is.client, repo, "/issues/{n}/dependencies/blocking",
 			"/issues/"+strconv.Itoa(i.Number)+"/dependencies/blocking?per_page=100")
 		if errors.Is(err, ErrNotFound) {
 			continue
@@ -413,14 +413,14 @@ func milestoneKey(title string) string {
 func (i issue) namesNoParent() bool { return i.SubIssues != nil && i.ParentURL == "" }
 
 // requiresMet checks the Requires: lines of the item and of its Feature.
-func (c *Client) requiresMet(ctx context.Context, repo string, i issue) (bool, error) {
-	return c.requires(ctx, repo, i, c.askMet)
+func (rq *Requirements) requiresMet(ctx context.Context, repo string, i issue) (bool, error) {
+	return rq.requires(ctx, repo, i, rq.askMet)
 }
 
-func (c *Client) requires(ctx context.Context, repo string, i issue, met requirementCheck) (bool, error) {
+func (rq *Requirements) requires(ctx context.Context, repo string, i issue, met requirementCheck) (bool, error) {
 	requirements := requirementsOf(repo, i)
 	var parent issue
-	err := c.get(ctx, repo, "/issues/{n}/parent", "/issues/"+strconv.Itoa(i.Number)+"/parent", &parent)
+	err := rq.client.get(ctx, repo, "/issues/{n}/parent", "/issues/"+strconv.Itoa(i.Number)+"/parent", &parent)
 	switch {
 	case errors.Is(err, ErrNotFound):
 	case err != nil:
@@ -441,11 +441,11 @@ func (c *Client) requires(ctx context.Context, repo string, i issue, met require
 // each time. For the same reason it remembers what a requirement names in vain
 // and whether a completed Feature is released, see rememberedMet and
 // rememberedRelease. Acceptance still asks.
-func (c *Client) requiresMetBlocked(ctx context.Context, repo string, i issue) (bool, error) {
+func (rq *Requirements) requiresMetBlocked(ctx context.Context, repo string, i issue) (bool, error) {
 	if i.namesNoParent() {
-		return allMet(ctx, requirementsOf(repo, i), c.rememberedOnce)
+		return allMet(ctx, requirementsOf(repo, i), rq.rememberedOnce)
 	}
-	return c.requires(ctx, repo, i, c.rememberedOnce)
+	return rq.requires(ctx, repo, i, rq.rememberedOnce)
 }
 
 // requirementCheck reports whether a requirement is met.
@@ -465,25 +465,25 @@ func allMet(ctx context.Context, requirements []named, check requirementCheck) (
 	return true, nil
 }
 
-func (c *Client) askMet(ctx context.Context, r named) (bool, error) {
-	return c.met(ctx, r.requirement, c.askRelease)
+func (rq *Requirements) askMet(ctx context.Context, r named) (bool, error) {
+	return rq.met(ctx, r.requirement, rq.askRelease)
 }
 
 // rememberedMet is askMet for a blocked issue. A 404 has no ETag, so what was
 // not found is asked again only when the body that names it changed, or after
 // a restart.
-func (c *Client) rememberedMet(ctx context.Context, r named) (bool, error) {
-	c.mu.Lock()
-	body, missing := c.missing[r.requirement]
-	c.mu.Unlock()
+func (rq *Requirements) rememberedMet(ctx context.Context, r named) (bool, error) {
+	rq.mu.Lock()
+	body, missing := rq.missing[r.requirement]
+	rq.mu.Unlock()
 	if missing && body == r.body {
 		return false, nil
 	}
-	met, err := c.met(ctx, r.requirement, c.rememberedRelease)
+	met, err := rq.met(ctx, r.requirement, rq.rememberedRelease)
 	if errors.Is(err, ErrNotFound) {
-		c.mu.Lock()
-		c.missing[r.requirement] = r.body
-		c.mu.Unlock()
+		rq.mu.Lock()
+		rq.missing[r.requirement] = r.body
+		rq.mu.Unlock()
 	}
 	return met, err
 }
@@ -501,8 +501,8 @@ type completedFeature struct {
 // releaseCheck reports whether a release holds the completed Feature.
 type releaseCheck func(context.Context, completedFeature) (bool, error)
 
-func (c *Client) askRelease(ctx context.Context, f completedFeature) (bool, error) {
-	return c.shipped(ctx, f.repo, f.last)
+func (rq *Requirements) askRelease(ctx context.Context, f completedFeature) (bool, error) {
+	return rq.shipped(ctx, f.repo, f.last)
 }
 
 // release is what the last check of a completed Feature found, from the reads
@@ -516,8 +516,8 @@ type release struct {
 // sub-issues or the tags changed: all three are read conditionally, while
 // shipped sends a GraphQL query and tag lookups that answer 404, which count
 // against the quota each time.
-func (c *Client) rememberedRelease(ctx context.Context, f completedFeature) (bool, error) {
-	tags, err := c.tags(ctx, f.repo)
+func (rq *Requirements) rememberedRelease(ctx context.Context, f completedFeature) (bool, error) {
+	tags, err := rq.tags(ctx, f.repo)
 	if err != nil {
 		return false, err
 	}
@@ -526,29 +526,29 @@ func (c *Client) rememberedRelease(ctx context.Context, f completedFeature) (boo
 		return false, err
 	}
 	of := sha256.Sum256(data)
-	c.mu.Lock()
-	held, have := c.releases[f.ref]
-	c.mu.Unlock()
+	rq.mu.Lock()
+	held, have := rq.releases[f.ref]
+	rq.mu.Unlock()
 	if have && held.of == of {
 		return held.shipped, nil
 	}
-	shipped, err := c.shipped(ctx, f.repo, f.last)
+	shipped, err := rq.shipped(ctx, f.repo, f.last)
 	if err != nil {
 		return false, err
 	}
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	c.releases[f.ref] = release{of: of, shipped: shipped}
+	rq.mu.Lock()
+	defer rq.mu.Unlock()
+	rq.releases[f.ref] = release{of: of, shipped: shipped}
 	return shipped, nil
 }
 
-func (c *Client) met(ctx context.Context, r requirement, released releaseCheck) (bool, error) {
+func (rq *Requirements) met(ctx context.Context, r requirement, released releaseCheck) (bool, error) {
 	if r.feature == 0 {
 		type milestone struct {
 			Title string `json:"title"`
 			State string `json:"state"`
 		}
-		milestones, err := list[milestone](ctx, c, r.repo, "/milestones", "/milestones?state=all&per_page=100")
+		milestones, err := list[milestone](ctx, rq.client, r.repo, "/milestones", "/milestones?state=all&per_page=100")
 		if err != nil {
 			return false, err
 		}
@@ -558,11 +558,11 @@ func (c *Client) met(ctx context.Context, r requirement, released releaseCheck) 
 	}
 	// A Feature is released when it is closed and a release holds its last PBI
 	// or Bug.
-	feature, err := c.issue(ctx, r.repo, r.feature)
+	feature, err := rq.client.issue(ctx, r.repo, r.feature)
 	if err != nil || !feature.completed() {
 		return false, err
 	}
-	below, err := list[issue](ctx, c, r.repo, "/issues/{n}/sub_issues",
+	below, err := list[issue](ctx, rq.client, r.repo, "/issues/{n}/sub_issues",
 		"/issues/"+strconv.Itoa(r.feature)+"/sub_issues?per_page=100")
 	if err != nil {
 		return false, err
@@ -593,13 +593,13 @@ func (c *Client) met(ctx context.Context, r requirement, released releaseCheck) 
 
 // shipped: the version of its milestone is tagged, or the newest release tag
 // holds a merge commit of it.
-func (c *Client) shipped(ctx context.Context, repo string, i issue) (bool, error) {
+func (rq *Requirements) shipped(ctx context.Context, repo string, i issue) (bool, error) {
 	if i.Milestone != nil {
 		if m := versionR.FindStringSubmatch(i.Milestone.Title); m != nil {
 			version := strings.TrimPrefix(m[1], "v")
 			for _, tag := range []string{"v" + version, version} {
 				var ref struct{}
-				err := c.get(ctx, repo, "/git/ref/tags/{tag}", "/git/ref/tags/"+url.PathEscape(tag), &ref)
+				err := rq.client.get(ctx, repo, "/git/ref/tags/{tag}", "/git/ref/tags/"+url.PathEscape(tag), &ref)
 				if err == nil {
 					return true, nil
 				}
@@ -609,11 +609,11 @@ func (c *Client) shipped(ctx context.Context, repo string, i issue) (bool, error
 			}
 		}
 	}
-	commits, err := c.mergeCommits(ctx, repo, i.Number)
+	commits, err := rq.mergeCommits(ctx, repo, i.Number)
 	if err != nil || len(commits) == 0 {
 		return false, err
 	}
-	tag, err := c.newestRelease(ctx, repo)
+	tag, err := rq.newestRelease(ctx, repo)
 	if err != nil || tag == "" {
 		return false, err
 	}
@@ -621,7 +621,7 @@ func (c *Client) shipped(ctx context.Context, repo string, i issue) (bool, error
 		var compare struct {
 			Status string `json:"status"`
 		}
-		err := c.get(ctx, repo, "/compare/{base}...{head}",
+		err := rq.client.get(ctx, repo, "/compare/{base}...{head}",
 			"/compare/"+url.PathEscape(tag)+"..."+url.PathEscape(sha)+"?per_page=1", &compare)
 		if errors.Is(err, ErrNotFound) {
 			continue
@@ -642,7 +642,7 @@ search(query:$search,type:ISSUE,first:100){nodes{... on PullRequest{title mergeC
 
 // mergeCommits are those of the merged pull requests that closed the issue or
 // name it (#<n>) in their title.
-func (c *Client) mergeCommits(ctx context.Context, repo string, number int) ([]string, error) {
+func (rq *Requirements) mergeCommits(ctx context.Context, repo string, number int) ([]string, error) {
 	type pull struct {
 		Merged      bool   `json:"merged"`
 		Title       string `json:"title"`
@@ -666,7 +666,7 @@ func (c *Client) mergeCommits(ctx context.Context, repo string, number int) ([]s
 		} `json:"search"`
 	}
 	owner, name, _ := strings.Cut(repo, "/")
-	err := c.graphql(ctx, repo, "mergeCommits", mergeCommitsQuery, map[string]any{
+	err := rq.client.graphql(ctx, repo, "mergeCommits", mergeCommitsQuery, map[string]any{
 		"owner": owner, "name": name, "number": number,
 		"search": fmt.Sprintf("repo:%s is:pr is:merged in:title %d", repo, number),
 	}, &data)
@@ -701,13 +701,13 @@ type tag struct {
 	} `json:"commit"`
 }
 
-func (c *Client) tags(ctx context.Context, repo string) ([]tag, error) {
-	return list[tag](ctx, c, repo, "/tags", "/tags?per_page=100")
+func (rq *Requirements) tags(ctx context.Context, repo string) ([]tag, error) {
+	return list[tag](ctx, rq.client, repo, "/tags", "/tags?per_page=100")
 }
 
 // newestRelease is the highest v<x.y.z> tag; a pre-release is none.
-func (c *Client) newestRelease(ctx context.Context, repo string) (string, error) {
-	tags, err := c.tags(ctx, repo)
+func (rq *Requirements) newestRelease(ctx context.Context, repo string) (string, error) {
+	tags, err := rq.tags(ctx, repo)
 	if err != nil {
 		return "", err
 	}
@@ -731,28 +731,28 @@ func (c *Client) newestRelease(ctx context.Context, repo string) (string, error)
 // Handover adds the label agent:handover to the item and one comment with the
 // reason. Adding a label twice changes nothing, so a retry after a failed
 // comment repeats no label.
-func (c *Client) Handover(ctx context.Context, item store.ItemRef, reason string) error {
-	if err := c.Mark(ctx, item); err != nil {
+func (is *Issues) Handover(ctx context.Context, item store.ItemRef, reason string) error {
+	if err := is.Mark(ctx, item); err != nil {
 		return err
 	}
 	n := strconv.Itoa(item.Number)
-	return c.post(ctx, item.Repo, "/issues/{n}/comments", "/issues/"+n+"/comments",
+	return is.client.post(ctx, item.Repo, "/issues/{n}/comments", "/issues/"+n+"/comments",
 		map[string]any{"body": "Handed over to a person by the partition dispatcher: " + reason + "."})
 }
 
 // Mark adds the label agent:handover to the item, without a comment.
-func (c *Client) Mark(ctx context.Context, item store.ItemRef) error {
-	return c.post(ctx, item.Repo, "/issues/{n}/labels", "/issues/"+strconv.Itoa(item.Number)+"/labels",
+func (is *Issues) Mark(ctx context.Context, item store.ItemRef) error {
+	return is.client.post(ctx, item.Repo, "/issues/{n}/labels", "/issues/"+strconv.Itoa(item.Number)+"/labels",
 		map[string]any{"labels": []string{HandoverLabel}})
 }
 
 // Resume removes the label of a handover. A label someone removed already is
 // no error.
-func (c *Client) Resume(ctx context.Context, item store.ItemRef) error {
+func (is *Issues) Resume(ctx context.Context, item store.ItemRef) error {
 	n := strconv.Itoa(item.Number)
-	_, err := c.installation(ctx, item.Repo, "core", request{
+	_, err := is.client.installation(ctx, item.Repo, "core", request{
 		method: http.MethodDelete, route: "/repos/{repo}/issues/{n}/labels/{name}",
-		url:   c.apiURL + "/repos/" + item.Repo + "/issues/" + n + "/labels/" + url.PathEscape(HandoverLabel),
+		url:   is.client.apiURL + "/repos/" + item.Repo + "/issues/" + n + "/labels/" + url.PathEscape(HandoverLabel),
 		scope: scopeIssues,
 	})
 	if errors.Is(err, ErrNotFound) {
@@ -768,8 +768,8 @@ func closeMark(pull int) string { return fmt.Sprintf("<!-- partition: closed by 
 // the merged pull request. An issue that is closed already, gone or
 // transferred is left alone. The comment comes first and carries a mark: a
 // repeat after a failed close finds the issue open and the comment there.
-func (c *Client) Close(ctx context.Context, item store.ItemRef, pull int) error {
-	i, err := c.issue(ctx, item.Repo, item.Number)
+func (is *Issues) Close(ctx context.Context, item store.ItemRef, pull int) error {
+	i, err := is.client.issue(ctx, item.Repo, item.Number)
 	if errors.Is(err, ErrNotFound) {
 		return nil
 	}
@@ -780,21 +780,21 @@ func (c *Client) Close(ctx context.Context, item store.ItemRef, pull int) error 
 		return nil
 	}
 	n := strconv.Itoa(item.Number)
-	comments, err := c.comments(ctx, item.Repo, item.Number)
+	comments, err := is.client.comments(ctx, item.Repo, item.Number)
 	if err != nil {
 		return err
 	}
-	said, err := c.ownComment(ctx, comments, closeMark(pull))
+	said, err := is.client.ownComment(ctx, comments, closeMark(pull))
 	if err != nil {
 		return err
 	}
 	if !said {
-		if err := c.post(ctx, item.Repo, "/issues/{n}/comments", "/issues/"+n+"/comments", map[string]any{
+		if err := is.client.post(ctx, item.Repo, "/issues/{n}/comments", "/issues/"+n+"/comments", map[string]any{
 			"body": fmt.Sprintf("%s\nThe partition dispatcher closes this issue as completed after the merged pull request #%d.", closeMark(pull), pull),
 		}); err != nil {
 			return err
 		}
 	}
-	return c.write(ctx, http.MethodPatch, item.Repo, "/issues/{n}", "/issues/"+n,
+	return is.client.write(ctx, http.MethodPatch, item.Repo, "/issues/{n}", "/issues/"+n,
 		map[string]any{"state": "closed", "state_reason": "completed"})
 }

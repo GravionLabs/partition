@@ -39,7 +39,7 @@ func (s *Source) observeAnswers(ctx context.Context, via Via, repo string, numbe
 		} else if seen != nil {
 			continue
 		}
-		writes, err := s.client.writeAccess(ctx, repo, co)
+		writes, err := s.issues.writeAccess(ctx, repo, co)
 		if err != nil {
 			return err
 		}

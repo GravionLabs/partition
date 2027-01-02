@@ -122,8 +122,8 @@ func (s *Source) NotFeatures() []NotFeature {
 
 // BreakdownFeature reads the Feature that asked for a breakdown with the label.
 // It is ErrNotAsked when the issue does not ask any more.
-func (c *Client) BreakdownFeature(ctx context.Context, item store.ItemRef, label string) (Feature, error) {
-	i, err := c.issue(ctx, item.Repo, item.Number)
+func (is *Issues) BreakdownFeature(ctx context.Context, item store.ItemRef, label string) (Feature, error) {
+	i, err := is.client.issue(ctx, item.Repo, item.Number)
 	switch {
 	case errors.Is(err, ErrNotFound):
 		return Feature{}, ErrNotAsked
@@ -132,7 +132,7 @@ func (c *Client) BreakdownFeature(ctx context.Context, item store.ItemRef, label
 	case i.PullRequest != nil || i.State != "open" || !i.isKind("feature") || !i.hasLabel(label):
 		return Feature{}, ErrNotAsked
 	}
-	return c.Feature(ctx, item.Repo, item.Number)
+	return is.Feature(ctx, item.Repo, item.Number)
 }
 
 // RemoveBreakdownLabel takes the breakdown label off a Feature. An issue or

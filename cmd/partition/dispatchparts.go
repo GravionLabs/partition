@@ -142,7 +142,7 @@ func newSource(gh *githubSettings, s *store.Store, repos *dispatcher.StoredRepos
 		return nil, nil
 	}
 	gh.parts = newGithubParts(gh.client, gh.repository, dispatcher.TrainSteps(s))
-	source, err := github.NewSource(gh.parts.checks, s, repos.Current().Repositories(), logger)
+	source, err := github.NewSource(gh.parts.checks, gh.parts.issues, s, repos.Current().Repositories(), logger)
 	if err != nil {
 		return nil, err
 	}
@@ -224,15 +224,15 @@ func newDispatchReactor(gh *githubSettings, source *github.Source, s *dispatchSt
 	of := dispatcher.RoutineOptions{BlockedOf: blockedOf, Version: s.version, Seen: proposals}
 	if gh != nil {
 		opts.Closed = source.Wake
-		opts.Tracker, opts.CodeHost, opts.Trains = gh.client, gh.parts.codeHost, gh.parts.trains
+		opts.Tracker, opts.CodeHost, opts.Trains = gh.parts.issues, gh.parts.codeHost, gh.parts.trains
 		opts.Gate = gh.parts.checks
 		of.Issues, of.Dependencies, of.Proposals = gh.client, gh.client, gh.client
-		of.Onboard, of.Rhythms, of.Refine = gh.client, gh.parts.rhythms, gh.client
+		of.Onboard, of.Rhythms, of.Refine = gh.parts.issues, gh.parts.rhythms, gh.client
 		opts.Plans, opts.Releases, opts.Sync = gh.client, gh.parts.releases, gh.parts.codeHost
-		opts.Marks, opts.Refinements = gh.client, gh.client
-		opts.Breakdowns, opts.AcceptedLabels = gh.client, gh.client
+		opts.Marks, opts.Refinements = gh.parts.issues, gh.client
+		opts.Breakdowns, opts.AcceptedLabels = gh.parts.issueHost, gh.client
 		opts.RedRepairs, opts.Replays = gh.client, gh.parts.replays
-		opts.Writes = gh.client
+		opts.Writes = gh.parts.issueHost
 	}
 	return dispatcher.NewReactor(opts, of)
 }

@@ -152,7 +152,8 @@ func TestAFailedReadOfTheRecordIsAnError(t *testing.T) {
 	f.ready(body7)
 	f.set("/issues/7/comments?per_page=100", []m{appMarkJSON(body7, 1, "")})
 	log := &memory{}
-	s, err := NewSource(checksOf(newAppClient(t, f)), brokenLog{log}, []string{repo}, nil)
+	client := newAppClient(t, f)
+	s, err := NewSource(checksOf(client), issuesOf(client), brokenLog{log}, []string{repo}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -218,24 +219,24 @@ func TestWriteReleaseMarkWritesLabelThenMarkOnce(t *testing.T) {
 
 	// Cut off between the label and the mark, then finished.
 	a.fail = "/issues/7/comments"
-	if err := c.WriteReleaseMark(ctx, item7, hash7, []string{"ready"}, 4); err == nil || errors.Is(err, events.ErrReleaseEnded) {
+	if err := issuesOf(c).WriteReleaseMark(ctx, item7, hash7, []string{"ready"}, 4); err == nil || errors.Is(err, events.ErrReleaseEnded) {
 		t.Fatalf("err = %v", err)
 	}
 	a.fail = ""
-	if err := c.WriteReleaseMark(ctx, item7, hash7, []string{"ready"}, 4); err != nil {
+	if err := issuesOf(c).WriteReleaseMark(ctx, item7, hash7, []string{"ready"}, 4); err != nil {
 		t.Fatal(err)
 	}
 	equal(t, a.writes, "POST /issues/7/labels", "POST /issues/7/comments")
 
 	// A person removes the label; the written release adds nothing again.
 	a.labels, a.writes = nil, nil
-	if err := c.WriteReleaseMark(ctx, item7, hash7, []string{"ready"}, 4); err != nil {
+	if err := issuesOf(c).WriteReleaseMark(ctx, item7, hash7, []string{"ready"}, 4); err != nil {
 		t.Fatal(err)
 	}
 	equal(t, a.writes)
 
 	// A new release of the same text is written anew.
-	if err := c.WriteReleaseMark(ctx, item7, hash7, []string{"ready"}, 9); err != nil {
+	if err := issuesOf(c).WriteReleaseMark(ctx, item7, hash7, []string{"ready"}, 9); err != nil {
 		t.Fatal(err)
 	}
 	equal(t, a.writes, "POST /issues/7/labels", "POST /issues/7/comments")
@@ -250,7 +251,7 @@ func TestWriteReleaseMarkLeavesAnOldNameOfTheAcceptLabel(t *testing.T) {
 	f := newFake(t)
 	a := &appWrites{body: body7, state: "open", labels: []string{"agent:auto"}}
 	a.serve(f)
-	if err := newAppClient(t, f).WriteReleaseMark(context.Background(), item7, hash7, []string{"partition:auto", "agent:auto"}, 4); err != nil {
+	if err := issuesOf(newAppClient(t, f)).WriteReleaseMark(context.Background(), item7, hash7, []string{"partition:auto", "agent:auto"}, 4); err != nil {
 		t.Fatal(err)
 	}
 	equal(t, a.writes, "POST /issues/7/comments")
@@ -264,7 +265,7 @@ func TestWriteReleaseMarkWritesNothingForAnotherIssueThanReleased(t *testing.T) 
 		t.Run(name, func(t *testing.T) {
 			f := newFake(t)
 			a.serve(f)
-			err := newAppClient(t, f).WriteReleaseMark(context.Background(), item7, hash7, []string{"ready"}, 4)
+			err := issuesOf(newAppClient(t, f)).WriteReleaseMark(context.Background(), item7, hash7, []string{"ready"}, 4)
 			if !errors.Is(err, events.ErrReleaseEnded) {
 				t.Errorf("err = %v", err)
 			}
@@ -272,7 +273,7 @@ func TestWriteReleaseMarkWritesNothingForAnotherIssueThanReleased(t *testing.T) 
 		})
 	}
 	t.Run("gone", func(t *testing.T) {
-		err := newAppClient(t, newFake(t)).WriteReleaseMark(context.Background(), item7, hash7, []string{"ready"}, 4)
+		err := issuesOf(newAppClient(t, newFake(t))).WriteReleaseMark(context.Background(), item7, hash7, []string{"ready"}, 4)
 		if !errors.Is(err, events.ErrReleaseEnded) {
 			t.Errorf("err = %v", err)
 		}
@@ -295,7 +296,7 @@ func TestReadinessSaysThatOnlyTheDispatcherJudgesAMarkOfAnApp(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			f := readyFake(t, body7, "ready")
 			f.set("/issues/7/comments?per_page=100", c.marks)
-			got, err := newPerson(t, f).markReason(context.Background(), item7, hash7)
+			got, err := issuesOf(newPerson(t, f)).markReason(context.Background(), item7, hash7)
 			if err != nil || got != c.want {
 				t.Errorf("reason = %q, %v; want %q", got, err, c.want)
 			}

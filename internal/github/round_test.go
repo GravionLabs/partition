@@ -144,7 +144,8 @@ func (f *fake) copies() {
 
 func severalSource(t *testing.T, f *fake, out *syncBuffer) *Source {
 	t.Helper()
-	s, err := NewSource(checksOf(newAppClient(t, f)), &memory{}, severalRepos, slog.New(slog.NewTextHandler(out, nil)))
+	client := newAppClient(t, f)
+	s, err := NewSource(checksOf(client), issuesOf(client), &memory{}, severalRepos, slog.New(slog.NewTextHandler(out, nil)))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -344,7 +345,8 @@ func TestARoundAppendsTheEventsOfReadsOneAfterAnother(t *testing.T) {
 			t.Fatal(err)
 		}
 		f := newFake(t)
-		s, err := NewSource(checksOf(newAppClient(t, f)), db, severalRepos, nil)
+		client := newAppClient(t, f)
+		s, err := NewSource(checksOf(client), issuesOf(client), db, severalRepos, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -425,12 +427,13 @@ func TestReadsAtTheSameTimeAskOnceForWhatIsKept(t *testing.T) {
 		t.Errorf("%d tokens, calls %q", tokens, f.calls)
 	}
 
+	requirements := NewRequirements(c)
 	i, err := c.issue(t.Context(), repo, 7)
 	if err != nil {
 		t.Fatal(err)
 	}
 	atTheSameTime(func() {
-		if _, err := c.requiresMetBlocked(t.Context(), repo, i); err != nil {
+		if _, err := requirements.requiresMetBlocked(t.Context(), repo, i); err != nil {
 			t.Error(err)
 		}
 	})

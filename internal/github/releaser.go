@@ -91,18 +91,18 @@ func (s *Source) releaseRecord(ctx context.Context, repo string, number int, has
 
 // mark returns the hash of the ready marker that counts, empty without one. A
 // failed read is an error, never "no mark": a withdrawal cannot be taken back.
-func (c *Client) mark(ctx context.Context, repo string, number int, released releases) (string, error) {
-	hash, _, err := c.markBy(ctx, repo, number, released)
+func (is *Issues) mark(ctx context.Context, repo string, number int, released releases) (string, error) {
+	hash, _, err := is.markBy(ctx, repo, number, released)
 	return hash, err
 }
 
 // markBy is mark with the comment that counts, the zero one without one.
-func (c *Client) markBy(ctx context.Context, repo string, number int, released releases) (string, comment, error) {
-	comments, err := c.comments(ctx, repo, number)
+func (is *Issues) markBy(ctx context.Context, repo string, number int, released releases) (string, comment, error) {
+	comments, err := is.client.comments(ctx, repo, number)
 	if err != nil {
 		return "", comment{}, err
 	}
-	i, err := c.countingMark(ctx, repo, comments, released)
+	i, err := is.countingMark(ctx, repo, comments, released)
 	if err != nil || i < 0 {
 		return "", comment{}, err
 	}

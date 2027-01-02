@@ -37,11 +37,11 @@ func (l *keyedLock) lock(ctx context.Context, key string) (func(), error) {
 // rememberedOnce is rememberedMet for one caller at a time per requirement:
 // issues of several repositories can name the same one, and the first answer
 // saves the others the calls that count against the quota.
-func (c *Client) rememberedOnce(ctx context.Context, r named) (bool, error) {
-	unlock, err := c.asking.lock(ctx, fmt.Sprintf("requirement %s %q %d", r.repo, r.milestone, r.feature))
+func (rq *Requirements) rememberedOnce(ctx context.Context, r named) (bool, error) {
+	unlock, err := rq.asking.lock(ctx, fmt.Sprintf("requirement %s %q %d", r.repo, r.milestone, r.feature))
 	if err != nil {
 		return false, err
 	}
 	defer unlock()
-	return c.rememberedMet(ctx, r)
+	return rq.rememberedMet(ctx, r)
 }

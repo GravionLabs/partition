@@ -121,7 +121,7 @@ type Options struct {
 	// Reactor.ReadyIssue; without it they are refused as without a GitHub App.
 	Issues IssueWrites
 	// OpenIssues reads the open issues on GitHub for GET /v1/open-issues and
-	// /v1/open-issue, see github.Client.OpenIssues; nil without a GitHub App.
+	// /v1/open-issue, see github.Issues.OpenIssues; nil without a GitHub App.
 	OpenIssues OpenIssueReader
 	// SessionTokens makes the tokens of the session app; nil without one, and
 	// no job carries a token then.

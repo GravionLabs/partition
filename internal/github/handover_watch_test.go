@@ -34,7 +34,8 @@ const readPull9 = "GET /repos/" + repo + "/pulls/9"
 func watched(t *testing.T, f *fake, repositories ...string) (*Source, *memory) {
 	t.Helper()
 	log := &memory{}
-	s, err := NewSource(checksOf(newAppClient(t, f)), log, repositories, slog.New(slog.DiscardHandler))
+	client := newAppClient(t, f)
+	s, err := NewSource(checksOf(client), issuesOf(client), log, repositories, slog.New(slog.DiscardHandler))
 	if err != nil {
 		t.Fatal(err)
 	}

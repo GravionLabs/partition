@@ -65,7 +65,8 @@ type ClientOptions struct {
 
 // Client reads GitHub with the app. It caches answers by ETag per token and
 // URL, respects rate limits and counts its calls. It is the transport of the
-// parts on top of it: Pulls, Checks, RepoCheck, Releases, Replays and Trains.
+// parts on top of it: Requirements, Issues, Pulls, Checks, RepoCheck, Releases,
+// Replays and Trains.
 // There is one for an app in a process, so that the parts share its tokens, kept
 // answers and waits.
 type Client struct {
@@ -92,11 +93,6 @@ type Client struct {
 	cache   map[string]cached
 	blocked map[string]time.Time
 	counts  map[routeToken]*CallCount
-	// releases holds the release checks of blocked issues, by Feature.
-	releases map[string]release
-	// missing holds what the requirements of blocked issues name in vain, with
-	// the hash of the body that names it.
-	missing map[requirement]string
 }
 
 type cached struct {
@@ -144,7 +140,6 @@ func newClient(opts ClientOptions) *Client {
 		http:   opts.HTTP, now: opts.Now, log: opts.Logger,
 		tokens: map[string]installationToken{}, cache: map[string]cached{},
 		blocked: map[string]time.Time{}, counts: map[routeToken]*CallCount{},
-		releases: map[string]release{}, missing: map[requirement]string{},
 	}
 	if c.apiURL == "" {
 		c.apiURL = defaultAPIURL

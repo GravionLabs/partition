@@ -35,7 +35,7 @@ func TestKnownIssuesAreTheOpenAndTheNotPlannedOnes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	open, declined, err := c.KnownIssues(context.Background(), "o/r")
+	open, declined, err := issuesOf(c).KnownIssues(context.Background(), "o/r")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -66,7 +66,7 @@ func TestKnownIssuesAreBounded(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	open, declined, err := c.KnownIssues(context.Background(), "o/r")
+	open, declined, err := issuesOf(c).KnownIssues(context.Background(), "o/r")
 	if err != nil {
 		t.Fatal(err)
 	}

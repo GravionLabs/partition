@@ -114,7 +114,7 @@ func (s *Source) readRepos(ctx context.Context, repos []string, read func(contex
 func (s *Source) reconcileWoken(ctx context.Context) error {
 	ctx, _ = s.pin(ctx)
 	s.mu.Lock()
-	repos := slices.Sorted(maps.Keys(s.due))
+	repos := slices.Sorted(maps.Keys(s.wake.due))
 	s.mu.Unlock()
 	_, err := s.readRepos(ctx, repos, func(ctx context.Context, repo string) error {
 		s.logger.Info("reading at once", "repo", repo)
@@ -128,7 +128,7 @@ func (s *Source) reconcileWoken(ctx context.Context) error {
 // UnreadableOf, unless it met a rate limit.
 func (s *Source) reconcileRepo(ctx context.Context, repo string) error {
 	s.mu.Lock()
-	delete(s.due, repo)
+	delete(s.wake.due, repo)
 	s.mu.Unlock()
 	var failures []error
 	for _, read := range []func(context.Context, string) error{s.reconcileItems, s.reconcilePulls, s.reconcileBase, s.reconcileDefects} {

@@ -43,7 +43,7 @@ const (
 )
 
 // BreakdownTracker reads the Features with the breakdown label and takes the
-// label off; *github.Client is one.
+// label off: *github.Issues and *github.Client together are one.
 type BreakdownTracker interface {
 	// BreakdownFeature is github.ErrNotAsked when the issue asks for no
 	// breakdown any more.

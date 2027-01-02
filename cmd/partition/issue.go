@@ -77,13 +77,13 @@ func issueCommand(args []string, stdin io.Reader, stdout, stderr io.Writer) int 
 	if err != nil {
 		return fail(err)
 	}
-	client, err := github.NewPersonClient(token, github.ClientOptions{APIURL: githubAPIURL})
+	issues, err := personIssues(token)
 	if err != nil {
 		return fail(err)
 	}
 
 	if *check {
-		reasons, missing, uncovered, err := client.Readiness(ctx, item, labels)
+		reasons, missing, uncovered, err := issues.Readiness(ctx, item, labels)
 		if err != nil {
 			return fail(err)
 		}
@@ -106,18 +106,18 @@ func issueCommand(args []string, stdin io.Reader, stdout, stderr io.Writer) int 
 		return 1
 	}
 
-	login, err := client.Login(ctx)
+	login, err := issues.Login(ctx)
 	if err != nil {
 		return fail(err)
 	}
-	may, err := client.CanWrite(ctx, item.Repo)
+	may, err := issues.CanWrite(ctx, item.Repo)
 	if err != nil {
 		return fail(err)
 	}
 	if !may {
 		return fail(fmt.Errorf("the login %s has no write access to %s; a ready mark needs it, nothing was written", login, item.Repo))
 	}
-	shown, err := client.Show(ctx, item)
+	shown, err := issues.Show(ctx, item)
 	if err != nil {
 		return fail(err)
 	}
@@ -141,7 +141,7 @@ func issueCommand(args []string, stdin io.Reader, stdout, stderr io.Writer) int 
 			return 1
 		}
 	}
-	done, err := client.SetReady(ctx, item, shown, labels.Accepts(), login, time.Now())
+	done, err := issues.SetReady(ctx, item, shown, labels.Accepts(), login, time.Now())
 	if err != nil {
 		return fail(err)
 	}
@@ -263,6 +263,33 @@ func personToken(ctx context.Context) (string, error) {
 		return "", errors.New("no login: set GH_TOKEN or run gh auth login")
 	}
 	return token, nil
+}
+
+// personIssues returns the issues, read and written with the token of a person.
+func personIssues(token string) (*github.Issues, error) {
+	client, err := github.NewPersonClient(token, github.ClientOptions{APIURL: githubAPIURL})
+	if err != nil {
+		return nil, err
+	}
+	return github.NewIssues(github.NewRequirements(client)), nil
+}
+
+// writingLogin returns the login of the person of the client, and an error when
+// it has no write access to the repository.
+func writingLogin(ctx context.Context, client *github.Client, repo string) (string, error) {
+	issues := github.NewIssues(github.NewRequirements(client))
+	login, err := issues.Login(ctx)
+	if err != nil {
+		return "", err
+	}
+	may, err := issues.CanWrite(ctx, repo)
+	if err != nil {
+		return "", err
+	}
+	if !may {
+		return "", fmt.Errorf("the login %s has no write access to %s; nothing was written", login, repo)
+	}
+	return login, nil
 }
 
 // visible makes the text of an issue safe to print and hides nothing of it:

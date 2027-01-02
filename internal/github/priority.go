@@ -135,7 +135,7 @@ func (s *Source) readPrioritized(ctx context.Context, p Priorities, ref store.It
 	if !expand {
 		return nil, nil
 	}
-	open, err := s.client.openBlockers(ctx, ref.Repo, ref.Number)
+	open, err := s.issues.openBlockers(ctx, ref.Repo, ref.Number)
 	if err != nil {
 		return nil, err
 	}
