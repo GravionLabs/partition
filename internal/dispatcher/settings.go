@@ -13,14 +13,14 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
-	"mime"
+	"log/slog"
 	"net/http"
 	"slices"
 	"strconv"
 	"strings"
 
 	"github.com/GravionLabs/partition/internal/config"
+	"github.com/GravionLabs/partition/internal/flow"
 	"github.com/GravionLabs/partition/internal/protocol"
 	"github.com/GravionLabs/partition/internal/store"
 	"github.com/GravionLabs/partition/internal/webauth"
@@ -34,6 +34,39 @@ var (
 	// errShape: a number of the body does not fit its field.
 	errShape = errors.New("the value has another shape")
 )
+
+// settingStore is what the settings are read from and written to; *store.Store
+// is one.
+type settingStore interface {
+	ChangedSettings(ctx context.Context) ([]store.ChangedSetting, error)
+	SettingHistory(ctx context.Context, scope store.SettingScope, name string) ([]store.SettingChange, error)
+	SettingRevisionTx(ctx context.Context, tx store.Tx, scope store.SettingScope, name string) (int64, error)
+	SetSetting(ctx context.Context, scope store.SettingScope, name string, value json.RawMessage, by string, check store.SettingCheck) (changed bool, err error)
+	WorkerExistsTx(ctx context.Context, tx store.Tx, user, worker string) (bool, error)
+	WorkerActiveTx(ctx context.Context, tx store.Tx, user, worker string) (bool, error)
+	WorkerSettings(ctx context.Context, user, worker string) (store.WorkerSettings, error)
+	PromptVersions(ctx context.Context, role string) (map[string][]store.PromptVersion, error)
+	SetPrompt(ctx context.Context, role string, text *string, builtIn, by string, check store.SettingCheck) error
+}
+
+// storedSettings answers for the settings and the prompts the store holds,
+// changes them for a person, and sends a worker its own.
+type storedSettings struct {
+	callers      *callers
+	store        settingStore
+	repositories func() ReadRepositories
+	flows        *flow.Registry
+	log          *slog.Logger
+	// changeLabel, changeRepository and removeRepository each check and write
+	// in one transaction.
+	changeLabel func(ctx context.Context, name string, value json.RawMessage, by string,
+		guard func(ctx context.Context, tx store.Tx) error) (changed bool, err error)
+	changeRepository func(ctx context.Context, repo, by string,
+		edit func(ctx context.Context, tx store.Tx, r *config.Repo, exists bool) error) (changed bool, after config.Repo, err error)
+	removeRepository func(ctx context.Context, repo, by string, guard func(ctx context.Context, tx store.Tx) error) error
+	// backupCommand says whether a worker has a command for the backup.
+	backupCommand func(ctx context.Context) (*bool, error)
+}
 
 // maySee reports whether a person reads, and with a role changes, a setting.
 // owner is the user of the worker or of the repository it is of, empty for a
@@ -112,28 +145,28 @@ func asSetting(set store.ChangedSetting) protocol.Setting {
 
 // settingsHandler serves GET /v1/settings: the settings the person may see that
 // the store holds.
-func (s *Server) settingsHandler(verifier *webauth.Verifier) http.HandlerFunc {
+func (s *storedSettings) settingsHandler(verifier *webauth.Verifier) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		reader, account, ok := s.person(w, r, verifier)
+		reader, account, ok := s.callers.person(w, r, verifier)
 		if !ok {
 			return
 		}
 		all, err := s.store.ChangedSettings(r.Context())
 		if err != nil {
-			s.internal(w, r, err)
+			s.callers.internal(w, r, err)
 			return
 		}
 		out := protocol.Settings{Version: protocol.ReadVersion, Settings: []protocol.ListedSetting{}}
 		for _, set := range all {
 			owner, err := ownerOf(set.Setting)
 			if err != nil {
-				s.internal(w, r, err)
+				s.callers.internal(w, r, err)
 				return
 			}
 			if maySee(account, reader.User, owner, set.Scope, set.Name) {
 				listed := protocol.ListedSetting{Setting: asSetting(set)}
 				if listed.LeanSessionsSet, err = s.leanSessionsSet(r.Context(), set); err != nil {
-					s.internal(w, r, err)
+					s.callers.internal(w, r, err)
 					return
 				}
 				out.Settings = append(out.Settings, listed)
@@ -146,7 +179,7 @@ func (s *Server) settingsHandler(verifier *webauth.Verifier) http.HandlerFunc {
 
 // leanSessionsSet is who set lean_sessions of the settings of a worker or of
 // the defaults, nil for another setting and when the key is not set.
-func (s *Server) leanSessionsSet(ctx context.Context, set store.ChangedSetting) (*protocol.KeySet, error) {
+func (s *storedSettings) leanSessionsSet(ctx context.Context, set store.ChangedSetting) (*protocol.KeySet, error) {
 	if set.Name != protocol.SettingWorkerDefaults && set.Name != protocol.SettingWorker {
 		return nil, nil
 	}
@@ -181,7 +214,7 @@ func workerKeyValuesOf(value json.RawMessage) (map[string]string, error) {
 
 // currentSetting is a setting as it is now; one the store never held has
 // revision 0 and no value.
-func (s *Server) currentSetting(ctx context.Context, scope store.SettingScope, name string) (protocol.Setting, error) {
+func (s *storedSettings) currentSetting(ctx context.Context, scope store.SettingScope, name string) (protocol.Setting, error) {
 	all, err := s.store.ChangedSettings(ctx)
 	if err != nil {
 		return protocol.Setting{}, err
@@ -247,47 +280,20 @@ func settingValue(name string, raw json.RawMessage) (json.RawMessage, error) {
 	}
 }
 
-// readSettingChange reads the body of a change; a refused one has a status and
-// a code.
-func readSettingChange(w http.ResponseWriter, r *http.Request) (protocol.SettingChange, int, string) {
-	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, protocol.MaxSettingBytes))
-	var tooLarge *http.MaxBytesError
-	if errors.As(err, &tooLarge) {
-		return protocol.SettingChange{}, http.StatusRequestEntityTooLarge, protocol.RefusedTooLarge
-	}
-	var change protocol.SettingChange
-	if err == nil {
-		change, err = protocol.DecodeSettingChange(body)
-	}
-	if err != nil {
-		return change, http.StatusBadRequest, protocol.RefusedInvalid
-	}
-	return change, 0, ""
-}
-
 // changeSettingHandler serves POST /v1/settings.
-func (s *Server) changeSettingHandler(verifier *webauth.Verifier) http.HandlerFunc {
+func (s *storedSettings) changeSettingHandler(verifier *webauth.Verifier) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		reader, account, ok := s.person(w, r, verifier)
+		q, ok := s.callers.write(w, r, verifier)
 		if !ok {
 			return
 		}
-		rec := recordOf(r.Context())
-		refuse := func(status int, code string) {
-			rec.set(func(r *record) { r.outcome = code })
-			httpError(w, status, code)
-		}
+		reader, account := q.reader, q.account
 		if !mayWrite(account) {
-			refuse(http.StatusForbidden, protocol.RefusedNoRight)
+			q.refuse(http.StatusForbidden, protocol.RefusedNoRight)
 			return
 		}
-		if kind, _, err := mime.ParseMediaType(r.Header.Get("Content-Type")); err != nil || kind != "application/json" {
-			refuse(http.StatusUnsupportedMediaType, protocol.RefusedInvalid)
-			return
-		}
-		change, status, code := readSettingChange(w, r)
-		if code != "" {
-			refuse(status, code)
+		change, ok := decodeBodyUpTo(q, protocol.MaxSettingBytes, protocol.DecodeSettingChange)
+		if !ok {
 			return
 		}
 		scope := store.SettingScope{Repo: change.Repo, User: change.User, Worker: change.Worker}
@@ -295,7 +301,7 @@ func (s *Server) changeSettingHandler(verifier *webauth.Verifier) http.HandlerFu
 		// belongs to others. Whose a repository is, only the store says: that
 		// is checked where it is changed.
 		if !mayChangeNamed(account, reader.User, scope, change.Name) {
-			refuse(http.StatusForbidden, protocol.RefusedNoRight)
+			q.refuse(http.StatusForbidden, protocol.RefusedNoRight)
 			return
 		}
 		err := s.makeSettingChange(r.Context(), account, reader.User, scope, change)
@@ -303,28 +309,25 @@ func (s *Server) changeSettingHandler(verifier *webauth.Verifier) http.HandlerFu
 		conflict := errors.Is(err, errSettingChanged)
 		switch {
 		case errors.Is(err, errShape):
-			refuse(http.StatusBadRequest, protocol.RefusedInvalid)
+			q.refuse(http.StatusBadRequest, protocol.RefusedInvalid)
 			return
 		case errors.Is(err, errNoRight):
-			refuse(http.StatusForbidden, protocol.RefusedNoRight)
+			q.refuse(http.StatusForbidden, protocol.RefusedNoRight)
 			return
 		case errors.Is(err, errNoWorker):
-			refuse(http.StatusNotFound, protocol.RefusedNoWorker)
+			q.refuse(http.StatusNotFound, protocol.RefusedNoWorker)
 			return
 		case errors.As(err, &refused):
 			// The message is that of the check of the command.
-			rec.set(func(r *record) { r.outcome = protocol.RefusedInvalidValue })
-			writeJSON(w, http.StatusBadRequest, map[string]string{
-				"error": protocol.RefusedInvalidValue, "message": refused.Error(),
-			})
+			q.refuseValue(refused)
 			return
 		case err != nil && !conflict && !errors.Is(err, errNothingToClear):
-			s.internal(w, r, err)
+			s.callers.internal(w, r, err)
 			return
 		}
 		current, err := s.currentSetting(r.Context(), scope, change.Name)
 		if err != nil {
-			s.internal(w, r, err)
+			s.callers.internal(w, r, err)
 			return
 		}
 		if conflict {
@@ -332,27 +335,26 @@ func (s *Server) changeSettingHandler(verifier *webauth.Verifier) http.HandlerFu
 			if change.Name == protocol.SettingRepository && !isAdmin(account) {
 				owner, err := ownerOf(store.Setting{Scope: scope, Name: change.Name, Value: current.Value})
 				if err != nil {
-					s.internal(w, r, err)
+					s.callers.internal(w, r, err)
 					return
 				}
 				if owner != reader.User {
-					refuse(http.StatusForbidden, protocol.RefusedNoRight)
+					q.refuse(http.StatusForbidden, protocol.RefusedNoRight)
 					return
 				}
 			}
-			rec.set(func(r *record) { r.outcome = protocol.RefusedChangedSince })
+			recordOf(r.Context()).set(func(r *record) { r.outcome = protocol.RefusedChangedSince })
 			writeJSON(w, http.StatusConflict, protocol.SettingConflict{
 				Error: protocol.RefusedChangedSince, Version: protocol.ReadVersion, Setting: current,
 			})
 			return
 		}
-		rec.set(func(r *record) { r.outcome = "ok" })
-		writeJSON(w, http.StatusOK, protocol.SettingChangeResponse{Version: protocol.ReadVersion, Setting: current})
+		q.done("", protocol.SettingChangeResponse{Version: protocol.ReadVersion, Setting: current})
 	}
 }
 
 // makeSettingChange makes the change of the setting it names.
-func (s *Server) makeSettingChange(ctx context.Context, account webauth.Account, user string, scope store.SettingScope,
+func (s *storedSettings) makeSettingChange(ctx context.Context, account webauth.Account, user string, scope store.SettingScope,
 	change protocol.SettingChange) error {
 	policy, _ := protocol.FlowSettingPolicy(change.Name)
 	kind, _ := protocol.TaskSettingKind(change.Name)
@@ -366,7 +368,7 @@ func (s *Server) makeSettingChange(ctx context.Context, account webauth.Account,
 	case protocol.SettingRepository:
 		return s.changeRepositorySetting(ctx, account, user, change)
 	case protocol.SettingAcceptLabel, protocol.SettingSkipLabels:
-		_, err := changeLabel(ctx, s.store, change.Name, change.Value, user,
+		_, err := s.changeLabel(ctx, change.Name, change.Value, user,
 			func(ctx context.Context, tx store.Tx) error { return s.fromRevision(ctx, tx, scope, change) })
 		return err
 	}
@@ -375,7 +377,7 @@ func (s *Server) makeSettingChange(ctx context.Context, account webauth.Account,
 
 // fromRevision refuses a change that was not made from the state the setting
 // is in. In the transaction of the change that holds until it is written.
-func (s *Server) fromRevision(ctx context.Context, tx store.Tx, scope store.SettingScope, change protocol.SettingChange) error {
+func (s *storedSettings) fromRevision(ctx context.Context, tx store.Tx, scope store.SettingScope, change protocol.SettingChange) error {
 	revision, err := s.store.SettingRevisionTx(ctx, tx, scope, change.Name)
 	if err == nil && revision != change.Revision {
 		err = errSettingChanged
@@ -385,7 +387,7 @@ func (s *Server) fromRevision(ctx context.Context, tx store.Tx, scope store.Sett
 
 // changeValueSetting changes the cost limit, a schedule or the settings of
 // workers.
-func (s *Server) changeValueSetting(ctx context.Context, by string, scope store.SettingScope, change protocol.SettingChange) error {
+func (s *storedSettings) changeValueSetting(ctx context.Context, by string, scope store.SettingScope, change protocol.SettingChange) error {
 	value, err := settingValue(change.Name, change.Value)
 	if errors.Is(err, errShape) {
 		return err
@@ -424,7 +426,7 @@ func (s *Server) changeValueSetting(ctx context.Context, by string, scope store.
 
 // changeFlowSetting replaces the limits of a policy (ADR 0018); null sets every
 // key back to its default.
-func (s *Server) changeFlowSetting(ctx context.Context, by, policy string, change protocol.SettingChange) error {
+func (s *storedSettings) changeFlowSetting(ctx context.Context, by, policy string, change protocol.SettingChange) error {
 	limits, err := config.ParseFlowLimits(change.Value)
 	if err != nil {
 		return errShape
@@ -440,7 +442,7 @@ func (s *Server) changeFlowSetting(ctx context.Context, by, policy string, chang
 
 // changeTaskSetting replaces the limits of a kind of task as changeFlowSetting
 // does those of a policy.
-func (s *Server) changeTaskSetting(ctx context.Context, by, kind string, change protocol.SettingChange) error {
+func (s *storedSettings) changeTaskSetting(ctx context.Context, by, kind string, change protocol.SettingChange) error {
 	limits, err := config.ParseTaskLimits(change.Value)
 	if err != nil {
 		return errShape
@@ -455,7 +457,7 @@ func (s *Server) changeTaskSetting(ctx context.Context, by, kind string, change 
 }
 
 // changeBackupSetting replaces the times of the backup; null takes all out.
-func (s *Server) changeBackupSetting(ctx context.Context, by string, change protocol.SettingChange) error {
+func (s *storedSettings) changeBackupSetting(ctx context.Context, by string, change protocol.SettingChange) error {
 	times, err := config.ParseBackupTimes(change.Value)
 	if err != nil {
 		return errShape
@@ -471,7 +473,7 @@ func (s *Server) changeBackupSetting(ctx context.Context, by string, change prot
 
 // replaceLimits writes value, nil for null, as the setting of the instance that
 // change names. empty says that it sets no key.
-func (s *Server) replaceLimits(ctx context.Context, by string, change protocol.SettingChange, value any, empty bool) error {
+func (s *storedSettings) replaceLimits(ctx context.Context, by string, change protocol.SettingChange, value any, empty bool) error {
 	data := json.RawMessage("null")
 	if value != nil {
 		var err error
@@ -498,12 +500,12 @@ func (s *Server) replaceLimits(ctx context.Context, by string, change protocol.S
 // changeRepositorySetting adds or changes a repository (ADR 0010). Only an
 // admin adds one, changes its base, user or sandbox mark and, with the value null, removes
 // it; its user changes the rest. A new one starts switched off.
-func (s *Server) changeRepositorySetting(ctx context.Context, account webauth.Account, user string, change protocol.SettingChange) error {
+func (s *storedSettings) changeRepositorySetting(ctx context.Context, account webauth.Account, user string, change protocol.SettingChange) error {
 	if string(change.Value) == "null" {
 		if !isAdmin(account) {
 			return errNoRight
 		}
-		err := removeRepository(ctx, s.store, change.Repo, user, func(ctx context.Context, tx store.Tx) error {
+		err := s.removeRepository(ctx, change.Repo, user, func(ctx context.Context, tx store.Tx) error {
 			return s.fromRevision(ctx, tx, store.SettingScope{Repo: change.Repo}, change)
 		})
 		// As with the other settings, removing what is not there is done.
@@ -516,7 +518,7 @@ func (s *Server) changeRepositorySetting(ctx context.Context, account webauth.Ac
 	if err := json.Unmarshal(change.Value, &v); err != nil {
 		return errShape
 	}
-	_, _, err := changeRepository(ctx, s.store, change.Repo, user,
+	_, _, err := s.changeRepository(ctx, change.Repo, user,
 		func(ctx context.Context, tx store.Tx, r *config.Repo, exists bool) error {
 			admin := isAdmin(account)
 			// Whose it is first, so that the answer says nothing about what
