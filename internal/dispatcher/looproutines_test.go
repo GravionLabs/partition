@@ -116,7 +116,7 @@ func TestAWaitingMergeLearnsWithinASweepThatItsBaseMoved(t *testing.T) {
 	// An event wakes the routine before that: the sweep is an hour and the clock
 	// stands still.
 	e.reactor.sweep = time.Hour
-	e.reactor.runner = newRunner(e.reactor.routines(), e.clock.Now, time.Hour, e.reactor.log)
+	e.newRoutines()
 	ctx, cancel := context.WithCancel(e.ctx)
 	ended := make(chan struct{})
 	go func() { defer close(ended); e.reactor.Run(ctx) }()
@@ -142,7 +142,7 @@ func TestAMoveOfTheBaseIsNotedOnceByRunsAtTheSameTime(t *testing.T) {
 	e.mergedByHand(99, "main")
 	var all sync.WaitGroup
 	for range 4 {
-		one := e.reactor.baseMovesRoutine()
+		one := baseMoves{store: e.store, flows: e.reactor.flows}
 		all.Go(func() {
 			if err := one.run(e.ctx); err != nil {
 				t.Error(err)
@@ -209,15 +209,19 @@ func TestAllRoutinesRunBesideTheLoop(t *testing.T) {
 	blocked, list := &blockedSource{}, []config.RepoRhythm{{Repo: repo, Rhythm: monthly}}
 	var e *movedEnv
 	opts := repairOff()
-	opts.BlockedOf, opts.PatternRepos, opts.ProposalRepos = blocked.of, []string{repo}, []string{repo}
-	opts.LearnRepos, opts.BreakdownRepos, opts.ReleaseRepos = []string{repo}, []string{repo}, []string{repo}
-	opts.Rhythms = &rhythmGitHub{heads: map[string]string{repo: headA}}
+	of := RoutineOptions{
+		BlockedOf: blocked.of, PatternRepos: []string{repo}, ProposalRepos: []string{repo}, ReleaseRepos: []string{repo},
+		Rhythms: &rhythmGitHub{heads: map[string]string{repo: headA}},
+	}
+	opts.LearnRepos, opts.BreakdownRepos = []string{repo}, []string{repo}
 	opts.ReleasePolicy = releaseOptions().ReleasePolicy
 	opts.Repositories = func() ReactorRepositories {
-		return loopRepos{rhythmRepos{fixedReactor{e.reactor}, &list, nil}}
+		return loopRepos{rhythmRepos{fixedReactor{e.reactor, e.routineOpts}, &list, nil}}
 	}
-	e = newMovedEnv(t, opts)
-	e.reactor.proposer, e.reactor.plans, e.reactor.labels, e.reactor.releaseHost = e.writes, e.tracker, e.tracker, e.host
+	e = newMovedEnv(t, opts, of)
+	e.reactor.plans, e.reactor.labels, e.reactor.releaseHost = e.tracker, e.tracker, e.host
+	e.routineOpts.Proposals = e.writes
+	e.newRoutines()
 	e.host.SetMilestones(repo, doneMilestone(3, commitA))
 	if _, err := e.pool.Exec(e.ctx, `UPDATE workers SET slots = 20`); err != nil {
 		t.Fatal(err)

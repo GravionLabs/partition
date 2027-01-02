@@ -41,8 +41,8 @@ func newBreakdownEnv(t *testing.T) *breakdownEnv {
 	e := &breakdownEnv{to: to, switchedOn: true,
 		reactEnv: newReactOn(t, newEnv(t, readOptions()), ReactorOptions{
 			TaskPolicy: configured, Refinements: to, BreakdownRepos: []string{repo}, LearnRepos: []string{repo}})}
-	current := e.reactor.repositories
-	e.reactor.repositories = func() ReactorRepositories { return switches{current(), e} }
+	current := e.reactor.repositories.current
+	e.reactor.repositories.current = func() ReactorRepositories { return switches{current(), e} }
 	return e
 }
 
@@ -388,14 +388,14 @@ func TestTheFeatureOfABreakdownIsReadFromItsInput(t *testing.T) {
 
 func TestTheProposalsOfBreakdownsFillNoLimitOfTheOtherTasks(t *testing.T) {
 	t.Parallel()
-	e := newFindingEnv(t, ReactorOptions{})
+	e := newFindingEnv(t, RoutineOptions{})
 	for i := range maxOpenProposals {
 		number, err := e.issues.CreateProposal(e.ctx, repo, events.NewProposal{Title: "of a breakdown"})
 		if err != nil {
 			t.Fatal(err)
 		}
 		entry := fmt.Sprintf("%s1/5/%d", breakdownEntry, i)
-		if err := e.reactor.recordProposal(e.ctx, events.ProposalWritten, keyProposal+repo+"/"+entry,
+		if err := recordProposal(e.ctx, e.store, events.ProposalWritten, keyProposal+repo+"/"+entry,
 			proposalRecord{Repo: repo, Issue: number, Entry: entry}); err != nil {
 			t.Fatal(err)
 		}

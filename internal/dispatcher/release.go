@@ -243,7 +243,7 @@ func (r *Reactor) readBase(ctx context.Context, held store.Held, ref store.ItemR
 		if err != nil {
 			return nil, err
 		}
-		return r.releaseCommits(ctx, ref.Repo, base)
+		return releaseCommits(ctx, r.store, r.releaseHost, ref.Repo, base)
 	}()
 	if err != nil {
 		answer.Error = err.Error()
@@ -263,10 +263,20 @@ func (r *Reactor) readBase(ctx context.Context, held store.Held, ref store.ItemR
 	return answer
 }
 
+// releaseMergeStore reads the last release that was merged.
+type releaseMergeStore interface {
+	LastReleaseMerge(ctx context.Context, repo, typ string) (json.RawMessage, error)
+}
+
+// releaseCommitHost reads the commits of a base after one of them.
+type releaseCommitHost interface {
+	ReleaseCommits(ctx context.Context, repo, base, after string) ([]flow.ReleaseCommit, error)
+}
+
 // releaseCommits are the commits of the base after the last release that was
 // merged.
-func (r *Reactor) releaseCommits(ctx context.Context, repo, base string) ([]flow.ReleaseCommit, error) {
-	last, err := r.store.LastReleaseMerge(ctx, repo, flow.EventReleaseMerged)
+func releaseCommits(ctx context.Context, s releaseMergeStore, host releaseCommitHost, repo, base string) ([]flow.ReleaseCommit, error) {
+	last, err := s.LastReleaseMerge(ctx, repo, flow.EventReleaseMerged)
 	if err != nil {
 		return nil, err
 	}
@@ -276,7 +286,7 @@ func (r *Reactor) releaseCommits(ctx context.Context, repo, base string) ([]flow
 			return nil, err
 		}
 	}
-	return r.releaseHost.ReleaseCommits(ctx, repo, base, merged.Commit)
+	return host.ReleaseCommits(ctx, repo, base, merged.Commit)
 }
 
 // runRequest is the payload of EventReleaseStartRequested,

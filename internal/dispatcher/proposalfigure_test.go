@@ -72,11 +72,12 @@ func (e *proposeEnv) comments(number, want int) []string {
 
 func TestACompletedProposalShowsItsFigureBeforeAndAfterOnce(t *testing.T) {
 	t.Parallel()
-	e := newProposeEnv(t, ReactorOptions{})
+	e := newProposeEnv(t, ReactorOptions{}, RoutineOptions{})
 	e.versionStarts("1")
 	number := e.proposed("handovers_per_merged_item")
 	tracker := &failingComments{ProposalTracker: e.issues}
-	e.reactor.proposer = tracker
+	e.routineOpts.Proposals = tracker
+	e.newRoutines()
 	evidence := e.clock.Now()
 	installed := e.carriedOut(number)
 	e.merged(evidence.Add(-24*time.Hour), 100, 10, true)
@@ -229,7 +230,7 @@ func TestAFailedCommentWithTheFigureIsTriedAgainAfterAWait(t *testing.T) {
 	e.carriedOut(number)
 	e.clock.Advance(measureSpan)
 	failing := &failingComments{ProposalTracker: e.issues, fail: true}
-	e.figures.comment = failing.CommentProposal
+	e.figures.tracker = failing
 	e.measure()
 	e.measure()
 	if failing.calls != 1 {

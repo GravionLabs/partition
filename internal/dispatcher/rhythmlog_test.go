@@ -121,8 +121,10 @@ func (e *rhythmEnv) rhythmHostless(t *testing.T) {
 		Store: e.store, TaskPolicy: configured, Now: e.clock.Now, Tracker: e.tracker, CodeHost: e.host, Sync: e.host,
 		Route: fixedRoute("default", flow.DefaultPolicy("owner", "main")),
 	}
-	opts.Repositories = func() ReactorRepositories { return rhythmRepos{fixedReactor{e.reactor}, &e.list, e.others} }
-	r, err := NewReactor(opts)
+	opts.Repositories = func() ReactorRepositories {
+		return rhythmRepos{fixedReactor{e.reactor, e.routineOpts}, &e.list, e.others}
+	}
+	r, err := NewReactor(opts, RoutineOptions{})
 	if err != nil {
 		t.Fatal(err)
 	}

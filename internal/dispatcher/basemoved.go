@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/GravionLabs/partition/internal/events"
 	"github.com/GravionLabs/partition/internal/flow"
@@ -34,9 +35,8 @@ type baseMoves struct {
 	flows *flow.Registry
 }
 
-// baseMovesRoutine notes the moves of the bases for the items that wait.
-func (r *Reactor) baseMovesRoutine() routine {
-	return routine{name: "base-moves", every: r.sweep, onEvent: true, run: baseMoves{store: r.store, flows: r.flows}.run}
+func (b baseMoves) routine(every time.Duration) routine {
+	return routine{name: "base-moves", every: every, onEvent: true, run: b.run}
 }
 
 // run appends item.base_moved for each issue in the merge step whose

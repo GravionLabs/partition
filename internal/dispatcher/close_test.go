@@ -201,7 +201,7 @@ func TestACloseCutOffByAStopIsDoneAfterTheRestart(t *testing.T) {
 	again, err := NewReactor(ReactorOptions{
 		Store: e.store, Route: fixedRoute("default", flow.DefaultPolicy("owner", "main")), Tracker: e.tracker, CodeHost: e.host,
 		Now: e.clock.Now, Closed: func(r string) { *woken = append(*woken, r) },
-	})
+	}, RoutineOptions{})
 	if err != nil {
 		t.Fatal(err)
 	}

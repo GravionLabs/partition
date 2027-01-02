@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"regexp"
 	"slices"
 	"strconv"
@@ -136,19 +137,35 @@ type onboardChecked struct {
 	Problems []string `json:"problems,omitempty"`
 }
 
-func (r *Reactor) onboardRoutine() routine {
-	calls := newCallRetries(r.now)
-	return routine{name: "onboard", every: r.sweep, onEvent: true, run: func(ctx context.Context) error {
-		return r.checkOnboards(ctx, calls)
-	}}
+// onboardStore is what the look at these pull requests needs of the store.
+type onboardStore interface {
+	appendStore
+	// UncheckedTasks returns the tasks of a flow in the step without an event
+	// whose key has the prefix.
+	UncheckedTasks(ctx context.Context, flowName, requested, step, keyPrefix string) ([]store.UncheckedTask, error)
+	GetItem(ctx context.Context, ref store.ItemRef) (store.Item, error)
+	EventsAfter(ctx context.Context, item store.ItemRef, position int64) ([]store.Event, error)
 }
 
-// checkOnboards looks once at the pull request of each onboard task that is
+// onboardChecks looks at the pull requests of the done onboard tasks.
+type onboardChecks struct {
+	store onboardStore
+	// host is nil while the dispatcher does not read GitHub.
+	host  OnboardHost
+	log   *slog.Logger
+	calls callRetries
+}
+
+func (r onboardChecks) routine(every time.Duration) routine {
+	return routine{name: "onboard", every: every, onEvent: true, run: r.run}
+}
+
+// run looks once at the pull request of each onboard task that is
 // done. It changes nothing on GitHub: what is wrong is in the log and in
 // partition task show, for the person who merges. A read that fails is tried
 // again, ever more rarely.
-func (r *Reactor) checkOnboards(ctx context.Context, calls callRetries) error {
-	if r.onboardHost == nil {
+func (r onboardChecks) run(ctx context.Context) error {
+	if r.host == nil {
 		return nil
 	}
 	tasks, err := r.store.UncheckedTasks(ctx, flow.KindOnboard, flow.EventTaskRequested, flow.StepDone, keyOnboardChecked)
@@ -158,11 +175,11 @@ func (r *Reactor) checkOnboards(ctx context.Context, calls callRetries) error {
 	var failed error
 	for _, t := range tasks {
 		key := keyOnboardChecked + t.Ref.String()
-		if calls.waits(key) {
+		if r.calls.waits(key) {
 			continue
 		}
-		err := r.checkOnboard(ctx, t, key)
-		calls.tried(key, err)
+		err := r.check(ctx, t, key)
+		r.calls.tried(key, err)
 		if err != nil {
 			failed = errors.Join(failed, fmt.Errorf("the pull request of %s: %w", t.Ref, err))
 		}
@@ -170,7 +187,7 @@ func (r *Reactor) checkOnboards(ctx context.Context, calls callRetries) error {
 	return failed
 }
 
-func (r *Reactor) checkOnboard(ctx context.Context, task store.UncheckedTask, key string) error {
+func (r onboardChecks) check(ctx context.Context, task store.UncheckedTask, key string) error {
 	ref := task.Ref
 	var request flow.TaskRequest
 	if err := json.Unmarshal(task.Request, &request); err != nil {
@@ -202,7 +219,7 @@ func (r *Reactor) checkOnboard(ctx context.Context, task store.UncheckedTask, ke
 		}
 	}
 	checked := onboardChecked{Pull: number}
-	switch text, err := r.onboardHost.PullText(ctx, ref.Repo, number); {
+	switch text, err := r.host.PullText(ctx, ref.Repo, number); {
 	case errors.Is(err, github.ErrNotFound):
 		// Asking again would not find it either.
 		checked.Problems = []string{"there is no such pull request"}

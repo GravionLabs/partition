@@ -56,17 +56,17 @@ func (l *lateProposals) CreateProposal(ctx context.Context, repo string, p event
 	return n, err
 }
 
-func newProposeEnv(t *testing.T, opts ReactorOptions) *proposeEnv {
+func newProposeEnv(t *testing.T, opts ReactorOptions, of RoutineOptions) *proposeEnv {
 	t.Helper()
 	issues := &lateProposals{}
 	if opts.TaskPolicy == nil {
 		opts.TaskPolicy = configured
 	}
-	opts.Proposals = issues
-	if opts.ProposalRepos == nil {
-		opts.ProposalRepos = []string{repo}
+	of.Proposals, of.Seen = issues, &SeenProposals{}
+	if of.ProposalRepos == nil {
+		of.ProposalRepos = []string{repo}
 	}
-	e := newReactEnv(t, opts)
+	e := newRoutineEnv(t, opts, of)
 	issues.Tracker = e.tracker
 	out := &proposeEnv{reactEnv: e, issues: issues}
 	out.loggedFacts = loggedFacts{out.event}
@@ -142,7 +142,7 @@ func (e *proposeEnv) skipped(part string) {
 
 func TestAProposalIsWrittenFromTheTemplateAndReleasesNothing(t *testing.T) {
 	t.Parallel()
-	e := newProposeEnv(t, ReactorOptions{})
+	e := newProposeEnv(t, ReactorOptions{}, RoutineOptions{})
 	if err := e.tracker.AcceptTouching(e.ctx, store.ItemRef{Repo: repo, Number: 7}, "internal/flow/", "docs/flow.md"); err != nil {
 		t.Fatal(err)
 	}
@@ -207,7 +207,7 @@ func TestTheFreeTextIsCut(t *testing.T) {
 
 func TestNothingIsWrittenForARedPhaseATaskHandles(t *testing.T) {
 	t.Parallel()
-	e := newProposeEnv(t, ReactorOptions{RedBaseRepos: []string{repo}})
+	e := newProposeEnv(t, ReactorOptions{RedBaseRepos: []string{repo}}, RoutineOptions{})
 	red := e.red("test")
 	e.react()
 	e.end(e.take(), "succeeded")
@@ -225,7 +225,7 @@ func (e loggedFacts) green() {
 
 func TestAStopBetweenTheWriteAndItsRecordWritesNoSecondProposal(t *testing.T) {
 	t.Parallel()
-	e := newProposeEnv(t, ReactorOptions{})
+	e := newProposeEnv(t, ReactorOptions{}, RoutineOptions{})
 	e.issues.cut = true
 	e.report(entryJSON("fault", "a", "t", e.handedOver(7, "stuck")))
 	e.created(1)
@@ -233,7 +233,7 @@ func TestAStopBetweenTheWriteAndItsRecordWritesNoSecondProposal(t *testing.T) {
 		t.Fatalf("%d records", n)
 	}
 	// Another reactor, as after a restart, with no wait to remember.
-	e.reactor.runner = newRunner(e.reactor.routines(), e.reactor.now, e.reactor.sweep, e.reactor.log)
+	e.newRoutines()
 	e.created(1)
 	if n := e.count(`SELECT count(*) FROM events WHERE type = $1`, events.ProposalWritten); n != 1 {
 		t.Errorf("%d records", n)
@@ -242,7 +242,7 @@ func TestAStopBetweenTheWriteAndItsRecordWritesNoSecondProposal(t *testing.T) {
 
 func TestWithTenOpenProposalsNoObservationStarts(t *testing.T) {
 	t.Parallel()
-	e := newProposeEnv(t, ReactorOptions{})
+	e := newProposeEnv(t, ReactorOptions{}, RoutineOptions{})
 	open := func(number int) {
 		e.event(store.SourceDispatcher, events.ProposalWritten, nil, proposalRecord{Repo: repo, Issue: number})
 	}

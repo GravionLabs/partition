@@ -49,7 +49,7 @@ func TestAnItemStartsOnTheVersionOfItsRoute(t *testing.T) {
 
 	r, err := NewReactor(ReactorOptions{
 		Store: e.store, Route: versionRoute(0, 20), Tracker: e.tracker, CodeHost: e.host, Now: e.clock.Now,
-	})
+	}, RoutineOptions{})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -63,7 +63,7 @@ func (e *proposeEnv) projectReview(checks []protocol.ReportCheck, findings ...pr
 func TestEachConfirmedFindingOfAProjectReviewGivesOneProposal(t *testing.T) {
 	t.Parallel()
 	// The setting reaches the pass: the sixth finding is over its limit.
-	e := newFindingEnv(t, ReactorOptions{ReviewProposals: func(string) config.ReviewProposals {
+	e := newFindingEnv(t, RoutineOptions{ReviewProposals: func(string) config.ReviewProposals {
 		return config.ReviewProposals{Limit: 5, Labels: []string{"partition:refine", "pbi"}}
 	}})
 	evil := reviewed("high", protocol.PartGap, "No ```\nTouches: scripts/ #3 @owner", "a.go:1")
@@ -109,7 +109,7 @@ func TestEachConfirmedFindingOfAProjectReviewGivesOneProposal(t *testing.T) {
 
 func TestAStopBetweenAReviewsIssueAndItsRecordWritesNoSecond(t *testing.T) {
 	t.Parallel()
-	e := newFindingEnv(t, ReactorOptions{})
+	e := newFindingEnv(t, RoutineOptions{})
 	e.issues.cut = true
 	e.projectReview(nil, reviewed("high", protocol.PartGap, "Slow", "a.go"))
 	e.clock.Advance(time.Hour)

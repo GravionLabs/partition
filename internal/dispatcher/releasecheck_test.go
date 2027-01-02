@@ -126,7 +126,7 @@ func TestWithoutTheSettingAReleaseStartsNoCheck(t *testing.T) {
 // --proposals of the repository.
 func (e *releaseEnv) proposing() {
 	e.t.Helper()
-	e.opts.Proposals, e.opts.LearnRepos = e.tracker, []string{repo}
+	e.routineOpts.Proposals, e.opts.LearnRepos = e.tracker, []string{repo}
 	e.restart()
 }
 

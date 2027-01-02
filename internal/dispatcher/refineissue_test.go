@@ -61,7 +61,7 @@ func (e *shownEnv) closedPayload() []byte {
 func (e *shownEnv) restart() {
 	e.t.Helper()
 	r, err := NewReactor(ReactorOptions{Store: e.store, Route: fixedRoute("default", flow.DefaultPolicy("owner", "main")),
-		Tracker: e.tracker, CodeHost: e.host, Now: e.clock.Now, TaskPolicy: configured, Refinements: e.to, Marks: e.marks})
+		Tracker: e.tracker, CodeHost: e.host, Now: e.clock.Now, TaskPolicy: configured, Refinements: e.to, Marks: e.marks}, RoutineOptions{})
 	if err != nil {
 		e.t.Fatal(err)
 	}

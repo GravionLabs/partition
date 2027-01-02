@@ -47,8 +47,8 @@ func TestARefineRunGoesOnByEventsBesideTheOtherRoutines(t *testing.T) {
 	e.on = &labelHost{e: e}
 	e.releasing()
 	e.connect()
-	with := e.reactor.repositories
-	e.reactor.repositories = func() ReactorRepositories { return intakeRepos{with()} }
+	with := e.reactor.repositories.current
+	e.reactor.repositories.current = func() ReactorRepositories { return intakeRepos{with()} }
 
 	ctx, cancel := context.WithCancel(e.ctx)
 	defer cancel()
@@ -130,7 +130,7 @@ type finishedBetween struct {
 
 func (f *finishedBetween) RefinedIssue(ctx context.Context, repo string, number int) (events.RefinedIssue, error) {
 	if f.now && number == 1 {
-		if err := f.reactor.finishReleases(ctx); err != nil {
+		if err := f.reactor.issueReleases.finishReleases(ctx); err != nil {
 			return events.RefinedIssue{}, err
 		}
 	}

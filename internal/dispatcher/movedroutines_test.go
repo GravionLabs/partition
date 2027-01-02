@@ -24,18 +24,18 @@ type movedEnv struct {
 	log    *logBuffer
 }
 
-func newMovedEnv(t *testing.T, opts ReactorOptions) *movedEnv {
+func newMovedEnv(t *testing.T, opts ReactorOptions, of RoutineOptions) *movedEnv {
 	t.Helper()
 	base := newEnv(t, Options{})
 	e := &movedEnv{writes: fake.NewTracker(base.store), log: &logBuffer{}}
 	opts.TaskPolicy, opts.Now, opts.Sweep = configured, base.clock.Now, 20*time.Millisecond
 	opts.Logger = slog.New(slog.NewTextHandler(e.log, nil))
-	opts.Issues, opts.FlakyIssues = e.writes, func(string) bool { return true }
-	opts.Dependencies, opts.DependencyRepos = e.writes, []string{repo}
-	opts.DependencyBase = func(string) string { return "main" }
+	of.Issues, of.FlakyIssues = e.writes, func(string) bool { return true }
+	of.Dependencies, of.DependencyRepos = e.writes, []string{repo}
+	opts.BaseOf = func(string) string { return "main" }
 	opts.RedBaseRepos, opts.RedRepairRepos, opts.RedRepairs = []string{repo}, []string{repo}, e.writes
 	e.opts = opts
-	e.reactEnv = newReactOn(t, base, opts)
+	e.reactEnv = newRoutinesOn(t, base, opts, of)
 	e.writes.SetDependencyAlerts(repo, events.DependencyAlerts{Alerts: []events.DependencyAlert{
 		{Number: 1, Package: "lodash", CreatedAt: e.clock.Now().Add(-2 * alertDue)},
 	}})
@@ -70,8 +70,8 @@ func TestTheMovedStepsAreRoutinesThatEventsWake(t *testing.T) {
 	t.Parallel()
 	e := newReactEnv(t, ReactorOptions{})
 	found := map[string]routine{}
-	for _, one := range e.reactor.routines() {
-		found[one.name] = one
+	for _, one := range e.reactor.runner.list {
+		found[one.name] = one.routine
 	}
 	for _, name := range []string{"flaky", "alerts", "red-base", "release-sync", "onboard", "replay", "plans", "breakdowns", "accept", "refine",
 		"waits", "base-moves", "patterns", "rhythms", "proposals"} {
@@ -85,7 +85,7 @@ func TestTheMovedStepsAreRoutinesThatEventsWake(t *testing.T) {
 func TestTheMovedRoutinesRunBesideTheLoop(t *testing.T) {
 	t.Parallel()
 	host, m := &replayHost{}, &marks{}
-	e := newMovedEnv(t, ReactorOptions{Replays: host, Marks: m})
+	e := newMovedEnv(t, ReactorOptions{Replays: host, Marks: m}, RoutineOptions{})
 	m.store = e.store
 	e.sandbox(true)
 	// The session of the release pull request goes on beside the other two.
@@ -160,14 +160,14 @@ func TestTheMovedRoutinesRunBesideTheLoop(t *testing.T) {
 // Two dispatchers for a moment, as at a restart.
 func TestTwoRunsAtTheSameTimeDoTheWorkOnce(t *testing.T) {
 	t.Parallel()
-	e := newMovedEnv(t, ReactorOptions{})
+	e := newMovedEnv(t, ReactorOptions{}, RoutineOptions{})
 	e.work()
 	opts := e.opts
 	opts.Store, opts.Route = e.store, fixedRoute("default", flow.DefaultPolicy("owner", "main"))
-	opts.Tracker, opts.CodeHost, opts.Sync, opts.Onboard = e.tracker, e.host, e.host, e.host
+	opts.Tracker, opts.CodeHost, opts.Sync = e.tracker, e.host, e.host
 	var all sync.WaitGroup
 	for range 4 {
-		r, err := NewReactor(opts)
+		r, err := NewReactor(opts, e.routineOpts)
 		if err != nil {
 			t.Fatal(err)
 		}

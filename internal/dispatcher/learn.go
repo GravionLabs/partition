@@ -262,25 +262,33 @@ func causeName(cause string) string {
 	}), " ")
 }
 
-// writeRule writes the issue of a proposal of a learn task, or records why
+// ruleProposals writes the proposals of learn tasks.
+type ruleProposals struct {
+	writer proposalWriter
+	// protected are the paths protected in a repository on top of the list of
+	// the binary.
+	protected func(repo string) []string
+}
+
+// write writes the issue of a proposal of a learn task, or records why
 // there is none. A finding an earlier proposal rests on does not count again,
 // an open or declined cause is not repeated and after a completed one only
 // later findings count.
-func (r *Reactor) writeRule(ctx context.Context, repo string, p pendingEntry, existing []events.ProposalIssue,
+func (r ruleProposals) write(ctx context.Context, repo string, p pendingEntry, existing []events.ProposalIssue,
 	written map[string]int) (*events.ProposalIssue, error) {
 	key := keyProposal + repo + "/" + p.id
 	record := proposalRecord{Repo: repo, Entry: p.id, Cause: cut(oneLine(p.rule.Rule.Cause), proposalShort)}
 	skip := func(reason string, issue int) (*events.ProposalIssue, error) {
 		record.Reason, record.Issue, record.Cause = reason, issue, ""
-		r.log.Info("no proposal", "repo", repo, "entry", p.id, "reason", reason)
-		return nil, r.recordProposal(ctx, EventProposalSkipped, key, record)
+		r.writer.log.Info("no proposal", "repo", repo, "entry", p.id, "reason", reason)
+		return nil, recordProposal(ctx, r.writer.store, EventProposalSkipped, key, record)
 	}
 	// The issue of this very entry: written before a stop cut off its record.
 	for _, e := range existing {
 		if e.Mark.Entry == p.id {
 			record.Issue, record.Fingerprints = e.Number, e.Mark.Fingerprints
 			written[taskOf(p.id)]++
-			return nil, r.recordProposal(ctx, events.ProposalWritten, key, record)
+			return nil, recordProposal(ctx, r.writer.store, events.ProposalWritten, key, record)
 		}
 	}
 	cause := fingerprint("cause", causeName(p.rule.Rule.Cause))
@@ -318,14 +326,14 @@ func (r *Reactor) writeRule(ctx context.Context, repo string, p pendingEntry, ex
 		return skip(fmt.Sprintf("a run writes at most %d proposals", flow.MaxRuleProposals), 0)
 	}
 	mark := events.ProposalMark{Entry: p.id, Fingerprints: record.Fingerprints}
-	number, err := r.proposer.CreateProposal(ctx, repo, ruleIssue(mark, repo, p.rule.Rule, left, r.repositories().ProtectedPaths(repo)...))
+	number, err := r.writer.tracker.CreateProposal(ctx, repo, ruleIssue(mark, repo, p.rule.Rule, left, r.protected(repo)...))
 	if err != nil {
 		return nil, &proposalTrackerError{err}
 	}
 	written[taskOf(p.id)]++
 	record.Issue = number
-	r.log.Info("proposal written", "repo", repo, "entry", p.id, "issue", number)
-	if err := r.recordProposal(ctx, events.ProposalWritten, key, record); err != nil {
+	r.writer.log.Info("proposal written", "repo", repo, "entry", p.id, "issue", number)
+	if err := recordProposal(ctx, r.writer.store, events.ProposalWritten, key, record); err != nil {
 		return nil, err
 	}
 	return &events.ProposalIssue{Number: number, Open: true, Mark: mark}, nil

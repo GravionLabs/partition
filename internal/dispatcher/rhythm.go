@@ -15,7 +15,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/GravionLabs/partition/internal/config"
@@ -141,9 +140,8 @@ type rhythmSchedule struct {
 	now  func() time.Time
 	log  *slog.Logger
 	// retries holds the wait of each repository that could not be read.
-	retries map[string]retry
-	// observing is Reactor.observing.
-	observing *sync.Mutex
+	retries   map[string]retry
+	observing *observations
 }
 
 // rhythmState is what the log and the tasks say about the rhythm of one kind.
@@ -463,11 +461,10 @@ func startBlocked(code, reason, running string, unread bool) (string, string) {
 	return "", ""
 }
 
-// rhythmsRoutine starts the tasks whose rhythm is due.
-func (r *Reactor) rhythmsRoutine() routine {
-	retries := map[string]retry{}
-	return routine{name: "rhythms", every: r.sweep, onEvent: true, run: func(ctx context.Context) error {
-		return r.startRhythms(ctx, retries)
+// routine starts the tasks whose rhythm is due.
+func (r rhythmSchedule) routine(every time.Duration, settings func() rhythmSettings) routine {
+	return routine{name: "rhythms", every: every, onEvent: true, run: func(ctx context.Context) error {
+		return r.run(ctx, settings())
 	}}
 }
 

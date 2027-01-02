@@ -35,7 +35,7 @@ func (e *reactEnv) trainRestart(size int) {
 	e.t.Helper()
 	opts := trainOptions(size)
 	opts.Store, opts.Tracker, opts.CodeHost, opts.Trains, opts.Gate, opts.Now = e.store, e.tracker, e.host, e.host, e.host, e.clock.Now
-	r, err := NewReactor(opts)
+	r, err := NewReactor(opts, RoutineOptions{})
 	if err != nil {
 		e.t.Fatal(err)
 	}
@@ -239,7 +239,7 @@ func TestTheReactionLoopGuardsTheMergesOfATrain(t *testing.T) {
 			opts.Store, opts.Tracker, opts.CodeHost, opts.Trains, opts.Now = e.store, e.tracker, e.host, e.host, e.clock.Now
 			// Listed only once it is on the train: the check right before the merge is meant.
 			opts.ProtectedPaths = func(string) []string { return []string{"secret/"} }
-			r, err := NewReactor(opts)
+			r, err := NewReactor(opts, RoutineOptions{})
 			if err != nil {
 				return err
 			}

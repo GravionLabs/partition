@@ -57,7 +57,7 @@ func (e *releaseEnv) restart() {
 	opts := e.opts
 	opts.Store, opts.Route = e.store, fixedRoute("default", flow.DefaultPolicy("owner", "main"))
 	opts.Tracker, opts.CodeHost, opts.Releases, opts.Now = e.tracker, e.host, e.host, e.clock.Now
-	r, err := NewReactor(opts)
+	r, err := NewReactor(opts, e.routineOpts)
 	if err != nil {
 		e.t.Fatal(err)
 	}

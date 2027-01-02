@@ -118,9 +118,9 @@ func (r labelRepos) AcceptedLabel(string) string {
 }
 
 func (e *releaseLabelEnv) connect() {
-	e.reactor.accepted, e.reactor.writes = e.on, e.on
-	with := e.reactor.repositories
-	e.reactor.repositories = func() ReactorRepositories { return labelRepos{with(), e} }
+	e.reactor.accepted, e.reactor.issueReleases.writes = e.on, e.on
+	with := e.reactor.repositories.current
+	e.reactor.repositories.current = func() ReactorRepositories { return labelRepos{with(), e} }
 }
 
 func labelShown(t *testing.T, change func(int, *protocol.Refinement), numbers ...int) *releaseLabelEnv {
@@ -148,7 +148,7 @@ func labelShown(t *testing.T, change func(int, *protocol.Refinement), numbers ..
 func (e *releaseLabelEnv) revive() {
 	e.t.Helper()
 	r, err := NewReactor(ReactorOptions{Store: e.store, Route: e.reactor.route, Tracker: e.tracker, CodeHost: e.host,
-		Now: e.clock.Now, TaskPolicy: configured, Refinements: e.to, Marks: e.to})
+		Now: e.clock.Now, TaskPolicy: configured, Refinements: e.to, Marks: e.to}, RoutineOptions{})
 	if err != nil {
 		e.t.Fatal(err)
 	}

@@ -170,7 +170,7 @@ func TestAFailedReadOfTheOnboardPullRequestIsTriedAgain(t *testing.T) {
 	t.Parallel()
 	fails := 1
 	host := &failingPulls{fails: &fails}
-	e := newReactEnv(t, ReactorOptions{TaskPolicy: configured, Onboard: host})
+	e := newRoutineEnv(t, ReactorOptions{TaskPolicy: configured}, RoutineOptions{Onboard: host})
 	host.CodeHost = e.host
 	ref, err := e.startOnboard("", false)
 	if err != nil {
@@ -286,7 +286,7 @@ func (missingPulls) PullText(context.Context, string, int) (events.PullText, err
 
 func TestAnOnboardPullRequestThatIsNotThereIsSaidOnce(t *testing.T) {
 	t.Parallel()
-	e := newReactEnv(t, ReactorOptions{TaskPolicy: configured, Onboard: missingPulls{}})
+	e := newRoutineEnv(t, ReactorOptions{TaskPolicy: configured}, RoutineOptions{Onboard: missingPulls{}})
 	if _, out := e.onboard(events.PullText{}); !strings.Contains(out, "there is no such pull request") {
 		t.Errorf("%s", out)
 	}

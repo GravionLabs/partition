@@ -108,9 +108,7 @@ type measureStore interface {
 type proposalMeasures struct {
 	store    measureStore
 	settings proposalSettings
-	// list and comment are Proposals and CommentProposal of ProposalTracker.
-	list    func(ctx context.Context, repo string, names []string, known []int) ([]events.ProposalIssue, error)
-	comment func(ctx context.Context, repo string, issue int, mark, body string) error
+	tracker  ProposalTracker
 	// effect reads the figure before and after a change.
 	effect func(ctx context.Context, q report.EffectQuery) (report.Effect, error)
 	// retries holds the wait of each proposal whose comment failed.
@@ -227,7 +225,7 @@ func (p proposalMeasures) measure(ctx context.Context, key string, m measured, q
 	// while no proposal of its repository is open (proposalPass.runRepo), so the
 	// log may lack that it was opened again. What differs from the log is
 	// recorded, and nothing is written now.
-	existing, err := p.list(ctx, m.repo, p.settings.ProposalLabels(m.repo), []int{m.issue})
+	existing, err := p.tracker.Proposals(ctx, m.repo, p.settings.ProposalLabels(m.repo), []int{m.issue})
 	if err != nil {
 		later(err)
 		return nil
@@ -239,7 +237,7 @@ func (p proposalMeasures) measure(ctx context.Context, key string, m measured, q
 	if err != nil {
 		return err
 	}
-	if err := p.comment(ctx, m.repo, m.issue, measureMark, effect.Markdown()); err != nil {
+	if err := p.tracker.CommentProposal(ctx, m.repo, m.issue, measureMark, effect.Markdown()); err != nil {
 		later(err)
 		return nil
 	}

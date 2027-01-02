@@ -108,7 +108,7 @@ func (m *merges) of(ctx context.Context, issue int, open bool, baseline int) (in
 		return n, handedOver, nil
 	}
 	if !m.read {
-		if m.items, err = m.r.releaseCommits(ctx, m.ref.Repo, m.base); err != nil {
+		if m.items, err = releaseCommits(ctx, m.r.store, m.r.releaseHost, m.ref.Repo, m.base); err != nil {
 			return 0, false, err
 		}
 		m.read = true

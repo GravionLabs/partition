@@ -1,6 +1,7 @@
 package dispatcher
 
 import (
+	"context"
 	"maps"
 	"slices"
 	"strings"
@@ -67,6 +68,24 @@ type ReactorRepositories interface {
 	Rhythms(kind string) []config.RepoRhythm
 }
 
+// repositoryStates gives the current state of the repositories and keeps the one
+// that a piece of work began with.
+type repositoryStates struct {
+	current func() ReactorRepositories
+}
+
+type repositoryStateKey struct{ of *repositoryStates }
+
+// pin returns the state of the repositories that the work of ctx sees: the one
+// pinned before, else the current one, which it pins.
+func (s *repositoryStates) pin(ctx context.Context) (context.Context, ReactorRepositories) {
+	if set, ok := ctx.Value(repositoryStateKey{s}).(ReactorRepositories); ok {
+		return ctx, set
+	}
+	set := s.current()
+	return context.WithValue(ctx, repositoryStateKey{s}, set), set
+}
+
 // ReadRepositories is one state of the repositories, as a server asks for
 // them; *config.File is one.
 type ReadRepositories interface {
@@ -99,8 +118,12 @@ type ReadRepositories interface {
 	Rhythms(kind string) []config.RepoRhythm
 }
 
-// fixedReactor are the repositories of ReactorOptions, which do not change.
-type fixedReactor struct{ r *Reactor }
+// fixedReactor are the repositories of ReactorOptions and RoutineOptions, which
+// do not change.
+type fixedReactor struct {
+	r  *Reactor
+	of RoutineOptions
+}
 
 func (f fixedReactor) Route(repo string, labels []string) (string, int, flow.Policy, error) {
 	return f.r.route(repo, labels)
@@ -109,9 +132,9 @@ func (f fixedReactor) TaskPolicy(repo, kind string) (flow.Policy, error) {
 	return f.r.tasks(repo, kind)
 }
 func (f fixedReactor) ReleasePolicy(repo string) (flow.Policy, error) { return f.r.releases(repo) }
-func (f fixedReactor) ReleaseRepositories() []string                  { return f.r.releaseRepos }
+func (f fixedReactor) ReleaseRepositories() []string                  { return f.of.ReleaseRepos }
 func (f fixedReactor) StartsByMilestone(repo string) bool {
-	return slices.Contains(f.r.milestoneRepos, repo)
+	return slices.Contains(f.of.MilestoneRepos, repo)
 }
 func (f fixedReactor) CloseIssues(repo string) bool { return f.r.closeIssues(repo) }
 func (f fixedReactor) DeleteBranches(repo string) bool {
@@ -121,7 +144,7 @@ func (f fixedReactor) RequiredChecksOnly(repo string) bool {
 	return f.r.requiredChecksOnly != nil && f.r.requiredChecksOnly(repo)
 }
 func (f fixedReactor) FlakyIssues(repo string) bool {
-	return f.r.flakyIssues != nil && f.r.flakyIssues(repo)
+	return f.of.FlakyIssues != nil && f.of.FlakyIssues(repo)
 }
 func (f fixedReactor) ProtectedPaths(repo string) []string {
 	if f.r.protectedPaths == nil {
@@ -152,36 +175,36 @@ func (f fixedReactor) Labels(string) config.Labels {
 	return config.DefaultLabels()
 }
 func (f fixedReactor) DependencyRepositories() []string {
-	return f.r.dependencyRepos
+	return f.of.DependencyRepos
 }
 func (f fixedReactor) Base(repo string) string {
-	if f.r.dependencyBase == nil {
+	if f.r.base == nil {
 		return ""
 	}
-	return f.r.dependencyBase(repo)
+	return f.r.base(repo)
 }
 func (f fixedReactor) Repositories() []string        { return f.r.learnRepos }
 func (f fixedReactor) RedBaseRepositories() []string { return f.r.redBaseRepos }
 func (f fixedReactor) RedBaseRepairs(repo string) bool {
 	return slices.Contains(f.r.redRepairRepos, repo)
 }
-func (f fixedReactor) ProposalRepositories() []string { return f.r.proposalRepos }
+func (f fixedReactor) ProposalRepositories() []string { return f.of.ProposalRepos }
 func (f fixedReactor) BreakdownLabel(string) string   { return "" }
 func (f fixedReactor) AcceptedLabel(string) string    { return "" }
 
 func (f fixedReactor) BreakdownIssues(repo string) bool {
 	return slices.ContainsFunc(f.r.breakdownRepos, func(on string) bool { return strings.EqualFold(on, repo) })
 }
-func (f fixedReactor) PatternRepositories() []string { return f.r.patternRepos }
+func (f fixedReactor) PatternRepositories() []string { return f.of.PatternRepos }
 func (f fixedReactor) ProposalLabels(string) []string {
 	return config.LabelNames(config.ProposalLabel, false)
 }
 
 func (f fixedReactor) ReviewProposals(repo string) config.ReviewProposals {
-	if f.r.reviewProposals == nil {
+	if f.of.ReviewProposals == nil {
 		return (&config.File{}).ReviewProposals(repo)
 	}
-	return f.r.reviewProposals(repo)
+	return f.of.ReviewProposals(repo)
 }
 
 // fixedRead are the repositories of Options, which do not change.

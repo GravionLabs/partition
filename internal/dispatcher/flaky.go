@@ -62,15 +62,18 @@ type flakyReports struct {
 	retries map[flakyCheck]retry
 }
 
-// flakyRoutine writes the issues of flaky checks that are due.
-func (r *Reactor) flakyRoutine() routine {
-	retries := map[flakyCheck]retry{}
-	return routine{name: "flaky", every: r.sweep, onEvent: true, run: func(ctx context.Context) error {
-		if r.issues == nil {
+// flakySettings say which repositories get such issues.
+type flakySettings interface{ FlakyIssues(repo string) bool }
+
+// routine writes the issues of flaky checks that are due.
+func (f flakyReports) routine(every time.Duration, settings func() flakySettings) routine {
+	return routine{name: "flaky", every: every, onEvent: true, run: func(ctx context.Context) error {
+		if f.issues == nil {
 			return nil
 		}
-		_, set := r.pin(ctx)
-		return flakyReports{store: r.store, issues: r.issues, on: set.FlakyIssues, now: r.now, log: r.log, retries: retries}.run(ctx)
+		pass := f
+		pass.on = settings().FlakyIssues
+		return pass.run(ctx)
 	}}
 }
 

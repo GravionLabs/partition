@@ -283,7 +283,7 @@ func TestARestartStartsNoRefineTaskTwiceAndAPauseAndTheCostLimitHold(t *testing.
 	restart := func() {
 		t.Helper()
 		r, err := NewReactor(ReactorOptions{Store: e.store, Route: fixedRoute("default", flow.DefaultPolicy("owner", "main")),
-			Tracker: e.tracker, CodeHost: e.host, Now: e.clock.Now, TaskPolicy: configured})
+			Tracker: e.tracker, CodeHost: e.host, Now: e.clock.Now, TaskPolicy: configured}, RoutineOptions{})
 		if err != nil {
 			t.Fatal(err)
 		}

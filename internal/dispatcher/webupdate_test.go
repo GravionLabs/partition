@@ -88,8 +88,8 @@ func TestAStartByTheWebGivesTheWorkersTheirTurn(t *testing.T) {
 	token := e.token("owner", "a")
 	workers := &updateEnv{env: e.env}
 	workers.registers(token, "1.0.0", nil)
-	reactor, err := NewReactor(ReactorOptions{Store: e.store, Now: e.clock.Now, Version: "1.1.0",
-		Route: fixedRoute("default", flow.DefaultPolicy("owner", "main"))})
+	reactor, err := NewReactor(ReactorOptions{Store: e.store, Now: e.clock.Now,
+		Route: fixedRoute("default", flow.DefaultPolicy("owner", "main"))}, RoutineOptions{Version: "1.1.0"})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -67,7 +67,7 @@ func expectFlaky(t *testing.T, tracker *fake.Tracker, want ...string) {
 func TestAnIssueFromTheSecondCommitOn(t *testing.T) {
 	t.Parallel()
 	issues := &lateTracker{}
-	e := newReactEnv(t, ReactorOptions{FlakyIssues: func(r string) bool { return r == repo }, Issues: issues})
+	e := newRoutineEnv(t, ReactorOptions{}, RoutineOptions{FlakyIssues: func(r string) bool { return r == repo }, Issues: issues})
 	issues.Tracker = e.tracker
 	e.flaky("test", "a")
 	e.react()

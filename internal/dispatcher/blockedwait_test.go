@@ -41,9 +41,7 @@ func (e *reactEnv) wrote(kind string) int {
 func takenBack(t *testing.T) (*reactEnv, *blockedSource) {
 	t.Helper()
 	source := &blockedSource{}
-	opts := repairOff()
-	opts.BlockedOf = source.of
-	e := newReactEnv(t, opts)
+	e := newRoutineEnv(t, repairOff(), RoutineOptions{BlockedOf: source.of})
 	e.accept()
 	e.react()
 	e.withdraw()
@@ -115,9 +113,7 @@ func TestAnUnreadRepositoryDoesNotBringTheLabelBack(t *testing.T) {
 func TestAHandoverForAnotherReasonStaysWhenItsIssueHasABlocker(t *testing.T) {
 	t.Parallel()
 	source := &blockedSource{blockers: []string{repo + "#3"}}
-	opts := repairOff()
-	opts.BlockedOf = source.of
-	e := newReactEnv(t, opts)
+	e := newRoutineEnv(t, repairOff(), RoutineOptions{BlockedOf: source.of})
 	review := e.toReview()
 	e.finish(review, `{"verdict":"unknown"}`)
 	e.react()
@@ -238,9 +234,7 @@ func TestTheStateShowsAReleasedHandoverAsWaitingForItsBlockers(t *testing.T) {
 func TestAMergedItemWhoseLabelCameBackIsStillWatched(t *testing.T) {
 	t.Parallel()
 	source := &blockedSource{}
-	opts := repairOff()
-	opts.BlockedOf = source.of
-	e := newReactEnv(t, opts)
+	e := newRoutineEnv(t, repairOff(), RoutineOptions{BlockedOf: source.of})
 	review := e.toReview()
 	e.finish(review, `{"verdict":"unknown"}`)
 	e.react()

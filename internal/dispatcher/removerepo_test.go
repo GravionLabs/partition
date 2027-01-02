@@ -212,7 +212,7 @@ func TestTheHistoryOfARemovedRepositoryStaysAndTheDispatcherGoesOn(t *testing.T)
 		t.Fatal(err)
 	}
 	reactor, err := NewReactor(ReactorOptions{Store: e.store, Now: e.clock.Now,
-		Repositories: func() ReactorRepositories { return stored.Current() }})
+		Repositories: func() ReactorRepositories { return stored.Current() }}, RoutineOptions{})
 	if err != nil {
 		t.Fatal(err)
 	}

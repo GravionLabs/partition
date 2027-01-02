@@ -7,9 +7,7 @@ import (
 	"log/slog"
 	"slices"
 	"strings"
-	"sync"
 	"testing"
-	"time"
 
 	"github.com/GravionLabs/partition/internal/config"
 	"github.com/GravionLabs/partition/internal/events"
@@ -61,11 +59,11 @@ func newMemoryProposals(t *testing.T) *memoryProposals {
 			reviews: config.ReviewProposals{Limit: config.DefaultReviewProposalsLimit}}}
 	m.loggedFacts = loggedFacts{m.write}
 	log := slog.New(slog.DiscardHandler)
-	writer := proposalWriter{store: m, create: m.issues.CreateProposal, log: log}
+	writer := proposalWriter{store: m, tracker: m.issues, log: log}
 	protected := func(string) []string { return nil }
 	m.pass = proposalPass{
-		store: m, settings: m.settings, list: m.issues.Proposals, now: m.clock.Now, log: log,
-		memory: proposalMemory{mu: &sync.Mutex{}, retries: map[string]retry{}, read: map[string]time.Time{}, seen: map[string]map[int]SeenProposal{}},
+		store: m, settings: m.settings, tracker: m.issues, now: m.clock.Now, log: log,
+		memory: newProposalMemory(&SeenProposals{}),
 		entries: entryProposals{store: m, writer: writer, protected: protected,
 			patternTasks: func(ctx context.Context, repo string) (map[int][]patternNote, error) {
 				return patternTasks(ctx, m, repo)
@@ -76,7 +74,7 @@ func newMemoryProposals(t *testing.T) *memoryProposals {
 		patterns: patternProposals{store: m, writer: writer, protected: protected, now: m.clock.Now},
 	}
 	m.figures = proposalMeasures{
-		store: m, settings: m.settings, list: m.issues.Proposals, comment: m.issues.CommentProposal,
+		store: m, settings: m.settings, tracker: m.issues,
 		effect: func(_ context.Context, q report.EffectQuery) (report.Effect, error) {
 			m.effects = append(m.effects, q)
 			return report.Effect{Figure: q.Figure, Files: q.Files, Direction: q.Direction, Result: report.EffectBetter}, nil

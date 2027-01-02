@@ -27,7 +27,7 @@ import (
 // webReleaseReason is the reason of a release record of the web app.
 const webReleaseReason = "marked as ready in the web app"
 
-// IssueWrites carries out the writes of a person on an issue; a *Reactor is
+// IssueWrites carries out the writes of a person on an issue; *IssueReleases is
 // one. by is the user who asks, whose rights the caller has checked. A refusal
 // is an *IssueRefusal, and then nothing is written.
 type IssueWrites interface {
@@ -68,7 +68,7 @@ func githubFailed(code string, err error) error {
 
 // writableIssue reads the issue of a write and refuses one that nothing may be
 // written to. It returns the issue and its repository as the store spells it.
-func (r *Reactor) writableIssue(ctx context.Context, set ReactorRepositories, repo string, number int) (store.ItemRef, github.RefineIssue, error) {
+func (r *IssueReleases) writableIssue(ctx context.Context, set ReactorRepositories, repo string, number int) (store.ItemRef, github.RefineIssue, error) {
 	var issue github.RefineIssue
 	name, known := set.Name(repo)
 	item := store.ItemRef{Repo: name, Number: number}
@@ -108,11 +108,11 @@ func (r *Reactor) writableIssue(ctx context.Context, set ReactorRepositories, re
 
 // isCollecting reports whether the issue is the collecting issue of a refine
 // run, also one whose label a person removed.
-func (r *Reactor) isCollecting(ctx context.Context, item store.ItemRef, issue github.RefineIssue) (bool, error) {
+func (r *IssueReleases) isCollecting(ctx context.Context, item store.ItemRef, issue github.RefineIssue) (bool, error) {
 	if hasName(issue.Labels, config.RefinementLabel) {
 		return true, nil
 	}
-	collecting, err := CollectingIssues(ctx, r.store, item.Repo)
+	collecting, err := r.store.CollectingIssues(ctx, store.SourceDispatcher, item.Repo, EventRefineListed, EventRefineClosed)
 	return slices.Contains(collecting, item.Number), err
 }
 
@@ -121,13 +121,13 @@ func (r *Reactor) isCollecting(ctx context.Context, item store.ItemRef, issue gi
 // When the write fails, the answer says that the mark is pending, and the
 // routine accept writes it. A mark that stands with its label is not written
 // again.
-func (r *Reactor) ReadyIssue(ctx context.Context, request protocol.ReadyRequest, by string) (protocol.ReadyResponse, error) {
+func (r *IssueReleases) ReadyIssue(ctx context.Context, request protocol.ReadyRequest, by string) (protocol.ReadyResponse, error) {
 	var out protocol.ReadyResponse
-	ctx, set := r.pin(ctx)
+	ctx, set := r.repositories.pin(ctx)
 	// Held from the read of the issue to the end of the write, so that two
 	// calls record one release.
-	r.releaseMu.Lock()
-	defer r.releaseMu.Unlock()
+	r.mu.Lock()
+	defer r.mu.Unlock()
 	item, issue, err := r.writableIssue(ctx, set, request.Repo, request.Number)
 	if err != nil {
 		return out, err
@@ -192,7 +192,7 @@ func (r *Reactor) ReadyIssue(ctx context.Context, request protocol.ReadyRequest,
 
 // recordedRelease says whether the log holds a release of a text of the issue,
 // so that a mark of the app counts.
-func (r *Reactor) recordedRelease(ctx context.Context, item store.ItemRef) func(bodySHA256 string) (bool, error) {
+func (r *IssueReleases) recordedRelease(ctx context.Context, item store.ItemRef) func(bodySHA256 string) (bool, error) {
 	return func(hash string) (bool, error) {
 		record, err := r.store.EventByKey(ctx, store.SourceDispatcher, events.ReleaseKey(item.Repo, item.Number, hash))
 		return record != nil, err
@@ -201,9 +201,9 @@ func (r *Reactor) recordedRelease(ctx context.Context, item store.ItemRef) func(
 
 // GiveToRefinement adds the refine label of the repository to the issue, which
 // releases nothing: a refine run collects it.
-func (r *Reactor) GiveToRefinement(ctx context.Context, request protocol.RefineRequest) (protocol.RefineResponse, error) {
+func (r *IssueReleases) GiveToRefinement(ctx context.Context, request protocol.RefineRequest) (protocol.RefineResponse, error) {
 	var out protocol.RefineResponse
-	ctx, set := r.pin(ctx)
+	ctx, set := r.repositories.pin(ctx)
 	item, issue, err := r.writableIssue(ctx, set, request.Repo, request.Number)
 	if err != nil {
 		return out, err

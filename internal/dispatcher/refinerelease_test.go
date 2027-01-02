@@ -36,9 +36,9 @@ func (e *shownEnv) releasing(clears ...string) {
 // releasingAs is releasing with a refine label of the repository.
 func (e *shownEnv) releasingAs(label string, clears ...string) {
 	e.marks, e.clears = e.to, clears
-	e.reactor.marks = e.to
-	fixed := e.reactor.repositories
-	e.reactor.repositories = func() ReactorRepositories { return releaseRepos{fixed(), label, clears} }
+	e.reactor.issueReleases.marks = e.to
+	fixed := e.reactor.repositories.current
+	e.reactor.repositories.current = func() ReactorRepositories { return releaseRepos{fixed(), label, clears} }
 }
 
 // releaseShown is a shown run over the numbers, whose issues have the refine
