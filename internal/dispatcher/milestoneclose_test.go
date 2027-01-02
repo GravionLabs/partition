@@ -308,7 +308,7 @@ func TestAFailedCloseIsTriedAgainAndHoldsNothingUp(t *testing.T) {
 	e.host.SetMilestones(repo, doneMilestone(3, commitA), doneMilestone(4, commitB))
 	e.host.FailCloseMilestone(errors.New("HTTP 403"))
 	e.clock.Advance(MilestoneEvery)
-	if err := e.reactor.startMilestones(e.ctx); err != nil {
+	if err := e.reactor.milestonesRoutine().run(e.ctx); err != nil {
 		t.Fatal(err)
 	}
 	if e.releases() != 2 {

@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -169,7 +170,7 @@ func newMemoryRhythms(t *testing.T) *memoryRhythms {
 	m := &memoryRhythms{memoryStore: newMemoryStore(t), others: map[string][]config.RepoRhythm{},
 		gh: &rhythmGitHub{heads: map[string]string{repo: headA, otherRepo: headA}}}
 	m.schedule = rhythmSchedule{store: m, limits: m.limits(), startTask: m.startTask,
-		host: m.gh, now: m.clock.Now, log: slog.New(slog.DiscardHandler), retries: map[string]retry{},
+		host: m.gh, now: m.clock.Now, log: slog.New(slog.DiscardHandler), retries: map[string]retry{}, observing: &sync.Mutex{},
 		input: func(_ context.Context, kind, _ string, since, now time.Time) (string, error) {
 			return fmt.Sprintf("%s from %s to %s", kind, since.Format(time.RFC3339), now.Format(time.RFC3339)), nil
 		}}

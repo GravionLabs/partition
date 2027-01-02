@@ -733,7 +733,7 @@ Lost, failed and cancelled sessions, a dropped task and the budget follow the ru
 
 #### Reviews on a rhythm
 
-With a [rhythm](configuration.md#rhythm-of-project-reviews) for a repository the reaction loop starts its reviews. It looks at each pass by the clock of the dispatcher; partition installs no timer of the system. What it learns it writes as `rhythm.noted` events, so it holds after a stop.
+With a [rhythm](configuration.md#rhythm-of-project-reviews) for a repository the [routine](#the-reaction-loop) `rhythms` of the dispatcher starts its reviews. It looks at every new event and at least every 30 seconds, by the clock of the dispatcher; partition installs no timer of the system. What it learns it writes as `rhythm.noted` events, so it holds after a stop.
 
 - **When it is due.** At the time of day of the rhythm, `every_weeks` weeks after the date, in its time zone, of the latest of: the end of the last review that is `done`, also one started by hand; the last start by the rhythm, so that one that failed or was dropped is not started again before the next time; the last skip. Without any of them, at the next time of day after the rhythm was set, changed or set again.
 - **Once.** A due start leads to one review. After a stop of the dispatcher one missed start is made up for, not several.
@@ -741,7 +741,7 @@ With a [rhythm](configuration.md#rhythm-of-project-reviews) for a repository the
 - **One at a time.** At most one review that a rhythm started runs in the instance. The others wait in the order in which they became due.
 - **Unchanged base.** When the head of the base is the commit of the last review that is done, the start is skipped until the next time. The dispatcher reads that commit while a review runs; of one that ended before the repository had a rhythm it is not known, and nothing is skipped for it.
 - **GitHub.** The dispatcher reads the head of the base and the known issues with its App. A read that failed is tried again after a wait that doubles from a minute to an hour. Without the `github` section no rhythm starts a review.
-- **Reason.** Why a due review does not start is recorded once for that time and reason, not at every pass.
+- **Reason.** Why a due review does not start is recorded once for that time and reason, not at every look.
 
 ### A conflicting release pull request
 
@@ -919,7 +919,7 @@ A task of the kind `observe` is step 1 of [ADR 0009](adr/0009-what-partition-may
 
 #### Observe and learn on a rhythm
 
-With a [rhythm](configuration.md#rhythms-of-observe-and-learn) the reaction loop starts observations and [`learn` tasks](#learning-from-findings) of a repository, by the clock of the dispatcher and, as for [reviews](#reviews-on-a-rhythm), with `rhythm.noted` events and without a timer of the system. Both are about the event log, so neither reads GitHub for its start.
+With a [rhythm](configuration.md#rhythms-of-observe-and-learn) the [routine](#the-reaction-loop) `rhythms` starts observations and [`learn` tasks](#learning-from-findings) of a repository, by the clock of the dispatcher and, as for [reviews](#reviews-on-a-rhythm), with `rhythm.noted` events and without a timer of the system. Both are about the event log, so neither reads GitHub for its start.
 
 - **When it is due.** At the time of day of the rhythm, its number of days or weeks after the date, in its time zone, of the latest of: the start of the last task of the kind that is `done`, also one started by hand; the last start by the rhythm; the last skip. Without any of them, at the next time of day after the rhythm was set. So a daily observation at 02:00 starts at 02:00 on each date, also after a slow session and over the change to summer time (a time the change skips is the one an hour later). The 24 hours between two observations hold for a start by hand only. After a stop of the dispatcher one missed start is made up for.
 - **Period.** An observation looks from the start of the last one that ended `done`, those of [patterns](#patterns) not counted, to now, at most 7 days back, or the length of the rhythm when that is longer; without an earlier one it is the length of the rhythm. A learn task takes the period it takes [by hand](tasks.md#learn-from-findings).
@@ -929,7 +929,7 @@ With a [rhythm](configuration.md#rhythms-of-observe-and-learn) the reaction loop
 
 #### Patterns
 
-With [`--observe-patterns`](configuration.md#patterns-that-start-an-observation) the reaction loop notices, at each pass and without a model, the [patterns](configuration.md#patterns-that-start-an-observation) of a repository that accepts new work, and writes each as `pattern.noticed` with its figures, items, files and events. Without the `github` section it notices none.
+With [`--observe-patterns`](configuration.md#patterns-that-start-an-observation) the [routine](#the-reaction-loop) `patterns` notices, at every new event and at least every 30 seconds, without a model, the [patterns](configuration.md#patterns-that-start-an-observation) of a repository that accepts new work, and writes each as `pattern.noticed` with its figures, items, files and events. Without the `github` section it notices none.
 
 - **One task.** The due patterns of one kind start one observation, the kind noticed first. Its input has a block `pattern` beside the rest, and its period is the 24 hours before the pattern was noticed, at most 7 days back. The limits are those of a [start by rhythm](#observe-and-learn-on-a-rhythm), and one observation the dispatcher started, by a rhythm or a pattern, runs in the instance at a time. What is held back stays due. Such a task moves no rhythm and no period.
 - **One proposal.** The first kept entry of its report becomes one issue with the label `partition:proposal`, with the figures from the log and the cause in the words of the session, and neither a ready mark nor the accept label. Further entries become no issue. It needs no `--proposals`.
@@ -1233,7 +1233,7 @@ The type, key and payload of every event a flow decides on or records are in the
 
 The loop waits on `LISTEN partition_events` and sweeps every 30 s in case a notification was lost. For each item with an event after its processed position it calls `Decide` for each event in order.
 
-- **Recurring work runs as routines beside the loop** ([ADR 0026](adr/0026-recurring-work-runs-beside-the-reaction-loop.md)). A [routine](../GLOSSARY.md#routine) has a name, an interval, a mark whether a new event wakes it, and a function; the list is in [`routines.go`](../internal/dispatcher/routines.go). Each runs in a goroutine of its own, at the start of the dispatcher and then at its interval, and never twice at a time; the events that arrive during a run give one run after it. One that hangs, fails or panics stops neither the loop nor another routine: the log and the [health](read.md#health) name it. The end of the dispatcher cancels all routines and waits for them. A routine never changes the step of an item. Work that is no routine yet still runs in each pass of the loop.
+- **Recurring work runs as routines beside the loop** ([ADR 0026](adr/0026-recurring-work-runs-beside-the-reaction-loop.md)). A [routine](../GLOSSARY.md#routine) has a name, an interval, a mark whether a new event wakes it, and a function; the list is in [`routines.go`](../internal/dispatcher/routines.go). Each runs in a goroutine of its own, at the start of the dispatcher and then at its interval, and never twice at a time; the events that arrive during a run give one run after it. One that hangs, fails or panics stops neither the loop nor another routine: the log and the [health](read.md#health) name it. The end of the dispatcher cancels all routines and waits for them. A routine never changes the step of an item. The loop itself only fires timers, handles items and drives the merge trains; a test fails when it gets another recurring step.
 
   | Routine | Interval | Woken by an event | Work |
   | :-- | :-- | :-- | :-- |
@@ -1248,6 +1248,11 @@ The loop waits on `LISTEN partition_events` and sweeps every 30 s in case a noti
   | `breakdowns` | 30 s | yes | writes [the sub-issues](#the-sub-issues-of-a-breakdown) of done breakdowns, starts those [the label](#starting-a-breakdown-with-a-label) asks for, then takes the label off where one is done |
   | `accept` | 30 s | yes | writes the [releases](github-app.md#a-mark-of-the-app) that are recorded and not written, then works [the accepted label](github-app.md#the-accepted-label) |
   | `refine` | 30 s | yes | starts the [refine runs](#refine-runs) that are due and their tasks, works the answers in, writes the clear versions, releases, and last writes the collecting issues |
+  | `waits` | 30 s | yes | records what the released issues [wait for](read.md#issues-that-wait-for-a-blocker), then removes the label of a handover that [waits only for blockers](handover.md#when-the-item-only-waits-for-a-blocker), or adds it again |
+  | `base-moves` | 30 s | yes | tells the items in the step `merge` that [their base moved](#when-the-base-moves) |
+  | `patterns` | 30 s | yes | notices the [patterns](#patterns), adds new figures to their proposals and starts an observation |
+  | `rhythms` | 30 s | yes | starts the [reviews](#reviews-on-a-rhythm), [observations and `learn` tasks](#observe-and-learn-on-a-rhythm) whose rhythm is due |
+  | `proposals` | 30 s | yes | writes the [proposals](#proposals-from-a-report) and reads their states, then writes the [figures after the change](#the-figure-after-the-change) |
   | `worker-update` | 30 s | yes | takes the [update of the workers](updating.md#update-every-machine-with-one-command) one step further |
 
 - **No item waits for the milestones.** A read of a large [milestone](#the-start-by-a-done-milestone) takes minutes. A repository that gets a release section while the dispatcher runs is read at the next run. The start of a release stays one transaction. A merge commit that GitHub once said the base or the default branch holds is not asked again until the dispatcher restarts; one that was not found is asked at the next read.
@@ -1309,7 +1314,7 @@ With `merge: direct`, the default, each approved pull request is merged by itsel
 An approved head can wait in the step `merge` for its checks for a long time, and another merge can make a conflict meanwhile. The conflict is found then, not after the checks.
 
 - **What moves the base.** A merge of a pull request into the base of the item: `item.merge_done` of the dispatcher, or `pull_request.merged` once the reader has seen a merge by another hand. The two of one pull request are one merge. A commit that is pushed to the base without a pull request is not seen.
-- **Who is read.** Each issue of that repository in the step `merge` on a flow that follows the event. The reaction loop notes it with `item.base_moved` when there is a merge since the item last asked for its merge or was last noted, so merges it finds at once give one note and one read. The flow reads only while the head waits for its checks: not while a merge or a read is in flight. The loop asks GitHub nothing for a repository without a waiting item.
+- **Who is read.** Each issue of that repository in the step `merge` on a flow that follows the event. The [routine](#the-reaction-loop) `base-moves` notes it with `item.base_moved` when there is a merge since the item last asked for its merge or was last noted, at once after the event of the merge and at most one sweep (30 s) later, so merges it finds at once give one note and one read. The flow reads only while the head waits for its checks: not while a merge or a read is in flight. GitHub is asked nothing for a repository without a waiting item.
 - **The answer.** A conflict of the approved head starts the conflict session at once, with `item.conflict_session`, and the item [goes first](#merges-after-a-conflict). The approval stays settled, so the next review looks at the solution. The checks of the old head start nothing more when they end.
 - **Unknown is no conflict.** GitHub works out after a merge whether a pull request conflicts, and answers `UNKNOWN` until then. It is read again twice, 2 s apart, as [every read](#the-reaction-loop); after that the item waits for its checks as before. Without a conflict nothing changes: no session, no review, and the same deadline.
 - **Pauses.** A paused repository is noted once the pause has ended.

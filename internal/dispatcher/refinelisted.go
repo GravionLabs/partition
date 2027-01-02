@@ -75,7 +75,7 @@ func runIssues(set ReactorRepositories, run *refineRun, log refineShown, all []r
 // chooses them: those that wait for a person, and those that have a version
 // already, which a stop before the collecting issue was recorded left behind.
 // Without one the run ends once nothing is left to write, and stop is true.
-func (r *Reactor) listRun(ctx context.Context, run *refineRun, log *refineShown, all []refineEntry) (stop bool, err error) {
+func (r *refiner) listRun(ctx context.Context, run *refineRun, log *refineShown, all []refineEntry) (stop bool, err error) {
 	if log.collecting != 0 {
 		return false, nil
 	}
@@ -101,10 +101,10 @@ func (r *Reactor) listRun(ctx context.Context, run *refineRun, log *refineShown,
 }
 
 // looked notes that the run was read, so that it is not read again at once.
-func (r *Reactor) looked(run *refineRun) {
+func (r *refiner) looked(run *refineRun) {
+	delete(r.retries, run.name())
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	delete(r.refineRetries, run.name())
 	r.refineRead[run.name()] = r.now()
 }
 
@@ -121,7 +121,7 @@ func runOutcome(log refineShown, all []refineEntry) string {
 
 // settleRun says whether the run of a collecting issue is over. A person who
 // closed or deleted it before that discards what is left, and stop is true.
-func (r *Reactor) settleRun(ctx context.Context, run *refineRun, log refineShown, all []refineEntry) (over, stop bool, err error) {
+func (r *refiner) settleRun(ctx context.Context, run *refineRun, log refineShown, all []refineEntry) (over, stop bool, err error) {
 	if run.discarded {
 		return false, false, nil
 	}
@@ -204,7 +204,7 @@ func (r *Reactor) commentsPending(ctx context.Context, run *refineRun, log refin
 
 // leaveChanged records as left out the listed issues whose title or text was
 // changed before their version was written. Their refine label stays.
-func (r *Reactor) leaveChanged(ctx context.Context, run *refineRun, log refineShown, all []refineEntry) error {
+func (r *refiner) leaveChanged(ctx context.Context, run *refineRun, log refineShown, all []refineEntry) error {
 	for i, e := range all {
 		if !e.listed || e.result == nil || e.released || log.asked[e.number] || e.writing != (refineWriting{}) ||
 			e.now.Gone || !e.now.Open {

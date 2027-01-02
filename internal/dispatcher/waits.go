@@ -50,9 +50,27 @@ func waitKey(repo string, number int) string {
 	return strings.ToLower(repo) + "#" + strconv.Itoa(number)
 }
 
+// waitsFollower is the routine of the released issues that wait for blockers.
+type waitsFollower struct {
+	*Reactor
+	// waits is what the log last said of each of them, by ref in lower case; nil
+	// before it was read.
+	waits map[string]issueWait
+}
+
+// waitsRoutine notes the waits and then sets the labels of the handovers that
+// wait or no longer do.
+func (r *Reactor) waitsRoutine() routine {
+	w := &waitsFollower{Reactor: r}
+	return routine{name: "waits", every: r.sweep, onEvent: true, run: func(ctx context.Context) error {
+		ctx, _ = r.pin(ctx)
+		return errors.Join(w.noteWaits(ctx), r.followBlockers(ctx))
+	}}
+}
+
 // noteWaits writes what changed of the released issues that wait for blockers.
 // A repository that was not read yet says nothing of what ended.
-func (r *Reactor) noteWaits(ctx context.Context) error {
+func (r *waitsFollower) noteWaits(ctx context.Context) error {
 	if r.blockedOf == nil {
 		return nil
 	}

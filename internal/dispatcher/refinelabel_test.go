@@ -366,7 +366,7 @@ func TestTheLabelOnTheCollectingIssueOfARunThatIsOver(t *testing.T) {
 			}
 			return nil
 		}
-		if err := e.reactor.releaseRefines(e.ctx); err != nil {
+		if err := newRefiner(e.reactor).releaseRefines(e.ctx); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := DiscardRefine(e.ctx, e.store, repo); err != nil {
@@ -479,7 +479,7 @@ func TestAReleaseLineAndTheLabelReleaseEachIssueOnce(t *testing.T) {
 				e.set(77, nil)
 				e.judge()
 				stop()
-				if err := e.reactor.releaseRefines(e.ctx); err != nil {
+				if err := newRefiner(e.reactor).releaseRefines(e.ctx); err != nil {
 					t.Fatal(err)
 				}
 				e.answer(1, "/release all")

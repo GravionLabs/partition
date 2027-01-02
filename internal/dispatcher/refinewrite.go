@@ -100,7 +100,7 @@ func addWriting(to map[int]refineWriting, ev store.Event) error {
 }
 
 // writeRefines writes the versions of the open runs that need no person.
-func (r *Reactor) writeRefines(ctx context.Context) error {
+func (r *refiner) writeRefines(ctx context.Context) error {
 	if r.refinements == nil {
 		return nil
 	}
@@ -126,7 +126,7 @@ func writingName(run *refineRun, issue int) string {
 
 // writeRun writes the issues of a run whose tasks have ended, each by itself: a
 // write that fails is tried again later and holds no other one back.
-func (r *Reactor) writeRun(ctx context.Context, run *refineRun) error {
+func (r *refiner) writeRun(ctx context.Context, run *refineRun) error {
 	ctx, set := r.pin(ctx)
 	// A repository that is switched off writes nothing: the versions wait.
 	if !set.Accepting(run.repo) {
@@ -135,9 +135,7 @@ func (r *Reactor) writeRun(ctx context.Context, run *refineRun) error {
 	// The log of a run holds its texts: once all that ended is settled it is
 	// read again only when another task has ended.
 	idle, seen := "the writes of "+run.name(), strconv.Itoa(len(run.ended))
-	r.mu.Lock()
-	settled := r.refineIdle[idle] == seen
-	r.mu.Unlock()
+	settled := r.idle[idle] == seen
 	if settled {
 		return nil
 	}
@@ -156,9 +154,7 @@ func (r *Reactor) writeRun(ctx context.Context, run *refineRun) error {
 			continue
 		}
 		name := writingName(run, t.Number)
-		r.mu.Lock()
-		wait := r.refineRetries[name]
-		r.mu.Unlock()
+		wait := r.retries[name]
 		// A release that is not finished writes the issue itself.
 		if log.asked[t.Number] || r.now().Before(wait.at) {
 			settled = false
@@ -173,18 +169,14 @@ func (r *Reactor) writeRun(ctx context.Context, run *refineRun) error {
 		if errors.As(err, &tracker) {
 			r.log.Warn("writing a refined issue failed", "repo", run.repo, "run", run.number, "issue", t.Number, "error", err)
 			next := min(max(2*wait.wait, closeRetry), closeRetryMax)
-			r.mu.Lock()
-			r.refineRetries[name] = retry{at: r.now().Add(next), wait: next}
-			r.mu.Unlock()
+			r.retries[name] = retry{at: r.now().Add(next), wait: next}
 		} else if err != nil {
 			return err
 		}
 		settled = settled && done
 	}
 	if settled {
-		r.mu.Lock()
-		r.refineIdle[idle] = seen
-		r.mu.Unlock()
+		r.idle[idle] = seen
 	}
 	return nil
 }
@@ -238,7 +230,7 @@ func clearVersion(v flow.RefinedVersion) bool {
 
 // writeClear writes one issue if nothing keeps it from that. done says that
 // nothing is left to do for it, whatever changes.
-func (r *Reactor) writeClear(ctx context.Context, set ReactorRepositories, run *refineRun, log refineShown, number int,
+func (r *refiner) writeClear(ctx context.Context, set ReactorRepositories, run *refineRun, log refineShown, number int,
 	first protocol.Refinement, questions int) (done bool, err error) {
 	v, w := refinedVersion(set, run.repo, log, number, first, questions), log.writing[number]
 	// What a change of the settings does not change.
@@ -361,7 +353,7 @@ func (r *Reactor) writeVersion(ctx context.Context, set ReactorRepositories, run
 
 // recordLeft records an outcome with a reason. It names every part that was
 // created, also by a pass before this one.
-func (r *Reactor) recordLeft(ctx context.Context, run *refineRun, out refineWriteRecord) error {
+func (r *refiner) recordLeft(ctx context.Context, run *refineRun, out refineWriteRecord) error {
 	created, err := r.createdParts(ctx, run, out.Issue)
 	if err != nil {
 		return err
@@ -374,14 +366,12 @@ func (r *Reactor) recordLeft(ctx context.Context, run *refineRun, out refineWrit
 	return r.recordWritten(ctx, run, out)
 }
 
-func (r *Reactor) recordWritten(ctx context.Context, run *refineRun, out refineWriteRecord) error {
+func (r *refiner) recordWritten(ctx context.Context, run *refineRun, out refineWriteRecord) error {
 	if err := r.appendWriting(ctx, run, EventRefineWritten, out); err != nil {
 		return err
 	}
 	r.log.Info("direct write of a refined issue", "repo", run.repo, "run", run.number, "issue", out.Issue, "left_out", out.Reason)
-	r.mu.Lock()
-	delete(r.refineRetries, writingName(run, out.Issue))
-	r.mu.Unlock()
+	delete(r.retries, writingName(run, out.Issue))
 	r.lookAgain(run)
 	return nil
 }

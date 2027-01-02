@@ -73,7 +73,8 @@ func TestTheMovedStepsAreRoutinesThatEventsWake(t *testing.T) {
 	for _, one := range e.reactor.routines() {
 		found[one.name] = one
 	}
-	for _, name := range []string{"flaky", "alerts", "red-base", "release-sync", "onboard", "replay", "plans", "breakdowns", "accept", "refine"} {
+	for _, name := range []string{"flaky", "alerts", "red-base", "release-sync", "onboard", "replay", "plans", "breakdowns", "accept", "refine",
+		"waits", "base-moves", "patterns", "rhythms", "proposals"} {
 		if one, ok := found[name]; !ok || !one.onEvent || one.every > 30*time.Second {
 			t.Errorf("%s: in the list %t, woken by events %t, every %s", name, ok, one.onEvent, one.every)
 		}

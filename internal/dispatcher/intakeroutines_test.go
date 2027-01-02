@@ -155,7 +155,7 @@ func TestAReleaseThatAcceptFinishesMeanwhileIsNotWrittenAgain(t *testing.T) {
 	}
 	e.to.Fail, between.now = nil, true
 	e.clock.Advance(closeRetryMax)
-	if err := e.reactor.releaseRefines(e.ctx); err != nil {
+	if err := newRefiner(e.reactor).releaseRefines(e.ctx); err != nil {
 		t.Fatal(err)
 	}
 	if e.events(events.IssueReleased) != 1 || e.events(events.IssueReleaseMarked) != 1 || e.events(EventRefineReleased) != 1 {

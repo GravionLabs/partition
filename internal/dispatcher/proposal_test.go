@@ -233,7 +233,7 @@ func TestAStopBetweenTheWriteAndItsRecordWritesNoSecondProposal(t *testing.T) {
 		t.Fatalf("%d records", n)
 	}
 	// Another reactor, as after a restart, with no wait to remember.
-	clear(e.reactor.proposalRetries)
+	e.reactor.runner = newRunner(e.reactor.routines(), e.reactor.now, e.reactor.sweep, e.reactor.log)
 	e.created(1)
 	if n := e.count(`SELECT count(*) FROM events WHERE type = $1`, events.ProposalWritten); n != 1 {
 		t.Errorf("%d records", n)
