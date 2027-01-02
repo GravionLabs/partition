@@ -158,8 +158,8 @@ func (r *Reactor) begunReleases(ctx context.Context, run *refineRun) (map[string
 
 // collectingRun is the run with the collecting issue, also one that is over;
 // nil when the log holds none.
-func (r *Reactor) collectingRun(ctx context.Context, repo string, number int) (*refineRun, error) {
-	listed, err := r.store.RepoEventsSince(ctx, store.SourceDispatcher, EventRefineListed, time.Time{})
+func collectingRun(ctx context.Context, s repoEventStore, repo string, number int) (*refineRun, error) {
+	listed, err := s.RepoEventsSince(ctx, store.SourceDispatcher, EventRefineListed, time.Time{})
 	if err != nil {
 		return nil, err
 	}
@@ -171,7 +171,7 @@ func (r *Reactor) collectingRun(ctx context.Context, repo string, number int) (*
 		if p.Collecting != number || !strings.EqualFold(p.Repo, repo) {
 			continue
 		}
-		runs, err := refineRuns(ctx, r.store)
+		runs, err := refineRuns(ctx, s)
 		if err != nil {
 			return nil, err
 		}
@@ -184,27 +184,39 @@ func (r *Reactor) collectingRun(ctx context.Context, repo string, number int) (*
 	return nil, nil
 }
 
-// judgeCollecting decides what a setting of the label does on a collecting
+// collectingLabelStore is what the accepted label on a collecting issue needs of the
+// store.
+type collectingLabelStore interface {
+	repoEventStore
+	eventByKeyStore
+	settingHistoryStore
+}
+
+// collectingLabel is what the routine of the accepted label is given of the
+// refine runs.
+type collectingLabel struct {
+	store collectingLabelStore
+	reads *collectingReads
+}
+
+// judge decides what a setting of the label does on a collecting
 // issue, which it never accepts; collecting is false for another issue. The
 // outcome is nil while the setting has to wait.
-func (r *Reactor) judgeCollecting(ctx context.Context, p events.AcceptedLabel, issue github.RefineIssue, newest bool) (collecting bool, out *acceptedJudged, err error) {
+func (r collectingLabel) judge(ctx context.Context, p events.AcceptedLabel, issue github.RefineIssue, newest bool) (collecting bool, out *acceptedJudged, err error) {
 	if issue.Pull {
 		return false, nil, nil
 	}
-	run, err := r.collectingRun(ctx, p.Repo, p.Issue)
+	run, err := collectingRun(ctx, r.store, p.Repo, p.Issue)
 	if err != nil {
 		return false, nil, err
 	}
 	if run == nil && !p.Collecting && !hasName(issue.Labels, config.RefinementLabel) {
 		return false, nil, nil
 	}
-	switch {
-	case !newest:
-		return true, &acceptedJudged{Outcome: labelLeft, Reason: labelSuperseded}, nil
-	case !hasName(issue.Labels, p.Label):
-		return true, &acceptedJudged{Outcome: labelLeft, Reason: labelTakenOff}, nil
+	if left := leftLabel(p, issue, newest); left != nil {
+		return true, left, nil
 	}
-	setting, known, err := r.labelSetting(ctx, p)
+	setting, known, err := labelSetting(ctx, r.store, p)
 	if err != nil || !known {
 		return true, nil, err
 	}
@@ -215,7 +227,7 @@ func (r *Reactor) judgeCollecting(ctx context.Context, p events.AcceptedLabel, i
 		setting.Kind = flow.LabeledOver
 	case issue.State != "open":
 		// The close discards the run, and then the run is over.
-		r.lookAgain(run)
+		r.reads.forget(run)
 		return true, nil, nil
 	default:
 		setting.Kind = flow.LabeledCollecting
@@ -226,10 +238,10 @@ func (r *Reactor) judgeCollecting(ctx context.Context, p events.AcceptedLabel, i
 	return true, &acceptedJudged{Outcome: labelReleases}, nil
 }
 
-// releaseOver reports whether the release by the label still waits. When the
+// over reports whether the release by the label still waits. When the
 // run ended before it was dealt with, judged becomes what the comment says.
-func (r *Reactor) releaseOver(ctx context.Context, p events.AcceptedLabel, judged *acceptedJudged) (waits bool, err error) {
-	run, err := r.collectingRun(ctx, p.Repo, p.Issue)
+func (r collectingLabel) over(ctx context.Context, p events.AcceptedLabel, judged *acceptedJudged) (waits bool, err error) {
+	run, err := collectingRun(ctx, r.store, p.Repo, p.Issue)
 	if err != nil {
 		return false, err
 	}
@@ -237,13 +249,13 @@ func (r *Reactor) releaseOver(ctx context.Context, p events.AcceptedLabel, judge
 		return false, fmt.Errorf("the log does not hold the run of %s#%d", p.Repo, p.Issue)
 	}
 	from := releaseSource{LabelEvent: p.LabelEvent}
-	if done, err := r.anyLogged(ctx, releaseKey(run, EventRefineReleaseAnswered, from)); done || err != nil {
+	if done, err := anyLogged(ctx, r.store, releaseKey(run, EventRefineReleaseAnswered, from)); done || err != nil {
 		return false, err
 	}
 	if run.open() {
 		return true, nil
 	}
-	begun, err := r.anyLogged(ctx, releaseKey(run, EventRefineReleaseAsked, from))
+	begun, err := anyLogged(ctx, r.store, releaseKey(run, EventRefineReleaseAsked, from))
 	if err != nil {
 		return false, err
 	}
@@ -273,7 +285,7 @@ func (r *Reactor) labelPending(ctx context.Context, run *refineRun, collecting i
 			continue
 		}
 		from := releaseSource{LabelEvent: p.LabelEvent}
-		over, err := r.anyLogged(ctx, keyAcceptedClosed+ev.Key, releaseKey(run, EventRefineReleaseAnswered, from))
+		over, err := anyLogged(ctx, r.store, keyAcceptedClosed+ev.Key, releaseKey(run, EventRefineReleaseAnswered, from))
 		if err != nil {
 			return false, err
 		}
@@ -283,7 +295,7 @@ func (r *Reactor) labelPending(ctx context.Context, run *refineRun, collecting i
 		if !set.Accepting(run.repo) || strings.EqualFold(r.labelOn(set, run.repo), p.Label) {
 			return true, nil
 		}
-		if begun, err := r.anyLogged(ctx, releaseKey(run, EventRefineReleaseAsked, from)); begun || err != nil {
+		if begun, err := anyLogged(ctx, r.store, releaseKey(run, EventRefineReleaseAsked, from)); begun || err != nil {
 			return begun, err
 		}
 	}
@@ -292,9 +304,9 @@ func (r *Reactor) labelPending(ctx context.Context, run *refineRun, collecting i
 
 // anyLogged reports whether the log holds an event of the dispatcher with one of
 // the keys.
-func (r *Reactor) anyLogged(ctx context.Context, keys ...string) (bool, error) {
+func anyLogged(ctx context.Context, s eventByKeyStore, keys ...string) (bool, error) {
 	for _, key := range keys {
-		ev, err := r.store.EventByKey(ctx, store.SourceDispatcher, key)
+		ev, err := s.EventByKey(ctx, store.SourceDispatcher, key)
 		if err != nil || ev != nil {
 			return err == nil, err
 		}

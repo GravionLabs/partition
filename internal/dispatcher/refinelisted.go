@@ -103,9 +103,7 @@ func (r *refiner) listRun(ctx context.Context, run *refineRun, log *refineShown,
 // looked notes that the run was read, so that it is not read again at once.
 func (r *refiner) looked(run *refineRun) {
 	delete(r.retries, run.name())
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	r.refineRead[run.name()] = r.now()
+	r.refineReads.note(run, r.now())
 }
 
 // runOutcome is the outcome of a run that is over.

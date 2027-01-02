@@ -119,6 +119,7 @@ func (r labelRepos) AcceptedLabel(string) string {
 
 func (e *releaseLabelEnv) connect() {
 	e.reactor.accepted, e.reactor.issueReleases.writes = e.on, e.on
+	e.newRoutines()
 	with := e.reactor.repositories.current
 	e.reactor.repositories.current = func() ReactorRepositories { return labelRepos{with(), e} }
 }
@@ -179,11 +180,17 @@ func (e *releaseLabelEnv) set(event int64, change func(*events.AcceptedLabel)) {
 	e.on.event = event
 }
 
+// acceptByLabel works the settings of the label alone, without the open releases.
+func (e *releaseLabelEnv) acceptByLabel() error {
+	r := e.reactor
+	return acceptanceOf(r.store, r.repositories, r.accepted, r.issueReleases, r.refineReads, r.now, r.log).byLabel(e.ctx)
+}
+
 // judge works the recorded settings of the label up to the release, which the
 // next pass begins.
 func (e *releaseLabelEnv) judge() {
 	e.t.Helper()
-	if err := e.reactor.acceptByLabel(e.ctx, newCallRetries(e.clock.Now)); err != nil {
+	if err := e.acceptByLabel(); err != nil {
 		e.t.Fatal(err)
 	}
 	if e.events(EventAcceptedJudged) != 1 || e.events(EventRefineReleaseAsked) != 0 {
@@ -469,7 +476,7 @@ func TestAReleaseLineAndTheLabelReleaseEachIssueOnce(t *testing.T) {
 				stop()
 				e.answer(1, "/release all")
 				e.labelOff = false
-				if err := e.reactor.acceptByLabel(e.ctx, newCallRetries(e.clock.Now)); err != nil {
+				if err := e.acceptByLabel(); err != nil {
 					t.Fatal(err)
 				}
 				if e.events(EventAcceptedJudged) != 1 {
@@ -587,7 +594,7 @@ func TestACollectingIssueWithoutItsLabelIsStillNotAccepted(t *testing.T) {
 	e.passes()
 	p := events.AcceptedLabel{Repo: repo, Issue: 900, Label: acceptedName, LabelEvent: 77, At: e.clock.Now(), By: "a",
 		ByKind: events.SetByPerson, WriteAccess: true}
-	collecting, out, err := e.reactor.judgeCollecting(e.ctx, p, github.RefineIssue{Number: 900, State: "open", Labels: []string{acceptedName}}, true)
+	collecting, out, err := collectingLabel{store: e.store, reads: e.reactor.refineReads}.judge(e.ctx, p, github.RefineIssue{Number: 900, State: "open", Labels: []string{acceptedName}}, true)
 	if err != nil || !collecting || out == nil || out.Reason != flow.WhyRunOver {
 		t.Errorf("%t %+v %v", collecting, out, err)
 	}

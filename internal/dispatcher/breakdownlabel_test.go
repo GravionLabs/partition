@@ -33,7 +33,8 @@ func (s labelSwitches) BreakdownLabel(string) string {
 func newLabelEnv(t *testing.T) *labelEnv {
 	t.Helper()
 	e := &labelEnv{breakdownEnv: newBreakdownEnv(t)}
-	e.reactor.labels = e.tracker
+	e.routineOpts.Breakdowns = e.tracker
+	e.newRoutines()
 	current := e.reactor.repositories.current
 	e.reactor.repositories.current = func() ReactorRepositories { return labelSwitches{current(), e} }
 	return e
@@ -268,9 +269,10 @@ func TestWhatHoldsABreakdownBackLetsItStartLater(t *testing.T) {
 func TestAStartedBreakdownWithoutARecordIsNotStartedAgain(t *testing.T) {
 	t.Parallel()
 	e := newLabelEnv(t)
-	e.reactor.labels = nil
+	e.routineOpts.Breakdowns = nil
+	e.newRoutines()
 	e.labeled(1)
-	requests, err := e.reactor.breakdownLog(e.ctx)
+	requests, err := readBreakdownLog(e.ctx, e.store)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -280,11 +282,12 @@ func TestAStartedBreakdownWithoutARecordIsNotStartedAgain(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	e.reactor.labels = e.tracker
+	e.routineOpts.Breakdowns = e.tracker
+	e.newRoutines()
 	e.react()
 	e.react()
 	e.want(1, 0)
-	log, err := e.reactor.breakdownLog(e.ctx)
+	log, err := readBreakdownLog(e.ctx, e.store)
 	if err != nil || len(log.started) != 1 {
 		t.Errorf("%d started, %v", len(log.started), err)
 	}

@@ -237,10 +237,7 @@ func (r *refiner) showRefines(ctx context.Context) error {
 		if now.Before(r.retries[name].at) {
 			continue
 		}
-		r.mu.Lock()
-		read := r.refineRead[name]
-		r.mu.Unlock()
-		err := r.showRefine(ctx, run, read)
+		err := r.showRefine(ctx, run, r.refineReads.last(run))
 		var tracker *refineTrackerError
 		switch {
 		case errors.As(err, &tracker):

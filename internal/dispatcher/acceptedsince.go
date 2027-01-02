@@ -14,11 +14,18 @@ import (
 	"github.com/GravionLabs/partition/internal/store"
 )
 
+// settingHistoryStore reads what the settings of a repository were.
+type settingHistoryStore interface {
+	// RepositorySettingHistory returns the changes of the setting name of a
+	// repository and of the settings of the instance, the oldest first.
+	RepositorySettingHistory(ctx context.Context, repo, name string, instance ...string) ([]store.RepositorySettingChange, error)
+}
+
 // acceptedSince is the accepted label of a repository by the log of its
 // settings, empty for none, and since when it is that one. A repository that is
 // switched off keeps its label here, as switching it off takes back no request.
 // known is false for a repository whose settings never were in the store.
-func acceptedSince(ctx context.Context, s *store.Store, repo string) (label string, since time.Time, known bool, err error) {
+func acceptedSince(ctx context.Context, s settingHistoryStore, repo string) (label string, since time.Time, known bool, err error) {
 	changes, err := s.RepositorySettingHistory(ctx, repo, SettingRepository, SettingAcceptLabel, SettingSkipLabels)
 	if err != nil {
 		return "", time.Time{}, false, err

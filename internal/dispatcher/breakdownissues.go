@@ -81,13 +81,12 @@ type breakdownWrite struct {
 	since time.Time
 }
 
-// writeBreakdowns writes the issues of the done breakdowns that are due. A
+// writeAll writes the issues of the done breakdowns that are due. A
 // write that fails is tried again after a growing wait and holds up no other.
-func (r *Reactor) writeBreakdowns(ctx context.Context, calls callRetries) error {
-	if r.refinements == nil {
+func (r breakdowns) writeAll(ctx context.Context, set breakdownSettings) error {
+	if r.issues == nil {
 		return nil
 	}
-	ctx, set := r.pin(ctx)
 	pauses, err := r.store.Pauses(ctx)
 	if err != nil {
 		return err
@@ -99,7 +98,7 @@ func (r *Reactor) writeBreakdowns(ctx context.Context, calls callRetries) error 
 		if !set.BreakdownIssues(repo) {
 			continue
 		}
-		due, err := r.dueBreakdowns(ctx, repo)
+		due, err := r.due(ctx, repo)
 		if err != nil {
 			failed = errors.Join(failed, fmt.Errorf("the breakdowns of %s: %w", repo, err))
 			continue
@@ -108,7 +107,7 @@ func (r *Reactor) writeBreakdowns(ctx context.Context, calls callRetries) error 
 			continue
 		}
 		for _, w := range due {
-			if err := r.writeBreakdown(ctx, calls, w); err != nil {
+			if err := r.write(ctx, w); err != nil {
 				failed = errors.Join(failed, fmt.Errorf("%s: %w", w.task, err))
 			}
 		}
@@ -116,12 +115,12 @@ func (r *Reactor) writeBreakdowns(ctx context.Context, calls callRetries) error 
 	return failed
 }
 
-// dueBreakdowns records the writes of the breakdowns of a repository that
+// due records the writes of the breakdowns of a repository that
 // ended done within the span of a proposal, and returns those that have not
 // ended, the oldest first. One that is recorded stays due however long it is
 // held back.
-func (r *Reactor) dueBreakdowns(ctx context.Context, repo string) ([]breakdownWrite, error) {
-	if err := r.recordDueBreakdowns(ctx, repo); err != nil {
+func (r breakdowns) due(ctx context.Context, repo string) ([]breakdownWrite, error) {
+	if err := r.recordDue(ctx, repo); err != nil {
 		return nil, err
 	}
 	records, err := r.store.TaskEventsSince(ctx, repo, EventBreakdownDue, time.Time{})
@@ -155,7 +154,7 @@ func (r *Reactor) dueBreakdowns(ctx context.Context, repo string) ([]breakdownWr
 	return out, nil
 }
 
-func (r *Reactor) recordDueBreakdowns(ctx context.Context, repo string) error {
+func (r breakdowns) recordDue(ctx context.Context, repo string) error {
 	changes, err := r.store.TaskEventsSince(ctx, repo, flow.EventStepChanged, r.now().Add(-proposalSpan))
 	if err != nil {
 		return err
@@ -197,14 +196,14 @@ func (r *Reactor) recordDueBreakdowns(ctx context.Context, repo string) error {
 			continue
 		}
 		record := breakdownRecord{Repo: task.Ref.Repo, Feature: feature}
-		if err := r.recordBreakdown(ctx, EventBreakdownDue, key, task.Ref, record); err != nil {
+		if err := r.record(ctx, EventBreakdownDue, key, task.Ref, record); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func (r *Reactor) recordBreakdown(ctx context.Context, typ, key string, task store.ItemRef, record breakdownRecord) error {
+func (r breakdowns) record(ctx context.Context, typ, key string, task store.ItemRef, record breakdownRecord) error {
 	data, err := json.Marshal(record)
 	if err != nil {
 		return err
@@ -215,22 +214,22 @@ func (r *Reactor) recordBreakdown(ctx context.Context, typ, key string, task sto
 	return err
 }
 
-// writeBreakdown writes the issues of one breakdown unless it waits after a
+// write writes the issues of one breakdown unless it waits after a
 // failure. Only an error of the store is returned.
-func (r *Reactor) writeBreakdown(ctx context.Context, calls callRetries, w breakdownWrite) error {
+func (r breakdowns) write(ctx context.Context, w breakdownWrite) error {
 	key := w.task.String()
-	if calls.waits(key) {
+	if r.writes.waits(key) {
 		return nil
 	}
-	err := r.carryOutBreakdown(ctx, w)
+	err := r.carryOut(ctx, w)
 	var tracker *refineTrackerError
 	if errors.As(err, &tracker) {
 		r.log.Warn("writing the issues of a breakdown failed", "task", key, "error", err)
-		calls.tried(key, err)
+		r.writes.tried(key, err)
 		return ctx.Err()
 	}
 	if err == nil {
-		calls.tried(key, nil)
+		r.writes.tried(key, nil)
 	}
 	return err
 }
@@ -242,7 +241,7 @@ type carriedIssue struct {
 	own    bool
 }
 
-func (r *Reactor) carryOutBreakdown(ctx context.Context, w breakdownWrite) error {
+func (r breakdowns) carryOut(ctx context.Context, w breakdownWrite) error {
 	task, err := r.store.GetItem(ctx, w.task)
 	if err != nil {
 		return err
@@ -253,12 +252,12 @@ func (r *Reactor) carryOutBreakdown(ctx context.Context, w breakdownWrite) error
 	}
 	end := func(typ string, record breakdownRecord) error {
 		record.Repo, record.Feature = w.repo, w.feature
-		return r.recordBreakdown(ctx, typ, keyBreakdownEnded+w.task.String(), w.task, record)
+		return r.record(ctx, typ, keyBreakdownEnded+w.task.String(), w.task, record)
 	}
 	if result == nil {
 		return end(EventBreakdownWritten, breakdownRecord{})
 	}
-	feature, err := r.refinements.RefinedIssue(ctx, w.repo, w.feature)
+	feature, err := r.issues.RefinedIssue(ctx, w.repo, w.feature)
 	if err != nil {
 		return &refineTrackerError{err}
 	}
@@ -267,7 +266,7 @@ func (r *Reactor) carryOutBreakdown(ctx context.Context, w breakdownWrite) error
 		if feature.Gone {
 			reason = fmt.Sprintf("the Feature #%d is gone", w.feature)
 		}
-		written, err := r.writtenOfBreakdown(ctx, w, result.Issues)
+		written, err := r.writtenOf(ctx, w, result.Issues)
 		if err != nil {
 			return err
 		}
@@ -289,12 +288,12 @@ func (r *Reactor) carryOutBreakdown(ctx context.Context, w breakdownWrite) error
 		return nil
 	}
 	for _, proposed := range result.Issues {
-		issue, err := r.ensureBreakdownIssue(ctx, w, proposed)
+		issue, err := r.ensureIssue(ctx, w, proposed)
 		if err != nil {
 			return err
 		}
 		if issue.own {
-			if err := link(issue.number, r.refinements.LinkSubIssue(ctx, parent, w.repo, issue.number)); err != nil {
+			if err := link(issue.number, r.issues.LinkSubIssue(ctx, parent, w.repo, issue.number)); err != nil {
 				return err
 			}
 		}
@@ -319,7 +318,7 @@ func (r *Reactor) carryOutBreakdown(ctx context.Context, w breakdownWrite) error
 				if !ok {
 					continue
 				}
-				blocker, err := r.refinements.RefinedIssue(ctx, of, n)
+				blocker, err := r.issues.RefinedIssue(ctx, of, n)
 				if err != nil {
 					return &refineTrackerError{err}
 				}
@@ -329,7 +328,7 @@ func (r *Reactor) carryOutBreakdown(ctx context.Context, w breakdownWrite) error
 				}
 			}
 			// One at a time: a refused one leaves the others to be made.
-			if err := link(issue.number, r.refinements.AddBlockers(ctx, w.repo, issue.number, []string{name})); err != nil {
+			if err := link(issue.number, r.issues.AddBlockers(ctx, w.repo, issue.number, []string{name})); err != nil {
 				return err
 			}
 		}
@@ -347,7 +346,7 @@ func breakdownKeys(w breakdownWrite, title string) (of, print, key string) {
 }
 
 // recordedIssue returns what the log holds of the issue of a key, or nil.
-func (r *Reactor) recordedIssue(ctx context.Context, key string) (*proposalRecord, error) {
+func (r breakdowns) recordedIssue(ctx context.Context, key string) (*proposalRecord, error) {
 	done, err := r.store.EventByKey(ctx, store.SourceDispatcher, key)
 	if err != nil || done == nil {
 		return nil, err
@@ -359,8 +358,8 @@ func (r *Reactor) recordedIssue(ctx context.Context, key string) (*proposalRecor
 	return &record, nil
 }
 
-// writtenOfBreakdown returns the issues the log holds as written by the task.
-func (r *Reactor) writtenOfBreakdown(ctx context.Context, w breakdownWrite, proposed []protocol.BreakdownIssue) ([]int, error) {
+// writtenOf returns the issues the log holds as written by the task.
+func (r breakdowns) writtenOf(ctx context.Context, w breakdownWrite, proposed []protocol.BreakdownIssue) ([]int, error) {
 	var out []int
 	for _, p := range proposed {
 		of, _, key := breakdownKeys(w, p.Title)
@@ -375,9 +374,9 @@ func (r *Reactor) writtenOfBreakdown(ctx context.Context, w breakdownWrite, prop
 	return out, nil
 }
 
-// skippedBreakdown says whether the write of the task that an entry names was
+// skipped says whether the write of the task that an entry names was
 // skipped, which may have left its issue without its links.
-func (r *Reactor) skippedBreakdown(ctx context.Context, w breakdownWrite, entry string) (bool, error) {
+func (r breakdowns) skipped(ctx context.Context, w breakdownWrite, entry string) (bool, error) {
 	name, _, _ := strings.Cut(strings.TrimPrefix(entry, breakdownEntry), "/")
 	number, err := strconv.Atoi(name)
 	if err != nil {
@@ -388,10 +387,10 @@ func (r *Reactor) skippedBreakdown(ctx context.Context, w breakdownWrite, entry 
 	return ended != nil && ended.Type == EventBreakdownSkipped, err
 }
 
-// ensureBreakdownIssue returns the issue of a proposed one, which it creates
+// ensureIssue returns the issue of a proposed one, which it creates
 // unless the log or GitHub holds it for the Feature and the title, open or
 // closed.
-func (r *Reactor) ensureBreakdownIssue(ctx context.Context, w breakdownWrite, p protocol.BreakdownIssue) (carriedIssue, error) {
+func (r breakdowns) ensureIssue(ctx context.Context, w breakdownWrite, p protocol.BreakdownIssue) (carriedIssue, error) {
 	of, print, key := breakdownKeys(w, p.Title)
 	done, err := r.recordedIssue(ctx, key)
 	if err != nil {
@@ -400,17 +399,17 @@ func (r *Reactor) ensureBreakdownIssue(ctx context.Context, w breakdownWrite, p 
 	if done != nil {
 		own := strings.HasPrefix(done.Entry, of)
 		if !own {
-			own, err = r.skippedBreakdown(ctx, w, done.Entry)
+			own, err = r.skipped(ctx, w, done.Entry)
 		}
 		return carriedIssue{number: done.Issue, own: own}, err
 	}
 	mark := events.BreakdownMark(w.repo, w.feature, print)
-	number, err := r.refinements.FindRefinement(ctx, w.repo, mark, w.since.Add(-refineFindMargin))
+	number, err := r.issues.FindRefinement(ctx, w.repo, mark, w.since.Add(-refineFindMargin))
 	if err != nil {
 		return carriedIssue{}, &refineTrackerError{err}
 	}
 	if number == 0 {
-		number, err = r.refinements.CreateProposal(ctx, w.repo, breakdownProposal(mark, w.feature, p))
+		number, err = r.issues.CreateProposal(ctx, w.repo, breakdownProposal(mark, w.feature, p))
 		if err != nil {
 			return carriedIssue{}, &refineTrackerError{err}
 		}

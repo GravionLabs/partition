@@ -21,6 +21,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/GravionLabs/partition/internal/events"
@@ -474,11 +475,36 @@ func releaseSays(out refineReleaseRecord) []block {
 	return say
 }
 
+// collectingReads holds when the issues of each run were last read for its
+// collecting issue, for the refine runs and the accepted label.
+type collectingReads struct {
+	mu sync.Mutex
+	at map[string]time.Time
+}
+
+// last is when the issues of the run were read, zero for a run to read at once.
+func (c *collectingReads) last(run *refineRun) time.Time {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.at[run.name()]
+}
+
+func (c *collectingReads) note(run *refineRun, now time.Time) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.at[run.name()] = now
+}
+
+// forget has the run read at once.
+func (c *collectingReads) forget(run *refineRun) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	delete(c.at, run.name())
+}
+
 // lookAgain has the collecting issue of a run written and read at once.
 func (r *Reactor) lookAgain(run *refineRun) {
-	r.mu.Lock()
-	delete(r.refineRead, run.name())
-	r.mu.Unlock()
+	r.refineReads.forget(run)
 }
 
 // appendRelease records an event of a release and returns its position.

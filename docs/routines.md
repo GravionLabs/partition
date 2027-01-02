@@ -51,6 +51,7 @@ The rows are in the order of [`routines.go`](../internal/dispatcher/routines.go)
 State in memory, such as retries or the times of the last reads, belongs to one routine: it is a field of its struct, made where the list is put together. Work that shares state or needs an order is one routine, its parts one after the other. What something else also reads or changes is a small type of its own with a lock of its own, and each part that uses it is given the same one:
 
 - `IssueReleases`: the release of an issue and the writes that failed, for the web app and the routines that release an issue.
+- `collectingReads`: when the issues of each refine run were last read, for `refine`, and for `accept`, which has a run read at once.
 - `observations`: held from the look at the running observations to the start of one, for `patterns` and `rhythms`.
 - `SeenProposals`: what `proposals` last read of each proposal, for the web app.
 

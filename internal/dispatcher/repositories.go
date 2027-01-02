@@ -193,7 +193,7 @@ func (f fixedReactor) BreakdownLabel(string) string   { return "" }
 func (f fixedReactor) AcceptedLabel(string) string    { return "" }
 
 func (f fixedReactor) BreakdownIssues(repo string) bool {
-	return slices.ContainsFunc(f.r.breakdownRepos, func(on string) bool { return strings.EqualFold(on, repo) })
+	return slices.ContainsFunc(f.of.BreakdownRepos, func(on string) bool { return strings.EqualFold(on, repo) })
 }
 func (f fixedReactor) PatternRepositories() []string { return f.of.PatternRepos }
 func (f fixedReactor) ProposalLabels(string) []string {
