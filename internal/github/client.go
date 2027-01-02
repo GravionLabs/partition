@@ -96,6 +96,9 @@ type Client struct {
 	// missing holds what the requirements of blocked issues name in vain, with
 	// the hash of the body that names it.
 	missing map[requirement]string
+	// held are the commits GitHub said a ref holds. A branch never loses one,
+	// so only these answers are kept.
+	held map[heldCommit]bool
 }
 
 type cached struct {
@@ -144,6 +147,7 @@ func newClient(opts ClientOptions) *Client {
 		tokens: map[string]installationToken{}, cache: map[string]cached{},
 		blocked: map[string]time.Time{}, counts: map[routeToken]*CallCount{},
 		releases: map[string]release{}, missing: map[requirement]string{},
+		held: map[heldCommit]bool{},
 	}
 	if c.apiURL == "" {
 		c.apiURL = defaultAPIURL

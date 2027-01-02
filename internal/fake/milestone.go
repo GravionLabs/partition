@@ -20,6 +20,16 @@ type milestones struct {
 	// call that closed one.
 	failClose error
 	closed    []string
+	// hold, when set, runs in each call of Milestones, without the lock.
+	hold func(ctx context.Context)
+}
+
+// HoldMilestones runs hold in each read of the open milestones, which goes on
+// once it returns.
+func (h *CodeHost) HoldMilestones(hold func(ctx context.Context)) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.milestones.hold = hold
 }
 
 // SetMilestones sets the open milestones of a repository.
@@ -79,7 +89,13 @@ func (h *CodeHost) FailMilestones(err error) {
 }
 
 // Milestones returns the open milestones.
-func (h *CodeHost) Milestones(_ context.Context, repo, _ string) ([]flow.Milestone, error) {
+func (h *CodeHost) Milestones(ctx context.Context, repo, _ string) ([]flow.Milestone, error) {
+	h.mu.Lock()
+	hold := h.milestones.hold
+	h.mu.Unlock()
+	if hold != nil {
+		hold(ctx)
+	}
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	return slices.Clone(h.milestones.open[repo]), h.milestones.fail

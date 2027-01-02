@@ -245,7 +245,13 @@ func (c *Client) mergedInto(ctx context.Context, read *milestoneRead, p issuePul
 	if p.BaseRef == read.base {
 		return true, nil
 	}
-	for _, ref := range []string{read.base, ""} {
+	refs := []string{read.base, ""}
+	for _, ref := range refs {
+		if c.holds(read.repo, ref, p.MergeCommit.OID) {
+			return true, nil
+		}
+	}
+	for _, ref := range refs {
 		lacking, err := c.Lacking(ctx, read.repo, ref, []string{p.MergeCommit.OID})
 		if err != nil || len(lacking) == 0 {
 			return err == nil, err
@@ -336,9 +342,25 @@ func (c *Client) CloseMilestone(ctx context.Context, repo string, number int) er
 		map[string]any{"state": "closed"})
 }
 
+// heldCommit is a commit that a ref of a repository, in lower case, holds; an
+// empty ref is the default branch.
+type heldCommit struct{ repo, ref, commit string }
+
+// holds reports whether GitHub said before that ref holds the commit.
+func (c *Client) holds(repo, ref, commit string) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.held[heldCommit{strings.ToLower(repo), ref, commit}]
+}
+
 // Lacking returns those of the commits that ref does not hold; an empty ref is
-// the default branch.
+// the default branch. A commit that ref is known to hold is not asked again.
 func (c *Client) Lacking(ctx context.Context, repo, ref string, commits []string) ([]string, error) {
+	asked := ref
+	commits = slices.DeleteFunc(slices.Clone(commits), func(sha string) bool { return c.holds(repo, asked, sha) })
+	if len(commits) == 0 {
+		return nil, nil
+	}
 	if ref == "" {
 		var data struct {
 			DefaultBranch string `json:"default_branch"`
@@ -361,7 +383,11 @@ func (c *Client) Lacking(ctx context.Context, repo, ref string, commits []string
 		}
 		if compare.Status != "ahead" && compare.Status != "identical" {
 			lacking = append(lacking, sha)
+			continue
 		}
+		c.mu.Lock()
+		c.held[heldCommit{strings.ToLower(repo), asked, sha}] = true
+		c.mu.Unlock()
 	}
 	return lacking, nil
 }
