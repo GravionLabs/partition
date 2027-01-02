@@ -140,9 +140,6 @@ type ReactorOptions struct {
 	// Writes is what the writes of the web app on an issue ask of GitHub
 	// (ReadyIssue, GiveToRefinement); nil refuses them.
 	Writes IssueWriteHost
-	// Refine reads the issues of the refine runs that start by themselves; nil
-	// starts none.
-	Refine RefineSource
 	// Now is the clock of the timers, of those runs and of the rhythms; nil is
 	// time.Now.
 	Now func() time.Time
@@ -208,15 +205,10 @@ type Reactor struct {
 	plans       PlanTracker
 	learnRepos  []string
 	refinements RefinementTracker
-	// refineRead holds when the issues of each run were last read. The routine of
-	// the accepted label clears it too, so it is under mu.
-	refineRead map[string]time.Time
 	// breakdownRepos is ReactorOptions.BreakdownRepos.
 	breakdownRepos []string
 	// labels is ReactorOptions.Breakdowns.
 	labels BreakdownTracker
-
-	refine RefineSource
 
 	// issueReleases releases issues, for the routines and the web app.
 	issueReleases *IssueReleases
@@ -245,8 +237,7 @@ func NewReactor(opts ReactorOptions, of RoutineOptions) (*Reactor, error) {
 		learnRepos:     opts.LearnRepos,
 		breakdownRepos: opts.BreakdownRepos,
 		accepted:       opts.AcceptedLabels,
-		refine:         opts.Refine,
-		refinements:    opts.Refinements, refineRead: map[string]time.Time{},
+		refinements:    opts.Refinements,
 	}
 	r.repositories = &repositoryStates{current: opts.Repositories}
 	if opts.Repositories == nil {

@@ -142,6 +142,7 @@ func TestAReleaseThatAcceptFinishesMeanwhileIsNotWrittenAgain(t *testing.T) {
 	e := releaseShown(t, nil, 1)
 	between := &finishedBetween{Refinements: e.to, reactor: e.reactor}
 	e.reactor.refinements = between
+	e.newRoutines()
 	// The record of the release is there and its mark is not.
 	e.to.Fail = func() error {
 		if e.events(events.IssueReleased) > 0 {
@@ -155,7 +156,7 @@ func TestAReleaseThatAcceptFinishesMeanwhileIsNotWrittenAgain(t *testing.T) {
 	}
 	e.to.Fail, between.now = nil, true
 	e.clock.Advance(closeRetryMax)
-	if err := newRefiner(e.reactor).releaseRefines(e.ctx); err != nil {
+	if err := e.refiner().releaseRefines(e.ctx); err != nil {
 		t.Fatal(err)
 	}
 	if e.events(events.IssueReleased) != 1 || e.events(events.IssueReleaseMarked) != 1 || e.events(EventRefineReleased) != 1 {

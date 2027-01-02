@@ -72,10 +72,20 @@ func (c releaseComment) moment() string {
 	return "the comment was written"
 }
 
+// refineLabels is the part of the refine runs that asks what the accepted label
+// does on their collecting issues.
+type refineLabels struct {
+	store    refineLogStore
+	pin      func(ctx context.Context) (context.Context, refineRunSettings)
+	releases *IssueReleases
+	// works says that the routine accept can work the label.
+	works bool
+}
+
 // releaseAsks are the comments and the settings of the accepted label that
 // release issues of the run. One whose release has begun comes first, so that
 // no other one plans the same issue before its record says that it is released.
-func (r *Reactor) releaseAsks(ctx context.Context, set ReactorRepositories, run *refineRun, collecting int) ([]releaseComment, error) {
+func (r refineLabels) releaseAsks(ctx context.Context, set refineRunSettings, run *refineRun, collecting int) ([]releaseComment, error) {
 	asks, err := releaseComments(ctx, r.store, run.repo, collecting)
 	if err != nil {
 		return nil, err
@@ -122,7 +132,7 @@ func (r *Reactor) releaseAsks(ctx context.Context, set ReactorRepositories, run 
 
 // labelAsk is a setting of the label that releases, as the comment it stands
 // for.
-func (r *Reactor) labelAsk(ctx context.Context, j acceptedJudged) (releaseComment, error) {
+func (r refineLabels) labelAsk(ctx context.Context, j acceptedJudged) (releaseComment, error) {
 	ev, err := r.store.EventByKey(ctx, events.SourceGitHub, j.Request)
 	if err != nil {
 		return releaseComment{}, err
@@ -140,7 +150,7 @@ func (r *Reactor) labelAsk(ctx context.Context, j acceptedJudged) (releaseCommen
 
 // begunReleases are the ids of the sources whose EventRefineReleaseAsked is
 // recorded.
-func (r *Reactor) begunReleases(ctx context.Context, run *refineRun) (map[string]bool, error) {
+func (r refineLabels) begunReleases(ctx context.Context, run *refineRun) (map[string]bool, error) {
 	all, err := r.store.RefineRunEvents(ctx, store.SourceDispatcher, run.repo, run.number, EventRefineReleaseAsked)
 	if err != nil {
 		return nil, err
@@ -158,8 +168,8 @@ func (r *Reactor) begunReleases(ctx context.Context, run *refineRun) (map[string
 
 // collectingRun is the run with the collecting issue, also one that is over;
 // nil when the log holds none.
-func (r *Reactor) collectingRun(ctx context.Context, repo string, number int) (*refineRun, error) {
-	listed, err := r.store.RepoEventsSince(ctx, store.SourceDispatcher, EventRefineListed, time.Time{})
+func collectingRun(ctx context.Context, s repoEventStore, repo string, number int) (*refineRun, error) {
+	listed, err := s.RepoEventsSince(ctx, store.SourceDispatcher, EventRefineListed, time.Time{})
 	if err != nil {
 		return nil, err
 	}
@@ -171,7 +181,7 @@ func (r *Reactor) collectingRun(ctx context.Context, repo string, number int) (*
 		if p.Collecting != number || !strings.EqualFold(p.Repo, repo) {
 			continue
 		}
-		runs, err := refineRuns(ctx, r.store)
+		runs, err := refineRuns(ctx, s)
 		if err != nil {
 			return nil, err
 		}
@@ -187,11 +197,12 @@ func (r *Reactor) collectingRun(ctx context.Context, repo string, number int) (*
 // judgeCollecting decides what a setting of the label does on a collecting
 // issue, which it never accepts; collecting is false for another issue. The
 // outcome is nil while the setting has to wait.
-func (r *Reactor) judgeCollecting(ctx context.Context, p events.AcceptedLabel, issue github.RefineIssue, newest bool) (collecting bool, out *acceptedJudged, err error) {
+func judgeCollecting(ctx context.Context, s *store.Store, reads *refineReads, p events.AcceptedLabel, issue github.RefineIssue,
+	newest bool) (collecting bool, out *acceptedJudged, err error) {
 	if issue.Pull {
 		return false, nil, nil
 	}
-	run, err := r.collectingRun(ctx, p.Repo, p.Issue)
+	run, err := collectingRun(ctx, s, p.Repo, p.Issue)
 	if err != nil {
 		return false, nil, err
 	}
@@ -204,7 +215,7 @@ func (r *Reactor) judgeCollecting(ctx context.Context, p events.AcceptedLabel, i
 	case !hasName(issue.Labels, p.Label):
 		return true, &acceptedJudged{Outcome: labelLeft, Reason: labelTakenOff}, nil
 	}
-	setting, known, err := r.labelSetting(ctx, p)
+	setting, known, err := labelSetting(ctx, s, p)
 	if err != nil || !known {
 		return true, nil, err
 	}
@@ -215,7 +226,7 @@ func (r *Reactor) judgeCollecting(ctx context.Context, p events.AcceptedLabel, i
 		setting.Kind = flow.LabeledOver
 	case issue.State != "open":
 		// The close discards the run, and then the run is over.
-		r.lookAgain(run)
+		reads.clear(run)
 		return true, nil, nil
 	default:
 		setting.Kind = flow.LabeledCollecting
@@ -228,8 +239,8 @@ func (r *Reactor) judgeCollecting(ctx context.Context, p events.AcceptedLabel, i
 
 // releaseOver reports whether the release by the label still waits. When the
 // run ended before it was dealt with, judged becomes what the comment says.
-func (r *Reactor) releaseOver(ctx context.Context, p events.AcceptedLabel, judged *acceptedJudged) (waits bool, err error) {
-	run, err := r.collectingRun(ctx, p.Repo, p.Issue)
+func releaseOver(ctx context.Context, s *store.Store, p events.AcceptedLabel, judged *acceptedJudged) (waits bool, err error) {
+	run, err := collectingRun(ctx, s, p.Repo, p.Issue)
 	if err != nil {
 		return false, err
 	}
@@ -237,13 +248,13 @@ func (r *Reactor) releaseOver(ctx context.Context, p events.AcceptedLabel, judge
 		return false, fmt.Errorf("the log does not hold the run of %s#%d", p.Repo, p.Issue)
 	}
 	from := releaseSource{LabelEvent: p.LabelEvent}
-	if done, err := r.anyLogged(ctx, releaseKey(run, EventRefineReleaseAnswered, from)); done || err != nil {
+	if done, err := anyLogged(ctx, s, releaseKey(run, EventRefineReleaseAnswered, from)); done || err != nil {
 		return false, err
 	}
 	if run.open() {
 		return true, nil
 	}
-	begun, err := r.anyLogged(ctx, releaseKey(run, EventRefineReleaseAsked, from))
+	begun, err := anyLogged(ctx, s, releaseKey(run, EventRefineReleaseAsked, from))
 	if err != nil {
 		return false, err
 	}
@@ -258,7 +269,7 @@ func (r *Reactor) releaseOver(ctx context.Context, p events.AcceptedLabel, judge
 // recorded and not dealt with yet. One the repository has switched off since is
 // not waited for, unless its release has begun; while the repository itself is
 // off, every one waits.
-func (r *Reactor) labelPending(ctx context.Context, run *refineRun, collecting int) (bool, error) {
+func (r refineLabels) labelPending(ctx context.Context, run *refineRun, collecting int) (bool, error) {
 	_, set := r.pin(ctx)
 	all, err := r.store.RepoEventsSince(ctx, events.SourceGitHub, events.AcceptedLabeled, time.Time{})
 	if err != nil {
@@ -273,7 +284,7 @@ func (r *Reactor) labelPending(ctx context.Context, run *refineRun, collecting i
 			continue
 		}
 		from := releaseSource{LabelEvent: p.LabelEvent}
-		over, err := r.anyLogged(ctx, keyAcceptedClosed+ev.Key, releaseKey(run, EventRefineReleaseAnswered, from))
+		over, err := anyLogged(ctx, r.store, keyAcceptedClosed+ev.Key, releaseKey(run, EventRefineReleaseAnswered, from))
 		if err != nil {
 			return false, err
 		}
@@ -283,7 +294,7 @@ func (r *Reactor) labelPending(ctx context.Context, run *refineRun, collecting i
 		if !set.Accepting(run.repo) || strings.EqualFold(r.labelOn(set, run.repo), p.Label) {
 			return true, nil
 		}
-		if begun, err := r.anyLogged(ctx, releaseKey(run, EventRefineReleaseAsked, from)); begun || err != nil {
+		if begun, err := anyLogged(ctx, r.store, releaseKey(run, EventRefineReleaseAsked, from)); begun || err != nil {
 			return begun, err
 		}
 	}
@@ -292,9 +303,9 @@ func (r *Reactor) labelPending(ctx context.Context, run *refineRun, collecting i
 
 // anyLogged reports whether the log holds an event of the dispatcher with one of
 // the keys.
-func (r *Reactor) anyLogged(ctx context.Context, keys ...string) (bool, error) {
+func anyLogged(ctx context.Context, s eventByKeyStore, keys ...string) (bool, error) {
 	for _, key := range keys {
-		ev, err := r.store.EventByKey(ctx, store.SourceDispatcher, key)
+		ev, err := s.EventByKey(ctx, store.SourceDispatcher, key)
 		if err != nil || ev != nil {
 			return err == nil, err
 		}
@@ -303,15 +314,15 @@ func (r *Reactor) anyLogged(ctx context.Context, keys ...string) (bool, error) {
 }
 
 // labelOn is the accepted label of a repository, empty when nothing works it.
-func (r *Reactor) labelOn(set ReactorRepositories, repo string) string {
-	if r.accepted == nil || r.issueReleases.marks == nil || r.issueReleases.writes == nil {
+func (r refineLabels) labelOn(set refineRunSettings, repo string) string {
+	if !r.works || r.releases.marks == nil || r.releases.writes == nil {
 		return ""
 	}
 	return set.AcceptedLabel(repo)
 }
 
 // shownLabel is the accepted label the collecting issue names.
-func (r *Reactor) shownLabel(ctx context.Context, repo string) string {
+func (r refineLabels) shownLabel(ctx context.Context, repo string) string {
 	_, set := r.pin(ctx)
 	return r.labelOn(set, repo)
 }

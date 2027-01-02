@@ -41,6 +41,9 @@ type RoutineOptions struct {
 	Sync SyncHost
 	// Replays writes the branches and issues of replay runs; nil writes none.
 	Replays ReplayHost
+	// Refine reads the issues of the refine runs that start by themselves; nil
+	// starts none.
+	Refine RefineSource
 	// Version is that of the running binary; an update of the instance goes on
 	// only with it (updateworkers.go).
 	Version string
@@ -83,7 +86,7 @@ type RoutineOptions struct {
 // belongs to one routine, or is a type with a lock of its own.
 func routines(r *Reactor, of RoutineOptions) []routine {
 	s, flows, repos, now, log, every := r.store, r.flows, r.repositories, r.now, r.log, r.sweep
-	observing := &observations{}
+	observing, reads := &observations{}, &refineReads{}
 	startTask := func(ctx context.Context, request TaskRequest) (store.ItemRef, bool, error) {
 		return StartTask(ctx, s, flows, request)
 	}
@@ -120,8 +123,11 @@ func routines(r *Reactor, of RoutineOptions) []routine {
 		}.routine(every),
 		r.plansRoutine(),
 		r.breakdownsRoutine(),
-		r.acceptRoutine(),
-		r.refineRoutine(),
+		r.acceptRoutine(reads),
+		newRefiner(s, flows, of.Refine, r.accepted != nil, refiner{
+			pin:     func(ctx context.Context) (context.Context, refineRunSettings) { return repos.pin(ctx) },
+			tracker: r.refinements, releases: r.issueReleases, reads: reads, now: now, log: log,
+		}).routine(every),
 		(&waitsFollower{
 			store: s, settings: func() waitSettings { return repos.current() }, flows: flows, blockedOf: of.BlockedOf,
 		}).routine(every),

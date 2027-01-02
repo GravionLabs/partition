@@ -62,6 +62,15 @@ func newRefineEnv(t *testing.T, limit int, source ...github.RefineIssue) *refine
 	return &refineEnv{reactEnv: newReactEnv(t, ReactorOptions{TaskPolicy: configured}), file: file, source: source}
 }
 
+// refiner is the routine of the refine runs, with no wait and nothing read yet.
+func (e *reactEnv) refiner() *refiner {
+	r := e.reactor
+	return newRefiner(r.store, r.flows, e.routineOpts.Refine, r.accepted != nil, refiner{
+		pin:     func(ctx context.Context) (context.Context, refineRunSettings) { return r.repositories.pin(ctx) },
+		tracker: r.refinements, releases: r.issueReleases, reads: &refineReads{}, now: r.now, log: r.log,
+	})
+}
+
 func (e *refineEnv) start(named ...int) StartedRefine {
 	e.t.Helper()
 	done, err := StartRefine(e.ctx, e.store, e.source, e.file, repo, named)

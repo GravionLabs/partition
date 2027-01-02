@@ -47,9 +47,9 @@ func newScheduleEnv(t *testing.T, edit func(*config.Repo), source ...github.Refi
 		t.Fatal(err)
 	}
 	e.repos = repos
-	e.reactEnv = newReactOn(t, base, ReactorOptions{
-		Repositories: func() ReactorRepositories { return repos.Current() }, Refine: e,
-	})
+	e.reactEnv = newRoutinesOn(t, base, ReactorOptions{
+		Repositories: func() ReactorRepositories { return repos.Current() },
+	}, RoutineOptions{Refine: e})
 	e.change(func(r *config.Repo) {
 		r.Base, r.User, r.Off, r.RefineIssues = "main", "owner", false, true
 		edit(r)
@@ -141,10 +141,10 @@ func (e *scheduleEnv) discard() {
 func (e *scheduleEnv) restart() {
 	e.t.Helper()
 	r, err := NewReactor(ReactorOptions{
-		Store: e.store, Now: e.clock.Now, Tracker: e.tracker, CodeHost: e.host, Refine: e,
+		Store: e.store, Now: e.clock.Now, Tracker: e.tracker, CodeHost: e.host,
 		Route:        fixedRoute("default", flow.DefaultPolicy("owner", "main")),
 		Repositories: func() ReactorRepositories { return e.repos.Current() },
-	}, RoutineOptions{Sync: e.host})
+	}, RoutineOptions{Sync: e.host, Refine: e})
 	if err != nil {
 		e.t.Fatal(err)
 	}
