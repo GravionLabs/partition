@@ -254,8 +254,8 @@ systemctl --user disable --now partition-worker@worker-1.service
 Then give the new worker the settings of yours, which replace those of the trial; it applies them without a restart:
 
 ```sh
-partition settings worker <user> server > server-settings.yaml
-partition settings worker <user> worker-1-account server-settings.yaml --by <user>
+partition settings worker <user> worker-1 > worker-1-settings.yaml
+partition settings worker <user> worker-1-account worker-1-settings.yaml --by <user>
 ```
 
 When the store holds none of your worker, write a file with its `slots` instead.

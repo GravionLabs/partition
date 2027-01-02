@@ -10,7 +10,7 @@ How to see what the instance does, from a terminal or a coding agent, and how it
 (umask 077; partition token create-read alice > alice.read-token)
 ```
 
-The token is shown once; a new one replaces the older one, and `partition token revoke-read alice` stops it. With `--all` after the user it reads what belongs to every user ([read.md](read.md#read-token)). Give the file to `laptop` over a channel you trust and keep it at mode 0600 there; `status` refuses another mode.
+The token is shown once; a new one replaces the older one, and `partition token revoke-read alice` stops it. With `--all` after the user it reads what belongs to every user ([read.md](read.md#read-token)). Give the file to the machine that reads over a channel you trust and keep it at mode 0600 there; `status` refuses another mode.
 
 ```sh
 partition status --dispatcher https://<dispatcher host>:8443 --token-file alice.read-token --fingerprint sha256:<64 hex>

@@ -22,15 +22,15 @@ classes:
       - visibility: "+"
         name: RepoEventsSince
         params: source, type, since
-    position: { x: 330, y: 0 }
+    position: { x: 300, y: 0 }
   - id: Source
     name: Source
     stereotype: GitHub reader and webhook
-    position: { x: 330, y: 230 }
+    position: { x: 300, y: 230 }
   - id: Client
     name: Client
     stereotype: GitHub API
-    position: { x: 330, y: 380 }
+    position: { x: 300, y: 380 }
 relations:
   - id: Store-Log
     kind: realization

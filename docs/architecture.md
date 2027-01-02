@@ -68,13 +68,13 @@ Full size: [light](https://gravionlabs.github.io/partition/pictures/diagram-part
 
 ## Events and reactions
 
-![Sequence diagram: GitHub, the event log, the flow, the job queue and a worker, from the accepted item over implement, review and fix to the merge.](https://gravionlabs.github.io/partition/pictures/diagram-events-light.png)
+![Sequence diagram: the event log, the flow, the job queue and a worker, from the accepted item over implement, review and fix to the merge.](https://gravionlabs.github.io/partition/pictures/diagram-events-light.png)
 
 Full size: [light](https://gravionlabs.github.io/partition/pictures/diagram-events-light.png), [dark](https://gravionlabs.github.io/partition/pictures/diagram-events-dark.png). Source: [events.uml.yaml](diagrams/events.uml.yaml).
 
 The messages in their order:
 
-1. GitHub → Log: item.accepted
+1. Log → Log: item.accepted
 2. Log → Flow: event
 3. Flow → Queue: job implement
 4. Worker → Queue: pull
@@ -91,7 +91,7 @@ The messages in their order:
 15. Worker → Log: verdict: approve
 16. Log → Flow: event
 17. Flow → Log: merge requested
-18. Log → GitHub: merge approved commit
+18. Log → Log: merge on GitHub
 
 **How events arrive.** A reader with the token of a GitHub App turns GitHub changes into events. Workers and sessions report in the [agent-events](https://github.com/GravionLabs/agent-events) format, which [poimen](https://github.com/GravionLabs/poimen) and other displays can read too.
 

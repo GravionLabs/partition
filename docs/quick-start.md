@@ -43,7 +43,7 @@ A checklist from nothing to the first merged issue, with everything on one Linux
   partition settings repo add acme/shop --base main --user alice --by alice
   partition user grant alice acme/shop
   partition settings repo on acme/shop --by alice
-  (umask 077; partition token create alice server > worker-1.token)
+  (umask 077; partition token create alice worker-1 > worker-1.token)
   ```
 
   Expect `Created user alice.`, the repository `switched off`, the grant, then `switched on`, and the token in `worker-1.token`. Details: [the user, the repository and the tokens](running.md#3-the-user-the-repository-and-the-tokens).

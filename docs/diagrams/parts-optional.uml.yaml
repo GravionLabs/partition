@@ -14,7 +14,7 @@ elements:
     name: "MCP server: partition mcp"
     stereotype: optional
     parent: person
-    position: { x: 420, y: 0 }
+    position: { x: 280, y: 0 }
   - id: server
     type: package
     name: dispatcher host
@@ -26,7 +26,7 @@ elements:
     name: notifier
     stereotype: optional
     parent: server
-    position: { x: 420, y: 380 }
+    position: { x: 400, y: 380 }
   - id: K
     name: "sign-in: Keycloak"
     stereotype: optional
@@ -40,7 +40,7 @@ elements:
   - id: P
     name: receiver over HTTPS
     stereotype: optional
-    position: { x: 420, y: 560 }
+    position: { x: 370, y: 560 }
 relations:
   - id: B-D
     kind: depends-on

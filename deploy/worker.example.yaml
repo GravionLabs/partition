@@ -5,7 +5,7 @@
 # partition settings worker; without them the worker has one slot.
 
 # Sent with register; name the machine by its role.
-name: server
+name: worker-1
 # Matched against the needs:<tag> labels of an item.
 tags: [linux]
 # A session takes over only a default list of variables, such as PATH and HOME

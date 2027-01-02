@@ -2,9 +2,6 @@ kind: sequence-diagram
 version: 1
 name: Events and reactions
 participants:
-  - id: G
-    name: GitHub
-    kind: participant
   - id: L
     name: Log
     kind: participant
@@ -19,7 +16,7 @@ participants:
     kind: participant
 messages:
   - id: m1
-    from: G
+    from: L
     to: L
     text: item.accepted
     kind: sync
@@ -105,6 +102,6 @@ messages:
     kind: sync
   - id: m18
     from: L
-    to: G
-    text: merge approved commit
+    to: L
+    text: merge on GitHub
     kind: sync

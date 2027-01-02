@@ -4,28 +4,28 @@ name: Into a handover
 states:
   - id: start
     type: initial
-    position: { x: 0, y: 0 }
+    position: { x: 0, y: 240 }
   - id: implement
     name: implement
-    position: { x: 90, y: 0 }
+    position: { x: 0, y: 0 }
   - id: review
     name: review
-    position: { x: 230, y: 0 }
+    position: { x: 130, y: 0 }
   - id: fix
     name: fix
-    position: { x: 370, y: 0 }
+    position: { x: 260, y: 0 }
   - id: merge
     name: merge
-    position: { x: 510, y: 0 }
+    position: { x: 390, y: 0 }
   - id: wait
     name: wait
-    position: { x: 650, y: 0 }
+    position: { x: 520, y: 0 }
   - id: repair
     name: repair
-    position: { x: 650, y: 120 }
+    position: { x: 520, y: 120 }
   - id: handover
     name: handover
-    position: { x: 330, y: 240 }
+    position: { x: 260, y: 240 }
 transitions:
   - id: start-handover
     from: start

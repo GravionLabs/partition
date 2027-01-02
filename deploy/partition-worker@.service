@@ -3,8 +3,8 @@
 # switch it on yourself (docs/services.md, "Run as services").
 #
 # The name behind the @ is the name of the worker's files, so one unit fits
-# several workers of a machine: partition-worker@server reads server.yaml and
-# server.token. Each needs a token and a `repositories` folder of its own.
+# several workers of a machine: partition-worker@worker-1 reads worker-1.yaml and
+# worker-1.token. Each needs a token and a `repositories` folder of its own.
 [Unit]
 Description=partition worker %i
 # At least 5 minutes of tries, then down within 15 minutes of failures, for

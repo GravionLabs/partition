@@ -7,28 +7,28 @@ states:
     position: { x: 0, y: 0 }
   - id: review
     name: review
-    position: { x: 180, y: 0 }
+    position: { x: 170, y: 0 }
   - id: fix
     name: fix
-    position: { x: 360, y: 0 }
+    position: { x: 340, y: 0 }
   - id: merge
     name: merge
-    position: { x: 540, y: 0 }
+    position: { x: 510, y: 0 }
   - id: repair
     name: repair
-    position: { x: 270, y: 180 }
+    position: { x: 255, y: 180 }
   - id: implement_2
     name: implement
     position: { x: 0, y: 360 }
   - id: review_2
     name: review
-    position: { x: 180, y: 360 }
+    position: { x: 170, y: 360 }
   - id: fix_2
     name: fix
-    position: { x: 360, y: 360 }
+    position: { x: 340, y: 360 }
   - id: merge_2
     name: merge
-    position: { x: 540, y: 360 }
+    position: { x: 510, y: 360 }
 transitions:
   - id: implement-repair
     from: implement

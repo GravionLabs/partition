@@ -7,22 +7,22 @@ states:
     position: { x: 0, y: 0 }
   - id: review
     name: review
-    position: { x: 160, y: 0 }
+    position: { x: 130, y: 0 }
   - id: fix
     name: fix
-    position: { x: 320, y: 0 }
+    position: { x: 260, y: 0 }
   - id: repair
     name: repair
-    position: { x: 480, y: 0 }
+    position: { x: 390, y: 0 }
   - id: wait
     name: wait
-    position: { x: 640, y: 0 }
+    position: { x: 520, y: 0 }
   - id: merged
     name: merged
-    position: { x: 320, y: 190 }
+    position: { x: 260, y: 190 }
   - id: end
     type: final
-    position: { x: 375, y: 290 }
+    position: { x: 315, y: 290 }
 transitions:
   - id: implement-merged
     from: implement

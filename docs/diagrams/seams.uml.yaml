@@ -12,64 +12,52 @@ classes:
     methods:
       - visibility: "+"
         name: Handover
-        params: item, reason
       - visibility: "+"
         name: Mark
-        params: item
       - visibility: "+"
         name: Resume
-        params: item
       - visibility: "+"
         name: Close
-        params: item, pull
       - visibility: "+"
         name: PublishReport
-        params: item, report
-    position: { x: 230, y: 0 }
+    position: { x: 220, y: 0 }
   - id: IssueTracker
     name: IssueTracker
     stereotype: interface
     methods:
       - visibility: "+"
         name: ReportFlaky
-        params: repo, check, cases, create
-    position: { x: 230, y: 200 }
+    position: { x: 220, y: 200 }
   - id: PlanTracker
     name: PlanTracker
     stereotype: interface
     methods:
       - visibility: "+"
         name: RemovePlanLabel
-        params: item, label, textHash
-    position: { x: 230, y: 330 }
+    position: { x: 220, y: 330 }
   - id: ProposalTracker
     name: ProposalTracker
     stereotype: interface
     methods:
       - visibility: "+"
         name: Proposals
-        params: repo, known
       - visibility: "+"
         name: CreateProposal
-        params: repo, proposal
       - visibility: "+"
         name: CommentProposal
-        params: repo, number, mark, body
-    position: { x: 230, y: 460 }
+    position: { x: 220, y: 460 }
   - id: DependencyTracker
     name: DependencyTracker
     stereotype: interface
     methods:
       - visibility: "+"
         name: DependencyAlerts
-        params: repo
       - visibility: "+"
         name: ReportAlerts
-        params: repo, report
-    position: { x: 230, y: 620 }
+    position: { x: 220, y: 620 }
   - id: Fake
     name: Fake
-    position: { x: 620, y: 330 }
+    position: { x: 480, y: 330 }
 relations:
   - id: Client-Tracker
     kind: realization

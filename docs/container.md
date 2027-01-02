@@ -65,7 +65,7 @@ compose run --rm dispatcher user create alice
 compose run --rm dispatcher settings repo add acme/shop --base release/next --user alice --by alice
 compose run --rm dispatcher user grant alice acme/shop
 compose run --rm dispatcher settings repo on acme/shop --by alice
-(umask 077; compose run --rm -T dispatcher token create alice server > worker-1.token)
+(umask 077; compose run --rm -T dispatcher token create alice worker-1 > worker-1.token)
 compose run --rm dispatcher config check /etc/partition/partition.yaml
 compose up -d
 compose logs -f dispatcher
