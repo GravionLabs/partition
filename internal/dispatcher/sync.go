@@ -82,10 +82,22 @@ type syncState struct {
 	clean int64
 }
 
+// releaseSync is the routine of the release pull requests; calls holds the wait
+// of its failed calls, by the key of what is owed.
+type releaseSync struct {
+	*Reactor
+	calls callRetries
+}
+
+func (r *Reactor) releaseSyncRoutine() routine {
+	s := &releaseSync{Reactor: r, calls: newCallRetries(r.now)}
+	return routine{name: "release-sync", every: r.sweep, onEvent: true, run: s.syncReleases}
+}
+
 // syncReleases starts the session of each conflicting release pull request that
 // is due, checks the pull requests of those that are done and writes the
 // comments that are owed.
-func (r *Reactor) syncReleases(ctx context.Context) error {
+func (r *releaseSync) syncReleases(ctx context.Context) error {
 	ctx, set := r.pin(ctx)
 	states, order, err := r.syncStates(ctx)
 	if err != nil || len(order) == 0 {
@@ -150,7 +162,7 @@ func (r *Reactor) syncStates(ctx context.Context) (map[releaseRef]*syncState, []
 // request is open or its pair of heads had one. With the budget used it asks
 // for a person instead, also when the session of that pair failed. Both only
 // while the release pull request is open: the log does not say so.
-func (r *Reactor) startSync(ctx context.Context, set ReactorRepositories, st *syncState, tasks []store.CauseTask) error {
+func (r *releaseSync) startSync(ctx context.Context, set ReactorRepositories, st *syncState, tasks []store.CauseTask) error {
 	p := st.release
 	cause := fmt.Sprintf("%d/%s/%s", p.Pull, p.Head, p.Base)
 	used, had, failed := 0, false, false
@@ -209,23 +221,23 @@ var errReleaseClosed = errors.New("the release pull request is not open")
 // releaseOpen asks whether the pull request of the last conflict is open. A
 // closed one gets no event, so it is asked again, ever more rarely: it may be
 // reopened.
-func (r *Reactor) releaseOpen(ctx context.Context, st *syncState) (bool, error) {
+func (r *releaseSync) releaseOpen(ctx context.Context, st *syncState) (bool, error) {
 	if r.syncHost == nil {
 		return false, errNoCodeHost
 	}
 	key := fmt.Sprintf("sync-open/%d", st.conflict.Position)
-	if r.syncWaits(key) {
+	if r.calls.waits(key) {
 		return false, nil
 	}
 	open, err := r.syncHost.PullOpen(ctx, st.release.Repo, st.release.Pull)
 	switch {
 	case err != nil:
-		r.syncTried(key, err)
+		r.calls.tried(key, err)
 		return false, err
 	case !open:
-		r.syncTried(key, errReleaseClosed)
+		r.calls.tried(key, errReleaseClosed)
 	default:
-		r.syncTried(key, nil)
+		r.calls.tried(key, nil)
 	}
 	return open, nil
 }
@@ -244,7 +256,7 @@ func syncInput(p events.ReleasePull) string {
 // to a person tells them. The pull request of a task that is done has to
 // contain both heads of its conflict, which a rebase or a squash would not; the
 // merge of v2 of the flow has looked at that already, v1 merges nothing.
-func (r *Reactor) checkSyncs(ctx context.Context, ref releaseRef, tasks []store.CauseTask) error {
+func (r *releaseSync) checkSyncs(ctx context.Context, ref releaseRef, tasks []store.CauseTask) error {
 	var failed error
 	for _, t := range tasks {
 		if t.Step != flow.StepDone && t.Step != flow.StepFailed {
@@ -256,11 +268,11 @@ func (r *Reactor) checkSyncs(ctx context.Context, ref releaseRef, tasks []store.
 		} else if ev != nil {
 			continue
 		}
-		if r.syncWaits(key) {
+		if r.calls.waits(key) {
 			continue
 		}
 		err := r.checkSync(ctx, ref, t, key)
-		r.syncTried(key, err)
+		r.calls.tried(key, err)
 		failed = errors.Join(failed, err)
 	}
 	return failed
@@ -360,7 +372,7 @@ func (r *Reactor) stopSync(ctx context.Context, key string, s syncStopped) error
 
 // commentSyncs settles the comments that are owed. A call that fails is tried
 // again after a wait.
-func (r *Reactor) commentSyncs(ctx context.Context) error {
+func (r *releaseSync) commentSyncs(ctx context.Context) error {
 	stops, err := r.store.RepoEventsSince(ctx, store.SourceDispatcher, events.SyncStopped, time.Time{})
 	if err != nil {
 		return err
@@ -373,7 +385,7 @@ func (r *Reactor) commentSyncs(ctx context.Context) error {
 		} else if done != nil {
 			continue
 		}
-		if r.syncWaits(done) {
+		if r.calls.waits(done) {
 			continue
 		}
 		var s syncStopped
@@ -384,7 +396,7 @@ func (r *Reactor) commentSyncs(ctx context.Context) error {
 			continue
 		}
 		dropped, err := r.commentSync(ctx, ev.Key, s)
-		r.syncTried(done, err)
+		r.calls.tried(done, err)
 		if err != nil {
 			failed = errors.Join(failed, fmt.Errorf("the comment on %s#%d: %w", s.Repo, s.Pull, err))
 			continue
@@ -449,23 +461,4 @@ func syncComment(s syncStopped) string {
 	}
 	return fmt.Sprintf("This pull request conflicts, and the budget of %d sessions that resolve conflicts is used. "+
 		"A person has to resolve it. The sessions are counted anew once it is clean.", s.Budget)
-}
-
-func (r *Reactor) syncWaits(key string) bool {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	return r.now().Before(r.syncRetries[key].at)
-}
-
-// syncTried sets the wait after a failed call, and forgets it after one that is
-// done.
-func (r *Reactor) syncTried(key string, failure error) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	if failure == nil {
-		delete(r.syncRetries, key)
-		return
-	}
-	wait := min(max(2*r.syncRetries[key].wait, closeRetry), closeRetryMax)
-	r.syncRetries[key] = retry{at: r.now().Add(wait), wait: wait}
 }

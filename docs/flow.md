@@ -623,7 +623,7 @@ A task of the kind `onboard` gives a repository that is not ready to be delivere
 - **The pull request.** The session starts on `agent/task-<n>` from the head of the base, writes a gate script for the stack it finds, unless there is one, and a first `AGENTS.md` or what that one lacks (what the repository is, how to build and test it, the line that names the gate and the rules that are not obvious from the code; no layout, since a list of folders does not belong there), runs the gate, and opens one pull request into the base ([prompt](../internal/flow/prompts/onboard.md)). Its body names each line of the check it was given and lists the labels to create. It has no closing keyword. partition creates no label.
 - **The gate.** The session runs the gate it proposes, or the one that is there, and reports the run under the heading "Result of the gate": the command, `passed` or `failed`, and for a failed one the end of its output, at most 50 lines and 4000 characters. A gate that fails, could not run or did not end keeps no pull request back: the session stops a run at the latest 10 minutes before the time it is stopped at itself (the [`time_limit`](worker.md) of the worker), so that it can still push and open the pull request. That is a rule of the prompt, not a lock. The session runs a script it wrote in a repository that is not its own, with the rights of the worker.
 - **A person merges.** The task ends with the pull request: it has no step for a review or a merge, and no other flow takes the pull request, since one from the branch of a task [delivers no item](github-app.md#events), whatever its body says. The changes are a gate and instructions for agents.
-- **The check.** Once the task is done, the dispatcher reads the pull request: it is from the branch of the session into the base, its body names each line and says under "Result of the gate" whether the gate passed or failed, with output of that length for a failed one, and neither its title, its body nor a commit message has a closing keyword. It does not run the gate: the result is what the session says. What is wrong is a warning in the log and `onboard.checked`, and [`partition task show`](tasks.md#onboard-a-repository) says it. The dispatcher changes nothing. Without the `github` section it checks nothing; a read that fails is tried again, ever more rarely.
+- **The check.** Once the task is done, the [routine](#the-reaction-loop) `onboard` of the dispatcher reads the pull request: it is from the branch of the session into the base, its body names each line and says under "Result of the gate" whether the gate passed or failed, with output of that length for a failed one, and neither its title, its body nor a commit message has a closing keyword. It does not run the gate: the result is what the session says. What is wrong is a warning in the log and `onboard.checked`, and [`partition task show`](tasks.md#onboard-a-repository) says it. The dispatcher changes nothing. Without the `github` section it checks nothing; a read that fails is tried again, ever more rarely.
 - **Once.** While an `onboard` task of a repository is open, a start without `--cause` returns it. A session that runs again after a lost lease goes on with the pull request of its branch.
 - **Limits.** A start needs `--allow-cost` after a run cost more than 5 USD, or while the runs of 7 days cost more than 20 USD ([settings](configuration.md#tasks)).
 
@@ -745,7 +745,7 @@ With a [rhythm](configuration.md#rhythm-of-project-reviews) for a repository the
 
 ### A conflicting release pull request
 
-When a release pull request [conflicts](github-app.md#conflicts-of-release-pull-requests), the dispatcher starts a task of the kind `sync`. Its session runs on the strong tier on a new branch `partition/sync-<pull>-<head>-<base>` from the release branch, merges the default branch with a merge commit, never a rebase or a squash, and opens a pull request into the release branch ([prompt](../internal/flow/prompts/sync.md)). The dispatcher pushes nothing.
+When a release pull request [conflicts](github-app.md#conflicts-of-release-pull-requests), the [routine](#the-reaction-loop) `release-sync` of the dispatcher starts a task of the kind `sync`. Its session runs on the strong tier on a new branch `partition/sync-<pull>-<head>-<base>` from the release branch, merges the default branch with a merge commit, never a rebase or a squash, and opens a pull request into the release branch ([prompt](../internal/flow/prompts/sync.md)). The dispatcher pushes nothing.
 
 The flow `sync` v2 ([`syncmerge.go`](../internal/flow/syncmerge.go)) then has that pull request reviewed and merged; a task that started on v1 ends with the pull request and leaves it to a person.
 
@@ -801,7 +801,7 @@ A task that failed, or whose pull request was not merged, is not run again for t
 
 ### A red base leads to a bug issue
 
-With [`--red-base-issues`](configuration.md#repositories-and-labels) set for a repository, a base that turns red ([`base.red`](github-app.md#the-base)) starts one task of the kind `red-base`, whether an item meets the red base or not. It is off by default, and it needs the `github` section, whose reader writes the base events.
+With [`--red-base-issues`](configuration.md#repositories-and-labels) set for a repository, a base that turns red ([`base.red`](github-app.md#the-base)) starts one task of the kind `red-base`, whether an item meets the red base or not. The [routine](#the-reaction-loop) `red-base` starts it. It is off by default, and it needs the `github` section, whose reader writes the base events.
 
 - **One per red phase.** The cause of the task is the key of the `base.red` event, and only a change of the state is written. A restart or a further sweep starts nothing again, also when the task has ended.
 - **The repair.** The answer may name the issue of the fault (`repair_issue`); of a repair session for a red base it is the issue of the [first fault it reported](#repair-sessions). Its sessions then [run before other work](queue.md#the-repair-of-a-red-base) for as long as that red phase lasts.
@@ -814,7 +814,7 @@ With [`--red-base-issues`](configuration.md#repositories-and-labels) set for a r
 
 ### The dispatcher releases the repair
 
-With [`--red-base-repairs`](configuration.md#repositories-and-labels), off by default, the dispatcher writes and releases the repair of a red base itself ([ADR 0017](adr/0017-what-partition-starts-and-merges-without-a-person.md)). The task above then writes no issue: its input says so, and it says in its answer what it found and, in `red_cause`, whether a check is flaky or a runner is broken.
+With [`--red-base-repairs`](configuration.md#repositories-and-labels), off by default, the dispatcher writes and releases the repair of a red base itself ([ADR 0017](adr/0017-what-partition-starts-and-merges-without-a-person.md)), in the same routine `red-base`. The task above then writes no issue: its input says so, and it says in its answer what it found and, in `red_cause`, whether a check is flaky or a runner is broken.
 
 - **One per red phase**, once the task of the phase is `done`, from the `base.red` event of the log. A restart or a further read starts nothing. A task that failed releases nothing. Nothing is written for a `red_cause` of `flaky` or `runner`, for checks that were all [flaky](github-app.md#flaky-checks) within 14 days, or where a person named a repair with `partition redbase`.
 - **The text** is the dispatcher's, from a template: the failed checks with their links, the commits since the last green one and the criterion that these checks pass on the base. What the session found is in a code block, each line after `>`, so no `Touches:`, `Requires:` or `Cost limit:` line is read there. It has the label `bug`.
@@ -1238,6 +1238,12 @@ The loop waits on `LISTEN partition_events` and sweeps every 30 s in case a noti
   | Routine | Interval | Woken by an event | Work |
   | :-- | :-- | :-- | :-- |
   | `milestones` | 5 min | no | reads the [milestones](#the-start-by-a-done-milestone) of every repository with releases, and starts and closes by them |
+  | `flaky` | 30 s | yes | writes the issues of [flaky checks](github-app.md#flaky-checks) |
+  | `alerts` | 30 s | yes | writes the issues of [dependency alerts](github-app.md#dependency-alerts), which it reads at most once an hour |
+  | `red-base` | 30 s | yes | starts and drops the tasks of [red bases](#a-red-base-leads-to-a-bug-issue), then writes, releases and takes back [their repairs](#the-dispatcher-releases-the-repair) |
+  | `release-sync` | 30 s | yes | starts the sessions of [conflicting release pull requests](#a-conflicting-release-pull-request), checks what they opened and writes the comments for a person |
+  | `onboard` | 30 s | yes | checks the pull request of a done [`onboard` task](#onboarding-a-repository) |
+  | `replay` | 30 s | yes | writes what the running [replay run](replay.md#what-the-dispatcher-does) lacks, then [cleans up](replay.md#clean-up) the ended ones |
   | `worker-update` | 30 s | yes | takes the [update of the workers](updating.md#update-every-machine-with-one-command) one step further |
 
 - **No item waits for the milestones.** A read of a large [milestone](#the-start-by-a-done-milestone) takes minutes. A repository that gets a release section while the dispatcher runs is read at the next run. The start of a release stays one transaction. A merge commit that GitHub once said the base or the default branch holds is not asked again until the dispatcher restarts; one that was not found is asked at the next read.

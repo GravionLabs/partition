@@ -16,7 +16,7 @@ import (
 
 // cleanReplays cleans up every ended run that has something left open. A pause
 // holds it back. A failed write is recorded with the run and made again; it is
-// logged and does not count against the reaction loop, as it may last.
+// logged and is no failure of the routine, as it may last.
 func (r *Reactor) cleanReplays(ctx context.Context) error {
 	if r.replays == nil {
 		return nil
