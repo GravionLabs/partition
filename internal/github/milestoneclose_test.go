@@ -29,7 +29,7 @@ func TestAnIssueIsAcceptedAfterItsMilestoneIsClosed(t *testing.T) {
 			return true
 		}
 		if closes {
-			if err := NewReleases(newAppClient(t, f)).CloseMilestone(context.Background(), repo, 2); err != nil {
+			if err := NewReleases(checksOf(newAppClient(t, f))).CloseMilestone(context.Background(), repo, 2); err != nil {
 				t.Fatal(err)
 			}
 			if sent != `{"state":"closed"}` {

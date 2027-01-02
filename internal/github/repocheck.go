@@ -14,6 +14,15 @@ import (
 	"strings"
 )
 
+// RepoCheck is what partition repo check reads on GitHub, with the calls of the
+// client; TrainCI is in train.go.
+type RepoCheck struct {
+	client *Client
+}
+
+// NewRepoCheck returns the check of a repository on top of the client.
+func NewRepoCheck(c *Client) *RepoCheck { return &RepoCheck{client: c} }
+
 // Installation is what GitHub says about the installation of the app on a
 // repository.
 type Installation struct {
@@ -24,12 +33,12 @@ type Installation struct {
 
 // Installation reads the installation of the app on a repository; ErrNotFound
 // when the app is not installed for it.
-func (c *Client) Installation(ctx context.Context, repo string) (Installation, error) {
+func (rc *RepoCheck) Installation(ctx context.Context, repo string) (Installation, error) {
 	var none Installation
-	if c.key == nil {
+	if rc.client.key == nil {
 		return none, errors.New("github: a client without an app has no installations")
 	}
-	jwt, err := c.jwt()
+	jwt, err := rc.client.jwt()
 	if err != nil {
 		return none, err
 	}
@@ -38,9 +47,9 @@ func (c *Client) Installation(ctx context.Context, repo string) (Installation, e
 		SuspendedAt *string           `json:"suspended_at"`
 	}
 	owner, name, _ := strings.Cut(repo, "/")
-	err = c.app(ctx, jwt, request{
+	err = rc.client.app(ctx, jwt, request{
 		method: http.MethodGet, route: "/repos/{repo}/installation",
-		url: c.apiURL + "/repos/" + owner + "/" + name + "/installation",
+		url: rc.client.apiURL + "/repos/" + owner + "/" + name + "/installation",
 	}, &answer)
 	if err != nil {
 		return none, fmt.Errorf("github: installation of the app on %s: %w", repo, err)
@@ -49,8 +58,8 @@ func (c *Client) Installation(ctx context.Context, repo string) (Installation, e
 }
 
 // BranchHead returns the commit a branch is at; ErrNotFound when there is none.
-func (c *Client) BranchHead(ctx context.Context, repo, branch string) (string, error) {
-	return c.refHead(ctx, repo, branch)
+func (rc *RepoCheck) BranchHead(ctx context.Context, repo, branch string) (string, error) {
+	return rc.client.refHead(ctx, repo, branch)
 }
 
 // MergeSettings is what a repository does with branches on a merge.
@@ -64,13 +73,13 @@ type MergeSettings struct {
 // out for a token that may not write contents, so this read, which writes
 // nothing, asks for such a token; without that right of the app it reads with
 // the read token.
-func (c *Client) MergeSettings(ctx context.Context, repo string) (MergeSettings, error) {
+func (rc *RepoCheck) MergeSettings(ctx context.Context, repo string) (MergeSettings, error) {
 	var none MergeSettings
-	r := request{method: http.MethodGet, route: "/repos/{repo}", url: c.apiURL + "/repos/" + repo, scope: scopeSettings}
-	a, err := c.installation(ctx, repo, "core", r)
+	r := request{method: http.MethodGet, route: "/repos/{repo}", url: rc.client.apiURL + "/repos/" + repo, scope: scopeSettings}
+	a, err := rc.client.installation(ctx, repo, "core", r)
 	if errors.Is(err, errNoSettingsRight) {
 		r.scope = scopeRead
-		a, err = c.installation(ctx, repo, "core", r)
+		a, err = rc.client.installation(ctx, repo, "core", r)
 	}
 	if err != nil {
 		return none, err
@@ -86,8 +95,8 @@ func (c *Client) MergeSettings(ctx context.Context, repo string) (MergeSettings,
 }
 
 // Labels returns the names of the labels of a repository.
-func (c *Client) Labels(ctx context.Context, repo string) ([]string, error) {
-	found, err := list[label](ctx, c, repo, "/labels", "/labels?per_page=100")
+func (rc *RepoCheck) Labels(ctx context.Context, repo string) ([]string, error) {
+	found, err := list[label](ctx, rc.client, repo, "/labels", "/labels?per_page=100")
 	if err != nil {
 		return nil, err
 	}
@@ -99,26 +108,26 @@ func (c *Client) Labels(ctx context.Context, repo string) ([]string, error) {
 }
 
 // CheckRunCount returns how many check runs a commit has.
-func (c *Client) CheckRunCount(ctx context.Context, repo, sha string) (int, error) {
+func (rc *RepoCheck) CheckRunCount(ctx context.Context, repo, sha string) (int, error) {
 	var out struct {
 		Total int `json:"total_count"`
 	}
-	err := c.get(ctx, repo, "/commits/{sha}/check-runs", "/commits/"+sha+"/check-runs?per_page=1", &out)
+	err := rc.client.get(ctx, repo, "/commits/{sha}/check-runs", "/commits/"+sha+"/check-runs?per_page=1", &out)
 	return out.Total, err
 }
 
 // StatusCount returns how many commit statuses a commit has.
-func (c *Client) StatusCount(ctx context.Context, repo, sha string) (int, error) {
+func (rc *RepoCheck) StatusCount(ctx context.Context, repo, sha string) (int, error) {
 	var out struct {
 		Total int `json:"total_count"`
 	}
-	err := c.get(ctx, repo, "/commits/{sha}/status", "/commits/"+sha+"/status?per_page=1", &out)
+	err := rc.client.get(ctx, repo, "/commits/{sha}/status", "/commits/"+sha+"/status?per_page=1", &out)
 	return out.Total, err
 }
 
 // File returns the content of a file at ref, the default branch when ref is
 // empty; ErrNotFound when there is none.
-func (c *Client) File(ctx context.Context, repo, path, ref string) ([]byte, error) {
+func (rc *RepoCheck) File(ctx context.Context, repo, path, ref string) ([]byte, error) {
 	parts := strings.Split(path, "/")
 	for i := range parts {
 		parts[i] = url.PathEscape(parts[i])
@@ -128,7 +137,7 @@ func (c *Client) File(ctx context.Context, repo, path, ref string) ([]byte, erro
 		query = "?ref=" + url.QueryEscape(ref)
 	}
 	var raw json.RawMessage
-	if err := c.get(ctx, repo, "/contents/{path}", "/contents/"+strings.Join(parts, "/")+query, &raw); err != nil {
+	if err := rc.client.get(ctx, repo, "/contents/{path}", "/contents/"+strings.Join(parts, "/")+query, &raw); err != nil {
 		return nil, err
 	}
 	var file struct {

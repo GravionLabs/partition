@@ -45,7 +45,7 @@ func TestAMergeABranchHoldsIsNotComparedAgain(t *testing.T) {
 		_ = json.NewEncoder(w).Encode(m{"status": status})
 		return true
 	}
-	releases := NewReleases(newAppClient(t, f))
+	releases := NewReleases(checksOf(newAppClient(t, f)))
 	read := func(merges, asked []string) {
 		t.Helper()
 		compared = nil

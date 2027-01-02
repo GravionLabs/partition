@@ -35,7 +35,7 @@ func TestLivePinaxRefreshesTheSandbox(t *testing.T) {
 	}
 	const sandbox = "GravionLabs/delivery-sandbox"
 	out := &syncBuffer{}
-	s, err := NewSource(client, &memory{}, []string{sandbox}, slog.New(slog.NewTextHandler(out, nil)))
+	s, err := NewSource(checksOf(client), &memory{}, []string{sandbox}, slog.New(slog.NewTextHandler(out, nil)))
 	if err != nil {
 		t.Fatal(err)
 	}

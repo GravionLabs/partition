@@ -304,10 +304,16 @@ func newAppClient(t *testing.T, f *fake) *Client {
 	return c
 }
 
+// checksOf returns the checks of a client without merge trains.
+func checksOf(c *Client) *Checks { return NewChecks(c, nil) }
+
+// pullsOf returns the pull requests of a client without merge trains.
+func pullsOf(c *Client) *Pulls { return NewPulls(checksOf(c)) }
+
 func newSource(t *testing.T, f *fake) (*Source, *memory) {
 	t.Helper()
 	log := &memory{}
-	s, err := NewSource(newAppClient(t, f), log, []string{repo}, nil)
+	s, err := NewSource(checksOf(newAppClient(t, f)), log, []string{repo}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

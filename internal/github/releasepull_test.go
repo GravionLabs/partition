@@ -37,7 +37,7 @@ func TestOpenReleaseMakesTheBranchAndOnePullRequest(t *testing.T) {
 	written := f.writes(t, map[string]string{
 		"POST /pulls": `{"number":12,"html_url":"https://github.example/pull/12"}`, "POST /git/refs": `{}`,
 	}, nil)
-	got, err := NewReleases(newAppClient(t, f)).OpenRelease(context.Background(), repo, "partition/release-1-1", sha, "title", "body")
+	got, err := NewReleases(checksOf(newAppClient(t, f))).OpenRelease(context.Background(), repo, "partition/release-1-1", sha, "title", "body")
 	if err != nil || got.Pull != 12 || got.URL != "https://github.example/pull/12" || got.Refused != "" {
 		t.Fatalf("%+v %v", got, err)
 	}
@@ -55,7 +55,7 @@ func TestOpenReleaseTakesThePullRequestOfTheBranchWhateverItsTitle(t *testing.T)
 	f.set("/pulls?state=all&head=GravionLabs%3Apartition%2Frelease-1-1&per_page=100",
 		[]m{{"number": 12, "html_url": "https://github.example/pull/12", "state": "open", "title": "release: candidate " + sha}})
 	written := f.writes(t, map[string]string{}, nil)
-	got, err := NewReleases(newAppClient(t, f)).OpenRelease(context.Background(), repo, "partition/release-1-1", sha,
+	got, err := NewReleases(checksOf(newAppClient(t, f))).OpenRelease(context.Background(), repo, "partition/release-1-1", sha,
 		"chore(release): candidate aaaaaaaa", "body")
 	if err != nil || got.Pull != 12 || got.URL != "https://github.example/pull/12" {
 		t.Fatalf("%+v %v", got, err)
@@ -69,12 +69,12 @@ func TestOpenReleaseNamesARefusedBranchAndNeverMovesOne(t *testing.T) {
 	f.writes(t, map[string]string{"POST /git/refs": `{"message":"refusing to create a workflow"}`},
 		map[string]int{"POST /git/refs": http.StatusUnprocessableEntity})
 	c := newAppClient(t, f)
-	got, err := NewReleases(c).OpenRelease(context.Background(), repo, "partition/release-1-1", sha, "t", "b")
+	got, err := NewReleases(checksOf(c)).OpenRelease(context.Background(), repo, "partition/release-1-1", sha, "t", "b")
 	if err != nil || !strings.Contains(got.Refused, "refusing to create a workflow") {
 		t.Fatalf("%+v %v", got, err)
 	}
 	f.set("/git/ref/heads/partition/release-1-1", m{"object": m{"type": "commit", "sha": strings.Repeat("b", 40)}})
-	if _, err := NewReleases(c).OpenRelease(context.Background(), repo, "partition/release-1-1", sha, "t", "b"); err == nil {
+	if _, err := NewReleases(checksOf(c)).OpenRelease(context.Background(), repo, "partition/release-1-1", sha, "t", "b"); err == nil {
 		t.Error("a branch at another commit was taken")
 	}
 }
@@ -99,7 +99,7 @@ func TestReadReleaseComparesTheCandidateWithTheDefaultBranch(t *testing.T) {
 		f.set("/compare/"+sha+"...main?per_page=1", m{"status": tc.status, "files": tc.files})
 		f.set("/contents/.github/workflows", []m{{"name": "ci.yml", "sha": "1"}, {"name": "old.yml", "sha": "2"}})
 		f.set("/contents/.github/workflows?ref="+sha, []m{{"name": "ci.yml", "sha": "1"}})
-		got, err := NewReleases(newAppClient(t, f)).ReadRelease(context.Background(), repo, 12, sha)
+		got, err := NewReleases(checksOf(newAppClient(t, f))).ReadRelease(context.Background(), repo, 12, sha)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -117,14 +117,14 @@ func TestCloseReleaseSaysWhyOnceAndDeletesTheBranch(t *testing.T) {
 	f.set("/issues/12/comments?per_page=100", []m{})
 	f.set("/git/ref/heads/"+branch, m{"object": m{"sha": strings.Repeat("a", 40)}})
 	written := f.writes(t, map[string]string{}, nil)
-	if err := NewReleases(newAppClient(t, f)).CloseRelease(context.Background(), repo, branch, "a newer commit replaces it"); err != nil {
+	if err := NewReleases(checksOf(newAppClient(t, f))).CloseRelease(context.Background(), repo, branch, "a newer commit replaces it"); err != nil {
 		t.Fatal(err)
 	}
 	if len(*written) != 3 || !strings.Contains((*written)[0], "a newer commit replaces it") ||
 		(*written)[1] != `PATCH /pulls/12 {"state":"closed"}` || (*written)[2] != "DELETE /git/refs/heads/"+branch+" " {
 		t.Errorf("%q", *written)
 	}
-	if err := NewReleases(newAppClient(t, f)).CloseRelease(context.Background(), repo, "release/next", "x"); err == nil {
+	if err := NewReleases(checksOf(newAppClient(t, f))).CloseRelease(context.Background(), repo, "release/next", "x"); err == nil {
 		t.Error("another branch was deleted")
 	}
 }

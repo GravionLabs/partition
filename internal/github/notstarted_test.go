@@ -33,7 +33,7 @@ func TestNotStartedChecksTellsAJobThatWasNotStartedFromTheOthers(t *testing.T) {
 	f.set("/actions/jobs/101", json.RawMessage(recorded(t, "job_not_started.json")))
 	f.set("/actions/jobs/102", json.RawMessage(recorded(t, "job_ran.json")))
 	f.set("/check-runs/101/annotations", json.RawMessage(recorded(t, "annotations.json")))
-	got, err := newAppClient(t, f).NotStartedChecks(context.Background(), repo, sha1)
+	got, err := checksOf(newAppClient(t, f)).NotStartedChecks(context.Background(), repo, sha1)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -62,7 +62,7 @@ func TestNotStartedChecksNeedsNoRunnerAndNoSteps(t *testing.T) {
 		f.set("/commits/"+sha1+"/check-runs?filter=latest&per_page=100", json.RawMessage(recorded(t, "check_runs.json")))
 		f.set("/actions/jobs/101", json.RawMessage(job))
 		f.set("/actions/jobs/102", json.RawMessage(recorded(t, "job_ran.json")))
-		got, err := newAppClient(t, f).NotStartedChecks(context.Background(), repo, sha1)
+		got, err := checksOf(newAppClient(t, f)).NotStartedChecks(context.Background(), repo, sha1)
 		if err != nil || len(got) != 0 {
 			t.Errorf("%s: %+v, %v", name, got, err)
 		}
@@ -72,19 +72,19 @@ func TestNotStartedChecksNeedsNoRunnerAndNoSteps(t *testing.T) {
 func TestNotStartedChecksSaysWhatItCouldNotRead(t *testing.T) {
 	// The check runs cannot be read.
 	f := newFake(t)
-	if got, err := newAppClient(t, f).NotStartedChecks(context.Background(), repo, sha1); err == nil || got != nil {
+	if got, err := checksOf(newAppClient(t, f)).NotStartedChecks(context.Background(), repo, sha1); err == nil || got != nil {
 		t.Errorf("without the check runs: %+v, %v", got, err)
 	}
 	// The jobs cannot be read.
 	f.set("/commits/"+sha1+"/check-runs?filter=latest&per_page=100", json.RawMessage(recorded(t, "check_runs.json")))
-	got, err := newAppClient(t, f).NotStartedChecks(context.Background(), repo, sha1)
+	got, err := checksOf(newAppClient(t, f)).NotStartedChecks(context.Background(), repo, sha1)
 	if err == nil || len(got) != 0 || !strings.Contains(err.Error(), "/actions/jobs/") {
 		t.Errorf("without the jobs: %+v, %v", got, err)
 	}
 	// Only the annotations cannot be read: the check is found all the same.
 	f.set("/actions/jobs/101", json.RawMessage(recorded(t, "job_not_started.json")))
 	f.set("/actions/jobs/102", json.RawMessage(recorded(t, "job_ran.json")))
-	got, err = newAppClient(t, f).NotStartedChecks(context.Background(), repo, sha1)
+	got, err = checksOf(newAppClient(t, f)).NotStartedChecks(context.Background(), repo, sha1)
 	if err == nil || !slices.Equal(got, []flow.NotStartedCheck{{Name: "test"}}) {
 		t.Errorf("without the annotations: %+v, %v", got, err)
 	}

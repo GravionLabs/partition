@@ -23,19 +23,12 @@ func saysStep(name, state string) bool {
 	return name == stepCheck && strings.EqualFold(state, "SUCCESS")
 }
 
-// UseTrainSteps makes the client ask of for the commits of a repository that
-// were merged inside a merge train and never tested by themselves. It is called
-// before the first read of a base.
-func (c *Client) UseTrainSteps(of func(ctx context.Context, repo string) (map[string]bool, error)) {
-	c.trainSteps = of
-}
-
-// untested returns the commits of UseTrainSteps, none without it.
-func (c *Client) untested(ctx context.Context, repo string) (map[string]bool, error) {
-	if c.trainSteps == nil {
+// untested returns the commits of trainSteps, none without it.
+func (cs *Checks) untested(ctx context.Context, repo string) (map[string]bool, error) {
+	if cs.trainSteps == nil {
 		return nil, nil
 	}
-	steps, err := c.trainSteps(ctx, repo)
+	steps, err := cs.trainSteps(ctx, repo)
 	if err != nil {
 		return nil, fmt.Errorf("the merge trains of %s: %w", repo, err)
 	}

@@ -109,9 +109,9 @@ func (o runOrder) unchecked(suites map[int64]bool) []suiteRun {
 }
 
 // workflowRuns reads the runs of GitHub Actions for a commit with REST.
-func (c *Client) workflowRuns(ctx context.Context, repo, sha string) ([]suiteRun, error) {
+func (cs *Checks) workflowRuns(ctx context.Context, repo, sha string) ([]suiteRun, error) {
 	var runs []suiteRun
-	err := c.pages(ctx, repo, "/actions/runs", "/actions/runs?exclude_pull_requests=true&head_sha="+sha+"&per_page=100",
+	err := cs.client.pages(ctx, repo, "/actions/runs", "/actions/runs?exclude_pull_requests=true&head_sha="+sha+"&per_page=100",
 		false, func(body []byte) error {
 			var page struct {
 				Runs []struct {
@@ -158,7 +158,7 @@ type headSuites struct {
 // that has not ended, which has none before its first job. The suites do not
 // name their workflow, so the runs are read too when more than one is of GitHub
 // Actions and one of these has not passed: else no order changes the answer.
-func (c *Client) readSuites(ctx context.Context, repo, head string) (headSuites, error) {
+func (cs *Checks) readSuites(ctx context.Context, repo, head string) (headSuites, error) {
 	type suite struct {
 		ID         int64  `json:"id"`
 		Status     string `json:"status"`
@@ -170,7 +170,7 @@ func (c *Client) readSuites(ctx context.Context, repo, head string) (headSuites,
 	}
 	out := headSuites{conclusion: events.ConclusionSuccess}
 	var suites []suite
-	err := c.pages(ctx, repo, "/commits/{sha}/check-suites", "/commits/"+head+"/check-suites?per_page=100",
+	err := cs.client.pages(ctx, repo, "/commits/{sha}/check-suites", "/commits/"+head+"/check-suites?per_page=100",
 		false, func(body []byte) error {
 			var page struct {
 				Suites []suite `json:"check_suites"`
@@ -190,7 +190,7 @@ func (c *Client) readSuites(ctx context.Context, repo, head string) (headSuites,
 		}
 	}
 	if actions > 1 && open {
-		runs, err := c.workflowRuns(ctx, repo, head)
+		runs, err := cs.workflowRuns(ctx, repo, head)
 		if err != nil {
 			return out, err
 		}

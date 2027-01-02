@@ -189,7 +189,7 @@ func TestOfTheRunsOfAWorkflowOnlyTheNewestCounts(t *testing.T) {
 				}
 			}
 
-			facts, err := s.client.PullFacts(context.Background(), repo, 9)
+			facts, err := pullsOf(s.client).PullFacts(context.Background(), repo, 9)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -204,14 +204,14 @@ func TestOfTheRunsOfAWorkflowOnlyTheNewestCounts(t *testing.T) {
 				t.Errorf("the gate lets it pass: %v, %v", green, err)
 			}
 
-			base, err := s.client.readBase(context.Background(), repo, branch)
+			base, err := checksOf(s.client).readBase(context.Background(), repo, branch)
 			if err != nil {
 				t.Fatal(err)
 			}
 			if got := baseConclusion(base.states); got != c.base || !slices.Equal(names(base.failed), c.failed) {
 				t.Errorf("the reader reads the base %q %q, want %q %q", got, names(base.failed), c.base, c.failed)
 			}
-			commits, err := NewReleases(s.client).ReleaseCommits(context.Background(), repo, branch, "")
+			commits, err := NewReleases(checksOf(s.client)).ReleaseCommits(context.Background(), repo, branch, "")
 			if err != nil || len(commits) != 1 || commits[0].Checks != c.base {
 				t.Errorf("a release reads %+v, %v; want %q", commits, err, c.base)
 			}
@@ -224,7 +224,7 @@ func TestEveryRunCountsWhenNotAllAreKnown(t *testing.T) {
 	f := newFake(t)
 	commitOf{runs: []runOf{{2, 7, "push", "failure", "title"}, {2, 8, "push", "success", "title"}}}.serve(f)
 	f.graphql = strings.ReplaceAll(f.graphql, `"checkSuites":{`, `"checkSuites":{"pageInfo":{"hasNextPage":true},`)
-	facts, err := newAppClient(t, f).PullFacts(context.Background(), repo, 9)
+	facts, err := pullsOf(newAppClient(t, f)).PullFacts(context.Background(), repo, 9)
 	if err != nil || facts.Checks != events.ConclusionFailure || facts.BaseChecks != events.ConclusionFailure {
 		t.Errorf("PullFacts = %+v, %v", facts, err)
 	}
@@ -290,7 +290,7 @@ func TestNotStartedChecksLeavesOutAReplacedRun(t *testing.T) {
 	// The jobs have the ids of the suites here.
 	f.set("/actions/jobs/1", m{"conclusion": "failure", "runner_name": "", "steps": []m{}})
 	f.set("/actions/jobs/2", m{"conclusion": "failure", "runner_name": "r", "steps": []m{{"name": "a"}}})
-	if got, err := newAppClient(t, f).NotStartedChecks(context.Background(), repo, sha1); err != nil || len(got) != 0 {
+	if got, err := checksOf(newAppClient(t, f)).NotStartedChecks(context.Background(), repo, sha1); err != nil || len(got) != 0 {
 		t.Errorf("NotStartedChecks = %+v, %v", got, err)
 	}
 }

@@ -63,22 +63,22 @@ func (c *Client) refHead(ctx context.Context, repo, branch string) (string, erro
 }
 
 // readBase reads the head of the branch and its checks with REST.
-func (c *Client) readBase(ctx context.Context, repo, branch string) (baseState, error) {
-	head, err := c.refHead(ctx, repo, branch)
+func (cs *Checks) readBase(ctx context.Context, repo, branch string) (baseState, error) {
+	head, err := cs.client.refHead(ctx, repo, branch)
 	if err != nil {
 		return baseState{states: map[string]int{}}, err
 	}
 	state := baseState{head: head, states: map[string]int{}}
-	steps, err := c.untested(ctx, repo)
+	steps, err := cs.untested(ctx, repo)
 	if err != nil {
 		return state, err
 	}
 	noteStep(state.states, steps, head)
-	checks, err := c.checkRuns(ctx, repo, state.head)
+	checks, err := cs.checkRuns(ctx, repo, state.head)
 	if err != nil {
 		return state, err
 	}
-	runs, err := c.workflowRuns(ctx, repo, state.head)
+	runs, err := cs.workflowRuns(ctx, repo, state.head)
 	if err != nil {
 		return state, err
 	}
@@ -98,7 +98,7 @@ func (c *Client) readBase(ctx context.Context, repo, branch string) (baseState, 
 			state.failed = append(state.failed, events.FailedCheck{Name: r.name, URL: r.url})
 		}
 	}
-	err = c.pages(ctx, repo, "/commits/{sha}/status", "/commits/"+state.head+"/status?per_page=100",
+	err = cs.client.pages(ctx, repo, "/commits/{sha}/status", "/commits/"+state.head+"/status?per_page=100",
 		false, func(body []byte) error {
 			var page struct {
 				Statuses []struct {
@@ -128,12 +128,12 @@ type checkResult struct {
 
 // checkRuns reads the latest check runs of a commit, also those of a run that a
 // newer one replaced.
-func (c *Client) checkRuns(ctx context.Context, repo, sha string) ([]checkResult, error) {
+func (cs *Checks) checkRuns(ctx context.Context, repo, sha string) ([]checkResult, error) {
 	var out []checkResult
 	// filter=latest: after a re-run only the latest attempt counts, as in the
 	// checkRunCountsByState of the merge. filter=all also lists the failed runs
 	// of earlier attempts.
-	err := c.pages(ctx, repo, "/commits/{sha}/check-runs", "/commits/"+sha+"/check-runs?filter=latest&per_page=100",
+	err := cs.client.pages(ctx, repo, "/commits/{sha}/check-runs", "/commits/"+sha+"/check-runs?filter=latest&per_page=100",
 		false, func(body []byte) error {
 			var page struct {
 				Runs []struct {
@@ -163,8 +163,8 @@ func (c *Client) checkRuns(ctx context.Context, repo, sha string) ([]checkResult
 // failedChecks names the checks of a head that failed, each name once, at
 // most events.MaxFailedChecks. A cancelled one did not fail, and one of a run
 // that is replaced in the order does not count.
-func (c *Client) failedChecks(ctx context.Context, repo, head string, order runOrder) ([]events.FailedCheck, error) {
-	checks, err := c.checkRuns(ctx, repo, head)
+func (cs *Checks) failedChecks(ctx context.Context, repo, head string, order runOrder) ([]events.FailedCheck, error) {
+	checks, err := cs.checkRuns(ctx, repo, head)
 	if err != nil {
 		return nil, err
 	}
@@ -262,7 +262,7 @@ associatedPullRequests(first:10){nodes{number merged body headRefName baseRefNam
 // sinceGreen returns the last green commit before head, empty when none of
 // the last 100 is known to be, and the merges after it up to head. It follows
 // first parents only: the commits of a merged branch were never the base.
-func (c *Client) sinceGreen(ctx context.Context, repo, branch, head string) (string, []events.BaseMerge, error) {
+func (cs *Checks) sinceGreen(ctx context.Context, repo, branch, head string) (string, []events.BaseMerge, error) {
 	var data struct {
 		Repository struct {
 			Object *struct {
@@ -276,7 +276,7 @@ func (c *Client) sinceGreen(ctx context.Context, repo, branch, head string) (str
 	if !ok {
 		return "", nil, errors.New("github: a repository is owner/name")
 	}
-	err := c.graphql(ctx, repo, "baseHistory", baseHistoryQuery,
+	err := cs.client.graphql(ctx, repo, "baseHistory", baseHistoryQuery,
 		map[string]any{"owner": owner, "name": name, "oid": head}, &data)
 	if err != nil {
 		return "", nil, err
@@ -284,7 +284,7 @@ func (c *Client) sinceGreen(ctx context.Context, repo, branch, head string) (str
 	if data.Repository.Object == nil {
 		return "", nil, fmt.Errorf("github: history of %s at %s: %w", repo, head, ErrNotFound)
 	}
-	steps, err := c.untested(ctx, repo)
+	steps, err := cs.untested(ctx, repo)
 	if err != nil {
 		return "", nil, err
 	}
@@ -315,7 +315,7 @@ func (c *Client) sinceGreen(ctx context.Context, repo, branch, head string) (str
 	}
 	merges := []events.BaseMerge{}
 	named := map[int]bool{}
-	since := c.now().Add(-unknownGreenWindow)
+	since := cs.client.now().Add(-unknownGreenWindow)
 	for _, n := range after {
 		if green == "" && (n.Committed.Before(since) || len(merges) == unknownGreenMerges) {
 			break
@@ -341,7 +341,7 @@ func (s *Source) reconcileBase(ctx context.Context, repo string) error {
 	if branch == "" {
 		return nil
 	}
-	state, err := s.client.readBase(ctx, repo, branch)
+	state, err := s.ci.readBase(ctx, repo, branch)
 	// Without a head it was the branch that was not found.
 	if state.head == "" && errors.Is(err, ErrNotFound) {
 		return missingBaseError{branch, fmt.Errorf("base %s: %w", branch, err)}
@@ -367,7 +367,7 @@ func (s *Source) reconcileBase(ctx context.Context, repo string) error {
 		return s.emit(ctx, ViaReader, events.BaseGreen, events.BaseKey(repo, events.BaseGreen, state.head, last.Position), nil,
 			events.GreenBase{Repo: repo, Branch: branch, Commit: state.head})
 	}
-	green, merges, err := s.client.sinceGreen(ctx, repo, branch, state.head)
+	green, merges, err := s.ci.sinceGreen(ctx, repo, branch, state.head)
 	if err != nil {
 		return fmt.Errorf("base %s: %w", branch, err)
 	}

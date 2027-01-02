@@ -275,13 +275,13 @@ func (t *Trains) CancelTrainRuns(ctx context.Context, repo, branch string) error
 // TrainCI reports whether a workflow at the ref runs on a push to the branch of
 // a train of ref. A workflow with a filter of paths does not count: a train of
 // other paths would wait for it without an end.
-func (t *Trains) TrainCI(ctx context.Context, repo, ref string) (bool, error) {
+func (rc *RepoCheck) TrainCI(ctx context.Context, repo, ref string) (bool, error) {
 	var entries []struct {
 		Name string `json:"name"`
 		Path string `json:"path"`
 		Type string `json:"type"`
 	}
-	err := t.client.get(ctx, repo, "/contents/{path}", "/contents/.github/workflows?ref="+url.QueryEscape(ref), &entries)
+	err := rc.client.get(ctx, repo, "/contents/{path}", "/contents/.github/workflows?ref="+url.QueryEscape(ref), &entries)
 	if errors.Is(err, ErrNotFound) {
 		return false, nil
 	}
@@ -292,7 +292,7 @@ func (t *Trains) TrainCI(ctx context.Context, repo, ref string) (bool, error) {
 		if e.Type != "file" || !strings.HasSuffix(e.Name, ".yml") && !strings.HasSuffix(e.Name, ".yaml") {
 			continue
 		}
-		data, err := t.client.File(ctx, repo, e.Path, ref)
+		data, err := rc.File(ctx, repo, e.Path, ref)
 		if err != nil {
 			return false, err
 		}

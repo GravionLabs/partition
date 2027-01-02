@@ -11,11 +11,11 @@ import (
 )
 
 // Contains reports whether head contains the commit, as after a merge of it.
-func (c *Client) Contains(ctx context.Context, repo, commit, head string) (bool, error) {
+func (ps *Pulls) Contains(ctx context.Context, repo, commit, head string) (bool, error) {
 	var compare struct {
 		Status string `json:"status"`
 	}
-	if err := c.get(ctx, repo, "/compare/{range}",
+	if err := ps.client.get(ctx, repo, "/compare/{range}",
 		"/compare/"+url.PathEscape(commit)+"..."+url.PathEscape(head)+"?per_page=1", &compare); err != nil {
 		return false, err
 	}
@@ -23,11 +23,11 @@ func (c *Client) Contains(ctx context.Context, repo, commit, head string) (bool,
 }
 
 // PullOpen reports whether the pull request is neither closed nor merged.
-func (c *Client) PullOpen(ctx context.Context, repo string, pull int) (bool, error) {
+func (ps *Pulls) PullOpen(ctx context.Context, repo string, pull int) (bool, error) {
 	var p struct {
 		State string `json:"state"`
 	}
-	if err := c.get(ctx, repo, "/pulls/{n}", "/pulls/"+strconv.Itoa(pull), &p); err != nil {
+	if err := ps.client.get(ctx, repo, "/pulls/{n}", "/pulls/"+strconv.Itoa(pull), &p); err != nil {
 		return false, err
 	}
 	return p.State == "open", nil
@@ -35,8 +35,8 @@ func (c *Client) PullOpen(ctx context.Context, repo string, pull int) (bool, err
 
 // CommentRelease writes a comment that starts with mark on the pull request,
 // unless one does already.
-func (c *Client) CommentRelease(ctx context.Context, repo string, pull int, mark, body string) error {
-	return c.commentOnce(ctx, scopePulls, repo, pull, mark, body)
+func (ps *Pulls) CommentRelease(ctx context.Context, repo string, pull int, mark, body string) error {
+	return ps.client.commentOnce(ctx, scopePulls, repo, pull, mark, body)
 }
 
 // commentOnce writes a comment that starts with mark on an issue, with

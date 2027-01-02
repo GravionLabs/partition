@@ -47,12 +47,12 @@ func TestARevertIsOpenedWithoutDeliveringAnItem(t *testing.T) {
 	f := newFake(t)
 	variables := f.revertGraphQL(`{"data":{"revertPullRequest":{"revertPullRequest":{"number":20,"url":"https://github.com/x/pull/20"}}}}`)
 	c := newPerson(t, f)
-	m, err := c.MergedPull(context.Background(), repo, 12)
+	m, err := pullsOf(c).MergedPull(context.Background(), repo, 12)
 	if err != nil || !m.Merged || m.Commit != sha1 || m.Base != "release/next" || m.Title != "feat: x (#7)" {
 		t.Fatalf("MergedPull = %+v, %v", m, err)
 	}
 	reason := "It fixes #3, closes " + repo + "#4 and resolves #5.\n```\ncloses #6"
-	got, err := c.Revert(context.Background(), m, item7, reason)
+	got, err := pullsOf(c).Revert(context.Background(), m, item7, reason)
 	if err != nil || got.Number != 20 || got.State != RevertOpen {
 		t.Fatalf("Revert = %+v, %v", got, err)
 	}
@@ -96,7 +96,7 @@ func TestARevertThatIsThereIsFound(t *testing.T) {
 		"another one": {of(23, "open", repo, m{"body": revertMark(1) + "\n"})},
 	} {
 		f.set(path, pulls)
-		got, err := c.RevertOf(context.Background(), merged)
+		got, err := pullsOf(c).RevertOf(context.Background(), merged)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -119,18 +119,18 @@ func TestAConflictNamesTheFilesInTheWay(t *testing.T) {
 	f.set("/compare/"+sha1+"...release%2Fnext", m{"files": []m{{"filename": "a.go"}, {"filename": "new.go", "previous_filename": "old.go"}, {"filename": "other.go"}}})
 	f.set("/pulls/12/files?per_page=100", []m{{"filename": "a.go"}, {"filename": "old.go"}, {"filename": "untouched.go"}})
 	c := newPerson(t, f)
-	merged, err := c.MergedPull(context.Background(), repo, 12)
+	merged, err := pullsOf(c).MergedPull(context.Background(), repo, 12)
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = c.Revert(context.Background(), merged, item7, "broken")
+	_, err = pullsOf(c).Revert(context.Background(), merged, item7, "broken")
 	var conflict *ConflictError
 	if !errors.As(err, &conflict) || !slices.Equal(conflict.Files, []string{"a.go", "old.go"}) {
 		t.Fatalf("Revert = %v", err)
 	}
 	// Without a changed file it is not a conflict: the answer of GitHub stays.
 	f.set("/compare/"+sha1+"...release%2Fnext", m{"files": []m{}})
-	_, err = c.Revert(context.Background(), merged, item7, "broken")
+	_, err = pullsOf(c).Revert(context.Background(), merged, item7, "broken")
 	if err == nil || errors.As(err, &conflict) && conflict.Files == nil || !strings.Contains(err.Error(), "could not be reverted") {
 		t.Errorf("Revert = %v", err)
 	}
@@ -159,11 +159,11 @@ func TestAFailedRevertIsNoConflict(t *testing.T) {
 			f.set("/compare/"+sha1+"...release%2Fnext", m{"files": []m{{"filename": "a.go"}}})
 			f.set("/pulls/12/files?per_page=100", []m{{"filename": "a.go"}})
 			c := newPerson(t, f)
-			merged, err := c.MergedPull(context.Background(), repo, 12)
+			merged, err := pullsOf(c).MergedPull(context.Background(), repo, 12)
 			if err != nil {
 				t.Fatal(err)
 			}
-			_, err = c.Revert(context.Background(), merged, item7, "broken")
+			_, err = pullsOf(c).Revert(context.Background(), merged, item7, "broken")
 			var conflict *ConflictError
 			if err == nil || errors.As(err, &conflict) {
 				t.Errorf("Revert = %v, want the error of GitHub", err)
@@ -179,7 +179,7 @@ func TestPutBackRemovesTheLabelsThenOpensAndCommentsOnce(t *testing.T) {
 	c := newPerson(t, f)
 	revert := RevertPull{Number: 20, URL: "https://github.com/x/pull/20"}
 	for range 2 {
-		if err := c.PutBack(context.Background(), item7, []string{"agent:auto", "ready"}, revert, "broken"); err != nil {
+		if err := pullsOf(c).PutBack(context.Background(), item7, []string{"agent:auto", "ready"}, revert, "broken"); err != nil {
 			t.Fatal(err)
 		}
 	}

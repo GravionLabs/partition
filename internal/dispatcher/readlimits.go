@@ -53,9 +53,9 @@ func keySettersOf(name string, history []store.SettingChange,
 }
 
 // limitsHandler serves GET /v1/limits to those who may read these settings.
-func (s *Server) limitsHandler(verifier *webauth.Verifier) http.HandlerFunc {
+func (s *storedSettings) limitsHandler(verifier *webauth.Verifier) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		_, account, ok := s.person(w, r, verifier)
+		_, account, ok := s.callers.person(w, r, verifier)
 		if !ok {
 			return
 		}
@@ -67,7 +67,7 @@ func (s *Server) limitsHandler(verifier *webauth.Verifier) http.HandlerFunc {
 		}
 		out, err := s.readLimits(r.Context())
 		if err != nil {
-			s.internal(w, r, err)
+			s.callers.internal(w, r, err)
 			return
 		}
 		out.MayChange = isAdmin(account)
@@ -76,7 +76,7 @@ func (s *Server) limitsHandler(verifier *webauth.Verifier) http.HandlerFunc {
 	}
 }
 
-func (s *Server) readLimits(ctx context.Context) (protocol.ReadLimits, error) {
+func (s *storedSettings) readLimits(ctx context.Context) (protocol.ReadLimits, error) {
 	out := protocol.ReadLimits{Version: protocol.ReadVersion,
 		Policies: []protocol.ReadLimitSubject{}, Tasks: []protocol.ReadLimitSubject{}}
 	all, err := s.store.ChangedSettings(ctx)
@@ -95,7 +95,11 @@ func (s *Server) readLimits(ctx context.Context) (protocol.ReadLimits, error) {
 		if set, ok := current[name]; ok {
 			sub.Revision, sub.Value = set.Revision, set.Value
 		}
-		_, setBy, err := KeySetters(ctx, s.store, name, valuesOf)
+		history, err := s.store.SettingHistory(ctx, store.SettingScope{}, name)
+		if err != nil {
+			return sub, err
+		}
+		_, setBy, err := keySettersOf(name, history, valuesOf)
 		if err != nil {
 			return sub, err
 		}
@@ -131,7 +135,7 @@ func (s *Server) readLimits(ctx context.Context) (protocol.ReadLimits, error) {
 	if out.Backup, err = subject(protocol.SettingBackup, "backup", config.BackupTimeFields(), BackupTimeValuesOf); err != nil {
 		return out, err
 	}
-	out.BackupCommand, err = BackupCommandConfigured(ctx, s.store)
+	out.BackupCommand, err = s.backupCommand(ctx)
 	return out, err
 }
 

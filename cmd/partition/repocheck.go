@@ -75,7 +75,7 @@ func repoCheckCommand(args []string, stdout, stderr io.Writer) int {
 			return fmt.Errorf("the store does not hold %s; name its base with --base <branch>", repo.Repo)
 		}
 		lines := dispatcher.CheckRepository(ctx, dispatcher.RepositoryCheck{
-			Settings: current, Repo: repo, GitHub: gh.parts.trains, Grant: dispatcher.StoreGrant(s),
+			Settings: current, Repo: repo, GitHub: gh.repository, Grant: dispatcher.StoreGrant(s),
 		})
 		code = printRepoCheck(stdout, repo, lines)
 		return nil

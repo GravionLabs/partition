@@ -93,7 +93,7 @@ func (s *Source) observeRelease(ctx context.Context, repo string, p pull, seen r
 		return nil
 	}
 	// The read keeps nothing in the releases, so these need not be the ones of the process.
-	state, heads, err := NewReleases(s.client).mergeable(ctx, repo, p.Number)
+	state, heads, err := NewReleases(s.ci).mergeable(ctx, repo, p.Number)
 	if err != nil {
 		return err
 	}

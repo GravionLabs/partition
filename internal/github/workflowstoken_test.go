@@ -46,7 +46,7 @@ func TestOnlyTheMergeOfWorkflowFilesAsksForTheRight(t *testing.T) {
 	permissions, status := mayWorkflows, http.StatusOK
 	f := workflowsFake(t, &permissions, &status)
 	c := newAppClient(t, f)
-	if _, err := c.Merge(t.Context(), repo, 12, sha1, "squash"); err != nil {
+	if _, err := pullsOf(c).Merge(t.Context(), repo, 12, sha1, "squash"); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := NewTrains(c).BuildTrain(t.Context(), repo, "partition/train/main/1", sha1, []string{sha2}, nil, false); err != nil {
@@ -55,14 +55,14 @@ func TestOnlyTheMergeOfWorkflowFilesAsksForTheRight(t *testing.T) {
 	if got := tokensWithWorkflows(f); !slices.Equal(got, []bool{false}) {
 		t.Fatalf("tokens %q", f.asked)
 	}
-	if commit, err := c.MergeWorkflows(t.Context(), repo, 12, sha1, "squash"); err != nil || commit != sha2 {
+	if commit, err := pullsOf(c).MergeWorkflows(t.Context(), repo, 12, sha1, "squash"); err != nil || commit != sha2 {
 		t.Fatalf("%q, %v", commit, err)
 	}
 	if got := tokensWithWorkflows(f); !slices.Equal(got, []bool{false, true}) {
 		t.Errorf("tokens %q", f.asked)
 	}
 	// The other merges keep their own token.
-	if _, err := c.Merge(t.Context(), repo, 12, sha1, "squash"); err != nil || len(f.asked) != 2 {
+	if _, err := pullsOf(c).Merge(t.Context(), repo, 12, sha1, "squash"); err != nil || len(f.asked) != 2 {
 		t.Errorf("%v, tokens %q", err, f.asked)
 	}
 }
@@ -84,18 +84,18 @@ func TestAnAppWithoutTheRightSaysSoAndMergesTheRest(t *testing.T) {
 	permissions, status := mayMerge, http.StatusOK
 	f := workflowsFake(t, &permissions, &status)
 	c := newAppClient(t, f)
-	if why, err := c.MayMergeWorkflows(t.Context(), repo); err != nil || !strings.Contains(why, "Workflows: write") {
+	if why, err := pullsOf(c).MayMergeWorkflows(t.Context(), repo); err != nil || !strings.Contains(why, "Workflows: write") {
 		t.Fatalf("%q, %v", why, err)
 	}
-	if _, err := c.MergeWorkflows(t.Context(), repo, 12, sha1, "squash"); err == nil || len(f.asked) != 0 {
+	if _, err := pullsOf(c).MergeWorkflows(t.Context(), repo, 12, sha1, "squash"); err == nil || len(f.asked) != 0 {
 		t.Errorf("%v, tokens %q", err, f.asked)
 	}
-	if _, err := c.Merge(t.Context(), repo, 12, sha1, "squash"); err != nil {
+	if _, err := pullsOf(c).Merge(t.Context(), repo, 12, sha1, "squash"); err != nil {
 		t.Error(err)
 	}
 	// It counts as soon as the installation grants it.
 	permissions = mayWorkflows
-	if why, err := c.MayMergeWorkflows(t.Context(), repo); err != nil || why != "" {
+	if why, err := pullsOf(c).MayMergeWorkflows(t.Context(), repo); err != nil || why != "" {
 		t.Errorf("%q, %v", why, err)
 	}
 }
@@ -104,7 +104,7 @@ func TestAnAppWithoutTheRightSaysSoAndMergesTheRest(t *testing.T) {
 func TestAFailedReadOfTheRightIsAnError(t *testing.T) {
 	permissions, status := `"workflows":"write","contents":"read"`, http.StatusOK
 	f := workflowsFake(t, &permissions, &status)
-	if why, err := newAppClient(t, f).MayMergeWorkflows(t.Context(), repo); err == nil || why != "" {
+	if why, err := pullsOf(newAppClient(t, f)).MayMergeWorkflows(t.Context(), repo); err == nil || why != "" {
 		t.Errorf("%q, %v", why, err)
 	}
 }
@@ -113,14 +113,14 @@ func TestARightThatIsTakenAwayIsFoundAfterARefusedWrite(t *testing.T) {
 	permissions, status := mayWorkflows, http.StatusOK
 	f := workflowsFake(t, &permissions, &status)
 	c := newAppClient(t, f)
-	if why, err := c.MayMergeWorkflows(t.Context(), repo); err != nil || why != "" {
+	if why, err := pullsOf(c).MayMergeWorkflows(t.Context(), repo); err != nil || why != "" {
 		t.Fatalf("%q, %v", why, err)
 	}
 	permissions, status = mayMerge, http.StatusForbidden
-	if _, err := c.MergeWorkflows(t.Context(), repo, 12, sha1, "squash"); err == nil {
+	if _, err := pullsOf(c).MergeWorkflows(t.Context(), repo, 12, sha1, "squash"); err == nil {
 		t.Fatal("no error")
 	}
-	if why, err := c.MayMergeWorkflows(t.Context(), repo); err != nil || !strings.Contains(why, "Workflows: write") {
+	if why, err := pullsOf(c).MayMergeWorkflows(t.Context(), repo); err != nil || !strings.Contains(why, "Workflows: write") {
 		t.Errorf("%q, %v", why, err)
 	}
 }

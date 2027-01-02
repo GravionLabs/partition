@@ -13,10 +13,11 @@ import (
 // client.
 type Replays struct {
 	client *Client
+	pulls  *Pulls
 }
 
-// NewReplays returns the replays on top of the client.
-func NewReplays(c *Client) *Replays { return &Replays{client: c} }
+// NewReplays returns the replays on top of the client of the pull requests.
+func NewReplays(pulls *Pulls) *Replays { return &Replays{client: pulls.client, pulls: pulls} }
 
 // ReplayIssue is what a replay asks of an issue.
 type ReplayIssue struct {
@@ -38,7 +39,7 @@ func (r *Replays) ReplayIssue(ctx context.Context, repo string, number int) (Rep
 
 // HasCommit says whether the repository has the commit with this full id.
 func (r *Replays) HasCommit(ctx context.Context, repo, sha string) (bool, error) {
-	found, _, err := r.client.Commit(ctx, repo, sha)
+	found, _, err := r.pulls.Commit(ctx, repo, sha)
 	// GitHub answers 422 to an id that names no commit.
 	var status *statusError
 	switch {

@@ -9,8 +9,6 @@ import (
 	"io"
 	"mime"
 	"net/http"
-	"slices"
-	"strings"
 
 	"github.com/GravionLabs/partition/internal/flow"
 	"github.com/GravionLabs/partition/internal/protocol"
@@ -20,9 +18,9 @@ import (
 
 // takeOverHandler serves POST /v1/take-over. It needs the role operator: with
 // it a person takes over their own items, with admin too every item.
-func (s *Server) takeOverHandler(verifier *webauth.Verifier) http.HandlerFunc {
+func (p *runningWork) takeOverHandler(verifier *webauth.Verifier) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		reader, account, ok := s.person(w, r, verifier)
+		q, ok := p.callers.write(w, r, verifier)
 		if !ok {
 			return
 		}
@@ -31,7 +29,7 @@ func (s *Server) takeOverHandler(verifier *webauth.Verifier) http.HandlerFunc {
 			rec.set(func(r *record) { r.outcome = code })
 			httpError(w, status, message)
 		}
-		if !slices.Contains(account.Roles, webauth.RoleOperator) {
+		if !q.operator() {
 			refuse(http.StatusForbidden, protocol.RefusedNoRight, protocol.RefusedNoRight)
 			return
 		}
@@ -54,16 +52,11 @@ func (s *Server) takeOverHandler(verifier *webauth.Verifier) http.HandlerFunc {
 			return
 		}
 		ref := store.ItemRef{Repo: request.Repo, Number: request.Number}
-		users := s.repositories().Users()
-		err = s.store.ItemVisible(r.Context(), reader, users, ref)
+		set := p.repositories()
+		err = p.store.ItemVisible(r.Context(), q.reader, set.Users(), ref)
 		if err == nil {
-			who := taker{by: reader.User, every: reader.All, web: true}
-			for name, user := range users {
-				if strings.EqualFold(name, ref.Repo) {
-					who.repoUser = user
-				}
-			}
-			err = take(r.Context(), s.store, s.flows, ref, who, nil)
+			err = p.take(r.Context(), ref,
+				taker{by: q.reader.User, every: q.reader.All, web: true, repoUser: userOf(set, ref.Repo)})
 		}
 		var refusal *takeRefusal
 		switch {
@@ -76,7 +69,7 @@ func (s *Server) takeOverHandler(verifier *webauth.Verifier) http.HandlerFunc {
 			}
 			refuse(status, refusal.code, refusal.code)
 		case err != nil:
-			s.internal(w, r, err)
+			p.callers.internal(w, r, err)
 		default:
 			rec.set(func(r *record) { r.outcome, r.item = "ok", ref.String() })
 			// The flow hands every taken-over item over; the loop does so next.

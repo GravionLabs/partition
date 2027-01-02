@@ -65,8 +65,9 @@ type ClientOptions struct {
 
 // Client reads GitHub with the app. It caches answers by ETag per token and
 // URL, respects rate limits and counts its calls. It is the transport of the
-// parts on top of it, Releases, Replays and Trains. There is one for an app in
-// a process, so that the parts share its tokens, kept answers and waits.
+// parts on top of it: Pulls, Checks, RepoCheck, Releases, Replays and Trains.
+// There is one for an app in a process, so that the parts share its tokens, kept
+// answers and waits.
 type Client struct {
 	appID  string
 	key    *rsa.PrivateKey
@@ -84,8 +85,6 @@ type Client struct {
 	person string
 	// sessions is the client of the session app, see UseSessionApp.
 	sessions *Client
-	// trainSteps is nil until UseTrainSteps.
-	trainSteps func(ctx context.Context, repo string) (map[string]bool, error)
 
 	mu sync.Mutex
 	// bot is the login of the bot of the app, empty until it was read.
