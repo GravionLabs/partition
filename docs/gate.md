@@ -57,7 +57,7 @@ A new vulnerability fails the gate without any change of the repository. Raise t
 
 | Check | Command | Fault |
 | :--- | :--- | :--- |
-| file sizes | `go test -count=1 ./scripts/filesize` | a file or function above its limit of lines |
+| file sizes | `go test -count=1 ./scripts/filesize` | a file or function above its limit of lines, or a type above its limit of methods or fields |
 | rules for the tests of the app | `go test -count=1 ./scripts/select -run '^TestTheNarrowerRunMissesNoTestOfTheApp$'` | a test that uses the app or a browser and is not named under `apps` in `scripts/changed-paths.json` |
 | words of the manual | [`scripts/check-manual.sh`](../scripts/check-manual.sh) | a word in bold of the [manual of the web app](web-app.md) that is no text of the app |
 

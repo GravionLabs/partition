@@ -109,7 +109,7 @@ func TestEveryFolderOfEntriesIsRead(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, f := range folders {
-		if !slices.Contains([]string{goFiles.list, webFiles.list, funcList}, f.Name()) {
+		if !slices.Contains([]string{goFiles.list, webFiles.list, funcList, methodList, fieldList}, f.Name()) {
 			t.Errorf("%s/%s is no list of entries", entryDir, f.Name())
 		}
 	}

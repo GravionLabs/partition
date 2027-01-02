@@ -1,5 +1,5 @@
 // Package filesize_test keeps the Go files and functions of the repository and
-// the TypeScript files of the web app from growing into ones that hold
+// the TypeScript files of the web app, and the Go types, from growing into ones that hold
 // everything. Those above a limit have an entry each in longer/.
 package filesize_test
 
