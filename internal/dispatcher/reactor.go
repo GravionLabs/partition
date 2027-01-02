@@ -236,9 +236,6 @@ type Reactor struct {
 	releases                     func(repo string) (flow.Policy, error)
 	releaseHost                  ReleaseHost
 	releaseRepos, milestoneRepos []string
-	// onDefault holds the merges seen on the default branch, which stay there.
-	// Only the routine of the milestones uses it.
-	onDefault map[string]bool
 	// runner runs the routines beside the loop.
 	runner *runner
 	now    func() time.Time
@@ -280,39 +277,24 @@ type Reactor struct {
 	reviewProposals func(repo string) config.ReviewProposals
 	learnRepos      []string
 	patternRepos    []string
-	// waits is what the log last said of each released issue that waits for a
-	// blocker, by ref in lower case; nil before it was read.
-	waits       map[string]issueWait
-	proposer    ProposalTracker
-	refinements RefinementTracker
-	// refineRetries holds the wait of each run whose collecting issue could
-	// not be written, refineRead when its issues were last read. The routine
-	// of the accepted label clears refineRead too, so they are under mu.
-	refineRetries map[string]retry
-	refineRead    map[string]time.Time
-	// refineIdle holds, for each run, the numbers of its answers and of their
-	// tasks when there was nothing to do with them.
-	refineIdle map[string]string
-	// proposalRetries holds the wait of each repository whose proposals could
-	// not be read or written, proposalRead when its states were last read.
-	proposalRetries map[string]retry
+	proposer        ProposalTracker
+	refinements     RefinementTracker
+	// refineRead holds when the issues of each run were last read. The routine of
+	// the accepted label clears it too, so it is under mu.
+	refineRead map[string]time.Time
 	// breakdownRepos is ReactorOptions.BreakdownRepos.
 	breakdownRepos []string
-	// measureRetries holds the wait of each proposal whose comment with the
-	// figure could not be written.
-	measureRetries map[string]retry
-	proposalRead   map[string]time.Time
-	// proposalSeen holds what that read found of each proposal, by repository
-	// in lower case and number, see SeenProposal.
+	// proposalSeen holds what the routine of the proposals last read of each, by
+	// repository in lower case and number, under mu: see SeenProposal.
 	proposalSeen map[string]map[int]SeenProposal
 	// labels is ReactorOptions.Breakdowns.
 	labels BreakdownTracker
 
 	refine     RefineSource
 	rhythmHost RhythmHost
-	// rhythmRetries holds the wait of each repository that could not be read
-	// for its rhythm.
-	rhythmRetries map[string]retry
+	// observing is held from the look at the running observations to the start of
+	// one, as both the patterns and the rhythms start them and only one runs.
+	observing sync.Mutex
 
 	marks  MarkTracker
 	writes IssueWriteHost
@@ -346,18 +328,17 @@ func NewReactor(opts ReactorOptions) (*Reactor, error) {
 		dependencies: opts.Dependencies,
 		releases:     opts.ReleasePolicy, releaseHost: opts.Releases, blockedOf: opts.BlockedOf,
 		releaseRepos: opts.ReleaseRepos, milestoneRepos: opts.MilestoneRepos,
-		onDefault:     map[string]bool{},
 		plans:         opts.Plans,
 		labels:        opts.Breakdowns,
 		proposalRepos: opts.ProposalRepos, patternRepos: opts.PatternRepos, learnRepos: opts.LearnRepos, proposer: opts.Proposals,
-		proposalRetries: map[string]retry{}, breakdownRepos: opts.BreakdownRepos, measureRetries: map[string]retry{}, proposalRead: map[string]time.Time{},
+		breakdownRepos:  opts.BreakdownRepos,
 		proposalSeen:    map[string]map[int]SeenProposal{},
 		reviewProposals: opts.ReviewProposals,
 		marks:           opts.Marks, markRetries: map[string]retry{}, writes: opts.Writes, accepted: opts.AcceptedLabels,
-		refine:     opts.Refine,
-		replays:    opts.Replays,
-		rhythmHost: opts.Rhythms, rhythmRetries: map[string]retry{},
-		refinements: opts.Refinements, refineRetries: map[string]retry{}, refineRead: map[string]time.Time{}, refineIdle: map[string]string{},
+		refine:      opts.Refine,
+		replays:     opts.Replays,
+		rhythmHost:  opts.Rhythms,
+		refinements: opts.Refinements, refineRead: map[string]time.Time{},
 	}
 	r.repositories = opts.Repositories
 	if r.repositories == nil {
@@ -464,12 +445,10 @@ func (r *Reactor) ProcessAll(ctx context.Context) error {
 	return errors.Join(r.runner.runAllDue(ctx), r.pass(ctx))
 }
 
-// pass is one pass of the loop: it fires the timers that are due, notes for the
-// items that wait for their checks that their base has moved, starts the tasks
-// whose rhythm is due and writes the proposals that are due, then processes
+// pass is one pass of the loop: it fires the timers that are due, then processes
 // every item with an event after its processed position, a merge without an
-// outcome or a close that is not done and whose wait is over. An item that
-// fails is logged and skipped; the others go on.
+// outcome or a close that is not done and whose wait is over, and last drives
+// the merge trains. An item that fails is logged and skipped; the others go on.
 func (r *Reactor) pass(ctx context.Context) error {
 	begin := r.now()
 	err := errors.Join(r.processAll(ctx), r.trainDriver().run(ctx))
@@ -495,9 +474,10 @@ func (r *Reactor) Loop() *Loop {
 	}}
 }
 
-// processAll is a pass without the merge trains.
+// processAll is a pass without the merge trains. It calls no recurring work: that
+// is a routine (routines.go), and TestTheLoopHasNoRecurringStep holds it so.
 func (r *Reactor) processAll(ctx context.Context) error {
-	failed := errors.Join(r.fireTimers(ctx), r.noteWaits(ctx), r.observePatterns(ctx), r.startRhythms(ctx), r.propose(ctx), r.measureProposals(ctx), r.followBlockers(ctx), r.noteBaseMoves(ctx))
+	failed := r.fireTimers(ctx)
 	items, err := r.store.ItemsBehind(ctx)
 	if err != nil {
 		return errors.Join(failed, err)

@@ -280,7 +280,7 @@ func releaseComments(ctx context.Context, s *store.Store, repo string, collectin
 
 // releaseRefines deals with what releases issues of the runs: comments and the
 // accepted label.
-func (r *Reactor) releaseRefines(ctx context.Context) error {
+func (r *refiner) releaseRefines(ctx context.Context) error {
 	if r.refinements == nil || r.marks == nil {
 		return nil
 	}
@@ -294,9 +294,7 @@ func (r *Reactor) releaseRefines(ctx context.Context) error {
 			continue
 		}
 		name := "releases of " + run.name()
-		r.mu.Lock()
-		wait := r.refineRetries[name]
-		r.mu.Unlock()
+		wait := r.retries[name]
 		if r.now().Before(wait.at) {
 			continue
 		}
@@ -305,16 +303,12 @@ func (r *Reactor) releaseRefines(ctx context.Context) error {
 		switch {
 		case errors.As(err, &tracker):
 			r.log.Warn("releasing issues of a refine run failed", "repo", run.repo, "run", run.number, "error", err)
-			r.mu.Lock()
 			next := min(max(2*wait.wait, closeRetry), closeRetryMax)
-			r.refineRetries[name] = retry{at: r.now().Add(next), wait: next}
-			r.mu.Unlock()
+			r.retries[name] = retry{at: r.now().Add(next), wait: next}
 		case err != nil:
 			failed = errors.Join(failed, fmt.Errorf("the %s: %w", name, err))
 		default:
-			r.mu.Lock()
-			delete(r.refineRetries, name)
-			r.mu.Unlock()
+			delete(r.retries, name)
 		}
 	}
 	return failed
@@ -700,7 +694,7 @@ func nothingLeft(entries []refineEntry, log refineShown) bool {
 }
 
 // closeOver closes the collecting issue of a run that is over and ends the run.
-func (r *Reactor) closeOver(ctx context.Context, run *refineRun, collecting int, outcome string) error {
+func (r *refiner) closeOver(ctx context.Context, run *refineRun, collecting int, outcome string) error {
 	if err := r.refinements.CloseRefinement(ctx, run.repo, collecting); err != nil {
 		return &refineTrackerError{err}
 	}
@@ -710,7 +704,7 @@ func (r *Reactor) closeOver(ctx context.Context, run *refineRun, collecting int,
 // discardClosed discards what is left of a run whose collecting issue a person
 // closed: the refine labels come off the listed issues that are neither written
 // nor released, and no text is changed. One that was left out keeps its label.
-func (r *Reactor) discardClosed(ctx context.Context, run *refineRun, log refineShown) error {
+func (r *refiner) discardClosed(ctx context.Context, run *refineRun, log refineShown) error {
 	_, set := r.pin(ctx)
 	label, _ := set.RefineLabels(run.repo)
 	for _, t := range run.issues {
@@ -725,7 +719,7 @@ func (r *Reactor) discardClosed(ctx context.Context, run *refineRun, log refineS
 }
 
 // endRefine takes back the sessions on answers and records the end of a run.
-func (r *Reactor) endRefine(ctx context.Context, run *refineRun, outcome string) error {
+func (r *refiner) endRefine(ctx context.Context, run *refineRun, outcome string) error {
 	if err := r.dropAnswerTasks(ctx, run); err != nil {
 		return err
 	}
@@ -733,13 +727,11 @@ func (r *Reactor) endRefine(ctx context.Context, run *refineRun, outcome string)
 		refineRecord{Repo: run.repo, Run: run.number, Outcome: outcome}); err != nil {
 		return err
 	}
-	r.mu.Lock()
-	delete(r.refineRetries, run.name())
-	delete(r.refineRetries, "releases of "+run.name())
+	delete(r.retries, run.name())
+	delete(r.retries, "releases of "+run.name())
 	for _, t := range run.issues {
-		delete(r.refineRetries, writingName(run, t.Number))
+		delete(r.retries, writingName(run, t.Number))
 	}
-	delete(r.refineRead, run.name())
-	r.mu.Unlock()
+	r.lookAgain(run)
 	return nil
 }

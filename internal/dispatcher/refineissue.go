@@ -220,7 +220,7 @@ func (e *refineTrackerError) Error() string { return e.err.Error() }
 func (e *refineTrackerError) Unwrap() error { return e.err }
 
 // showRefines writes the collecting issues that are due.
-func (r *Reactor) showRefines(ctx context.Context) error {
+func (r *refiner) showRefines(ctx context.Context) error {
 	if r.refinements == nil {
 		return nil
 	}
@@ -234,21 +234,19 @@ func (r *Reactor) showRefines(ctx context.Context) error {
 			continue
 		}
 		name, now := run.name(), r.now()
-		r.mu.Lock()
-		wait, read := r.refineRetries[name], r.refineRead[name]
-		r.mu.Unlock()
-		if now.Before(wait.at) {
+		if now.Before(r.retries[name].at) {
 			continue
 		}
+		r.mu.Lock()
+		read := r.refineRead[name]
+		r.mu.Unlock()
 		err := r.showRefine(ctx, run, read)
 		var tracker *refineTrackerError
 		switch {
 		case errors.As(err, &tracker):
 			r.log.Warn("writing the collecting issue failed", "repo", run.repo, "run", run.number, "error", err)
-			r.mu.Lock()
-			next := min(max(2*r.refineRetries[name].wait, closeRetry), closeRetryMax)
-			r.refineRetries[name] = retry{at: r.now().Add(next), wait: next}
-			r.mu.Unlock()
+			next := min(max(2*r.retries[name].wait, closeRetry), closeRetryMax)
+			r.retries[name] = retry{at: r.now().Add(next), wait: next}
 		case err != nil:
 			failed = errors.Join(failed, fmt.Errorf("the collecting issue of the refine %s: %w", name, err))
 		}
@@ -360,7 +358,7 @@ func (r *Reactor) recordVersions(ctx context.Context, run *refineRun, entries []
 	return nil
 }
 
-func (r *Reactor) showRefine(ctx context.Context, run *refineRun, read time.Time) error {
+func (r *refiner) showRefine(ctx context.Context, run *refineRun, read time.Time) error {
 	// read is set once the run is shown. The wait is checked before the log is
 	// read, which holds the texts of all comments of the run.
 	if !run.discarded && r.now().Sub(read) < refineStates {
@@ -401,57 +399,16 @@ func (r *Reactor) showRefine(ctx context.Context, run *refineRun, read time.Time
 
 	written := false
 	if log.collecting == 0 {
-		since, err := r.store.EventByKey(ctx, store.SourceDispatcher, run.key("refine-requested"))
-		if err != nil {
+		if log.collecting, written, err = r.createCollecting(ctx, run, log, mark, body, len(entries)); err != nil {
 			return err
 		}
-		if since == nil {
-			return errors.New("the log does not hold the start of the run")
-		}
-		number, err := r.refinements.FindRefinement(ctx, run.repo, mark, since.Time.Add(-refineFindMargin))
-		if err != nil {
-			return &refineTrackerError{err}
-		}
-		if number == 0 && run.discarded {
+		if log.collecting == 0 {
 			return r.closeDiscarded(ctx, run)
 		}
-		if number == 0 {
-			number, err = r.refinements.CreateProposal(ctx, run.repo, events.NewProposal{
-				Title:  fmt.Sprintf("Refinement run %d: %s", run.number, count(len(entries), "issue")),
-				Body:   body,
-				Labels: []string{config.RefinementLabel},
-			})
-			if err != nil {
-				return &refineTrackerError{err}
-			}
-			written = true
-			r.log.Info("collecting issue written", "repo", run.repo, "run", run.number, "issue", number)
-		}
-		if err := r.recordShown(ctx, EventRefineListed, run.key("refine-listed"),
-			refineShowRecord{Repo: run.repo, Run: run.number, Collecting: number, Listed: log.listed}); err != nil {
-			return err
-		}
-		log.collecting = number
 	}
 
 	if log.last == nil || log.last.Rounds < rounds {
-		// The body of a discarded run too names the comments that hold the
-		// questions it has no room for; the texts are not shown any more.
-		comments := more
-		switch {
-		case run.discarded:
-		case log.last == nil:
-			for _, e := range entries {
-				comments = append(comments, log.versions[e.number].Comments...)
-			}
-		default:
-			for _, a := range log.answered[log.last.Rounds:] {
-				for _, v := range a.Versions {
-					comments = append(comments, v.Comments...)
-				}
-			}
-		}
-		for _, c := range comments {
+		for _, c := range append(more, unsaidComments(run, log, entries)...) {
 			if err := r.refinements.CommentRefinement(ctx, run.repo, log.collecting, c); err != nil {
 				return &refineTrackerError{err}
 			}
@@ -489,9 +446,64 @@ func (r *Reactor) showRefine(ctx context.Context, run *refineRun, read time.Time
 	return nil
 }
 
+// createCollecting writes the collecting issue of a run that has none recorded,
+// unless it is there already, and records it. It returns the number, 0 for a
+// discarded run without one, and whether it wrote the issue now.
+func (r *refiner) createCollecting(ctx context.Context, run *refineRun, log refineShown, mark, body string, issues int) (number int, written bool, err error) {
+	since, err := r.store.EventByKey(ctx, store.SourceDispatcher, run.key("refine-requested"))
+	if err != nil {
+		return 0, false, err
+	}
+	if since == nil {
+		return 0, false, errors.New("the log does not hold the start of the run")
+	}
+	number, err = r.refinements.FindRefinement(ctx, run.repo, mark, since.Time.Add(-refineFindMargin))
+	if err != nil {
+		return 0, false, &refineTrackerError{err}
+	}
+	if number == 0 && run.discarded {
+		return 0, false, nil
+	}
+	if number == 0 {
+		number, err = r.refinements.CreateProposal(ctx, run.repo, events.NewProposal{
+			Title:  fmt.Sprintf("Refinement run %d: %s", run.number, count(issues, "issue")),
+			Body:   body,
+			Labels: []string{config.RefinementLabel},
+		})
+		if err != nil {
+			return 0, false, &refineTrackerError{err}
+		}
+		written = true
+		r.log.Info("collecting issue written", "repo", run.repo, "run", run.number, "issue", number)
+	}
+	return number, written, r.recordShown(ctx, EventRefineListed, run.key("refine-listed"),
+		refineShowRecord{Repo: run.repo, Run: run.number, Collecting: number, Listed: log.listed})
+}
+
+// unsaidComments are the comments with the texts of the versions that are new
+// since the collecting issue was last shown. Those of a discarded run are not
+// shown any more: only the questions its body has no room for are.
+func unsaidComments(run *refineRun, log refineShown, entries []refineEntry) []string {
+	var comments []string
+	switch {
+	case run.discarded:
+	case log.last == nil:
+		for _, e := range entries {
+			comments = append(comments, log.versions[e.number].Comments...)
+		}
+	default:
+		for _, a := range log.answered[log.last.Rounds:] {
+			for _, v := range a.Versions {
+				comments = append(comments, v.Comments...)
+			}
+		}
+	}
+	return comments
+}
+
 // closeDiscarded records that nothing more follows from a discarded run that
 // was ready, so that it is not looked at again.
-func (r *Reactor) closeDiscarded(ctx context.Context, run *refineRun) error {
+func (r *refiner) closeDiscarded(ctx context.Context, run *refineRun) error {
 	return r.endRefine(ctx, run, refineDropped)
 }
 

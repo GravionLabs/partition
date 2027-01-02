@@ -63,10 +63,23 @@ type releaseCause struct {
 	Milestone flow.ReleaseMilestone `json:"milestone"`
 }
 
-// startMilestones is the routine that reads the milestones of every repository
+// milestoneReads is the routine of the milestones.
+type milestoneReads struct {
+	*Reactor
+	// onDefault holds the merges seen on the default branch, which stay there.
+	onDefault map[string]bool
+}
+
+func (r *Reactor) milestonesRoutine() routine {
+	m := &milestoneReads{Reactor: r, onDefault: map[string]bool{}}
+	// A read of large milestones takes minutes.
+	return routine{name: "milestones", every: MilestoneEvery, run: m.startMilestones}
+}
+
+// startMilestones reads the milestones of every repository
 // with releases. A read of GitHub that fails is logged and tried again at the
 // next run; it starts nothing.
-func (r *Reactor) startMilestones(ctx context.Context) error {
+func (r *milestoneReads) startMilestones(ctx context.Context) error {
 	if r.releaseHost == nil {
 		return nil
 	}
@@ -85,7 +98,7 @@ func (r *Reactor) startMilestones(ctx context.Context) error {
 	return failed
 }
 
-func (r *Reactor) judgeMilestones(ctx context.Context, set ReactorRepositories, repo string) error {
+func (r *milestoneReads) judgeMilestones(ctx context.Context, set ReactorRepositories, repo string) error {
 	policy, err := set.ReleasePolicy(repo)
 	if err != nil {
 		r.log.Warn("the milestones cannot be read", "repo", repo, "error", err)
@@ -151,7 +164,7 @@ func (r *Reactor) judgeMilestones(ctx context.Context, set ReactorRepositories, 
 // It returns those that are still open and, by number, why a done one is, when
 // there was a release at all. A read or a close of GitHub that fails is tried
 // again at the next read of the milestones.
-func (r *Reactor) closeMilestones(ctx context.Context, repo string, read []flow.Milestone,
+func (r *milestoneReads) closeMilestones(ctx context.Context, repo string, read []flow.Milestone,
 	latest *store.Item, paused bool) ([]flow.Milestone, map[int]string, error) {
 	unclosed := map[int]string{}
 	if latest == nil {
@@ -179,7 +192,7 @@ const closedNow = "closed"
 
 // closeMilestone closes the milestone if it is released, and returns closedNow
 // then, else why a done one stays open.
-func (r *Reactor) closeMilestone(ctx context.Context, repo string, m flow.Milestone,
+func (r *milestoneReads) closeMilestone(ctx context.Context, repo string, m flow.Milestone,
 	latest *store.Item, paused bool) (string, error) {
 	if !m.Done() {
 		return "", nil
@@ -234,9 +247,8 @@ func (r *Reactor) closeMilestone(ctx context.Context, repo string, m flow.Milest
 }
 
 // lackingOnDefault returns those of the merges that the default branch does not
-// hold. Those it holds are kept, as they stay there. Only the routine of the
-// milestones calls it.
-func (r *Reactor) lackingOnDefault(ctx context.Context, repo string, merges []string) ([]string, error) {
+// hold. Those it holds are kept, as they stay there.
+func (r *milestoneReads) lackingOnDefault(ctx context.Context, repo string, merges []string) ([]string, error) {
 	unknown := slices.DeleteFunc(slices.Clone(merges), func(c string) bool { return r.onDefault[repo+"@"+c] })
 	if len(unknown) == 0 {
 		return nil, nil
@@ -255,7 +267,7 @@ func (r *Reactor) lackingOnDefault(ctx context.Context, repo string, merges []st
 
 // startByMilestone starts the release of a done milestone, unless its merges
 // are on the default branch already or the base holds nothing new.
-func (r *Reactor) startByMilestone(ctx context.Context, repo, base string, m flow.Milestone) (bool, error) {
+func (r *milestoneReads) startByMilestone(ctx context.Context, repo, base string, m flow.Milestone) (bool, error) {
 	warn := func(err error) (bool, error) {
 		r.log.Warn("a done milestone cannot be checked", "repo", repo, "milestone", m.Number, "error", err)
 		return false, nil
