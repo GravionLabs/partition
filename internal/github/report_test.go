@@ -60,10 +60,10 @@ func TestASecondWriteOfAReportChangesItsComment(t *testing.T) {
 	c := newAppClient(t, f)
 	item := store.ItemRef{Repo: repo, Number: 7}
 	report := protocol.Report{Summary: "The answer."}
-	if _, err := c.PublishReport(context.Background(), item, report); err == nil {
+	if _, err := issuesOf(c).PublishReport(context.Background(), item, report); err == nil {
 		t.Fatal("no error of the close")
 	}
-	withheld, err := c.PublishReport(context.Background(), item, report)
+	withheld, err := issuesOf(c).PublishReport(context.Background(), item, report)
 	if err != nil || withheld {
 		t.Fatal(withheld, err)
 	}
@@ -83,7 +83,7 @@ func TestASecurityFlawIsWithheldFromAPublicRepository(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			f := newFake(t)
 			got := reportable(f, private, 0)
-			withheld, err := newAppClient(t, f).PublishReport(context.Background(), store.ItemRef{Repo: repo, Number: 7}, report)
+			withheld, err := issuesOf(newAppClient(t, f)).PublishReport(context.Background(), store.ItemRef{Repo: repo, Number: 7}, report)
 			if err != nil || withheld == private {
 				t.Fatal(withheld, err)
 			}
@@ -100,7 +100,7 @@ func TestAReportIsNotWrittenWhileTheVisibilityIsUnknown(t *testing.T) {
 	got := reportable(f, false, 0)
 	delete(f.bodies, "/repos/"+repo)
 	report := protocol.Report{Security: true}
-	if _, err := newAppClient(t, f).PublishReport(context.Background(), store.ItemRef{Repo: repo, Number: 7}, report); err == nil || len(*got) != 0 {
+	if _, err := issuesOf(newAppClient(t, f)).PublishReport(context.Background(), store.ItemRef{Repo: repo, Number: 7}, report); err == nil || len(*got) != 0 {
 		t.Fatal(err, *got)
 	}
 }

@@ -40,7 +40,7 @@ func TestHandoverLabelsAndCommentsWithATokenThatWritesIssuesOnly(t *testing.T) {
 	if _, err := c.issue(context.Background(), repo, 7); err != nil {
 		t.Fatal(err)
 	}
-	if err := c.Handover(context.Background(), store.ItemRef{Repo: repo, Number: 7}, "the budget of 5 worker sessions is used"); err != nil {
+	if err := issuesOf(c).Handover(context.Background(), store.ItemRef{Repo: repo, Number: 7}, "the budget of 5 worker sessions is used"); err != nil {
 		t.Fatal(err)
 	}
 	want := []string{
@@ -66,7 +66,7 @@ func TestHandoverLabelsAndCommentsWithATokenThatWritesIssuesOnly(t *testing.T) {
 	if strings.Contains(f.asked[0], "write") {
 		t.Errorf("the read token asks for %s", f.asked[0])
 	}
-	if err := c.Handover(context.Background(), store.ItemRef{Repo: repo, Number: 7}, "again"); err != nil {
+	if err := issuesOf(c).Handover(context.Background(), store.ItemRef{Repo: repo, Number: 7}, "again"); err != nil {
 		t.Fatal(err)
 	}
 	if f.tokens != 2 {
@@ -90,7 +90,7 @@ func TestHandoverFailsWhenTheCommentFails(t *testing.T) {
 		}
 		return false
 	}
-	err := newAppClient(t, f).Handover(context.Background(), store.ItemRef{Repo: repo, Number: 7}, "r")
+	err := issuesOf(newAppClient(t, f)).Handover(context.Background(), store.ItemRef{Repo: repo, Number: 7}, "r")
 	if err == nil || !strings.Contains(err.Error(), "HTTP 502") || labels != 1 {
 		t.Errorf("Handover = %v after %d label posts, want the 502 of the comment", err, labels)
 	}
@@ -105,7 +105,7 @@ func TestHandoverNeedsAnAppThatMayWriteIssues(t *testing.T) {
 		}
 		return false
 	}
-	err := newAppClient(t, f).Handover(context.Background(), store.ItemRef{Repo: repo, Number: 7}, "r")
+	err := issuesOf(newAppClient(t, f)).Handover(context.Background(), store.ItemRef{Repo: repo, Number: 7}, "r")
 	if err == nil || !strings.Contains(err.Error(), "may not write the issues") {
 		t.Errorf("Handover = %v", err)
 	}
@@ -127,7 +127,7 @@ func TestResumeRemovesTheLabelAndToleratesThatItIsGone(t *testing.T) {
 			w.Write([]byte(`[]`))
 			return true
 		}
-		err := newAppClient(t, f).Resume(context.Background(), store.ItemRef{Repo: repo, Number: 7})
+		err := issuesOf(newAppClient(t, f)).Resume(context.Background(), store.ItemRef{Repo: repo, Number: 7})
 		if (err != nil) != wantErr {
 			t.Errorf("HTTP %d: Resume = %v", status, err)
 		}
@@ -143,7 +143,7 @@ func TestResumeRemovesTheLabelAndToleratesThatItIsGone(t *testing.T) {
 func TestMarkAddsTheLabelWithoutAComment(t *testing.T) {
 	f := newFake(t)
 	got := posts(f)
-	if err := newAppClient(t, f).Mark(context.Background(), store.ItemRef{Repo: repo, Number: 7}); err != nil {
+	if err := issuesOf(newAppClient(t, f)).Mark(context.Background(), store.ItemRef{Repo: repo, Number: 7}); err != nil {
 		t.Fatal(err)
 	}
 	want := "/repos/" + repo + `/issues/7/labels {"labels":["agent:handover"]}`

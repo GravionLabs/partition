@@ -11,7 +11,7 @@ import (
 
 // PullText returns what a pull request says: its title, body, branches and the
 // messages of its commits.
-func (c *Client) PullText(ctx context.Context, repo string, number int) (events.PullText, error) {
+func (is *Issues) PullText(ctx context.Context, repo string, number int) (events.PullText, error) {
 	var pr struct {
 		Title string `json:"title"`
 		Body  string `json:"body"`
@@ -23,14 +23,14 @@ func (c *Client) PullText(ctx context.Context, repo string, number int) (events.
 		} `json:"base"`
 	}
 	path := "/pulls/" + strconv.Itoa(number)
-	if err := c.get(ctx, repo, "/pulls/{number}", path, &pr); err != nil {
+	if err := is.client.get(ctx, repo, "/pulls/{number}", path, &pr); err != nil {
 		return events.PullText{}, err
 	}
 	commits, err := list[struct {
 		Commit struct {
 			Message string `json:"message"`
 		} `json:"commit"`
-	}](ctx, c, repo, "/pulls/{number}/commits", path+"/commits?per_page=100")
+	}](ctx, is.client, repo, "/pulls/{number}/commits", path+"/commits?per_page=100")
 	if err != nil {
 		return events.PullText{}, err
 	}

@@ -60,10 +60,10 @@ func (s *Source) Wake(repo string) {
 		return
 	}
 	s.mu.Lock()
-	s.due[name] = true
+	s.wake.due[name] = true
 	s.mu.Unlock()
 	select {
-	case s.woken <- struct{}{}:
+	case s.wake.woken <- struct{}{}:
 	default:
 	}
 }
@@ -385,7 +385,7 @@ func (s *Source) Run(ctx context.Context, interval time.Duration) {
 		case <-record.C:
 			s.LogCounts()
 			s.recordCalls(ctx)
-		case <-s.woken:
+		case <-s.wake.woken:
 			if limit != nil {
 				continue
 			}

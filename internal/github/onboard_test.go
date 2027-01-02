@@ -32,12 +32,12 @@ func TestPullTextReadsWhatAPullRequestSays(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	got, err := client.PullText(context.Background(), "o/r", 4)
+	got, err := issuesOf(client).PullText(context.Background(), "o/r", 4)
 	if err != nil || got.Title != "t" || got.Body != "b" || got.Branch != "agent/task-3" || got.Base != "main" ||
 		!slices.Equal(got.Commits, []string{"one", "two"}) {
 		t.Errorf("%+v, %v", got, err)
 	}
-	if _, err := client.PullText(context.Background(), "o/r", 5); err == nil {
+	if _, err := issuesOf(client).PullText(context.Background(), "o/r", 5); err == nil {
 		t.Error("no error of a pull request that is not there")
 	}
 }

@@ -89,11 +89,11 @@ func TestPagesAreFollowedOnTheAPIOnly(t *testing.T) {
 	}
 	f.set("/tags?page=2", []m{{"name": "v1.10.0"}, {"name": "v2.0.0-rc.1"}, {"name": "v2"}})
 	c := newAppClient(t, f)
-	if tag, err := c.newestRelease(context.Background(), repo); err != nil || tag != "v1.10.0" {
+	if tag, err := NewRequirements(c).newestRelease(context.Background(), repo); err != nil || tag != "v1.10.0" {
 		t.Errorf("tag %q, %v", tag, err)
 	}
 	next = "https://elsewhere.example/steal"
-	if _, err := c.newestRelease(context.Background(), repo); err == nil {
+	if _, err := NewRequirements(c).newestRelease(context.Background(), repo); err == nil {
 		t.Error("a next page on another host was followed")
 	}
 }

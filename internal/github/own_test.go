@@ -73,7 +73,7 @@ var ownPlaces = map[string]func(t *testing.T, f *fake, c *Client, by stamp) bool
 	"the comment of a refusal": func(t *testing.T, f *fake, c *Client, by stamp) bool {
 		f.set("/issues/7/comments?per_page=100", []m{by("user", m{"body": refusedMark("hash", "why") + "\nno"})})
 		written := f.writes(t, nil, nil)
-		ok(t, c.sayRefused(context.Background(), repo, 7, "hash", "why"))
+		ok(t, issuesOf(c).sayRefused(context.Background(), repo, 7, "hash", "why"))
 		return len(*written) == 0
 	},
 	"who took the plan label off": func(t *testing.T, f *fake, c *Client, by stamp) bool {
@@ -127,7 +127,7 @@ var ownPlaces = map[string]func(t *testing.T, f *fake, c *Client, by stamp) bool
 		f.set("", m{"private": true})
 		f.set("/issues/7/comments?per_page=100", []m{by("user", m{"id": 9, "body": protocol.ReportMark + "\nold"})})
 		written := f.writes(t, nil, nil)
-		_, err := c.PublishReport(context.Background(), store.ItemRef{Repo: repo, Number: 7}, protocol.Report{})
+		_, err := issuesOf(c).PublishReport(context.Background(), store.ItemRef{Repo: repo, Number: 7}, protocol.Report{})
 		ok(t, err)
 		return len(*written) == 1 && strings.HasPrefix((*written)[0], "PATCH /issues/comments/9 ")
 	},
@@ -136,13 +136,13 @@ var ownPlaces = map[string]func(t *testing.T, f *fake, c *Client, by stamp) bool
 		f.set("/issues/7/comments?per_page=100", []m{by("user",
 			m{"body": "<!-- ready: sha256=" + bodyHash(body7) + " -->\nReady " + releaseLine(4)})})
 		written := f.writes(t, nil, nil)
-		ok(t, c.WriteReleaseMark(context.Background(), store.ItemRef{Repo: repo, Number: 7}, bodyHash(body7), []string{"ready"}, 4))
+		ok(t, issuesOf(c).WriteReleaseMark(context.Background(), store.ItemRef{Repo: repo, Number: 7}, bodyHash(body7), []string{"ready"}, 4))
 		return len(*written) == 0
 	},
 	"a ready mark with a record": func(t *testing.T, _ *fake, c *Client, by stamp) bool {
 		var co comment
 		roundTrip(t, by("user", m{"body": "<!-- ready: sha256=" + bodyHash(body7) + " -->", "author_association": "NONE"}), &co)
-		at, err := c.countingMark(context.Background(), repo, []comment{co},
+		at, err := issuesOf(c).countingMark(context.Background(), repo, []comment{co},
 			func(string) (bool, error) { return true, nil })
 		ok(t, err)
 		return at == 0
@@ -167,7 +167,7 @@ var ownPlaces = map[string]func(t *testing.T, f *fake, c *Client, by stamp) bool
 		f.set("/issues/7", issueJSON(7, "open", body7))
 		f.set("/issues/7/comments?per_page=100", []m{by("user", m{"body": closeMark(12)})})
 		written := f.writes(t, nil, nil)
-		ok(t, c.Close(context.Background(), store.ItemRef{Repo: repo, Number: 7}, 12))
+		ok(t, issuesOf(c).Close(context.Background(), store.ItemRef{Repo: repo, Number: 7}, 12))
 		return !slices.ContainsFunc(*written, func(w string) bool { return strings.HasPrefix(w, "POST ") })
 	},
 }

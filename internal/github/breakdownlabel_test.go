@@ -125,7 +125,7 @@ func TestTheFeatureOfABreakdownIsReadAndItsLabelTakenOff(t *testing.T) {
 		"no Feature": {"[PBI] feat: x", "open", breakLabel},
 	} {
 		f.feature12(issue[0], issue[1], issue[2])
-		if _, err := c.BreakdownFeature(context.Background(), item, breakLabel); !errors.Is(err, ErrNotAsked) {
+		if _, err := issuesOf(c).BreakdownFeature(context.Background(), item, breakLabel); !errors.Is(err, ErrNotAsked) {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
@@ -133,7 +133,7 @@ func TestTheFeatureOfABreakdownIsReadAndItsLabelTakenOff(t *testing.T) {
 		t.Errorf("%v, %v", err, deleted)
 	}
 	f.feature12("[Feature] big", "open", breakLabel)
-	got, err := c.BreakdownFeature(context.Background(), item, breakLabel)
+	got, err := issuesOf(c).BreakdownFeature(context.Background(), item, breakLabel)
 	if err != nil || got.Number != 12 || got.Title != "[Feature] big" {
 		t.Errorf("%+v, %v", got, err)
 	}

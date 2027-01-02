@@ -53,7 +53,7 @@ func (s *Source) unhold(ctx context.Context, repo string, number int) {
 // observeBlocked lists an issue with the accept label, a mark that holds and
 // open blockers, unless a Requires: line holds it back too.
 func (s *Source) observeBlocked(ctx context.Context, repo string, i issue, number int, blockers []issue) error {
-	met, err := s.client.requiresMetBlocked(ctx, repo, i)
+	met, err := s.issues.requirements.requiresMetBlocked(ctx, repo, i)
 	if err != nil {
 		return err
 	}

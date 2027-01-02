@@ -52,8 +52,8 @@ type Marked struct {
 
 // Show reads an issue. A pull request and an issue that moved to another
 // repository are refused.
-func (c *Client) Show(ctx context.Context, item store.ItemRef) (Shown, error) {
-	i, err := c.issue(ctx, item.Repo, item.Number)
+func (is *Issues) Show(ctx context.Context, item store.ItemRef) (Shown, error) {
+	i, err := is.client.issue(ctx, item.Repo, item.Number)
 	if err != nil {
 		return Shown{}, err
 	}
@@ -71,13 +71,13 @@ func showOf(item store.ItemRef, i issue) (Shown, error) {
 }
 
 // CanWrite reports whether the login of the client may write to the repository.
-func (c *Client) CanWrite(ctx context.Context, repo string) (bool, error) {
+func (is *Issues) CanWrite(ctx context.Context, repo string) (bool, error) {
 	var answer struct {
 		Permissions struct {
 			Push bool `json:"push"`
 		} `json:"permissions"`
 	}
-	err := c.get(ctx, repo, "", "", &answer)
+	err := is.client.get(ctx, repo, "", "", &answer)
 	return answer.Permissions.Push, err
 }
 
@@ -87,20 +87,20 @@ func (c *Client) CanWrite(ctx context.Context, repo string) (bool, error) {
 // nothing is written and the error is ErrChanged. login is that of the token:
 // its own marker comment is edited, unless a marker of somebody else counts
 // after it, which an edit would not outrank. What holds already is not written.
-func (c *Client) SetReady(ctx context.Context, item store.ItemRef, shown Shown, accept []string, login string, at time.Time) (Marked, error) {
+func (is *Issues) SetReady(ctx context.Context, item store.ItemRef, shown Shown, accept []string, login string, at time.Time) (Marked, error) {
 	var done Marked
-	now, err := c.Show(ctx, item)
+	now, err := is.Show(ctx, item)
 	if err != nil {
 		return done, err
 	}
 	if now.Title != shown.Title || now.Body != shown.Body {
 		return done, ErrChanged
 	}
-	comments, err := c.comments(ctx, item.Repo, item.Number)
+	comments, err := is.client.comments(ctx, item.Repo, item.Number)
 	if err != nil {
 		return done, err
 	}
-	counting, err := c.countingMark(ctx, item.Repo, comments, nil)
+	counting, err := is.countingMark(ctx, item.Repo, comments, nil)
 	if err != nil {
 		return done, err
 	}
@@ -129,24 +129,24 @@ func (c *Client) SetReady(ctx context.Context, item store.ItemRef, shown Shown, 
 		// changes nothing.
 	case own > app && own >= counting:
 		id := strconv.FormatInt(comments[own].ID, 10)
-		if err := c.write(ctx, http.MethodPatch, item.Repo, "/issues/comments/{id}", "/issues/comments/"+id, body); err != nil {
+		if err := is.client.write(ctx, http.MethodPatch, item.Repo, "/issues/comments/{id}", "/issues/comments/"+id, body); err != nil {
 			return done, err
 		}
 		done.Comment = "edited"
 	default:
-		if err := c.post(ctx, item.Repo, "/issues/{n}/comments", "/issues/"+n+"/comments", body); err != nil {
+		if err := is.client.post(ctx, item.Repo, "/issues/{n}/comments", "/issues/"+n+"/comments", body); err != nil {
 			return done, err
 		}
 		done.Comment = "added"
 	}
 	if label := accept[0]; !slices.ContainsFunc(accept, now.hasLabel) {
-		if err := c.post(ctx, item.Repo, "/issues/{n}/labels", "/issues/"+n+"/labels",
+		if err := is.client.post(ctx, item.Repo, "/issues/{n}/labels", "/issues/"+n+"/labels",
 			map[string]any{"labels": []string{label}}); err != nil {
 			return done, err
 		}
 		done.Label = true
 	}
-	holds, err := c.markHolds(ctx, item.Repo, item.Number, hash, nil)
+	holds, err := is.markHolds(ctx, item.Repo, item.Number, hash, nil)
 	if err != nil {
 		return done, err
 	}
@@ -157,10 +157,10 @@ func (c *Client) SetReady(ctx context.Context, item store.ItemRef, shown Shown, 
 }
 
 // Login returns the login of the token of a person client.
-func (c *Client) Login(ctx context.Context) (string, error) {
-	a, err := c.send(ctx, request{
-		method: http.MethodGet, route: "/user", url: c.apiURL + "/user",
-		bearer: c.person, tokenName: "person", quota: "person/core",
+func (is *Issues) Login(ctx context.Context) (string, error) {
+	a, err := is.client.send(ctx, request{
+		method: http.MethodGet, route: "/user", url: is.client.apiURL + "/user",
+		bearer: is.client.person, tokenName: "person", quota: "person/core",
 	})
 	if err != nil {
 		return "", err
@@ -185,12 +185,12 @@ func appMark(co comment) bool {
 }
 
 // markReason says why no mark holds the hash, empty when one of a person does.
-func (c *Client) markReason(ctx context.Context, item store.ItemRef, hash string) (string, error) {
-	comments, err := c.comments(ctx, item.Repo, item.Number)
+func (is *Issues) markReason(ctx context.Context, item store.ItemRef, hash string) (string, error) {
+	comments, err := is.client.comments(ctx, item.Repo, item.Number)
 	if err != nil {
 		return "", err
 	}
-	i, err := c.countingMark(ctx, item.Repo, comments, nil)
+	i, err := is.countingMark(ctx, item.Repo, comments, nil)
 	if err != nil {
 		return "", err
 	}
@@ -211,8 +211,8 @@ func (c *Client) markReason(ctx context.Context, item store.ItemRef, hash string
 // labels, all reasons at once; none means it would. missing are the parts the
 // text lacks, see MissingParts, and uncovered the paths of its tests that
 // Touches: leaves out, see UncoveredTests; neither is a reason.
-func (c *Client) Readiness(ctx context.Context, item store.ItemRef, labels config.Labels) (reasons, missing, uncovered []string, err error) {
-	i, err := c.issue(ctx, item.Repo, item.Number)
+func (is *Issues) Readiness(ctx context.Context, item store.ItemRef, labels config.Labels) (reasons, missing, uncovered []string, err error) {
+	i, err := is.client.issue(ctx, item.Repo, item.Number)
 	if err != nil {
 		return nil, nil, nil, err
 	}
@@ -229,21 +229,21 @@ func (c *Client) Readiness(ctx context.Context, item store.ItemRef, labels confi
 	for _, l := range shown.SkipLabels(labels) {
 		reasons = append(reasons, fmt.Sprintf("skip label: the issue has %q", l))
 	}
-	mark, err := c.markReason(ctx, item, bodyHash(shown.Body))
+	mark, err := is.markReason(ctx, item, bodyHash(shown.Body))
 	if err != nil {
 		return nil, nil, nil, err
 	}
 	if mark != "" {
 		reasons = append(reasons, mark)
 	}
-	blockers, err := c.openBlockers(ctx, item.Repo, item.Number)
+	blockers, err := is.openBlockers(ctx, item.Repo, item.Number)
 	if err != nil {
 		return nil, nil, nil, err
 	}
 	if len(blockers) > 0 {
 		reasons = append(reasons, "blocker: open issues block it: "+strings.Join(blockerRefs(item.Repo, blockers), ", "))
 	}
-	met, err := c.requiresMet(ctx, item.Repo, i)
+	met, err := is.requirements.requiresMet(ctx, item.Repo, i)
 	if err != nil {
 		return nil, nil, nil, err
 	}

@@ -50,8 +50,8 @@ func (s LabelStep) String() string {
 // is renamed. With both, each issue with the one to leave that lacks the other
 // gets it, also a closed one, as a rename would give it. A new name that has
 // neither is created; back creates none.
-func (c *Client) LabelSteps(ctx context.Context, repo string, back bool) ([]LabelStep, error) {
-	found, err := list[label](ctx, c, repo, "/labels", "/labels?per_page=100")
+func (is *Issues) LabelSteps(ctx context.Context, repo string, back bool) ([]LabelStep, error) {
+	found, err := list[label](ctx, is.client, repo, "/labels", "/labels?per_page=100")
 	if err != nil {
 		return nil, err
 	}
@@ -67,7 +67,7 @@ func (c *Client) LabelSteps(ctx context.Context, repo string, back bool) ([]Labe
 		}
 		switch {
 		case exists(from) && exists(to):
-			issues, err := c.labeled(ctx, repo, from, "all")
+			issues, err := is.labeled(ctx, repo, from, "all")
 			if err != nil {
 				return nil, err
 			}
@@ -86,8 +86,8 @@ func (c *Client) LabelSteps(ctx context.Context, repo string, back bool) ([]Labe
 }
 
 // labeled reads the issues, without pull requests, with a label.
-func (c *Client) labeled(ctx context.Context, repo, name, state string) ([]issue, error) {
-	found, err := list[issue](ctx, c, repo, "/issues",
+func (is *Issues) labeled(ctx context.Context, repo, name, state string) ([]issue, error) {
+	found, err := list[issue](ctx, is.client, repo, "/issues",
 		"/issues?state="+state+"&labels="+url.QueryEscape(name)+"&per_page=100")
 	if err != nil {
 		return nil, err
@@ -98,15 +98,15 @@ func (c *Client) labeled(ctx context.Context, repo, name, state string) ([]issue
 // DoLabelStep does one step and reports whether it wrote. An issue is read
 // again first: one that lost the label since, or has the other by now, is left
 // as it is, so that nothing gives back what was taken off meanwhile.
-func (c *Client) DoLabelStep(ctx context.Context, repo string, step LabelStep) (bool, error) {
+func (is *Issues) DoLabelStep(ctx context.Context, repo string, step LabelStep) (bool, error) {
 	switch step.Kind {
 	case StepRename:
-		return true, c.write(ctx, http.MethodPatch, repo, "/labels/{name}", "/labels/"+url.PathEscape(step.From),
+		return true, is.client.write(ctx, http.MethodPatch, repo, "/labels/{name}", "/labels/"+url.PathEscape(step.From),
 			map[string]any{"new_name": step.To})
 	case StepCreate:
-		return true, c.post(ctx, repo, "/labels", "/labels", map[string]any{"name": step.To, "color": labelColor})
+		return true, is.client.post(ctx, repo, "/labels", "/labels", map[string]any{"name": step.To, "color": labelColor})
 	case StepAdd:
-		i, err := c.issue(ctx, repo, step.Issue)
+		i, err := is.client.issue(ctx, repo, step.Issue)
 		if errors.Is(err, ErrNotFound) {
 			return false, nil
 		}
@@ -116,7 +116,7 @@ func (c *Client) DoLabelStep(ctx context.Context, repo string, step LabelStep) (
 		if !i.hasLabel(step.From) || i.hasLabel(step.To) {
 			return false, nil
 		}
-		return true, c.post(ctx, repo, "/issues/{n}/labels", "/issues/"+strconv.Itoa(step.Issue)+"/labels",
+		return true, is.client.post(ctx, repo, "/issues/{n}/labels", "/issues/"+strconv.Itoa(step.Issue)+"/labels",
 			map[string]any{"labels": []string{step.To}})
 	}
 	return false, fmt.Errorf("github: unknown label step %q", step.Kind)
@@ -131,10 +131,10 @@ type OldLabeled struct {
 }
 
 // OldLabeledIssues returns the open issues that have an old name of a label.
-func (c *Client) OldLabeledIssues(ctx context.Context, repo string) ([]OldLabeled, error) {
+func (is *Issues) OldLabeledIssues(ctx context.Context, repo string) ([]OldLabeled, error) {
 	var out []OldLabeled
 	for _, pair := range config.RenamedLabels() {
-		issues, err := c.labeled(ctx, repo, pair[1], "open")
+		issues, err := is.labeled(ctx, repo, pair[1], "open")
 		if err != nil {
 			return nil, err
 		}

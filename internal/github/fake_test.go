@@ -310,10 +310,15 @@ func checksOf(c *Client) *Checks { return NewChecks(c, nil) }
 // pullsOf returns the pull requests of a client without merge trains.
 func pullsOf(c *Client) *Pulls { return NewPulls(checksOf(c)) }
 
+// issuesOf returns the issues of a client with requirements that remember
+// nothing yet.
+func issuesOf(c *Client) *Issues { return NewIssues(NewRequirements(c)) }
+
 func newSource(t *testing.T, f *fake) (*Source, *memory) {
 	t.Helper()
 	log := &memory{}
-	s, err := NewSource(checksOf(newAppClient(t, f)), log, []string{repo}, nil)
+	c := newAppClient(t, f)
+	s, err := NewSource(checksOf(c), issuesOf(c), log, []string{repo}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

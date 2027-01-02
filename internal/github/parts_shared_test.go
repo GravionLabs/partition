@@ -88,3 +88,59 @@ func TestPullRequestsAndChecksShareTheKeptAnswersAndTheWaitAfterARateLimit(t *te
 		t.Errorf("after the rate limit: checks %v, repository %v, %d more calls", ofChecks, ofRepository, len(f.calls)-sent)
 	}
 }
+
+// Whether an issue may start is read by the reader and by the writes, so what one read is not paid for again by the
+// other, and a rate limit of one stops both.
+func TestIssuesAndTheirRequirementsShareTheKeptAnswersAndTheWaitAfterARateLimit(t *testing.T) {
+	f := newFake(t)
+	f.requiresFeature(f.blockedIssue7(body7))
+	c := newAppClient(t, f)
+	requirements := NewRequirements(c)
+	issues := NewIssues(requirements)
+	ctx := context.Background()
+
+	i, err := c.issue(ctx, repo, 7)
+	ok(t, err)
+	met, err := requirements.requiresMetBlocked(ctx, repo, i)
+	if err != nil || met {
+		t.Fatalf("the requirements are met: %t, %v, want an unreleased Feature", met, err)
+	}
+	c.TakeCounts()
+	_, requires, err := issues.IssueHolds(ctx, repo, 7)
+	ok(t, err)
+	equal(t, requires, repo+"#9")
+	again := 0
+	for _, n := range c.TakeCounts() {
+		if n.Route == "GET /repos/{repo}/issues/{n}" {
+			again += n.Calls - n.NotModified
+		}
+	}
+	if again != 0 {
+		t.Errorf("the issues read %d issues in full that the requirements had read, want none", again)
+	}
+
+	f.override = func(w http.ResponseWriter, _ *http.Request) bool {
+		w.Header().Set("Retry-After", "90")
+		w.WriteHeader(http.StatusTooManyRequests)
+		return true
+	}
+	var limit *RateLimitError
+	if _, err := requirements.newestRelease(ctx, repo); !errors.As(err, &limit) {
+		t.Fatalf("the read of the requirements: %v, want a rate limit", err)
+	}
+	f.override = nil
+	sent := len(f.calls)
+	_, _, ofIssues := issues.IssueText(ctx, repo, 7)
+	_, ofPulls := pullsOf(c).Contains(ctx, repo, sha1, sha2)
+	if !errors.As(ofIssues, &limit) || !errors.As(ofPulls, &limit) || len(f.calls) != sent {
+		t.Errorf("after the rate limit: issues %v, pull requests %v, %d more calls", ofIssues, ofPulls, len(f.calls)-sent)
+	}
+}
+
+// A reader with two clients would keep two memories and two waits.
+func TestASourceWithTwoClientsIsRefused(t *testing.T) {
+	f := newFake(t)
+	if _, err := NewSource(checksOf(newAppClient(t, f)), issuesOf(newAppClient(t, f)), &memory{}, []string{repo}, nil); err == nil {
+		t.Error("a source was made of the checks of one client and the issues of another")
+	}
+}

@@ -18,8 +18,8 @@ import (
 // OpenIssues reads every open issue of a repository, by number, without the
 // pull requests, each with the hash of its title and text. Refine and Refined
 // are not set.
-func (c *Client) OpenIssues(ctx context.Context, repo string) ([]protocol.ReadListedIssue, error) {
-	found, err := list[issue](ctx, c, repo, "/issues", "/issues?state=open&per_page=100")
+func (is *Issues) OpenIssues(ctx context.Context, repo string) ([]protocol.ReadListedIssue, error) {
+	found, err := list[issue](ctx, is.client, repo, "/issues", "/issues?state=open&per_page=100")
 	if err != nil {
 		return nil, err
 	}
@@ -44,9 +44,9 @@ func (c *Client) OpenIssues(ctx context.Context, repo string) ([]protocol.ReadLi
 // and its labels. The error is ErrNotFound for none, for a closed one, a pull
 // request and one that moved to another repository. Version, Repo, ReadAt and
 // Refinement are not set.
-func (c *Client) OpenIssue(ctx context.Context, repo string, number int) (protocol.ReadOpenIssue, []string, error) {
+func (is *Issues) OpenIssue(ctx context.Context, repo string, number int) (protocol.ReadOpenIssue, []string, error) {
 	var none protocol.ReadOpenIssue
-	i, err := c.issue(ctx, repo, number)
+	i, err := is.client.issue(ctx, repo, number)
 	if err != nil {
 		return none, nil, err
 	}

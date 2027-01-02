@@ -65,11 +65,11 @@ func renameLabelsCommand(args []string, stdin io.Reader, stdout, stderr io.Write
 		if err != nil {
 			return err
 		}
-		client, err := github.NewPersonClient(token, github.ClientOptions{APIURL: githubAPIURL})
+		issues, err := personIssues(token)
 		if err != nil {
 			return err
 		}
-		c := changeover{s: s, client: client, state: state, by: *by, yes: *yes, stdin: stdin, stdout: stdout}
+		c := changeover{s: s, issues: issues, state: state, by: *by, yes: *yes, stdin: stdin, stdout: stdout}
 		if *end {
 			return c.end(ctx, *force)
 		}
@@ -80,7 +80,7 @@ func renameLabelsCommand(args []string, stdin io.Reader, stdout, stderr io.Write
 // changeover is one run of partition labels rename.
 type changeover struct {
 	s      *store.Store
-	client *github.Client
+	issues *github.Issues
 	state  dispatcher.Changeover
 	by     string
 	yes    bool
@@ -92,7 +92,7 @@ var errNothingWritten = errors.New("nothing was written")
 
 // confirm asks before the first write, unless --yes was given.
 func (c changeover) confirm(ctx context.Context) error {
-	may, err := c.client.CanWrite(ctx, c.state.Repo)
+	may, err := c.issues.CanWrite(ctx, c.state.Repo)
 	if err != nil {
 		return err
 	}
@@ -115,7 +115,7 @@ func (c changeover) confirm(ctx context.Context) error {
 
 func (c changeover) rename(ctx context.Context, back bool) error {
 	repo := c.state.Repo
-	steps, err := c.client.LabelSteps(ctx, repo, back)
+	steps, err := c.issues.LabelSteps(ctx, repo, back)
 	if err != nil {
 		return err
 	}
@@ -151,7 +151,7 @@ func (c changeover) rename(ctx context.Context, back bool) error {
 		return err
 	}
 	for _, step := range steps {
-		wrote, err := c.client.DoLabelStep(ctx, repo, step)
+		wrote, err := c.issues.DoLabelStep(ctx, repo, step)
 		if err != nil {
 			return fmt.Errorf("%s: %w; run the command again to finish", step, err)
 		}
@@ -175,7 +175,7 @@ func (c changeover) rename(ctx context.Context, back bool) error {
 
 func (c changeover) end(ctx context.Context, force bool) error {
 	repo := c.state.Repo
-	old, err := c.client.OldLabeledIssues(ctx, repo)
+	old, err := c.issues.OldLabeledIssues(ctx, repo)
 	if err != nil {
 		return err
 	}

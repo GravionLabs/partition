@@ -96,16 +96,9 @@ func revertCommand(args []string, stdin io.Reader, stdout, stderr io.Writer) int
 	if err != nil {
 		return fail(err)
 	}
-	login, err := client.Login(ctx)
+	login, err := writingLogin(ctx, client, item.Repo)
 	if err != nil {
 		return fail(err)
-	}
-	may, err := client.CanWrite(ctx, item.Repo)
-	if err != nil {
-		return fail(err)
-	}
-	if !may {
-		return fail(fmt.Errorf("the login %s has no write access to %s; nothing was written", login, item.Repo))
 	}
 
 	pull, pulls := merged.Pull, github.NewPulls(github.NewChecks(client, nil))

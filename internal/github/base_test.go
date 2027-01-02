@@ -25,7 +25,8 @@ func baseSource(t *testing.T, f *fake, log *memory) *Source {
 	t.Helper()
 	f.set("/issues?state=open&labels=ready&per_page=100", []m{})
 	f.pulls()
-	s, err := NewSource(checksOf(newAppClient(t, f)), log, []string{repo}, nil)
+	client := newAppClient(t, f)
+	s, err := NewSource(checksOf(client), issuesOf(client), log, []string{repo}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -111,7 +111,7 @@ func (h *labelHub) serve(w http.ResponseWriter, r *http.Request) bool {
 
 func steps(t *testing.T, c *Client, back bool) []LabelStep {
 	t.Helper()
-	out, err := c.LabelSteps(context.Background(), repo, back)
+	out, err := issuesOf(c).LabelSteps(context.Background(), repo, back)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -121,7 +121,7 @@ func steps(t *testing.T, c *Client, back bool) []LabelStep {
 func apply(t *testing.T, c *Client, steps []LabelStep) {
 	t.Helper()
 	for _, s := range steps {
-		if _, err := c.DoLabelStep(context.Background(), repo, s); err != nil {
+		if _, err := issuesOf(c).DoLabelStep(context.Background(), repo, s); err != nil {
 			t.Fatal(s, err)
 		}
 	}
@@ -180,7 +180,7 @@ func TestWithBothLabelsTheIssuesGetTheOtherAndNoneIsDeleted(t *testing.T) {
 	// The label was taken off since: it is not given back.
 	h.issues[5].labels = nil
 	for i, want := range []bool{true, true, false} {
-		wrote, err := c.DoLabelStep(context.Background(), repo, all[i])
+		wrote, err := issuesOf(c).DoLabelStep(context.Background(), repo, all[i])
 		if err != nil || wrote != want {
 			t.Errorf("step %d: %t, %v", i, wrote, err)
 		}
@@ -228,7 +228,7 @@ func TestOpenIssuesWithAnOldLabel(t *testing.T) {
 		4: {state: "open", labels: []string{"partition:auto"}},
 		5: {state: "open", pull: true, labels: []string{"agent:proposal"}},
 	})
-	old, err := newAppClient(t, f).OldLabeledIssues(context.Background(), repo)
+	old, err := issuesOf(newAppClient(t, f)).OldLabeledIssues(context.Background(), repo)
 	want := []OldLabeled{{Issue: 1, Label: "agent:auto", Without: true}, {Issue: 3, Label: "agent:plan"}}
 	if err != nil || !slices.Equal(old, want) {
 		t.Errorf("%+v, %v", old, err)

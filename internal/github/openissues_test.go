@@ -20,7 +20,7 @@ func TestTheOpenIssuesAreListedByNumberWithoutPullRequests(t *testing.T) {
 	f.set("/issues?state=open&per_page=100", []m{
 		issueJSON(9, "open", "nine", "bug", "partition:refine"), pull, issueJSON(2, "open", "two"), issueJSON(9, "open", "nine"),
 	})
-	list, err := newAppClient(t, f).OpenIssues(context.Background(), repo)
+	list, err := issuesOf(newAppClient(t, f)).OpenIssues(context.Background(), repo)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -44,7 +44,7 @@ func TestTheTextOfAnOpenIssueHasTheHashOfTheReadyMark(t *testing.T) {
 	f := newFake(t)
 	f.set("/issues/7", issueJSON(7, "open", body7, "bug"))
 	c := newAppClient(t, f)
-	got, labels, err := c.OpenIssue(context.Background(), repo, 7)
+	got, labels, err := issuesOf(c).OpenIssue(context.Background(), repo, 7)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -55,7 +55,7 @@ func TestTheTextOfAnOpenIssueHasTheHashOfTheReadyMark(t *testing.T) {
 	}
 	// It is read from GitHub each time.
 	f.set("/issues/7", issueJSON(7, "open", "changed"))
-	if got, _, err = c.OpenIssue(context.Background(), repo, 7); err != nil || got.Body != "changed" {
+	if got, _, err = issuesOf(c).OpenIssue(context.Background(), repo, 7); err != nil || got.Body != "changed" {
 		t.Errorf("after a change: %q %v", got.Body, err)
 	}
 }
@@ -70,7 +70,7 @@ func TestOnlyAnOpenIssueOfTheRepositoryHasAText(t *testing.T) {
 	f.set("/issues/2", pull)
 	f.set("/issues/3", moved)
 	for _, number := range []int{1, 2, 3, 4} {
-		if _, _, err := newAppClient(t, f).OpenIssue(context.Background(), repo, number); !errors.Is(err, ErrNotFound) {
+		if _, _, err := issuesOf(newAppClient(t, f)).OpenIssue(context.Background(), repo, number); !errors.Is(err, ErrNotFound) {
 			t.Errorf("#%d: %v", number, err)
 		}
 	}
@@ -81,18 +81,19 @@ func TestOnlyAnOpenIssueOfTheRepositoryHasAText(t *testing.T) {
 func TestBothReadersGiveTheSameOpenIssues(t *testing.T) {
 	f := newFake(t)
 	f.set("/issues?state=open&per_page=100", []m{issueJSON(2, "open", ""), issueJSON(9, "open", "", "bug")})
-	rest, err := NewSource(checksOf(newAppClient(t, f)), &memory{}, []string{repo}, slog.New(slog.DiscardHandler))
+	client := newAppClient(t, f)
+	rest, err := NewSource(checksOf(client), issuesOf(client), &memory{}, []string{repo}, slog.New(slog.DiscardHandler))
 	if err != nil {
 		t.Fatal(err)
 	}
 	p := newFakePinax(t)
 	p.list(listed(5, []string{"ready"}))
 	pinax, _, log := pinaxSource(t, f, Pinax{})
-	want, err := rest.client.OpenIssues(context.Background(), repo)
+	want, err := rest.issues.OpenIssues(context.Background(), repo)
 	if err != nil {
 		t.Fatal(err)
 	}
-	got, err := pinax.client.OpenIssues(context.Background(), repo)
+	got, err := pinax.issues.OpenIssues(context.Background(), repo)
 	if err != nil {
 		t.Fatal(err)
 	}

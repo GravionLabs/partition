@@ -85,11 +85,11 @@ func readyFake(t *testing.T, body string, labels ...string) *fake {
 
 func setReady(t *testing.T, c *Client) Marked {
 	t.Helper()
-	shown, err := c.Show(context.Background(), item7)
+	shown, err := issuesOf(c).Show(context.Background(), item7)
 	if err != nil {
 		t.Fatal(err)
 	}
-	done, err := c.SetReady(context.Background(), item7, shown, []string{"ready"}, "owner", time.Now())
+	done, err := issuesOf(c).SetReady(context.Background(), item7, shown, []string{"ready"}, "owner", time.Now())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -106,7 +106,7 @@ func TestSetReadyWritesAMarkTheReaderHoldsAndOnlyOnce(t *testing.T) {
 	}
 	equal(t, *writes, "POST /issues/7/comments", "POST /issues/7/labels")
 	// The check of the reader, with the app.
-	holds, err := newAppClient(t, f).markHolds(context.Background(), repo, 7, bodyHash(body7), nil)
+	holds, err := issuesOf(newAppClient(t, f)).markHolds(context.Background(), repo, 7, bodyHash(body7), nil)
 	if err != nil || !holds {
 		t.Errorf("the mark does not hold: %v %v", holds, err)
 	}
@@ -126,7 +126,7 @@ func TestAMarkOfTheScriptHolds(t *testing.T) {
 	const sum = "c057872824f13e8c9cda4c70b51448080130e36fd18e3a971b858391594edc63"
 	f := readyFake(t, body7, "ready")
 	writes := f.writable("owner", m{"id": 1, "body": fmt.Sprintf(script, sum), "author_association": "OWNER", "user": m{"login": "owner"}})
-	holds, err := newAppClient(t, f).markHolds(context.Background(), repo, 7, bodyHash(body7), nil)
+	holds, err := issuesOf(newAppClient(t, f)).markHolds(context.Background(), repo, 7, bodyHash(body7), nil)
 	if err != nil || !holds {
 		t.Fatalf("the mark does not hold: %v %v", holds, err)
 	}
@@ -169,12 +169,12 @@ func TestSetReadyWritesNothingWhenTheIssueChanged(t *testing.T) {
 			f := readyFake(t, body7)
 			writes := f.writable("owner")
 			c := newPerson(t, f)
-			shown, err := c.Show(context.Background(), item7)
+			shown, err := issuesOf(c).Show(context.Background(), item7)
 			if err != nil {
 				t.Fatal(err)
 			}
 			f.set("/issues/7", now)
-			_, err = c.SetReady(context.Background(), item7, shown, []string{"ready"}, "owner", time.Now())
+			_, err = issuesOf(c).SetReady(context.Background(), item7, shown, []string{"ready"}, "owner", time.Now())
 			if !errors.Is(err, ErrChanged) {
 				t.Errorf("err = %v", err)
 			}
@@ -187,7 +187,7 @@ func TestReadinessNamesEveryReason(t *testing.T) {
 	labels := config.DefaultLabels()
 	f := readyFake(t, body7, "ready")
 	f.writable("owner", markJSON(body7, "OWNER", "owner"))
-	reasons, _, _, err := newPerson(t, f).Readiness(context.Background(), item7, labels)
+	reasons, _, _, err := issuesOf(newPerson(t, f)).Readiness(context.Background(), item7, labels)
 	if err != nil || len(reasons) != 0 {
 		t.Fatalf("reasons = %q, %v", reasons, err)
 	}
@@ -198,7 +198,7 @@ func TestReadinessNamesEveryReason(t *testing.T) {
 	f.set("/issues/7", issueJSON(7, "closed", body, "interactive"))
 	f.set("/issues/7/dependencies/blocked_by?per_page=100", []m{issueJSON(6, "open", "")})
 	f.set("/milestones?state=all&per_page=100", []m{})
-	reasons, _, _, err = newPerson(t, f).Readiness(context.Background(), item7, labels)
+	reasons, _, _, err = issuesOf(newPerson(t, f)).Readiness(context.Background(), item7, labels)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -221,7 +221,7 @@ func TestReadinessNamesTheOpenBlockers(t *testing.T) {
 	f.set("/issues/7/dependencies/blocked_by?per_page=100",
 		[]m{issueJSON(3, "open", ""), issueJSON(4, "closed", ""), other})
 
-	reasons, _, _, err := newPerson(t, f).Readiness(context.Background(), item7, config.DefaultLabels())
+	reasons, _, _, err := issuesOf(newPerson(t, f)).Readiness(context.Background(), item7, config.DefaultLabels())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -230,7 +230,7 @@ func TestReadinessNamesTheOpenBlockers(t *testing.T) {
 
 func TestTheTextOfAnIssueIsItsTitleAndBody(t *testing.T) {
 	f := readyFake(t, body7)
-	title, body, err := newAppClient(t, f).IssueText(context.Background(), repo, 7)
+	title, body, err := issuesOf(newAppClient(t, f)).IssueText(context.Background(), repo, 7)
 	if err != nil || title == "" || body != body7 {
 		t.Errorf("%q %q %v", title, body, err)
 	}

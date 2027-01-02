@@ -24,8 +24,8 @@ func releaseLine(record int64) string { return fmt.Sprintf("(record %d)", record
 // there already says that both were written: nothing is added, so a label a
 // person removed since stays off. An issue that is closed, gone or has another
 // text than released gets nothing; the error is then events.ErrReleaseEnded.
-func (c *Client) WriteReleaseMark(ctx context.Context, item store.ItemRef, bodySHA256 string, accept []string, record int64) error {
-	i, err := c.issue(ctx, item.Repo, item.Number)
+func (is *Issues) WriteReleaseMark(ctx context.Context, item store.ItemRef, bodySHA256 string, accept []string, record int64) error {
+	i, err := is.client.issue(ctx, item.Repo, item.Number)
 	if errors.Is(err, ErrNotFound) {
 		return fmt.Errorf("%w: the issue is gone", events.ErrReleaseEnded)
 	}
@@ -42,7 +42,7 @@ func (c *Client) WriteReleaseMark(ctx context.Context, item store.ItemRef, bodyS
 	case bodyHash(i.Body) != bodySHA256:
 		return fmt.Errorf("%w: the text changed", events.ErrReleaseEnded)
 	}
-	comments, err := c.comments(ctx, item.Repo, item.Number)
+	comments, err := is.client.comments(ctx, item.Repo, item.Number)
 	if err != nil {
 		return err
 	}
@@ -50,14 +50,14 @@ func (c *Client) WriteReleaseMark(ctx context.Context, item store.ItemRef, bodyS
 		if markedHash(co.Body) != bodySHA256 || !strings.HasSuffix(co.Body, releaseLine(record)) {
 			continue
 		}
-		if own, err := c.own(ctx, co.User, co.App); err != nil || own {
+		if own, err := is.client.own(ctx, co.User, co.App); err != nil || own {
 			return err
 		}
 	}
 	n := strconv.Itoa(item.Number)
 	// The label comes first, so that the mark says that both are there.
 	if len(accept) > 0 && !slices.ContainsFunc(accept, i.hasLabel) {
-		if err := c.post(ctx, item.Repo, "/issues/{n}/labels", "/issues/"+n+"/labels",
+		if err := is.client.post(ctx, item.Repo, "/issues/{n}/labels", "/issues/"+n+"/labels",
 			map[string]any{"labels": accept[:1]}); err != nil {
 			return err
 		}
@@ -65,5 +65,5 @@ func (c *Client) WriteReleaseMark(ctx context.Context, item store.ItemRef, bodyS
 	// A new comment each time: the last mark that counts decides.
 	body := fmt.Sprintf("<!-- ready: sha256=%s -->\nReady: released, marked by the dispatcher of partition %s",
 		bodySHA256, releaseLine(record))
-	return c.post(ctx, item.Repo, "/issues/{n}/comments", "/issues/"+n+"/comments", map[string]any{"body": body})
+	return is.client.post(ctx, item.Repo, "/issues/{n}/comments", "/issues/"+n+"/comments", map[string]any{"body": body})
 }

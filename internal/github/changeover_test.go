@@ -255,11 +255,11 @@ func TestSetReadyAddsNoSecondNameAndWritesTheNewOne(t *testing.T) {
 				return true
 			}
 			person := newPerson(t, f)
-			shown, err := person.Show(context.Background(), item7)
+			shown, err := issuesOf(person).Show(context.Background(), item7)
 			if err != nil {
 				t.Fatal(err)
 			}
-			done, err := person.SetReady(context.Background(), item7, shown, accept, "owner", time.Now())
+			done, err := issuesOf(person).SetReady(context.Background(), item7, shown, accept, "owner", time.Now())
 			if err != nil {
 				t.Fatal(err)
 			}

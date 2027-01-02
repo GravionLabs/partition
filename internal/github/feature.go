@@ -22,8 +22,8 @@ type SubIssue struct {
 
 // Feature reads a Feature to break down. An issue that is closed, a pull
 // request or not a Feature is refused with the reason.
-func (c *Client) Feature(ctx context.Context, repo string, number int) (Feature, error) {
-	i, err := c.issue(ctx, repo, number)
+func (is *Issues) Feature(ctx context.Context, repo string, number int) (Feature, error) {
+	i, err := is.client.issue(ctx, repo, number)
 	if err != nil {
 		return Feature{}, err
 	}
@@ -35,7 +35,7 @@ func (c *Client) Feature(ctx context.Context, repo string, number int) (Feature,
 	case !i.isKind("feature"):
 		return Feature{}, errors.New("the issue is not a Feature: its title does not begin with [Feature] and it has no label feature")
 	}
-	below, err := list[issue](ctx, c, repo, "/issues/{n}/sub_issues",
+	below, err := list[issue](ctx, is.client, repo, "/issues/{n}/sub_issues",
 		"/issues/"+strconv.Itoa(number)+"/sub_issues?per_page=100")
 	if err != nil {
 		return Feature{}, fmt.Errorf("reading the sub-issues: %w", err)
