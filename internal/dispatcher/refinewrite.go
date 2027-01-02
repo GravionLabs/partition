@@ -101,7 +101,7 @@ func addWriting(to map[int]refineWriting, ev store.Event) error {
 
 // writeRefines writes the versions of the open runs that need no person.
 func (r *refiner) writeRefines(ctx context.Context) error {
-	if r.refinements == nil {
+	if r.tracker == nil {
 		return nil
 	}
 	runs, err := refineRuns(ctx, r.store)
@@ -149,22 +149,21 @@ func (r *refiner) writeRun(ctx context.Context, run *refineRun) error {
 	}
 	settled = true
 	for _, t := range run.issues {
-		done := run.ended[t.Number].Step == flow.StepDone
-		if !done && log.versions[t.Number].Text == nil || log.writing[t.Number].done != nil || log.released[t.Number] {
-			continue
-		}
 		name := writingName(run, t.Number)
 		wait := r.retries[name]
-		// A release that is not finished writes the issue itself.
-		if log.asked[t.Number] || r.now().Before(wait.at) {
+		switch run.writeStep(t.Number, log, r.now().Before(wait.at)) {
+		case refineWriteNone:
+			continue
+		case refineWriteLater:
 			settled = false
 			continue
+		case refineWriteLook:
 		}
 		version, questions, err := r.latestVersion(ctx, run, log, tasks, t.Number)
 		if err != nil {
 			return err
 		}
-		done, err = r.writeClear(ctx, set, run, log, t.Number, *version, questions)
+		done, err := r.writeClear(ctx, set, run, log, t.Number, *version, questions)
 		var tracker *refineTrackerError
 		if errors.As(err, &tracker) {
 			r.log.Warn("writing a refined issue failed", "repo", run.repo, "run", run.number, "issue", t.Number, "error", err)
@@ -183,7 +182,7 @@ func (r *refiner) writeRun(ctx context.Context, run *refineRun) error {
 
 // latestVersion returns the latest version of an issue, the result of its task
 // or what answers made of it, and the number of its open questions.
-func (r *Reactor) latestVersion(ctx context.Context, run *refineRun, log refineShown, tasks map[string]store.CauseTask,
+func (r *refiner) latestVersion(ctx context.Context, run *refineRun, log refineShown, tasks map[string]store.CauseTask,
 	number int) (*protocol.Refinement, int, error) {
 	var version *protocol.Refinement
 	var asked []refineEntry
@@ -210,7 +209,7 @@ func (r *Reactor) latestVersion(ctx context.Context, run *refineRun, log refineS
 
 // refinedVersion is a version of an issue as the decision about its direct
 // write sees it, without the state of the issue.
-func refinedVersion(set ReactorRepositories, repo string, log refineShown, number int, version protocol.Refinement,
+func refinedVersion(set refineRunSettings, repo string, log refineShown, number int, version protocol.Refinement,
 	questions int) flow.RefinedVersion {
 	v := flow.RefinedVersion{Verdict: version.Verdict, Questions: questions, Parts: len(version.Parts)}
 	v.Write, v.Split = set.RefineWrites(repo)
@@ -230,7 +229,7 @@ func clearVersion(v flow.RefinedVersion) bool {
 
 // writeClear writes one issue if nothing keeps it from that. done says that
 // nothing is left to do for it, whatever changes.
-func (r *refiner) writeClear(ctx context.Context, set ReactorRepositories, run *refineRun, log refineShown, number int,
+func (r *refiner) writeClear(ctx context.Context, set refineRunSettings, run *refineRun, log refineShown, number int,
 	first protocol.Refinement, questions int) (done bool, err error) {
 	v, w := refinedVersion(set, run.repo, log, number, first, questions), log.writing[number]
 	// What a change of the settings does not change.
@@ -239,15 +238,15 @@ func (r *refiner) writeClear(ctx context.Context, set ReactorRepositories, run *
 		return final, nil
 	}
 	// No one accepts the issue in the web app between the read and the write.
-	r.issueReleases.mu.Lock()
-	defer r.issueReleases.mu.Unlock()
-	now, err := r.refinements.RefinedIssue(ctx, run.repo, number)
+	r.releases.mu.Lock()
+	defer r.releases.mu.Unlock()
+	now, err := r.tracker.RefinedIssue(ctx, run.repo, number)
 	if err != nil {
 		return false, &refineTrackerError{err}
 	}
 	out := refineWriteRecord{Repo: run.repo, Run: run.number, Issue: number,
 		Version: cmp.Or(log.versions[number].Version, 1)}
-	if err := r.issueState(ctx, set, run.repo, number, now, first.TextSHA256, &v); err != nil {
+	if err := issueState(ctx, r.store, set, run.repo, number, now, first.TextSHA256, &v); err != nil {
 		return false, err
 	}
 	if v.Started = w.started(now); v.Started {
@@ -267,11 +266,11 @@ func (r *refiner) writeClear(ctx context.Context, set ReactorRepositories, run *
 		after := writtenText(first)
 		plan.After = &after
 		plan.AfterSHA256 = plan.After.sum()
-		if err := r.appendWriting(ctx, run, EventRefineWritePlanned, plan); err != nil {
+		if err := appendWriting(ctx, r.store, run, EventRefineWritePlanned, plan); err != nil {
 			return false, err
 		}
 	}
-	wrote, parts, err := r.writeVersion(ctx, set, run, refineReleaseIssue{Number: number, Version: out.Version, Text: first}, out)
+	wrote, parts, err := r.texts.writeVersion(ctx, set, run, refineReleaseIssue{Number: number, Version: out.Version, Text: first}, out)
 	switch {
 	case errors.Is(err, events.ErrRefineRefused):
 		out.Reason, out.Started = events.RefusedReason(err), v.Started || wrote
@@ -298,12 +297,12 @@ func (w refineWriting) started(now events.RefinedIssue) bool {
 }
 
 // issueState fills in what the decision asks about the issue.
-func (r *Reactor) issueState(ctx context.Context, set ReactorRepositories, repo string, number int, now events.RefinedIssue,
+func issueState(ctx context.Context, s refineStore, set refineRunSettings, repo string, number int, now events.RefinedIssue,
 	read string, v *flow.RefinedVersion) error {
 	v.Gone, v.Closed = now.Gone, !now.Open
 	v.Changed = protocol.TextSHA256(now.Title, now.Body) != read
 	v.Accepted = slices.ContainsFunc(set.Labels(repo).Accepts(), func(l string) bool { return hasName(now.Labels, l) })
-	item, err := r.store.GetItem(ctx, store.ItemRef{Repo: repo, Number: number})
+	item, err := s.GetItem(ctx, store.ItemRef{Repo: repo, Number: number})
 	switch {
 	case errors.Is(err, store.ErrNotFound):
 	case err != nil:
@@ -317,7 +316,7 @@ func (r *Reactor) issueState(ctx context.Context, set ReactorRepositories, repo 
 // writeVersion writes the version into the issue and takes the labels off last.
 // It records with record that the title and text are written, which wrote says,
 // and returns the issues of the other parts of a split; both also with an error.
-func (r *Reactor) writeVersion(ctx context.Context, set ReactorRepositories, run *refineRun, i refineReleaseIssue,
+func (r refineTexts) writeVersion(ctx context.Context, set refineRunSettings, run *refineRun, i refineReleaseIssue,
 	record refineWriteRecord) (wrote bool, parts []int, err error) {
 	// needs-refinement comes off in any case: this is the refinement.
 	label, clears := set.RefineLabels(run.repo)
@@ -330,7 +329,7 @@ func (r *Reactor) writeVersion(ctx context.Context, set ReactorRepositories, run
 		if err := r.writeFirstPart(ctx, run, i, i.Text.TextSHA256); err != nil {
 			return false, nil, err
 		}
-		if err := r.appendWriting(ctx, run, EventRefineTextWritten, record); err != nil {
+		if err := appendWriting(ctx, r.store, run, EventRefineTextWritten, record); err != nil {
 			return true, nil, err
 		}
 		numbers, _, err := r.carrySplit(ctx, run, at, i, "")
@@ -338,14 +337,14 @@ func (r *Reactor) writeVersion(ctx context.Context, set ReactorRepositories, run
 		if err != nil {
 			return true, parts, err
 		}
-	} else if err := splitError(r.refinements.WriteRefined(ctx, run.repo, i.Number, events.RefinedWrite{
+	} else if err := splitError(r.tracker.WriteRefined(ctx, run.repo, i.Number, events.RefinedWrite{
 		FromSHA256: i.Text.TextSHA256, Title: strings.TrimSpace(i.Text.Title), Body: i.Text.Body, Blockers: i.Text.Blockers,
 	})); err != nil {
 		return false, nil, err
-	} else if err := r.appendWriting(ctx, run, EventRefineTextWritten, record); err != nil {
+	} else if err := appendWriting(ctx, r.store, run, EventRefineTextWritten, record); err != nil {
 		return true, nil, err
 	}
-	if _, err := r.refinements.RemoveIssueLabels(ctx, run.repo, i.Number, off); err != nil {
+	if _, err := r.tracker.RemoveIssueLabels(ctx, run.repo, i.Number, off); err != nil {
 		return true, parts, &refineTrackerError{err}
 	}
 	return true, parts, nil
@@ -354,7 +353,7 @@ func (r *Reactor) writeVersion(ctx context.Context, set ReactorRepositories, run
 // recordLeft records an outcome with a reason. It names every part that was
 // created, also by a pass before this one.
 func (r *refiner) recordLeft(ctx context.Context, run *refineRun, out refineWriteRecord) error {
-	created, err := r.createdParts(ctx, run, out.Issue)
+	created, err := r.texts.createdParts(ctx, run, out.Issue)
 	if err != nil {
 		return err
 	}
@@ -367,21 +366,21 @@ func (r *refiner) recordLeft(ctx context.Context, run *refineRun, out refineWrit
 }
 
 func (r *refiner) recordWritten(ctx context.Context, run *refineRun, out refineWriteRecord) error {
-	if err := r.appendWriting(ctx, run, EventRefineWritten, out); err != nil {
+	if err := appendWriting(ctx, r.store, run, EventRefineWritten, out); err != nil {
 		return err
 	}
 	r.log.Info("direct write of a refined issue", "repo", run.repo, "run", run.number, "issue", out.Issue, "left_out", out.Reason)
 	delete(r.retries, writingName(run, out.Issue))
-	r.lookAgain(run)
+	r.reads.clear(run)
 	return nil
 }
 
-func (r *Reactor) appendWriting(ctx context.Context, run *refineRun, typ string, record refineWriteRecord) error {
+func appendWriting(ctx context.Context, s appendStore, run *refineRun, typ string, record refineWriteRecord) error {
 	data, err := json.Marshal(record)
 	if err != nil {
 		return err
 	}
-	_, _, err = r.store.AppendEvent(context.WithoutCancel(ctx), store.NewEvent{
+	_, _, err = s.AppendEvent(context.WithoutCancel(ctx), store.NewEvent{
 		Source: store.SourceDispatcher, Type: typ, Payload: data,
 		Key: run.key(strings.ReplaceAll(typ, ".", "-")) + "/" + strconv.Itoa(record.Issue) + "/" + strconv.Itoa(record.Version),
 	})
@@ -391,7 +390,7 @@ func (r *Reactor) appendWriting(ctx context.Context, run *refineRun, typ string,
 // writtenOver returns the hash of the title and text a release of the version
 // is written over, which are those of a direct write where there was one, and
 // whether the issue has this very version already.
-func (r *Reactor) writtenOver(ctx context.Context, run *refineRun, i refineReleaseIssue) (from string, same bool, err error) {
+func (r refineTexts) writtenOver(ctx context.Context, run *refineRun, i refineReleaseIssue) (from string, same bool, err error) {
 	all, err := r.store.RefineRunEvents(ctx, store.SourceDispatcher, run.repo, run.number, EventRefineWritePlanned, EventRefineWritten)
 	if err != nil {
 		return "", false, err
@@ -410,7 +409,7 @@ func (r *Reactor) writtenOver(ctx context.Context, run *refineRun, i refineRelea
 		return w.plan.After.sum(), w.plan.Version == i.Version, nil
 	}
 	// A write that was not finished may have reached the text.
-	now, err := r.refinements.RefinedIssue(ctx, run.repo, i.Number)
+	now, err := r.tracker.RefinedIssue(ctx, run.repo, i.Number)
 	if err != nil {
 		return "", false, &refineTrackerError{err}
 	}

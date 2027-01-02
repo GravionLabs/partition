@@ -227,9 +227,9 @@ func newDispatchReactor(gh *githubSettings, source *github.Source, s *dispatchSt
 		opts.Tracker, opts.CodeHost, opts.Trains = gh.parts.issues, gh.parts.codeHost, gh.parts.trains
 		opts.Gate = gh.parts.checks
 		of.Issues, of.Dependencies, of.Proposals = gh.client, gh.client, gh.client
-		of.Onboard, of.Rhythms = gh.parts.issues, gh.parts.rhythms
+		of.Onboard, of.Rhythms, of.Refine = gh.parts.issues, gh.parts.rhythms, gh.client
 		opts.Plans, opts.Releases, opts.Sync = gh.client, gh.parts.releases, gh.parts.codeHost
-		opts.Marks, opts.Refine, opts.Refinements = gh.parts.issues, gh.client, gh.client
+		opts.Marks, opts.Refinements = gh.parts.issues, gh.client
 		opts.Breakdowns, opts.AcceptedLabels = gh.parts.issueHost, gh.client
 		opts.RedRepairs, opts.Replays = gh.client, gh.parts.replays
 		opts.Writes = gh.parts.issueHost
