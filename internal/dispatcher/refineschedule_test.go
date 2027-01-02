@@ -144,7 +144,7 @@ func (e *scheduleEnv) restart() {
 		Store: e.store, Now: e.clock.Now, Tracker: e.tracker, CodeHost: e.host, Sync: e.host, Refine: e,
 		Route:        fixedRoute("default", flow.DefaultPolicy("owner", "main")),
 		Repositories: func() ReactorRepositories { return e.repos.Current() },
-	})
+	}, RoutineOptions{})
 	if err != nil {
 		e.t.Fatal(err)
 	}

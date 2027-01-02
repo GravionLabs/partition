@@ -281,7 +281,7 @@ func releaseComments(ctx context.Context, s *store.Store, repo string, collectin
 // releaseRefines deals with what releases issues of the runs: comments and the
 // accepted label.
 func (r *refiner) releaseRefines(ctx context.Context) error {
-	if r.refinements == nil || r.marks == nil {
+	if r.refinements == nil || r.issueReleases.marks == nil {
 		return nil
 	}
 	runs, err := refineRuns(ctx, r.store)
@@ -577,35 +577,6 @@ func planRelease(run *refineRun, log refineShown, entries []refineEntry, c relea
 	return record
 }
 
-// releaseState says what became of a release of the text recorded after the
-// position: open says that one still waits to be written, marked that one was
-// written. events.ErrRefineRefused says that it ended.
-func (r *Reactor) releaseState(ctx context.Context, repo string, number int, sum string, after int64) (open, marked bool, err error) {
-	key := events.ReleaseKey(repo, number, sum)
-	for {
-		record, err := r.store.EventByKey(ctx, store.SourceDispatcher, key)
-		if err != nil || record == nil {
-			return false, false, err
-		}
-		outcome, err := r.store.EventByKey(ctx, store.SourceDispatcher, events.ReleaseOutcomeKey(key))
-		switch {
-		case err != nil:
-			return false, false, err
-		case outcome == nil:
-			return true, false, nil
-		case record.Position > after && outcome.Type == events.IssueReleaseMarked:
-			return false, true, nil
-		case record.Position > after:
-			var p events.Release
-			if err := json.Unmarshal(outcome.Payload, &p); err != nil {
-				return false, false, fmt.Errorf("event %d: %w", outcome.Position, err)
-			}
-			return false, false, events.Refused(p.Ended)
-		}
-		key = events.ReleaseAgainKey(repo, number, sum, outcome.Position)
-	}
-}
-
 // releaseVersion writes one issue: title, text and blockers, the release and
 // then the labels. It returns the skip labels the issue keeps.
 func (r *Reactor) releaseVersion(ctx context.Context, set ReactorRepositories, run *refineRun, of refineRelease,
@@ -614,7 +585,7 @@ func (r *Reactor) releaseVersion(ctx context.Context, set ReactorRepositories, r
 	body := strings.ReplaceAll(i.Text.Body, "\r\n", "\n")
 	digest := sha256.Sum256([]byte(body))
 	sum := hex.EncodeToString(digest[:])
-	open, marked, err := r.releaseState(ctx, run.repo, i.Number, sum, of.asked)
+	open, marked, err := r.issueReleases.releaseState(ctx, run.repo, i.Number, sum, of.asked)
 	if err != nil {
 		return nil, err
 	}
@@ -652,7 +623,7 @@ func (r *Reactor) releaseText(ctx context.Context, run *refineRun, of refineRele
 	if err != nil {
 		return &refineTrackerError{err}
 	}
-	err = r.releaseOnce(ctx, events.Release{
+	err = r.issueReleases.releaseOnce(ctx, events.Release{
 		Repo: run.repo, Issue: number, BodySHA256: sum, By: of.by, ByKind: events.ByGitHub,
 		Reason: of.reason(), NoAccept: hasName(now.Labels, interactiveLabel), LabelEvent: of.LabelEvent,
 	}, of.asked)

@@ -231,7 +231,7 @@ func (e *acceptEnv) restart() {
 	e.t.Helper()
 	var err error
 	if e.react, err = NewReactor(ReactorOptions{Store: e.store, Now: e.clock.Now, Marks: e.client, Writes: e.client, AcceptedLabels: e.client,
-		Repositories: func() ReactorRepositories { return e.current() }}); err != nil {
+		Repositories: func() ReactorRepositories { return e.current() }}, RoutineOptions{}); err != nil {
 		e.t.Fatal(err)
 	}
 }

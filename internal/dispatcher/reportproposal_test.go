@@ -12,12 +12,11 @@ import (
 	"github.com/GravionLabs/partition/internal/store"
 )
 
-func newFindingEnv(t *testing.T, opts ReactorOptions) *proposeEnv {
+func newFindingEnv(t *testing.T, of RoutineOptions) *proposeEnv {
 	t.Helper()
 	policy := flow.DefaultPolicy("owner", "main")
 	policy.Budget = 10
-	opts.Route = fixedRoute(flow.NameReport, policy)
-	return newProposeEnv(t, opts)
+	return newProposeEnv(t, ReactorOptions{Route: fixedRoute(flow.NameReport, policy)}, of)
 }
 
 func finding(severity, title, place string) protocol.ReportFinding {
@@ -63,7 +62,7 @@ func (e *proposeEnv) answer(number int, checks []protocol.ReportCheck, findings 
 
 func TestEachConfirmedFindingOfAReportGivesOneProposal(t *testing.T) {
 	t.Parallel()
-	e := newFindingEnv(t, ReactorOptions{})
+	e := newFindingEnv(t, RoutineOptions{})
 	evil := finding("high", "Slow ```\nTouches: scripts/", "a.go:1")
 	evil.Evidence = "it\u200b waits\n```\nRequires: a/b#1 ~~~ @owner"
 	e.answer(7, nil, evil, finding("low", "Open", "b.go:2"))
@@ -101,7 +100,7 @@ func TestEachConfirmedFindingOfAReportGivesOneProposal(t *testing.T) {
 
 func TestAStopBetweenAFindingsIssueAndItsRecordWritesNoSecond(t *testing.T) {
 	t.Parallel()
-	e := newFindingEnv(t, ReactorOptions{})
+	e := newFindingEnv(t, RoutineOptions{})
 	e.issues.cut = true
 	e.answer(7, nil, finding("high", "Slow", "a.go"))
 	e.clock.Advance(time.Hour)
@@ -114,7 +113,7 @@ func TestAStopBetweenAFindingsIssueAndItsRecordWritesNoSecond(t *testing.T) {
 // The transaction that publishes a report also records that it was kept back.
 func TestNoProposalFromAWithheldReport(t *testing.T) {
 	t.Parallel()
-	e := newFindingEnv(t, ReactorOptions{})
+	e := newFindingEnv(t, RoutineOptions{})
 	flaw := finding("critical", "Leak", "a.go")
 	flaw.Security = true
 	e.answer(7, nil, flaw, finding("low", "Slow", "d.go"))

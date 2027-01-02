@@ -56,8 +56,8 @@ func newDirectEnv(t *testing.T, numbers ...int) *directEnv {
 // --refine-clears.
 func (e *directEnv) direct() {
 	e.releasing("needs-decision")
-	with := e.reactor.repositories
-	e.reactor.repositories = func() ReactorRepositories { return directRepos{with(), e.set} }
+	with := e.reactor.repositories.current
+	e.reactor.repositories.current = func() ReactorRepositories { return directRepos{with(), e.set} }
 }
 
 // again is a restart of the dispatcher, with a pass for each wait.
@@ -66,7 +66,7 @@ func (e *directEnv) again() {
 	marks := e.marks
 	e.marks = nil
 	r, err := NewReactor(ReactorOptions{Store: e.store, Route: e.reactor.route, Tracker: e.tracker, CodeHost: e.host,
-		Now: e.clock.Now, TaskPolicy: configured, Refinements: e.to, Marks: marks})
+		Now: e.clock.Now, TaskPolicy: configured, Refinements: e.to, Marks: marks}, RoutineOptions{})
 	if err != nil {
 		e.t.Fatal(err)
 	}

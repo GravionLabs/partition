@@ -248,7 +248,7 @@ func TestTheStateListsTasksApartFromTheItems(t *testing.T) {
 		t.Fatal(err)
 	}
 	reactor, err := NewReactor(ReactorOptions{Store: e.store, Route: fixedRoute("default", flow.DefaultPolicy("owner", "main")),
-		TaskPolicy: configured, Now: e.clock.Now})
+		TaskPolicy: configured, Now: e.clock.Now}, RoutineOptions{})
 	if err != nil {
 		t.Fatal(err)
 	}

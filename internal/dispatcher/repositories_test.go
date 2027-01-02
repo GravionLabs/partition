@@ -142,7 +142,7 @@ func newLiveEnv(t *testing.T) *liveEnv {
 	le.source.UseItems(le.store)
 	blockedOf = le.source.BlockedOf
 	le.reactor, err = NewReactor(ReactorOptions{Store: le.store, Now: le.clock.Now,
-		Repositories: func() ReactorRepositories { le.reactorAsks.Add(1); return le.live.Current() }})
+		Repositories: func() ReactorRepositories { le.reactorAsks.Add(1); return le.live.Current() }}, RoutineOptions{})
 	if err != nil {
 		t.Fatal(err)
 	}

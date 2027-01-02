@@ -162,7 +162,7 @@ func (e *reactEnv) started(repos ...string) string {
 	opts := repairOff()
 	opts.Store, opts.LearnRepos, opts.Tracker, opts.CodeHost, opts.Now = e.store, repos, e.tracker, e.host, e.clock.Now
 	opts.Logger = slog.New(slog.NewTextHandler(&log, &slog.HandlerOptions{Level: slog.LevelWarn}))
-	r, err := NewReactor(opts)
+	r, err := NewReactor(opts, RoutineOptions{})
 	if err != nil {
 		e.t.Fatal(err)
 	}

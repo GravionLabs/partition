@@ -33,18 +33,19 @@ func (l *lateDependencies) ReportAlerts(ctx context.Context, repo string, r even
 	return named, err
 }
 
-func dependencyOptions(issues *lateDependencies, on bool) ReactorOptions {
-	opts := ReactorOptions{Dependencies: issues, DependencyBase: func(string) string { return "main" }}
+func dependencyOptions(issues *lateDependencies, on bool) (ReactorOptions, RoutineOptions) {
+	of := RoutineOptions{Dependencies: issues}
 	if on {
-		opts.DependencyRepos = []string{repo}
+		of.DependencyRepos = []string{repo}
 	}
-	return opts
+	return ReactorOptions{BaseOf: func(string) string { return "main" }}, of
 }
 
 func dependencyEnv(t *testing.T, on bool) (*reactEnv, *lateDependencies) {
 	t.Helper()
 	issues := &lateDependencies{}
-	e := newReactEnv(t, dependencyOptions(issues, on))
+	opts, of := dependencyOptions(issues, on)
+	e := newRoutineEnv(t, opts, of)
 	issues.Tracker = e.tracker
 	return e, issues
 }
@@ -92,16 +93,14 @@ func alertsWrite(numbers string) string { return fake.WriteAlertsIssue + " " + r
 func TestAlertsAreReadOnceAnHourAndOnlyWithTheSwitch(t *testing.T) {
 	t.Parallel()
 	e, issues := dependencyEnv(t, true)
+	opts, of := dependencyOptions(issues, true)
 	e.react()
 	e.react()
 	e.clock.Advance(time.Hour - time.Second)
 	e.react()
 	// A restart reads no earlier.
-	restarted := newReactOn(t, e.env, func() ReactorOptions {
-		o := dependencyOptions(issues, true)
-		o.Tracker = e.tracker
-		return o
-	}())
+	opts.Tracker = e.tracker
+	restarted := newRoutinesOn(t, e.env, opts, of)
 	restarted.react()
 	if n := e.tracker.AlertReads(repo); n != 1 {
 		t.Fatalf("%d reads", n)
@@ -126,7 +125,7 @@ func TestARepositoryThatIsSwitchedOffHasItsAlertsNotRead(t *testing.T) {
 	t.Parallel()
 	file := &config.File{Repos: []config.Repo{{Repo: repo, Base: "main", User: "owner", DependencyIssues: true, Off: true}}}
 	issues := &lateDependencies{}
-	e := newReactEnv(t, ReactorOptions{Dependencies: issues, Repositories: func() ReactorRepositories { return file }})
+	e := newRoutineEnv(t, ReactorOptions{Repositories: func() ReactorRepositories { return file }}, RoutineOptions{Dependencies: issues})
 	issues.Tracker = e.tracker
 	e.react()
 	if n := e.tracker.AlertReads(repo); n != 0 {
@@ -143,11 +142,9 @@ func TestDueAlertsGetOneIssue(t *testing.T) {
 	e.hour()
 	e.expectFlaky(alertsWrite("1,2"))
 	e.hour()
-	restarted := newReactOn(t, e.env, func() ReactorOptions {
-		o := dependencyOptions(issues, true)
-		o.Tracker = e.tracker
-		return o
-	}())
+	opts, of := dependencyOptions(issues, true)
+	opts.Tracker = e.tracker
+	restarted := newRoutinesOn(t, e.env, opts, of)
 	e.clock.Advance(time.Hour)
 	restarted.react()
 	e.expectFlaky(alertsWrite("1,2"))
@@ -205,9 +202,9 @@ func TestWhatIsMissingForAlertsIsLoggedOncePerStart(t *testing.T) {
 	t.Parallel()
 	logs := &bytes.Buffer{}
 	issues := &lateDependencies{}
-	opts := dependencyOptions(issues, true)
+	opts, of := dependencyOptions(issues, true)
 	opts.Logger = slog.New(slog.NewTextHandler(logs, nil))
-	e := newReactEnv(t, opts)
+	e := newRoutineEnv(t, opts, of)
 	issues.Tracker = e.tracker
 	e.tracker.SetDependencyAlerts(repo, events.DependencyAlerts{Missing: "add the permission"})
 	e.react()
@@ -215,11 +212,8 @@ func TestWhatIsMissingForAlertsIsLoggedOncePerStart(t *testing.T) {
 	if n := strings.Count(logs.String(), "add the permission"); n != 1 {
 		t.Errorf("logged %d times:\n%s", n, logs)
 	}
-	restarted := newReactOn(t, e.env, func() ReactorOptions {
-		o := opts
-		o.Tracker = e.tracker
-		return o
-	}())
+	opts.Tracker = e.tracker
+	restarted := newRoutinesOn(t, e.env, opts, of)
 	issues.Tracker = restarted.tracker
 	restarted.tracker.SetDependencyAlerts(repo, events.DependencyAlerts{Missing: "add the permission"})
 	e.clock.Advance(time.Hour)

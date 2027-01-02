@@ -137,11 +137,11 @@ func newIssueEnv(t *testing.T) *issueEnv {
 	reactor, err := NewReactor(ReactorOptions{
 		Store: e.store, Marks: e.marks, Writes: e.host,
 		Repositories: func() ReactorRepositories { return e.repos },
-	})
+	}, RoutineOptions{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	e.reactor, late.IssueWrites = reactor, reactor
+	e.reactor, late.IssueWrites = reactor, reactor.IssueReleases()
 	return e
 }
 
@@ -231,8 +231,8 @@ func TestAPendingMarkIsSaidAndWrittenLater(t *testing.T) {
 		t.Fatalf("%d records", n)
 	}
 	e.marks.fail = nil
-	e.reactor.now = func() time.Time { return time.Now().Add(2 * closeRetryMax) }
-	if err := e.reactor.finishReleases(e.ctx); err != nil {
+	e.reactor.issueReleases.retries.now = func() time.Time { return time.Now().Add(2 * closeRetryMax) }
+	if err := e.reactor.issueReleases.finishReleases(e.ctx); err != nil {
 		t.Fatal(err)
 	}
 	if n := len(e.payloads(events.IssueReleaseMarked)); n != 1 {

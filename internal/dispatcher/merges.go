@@ -20,8 +20,8 @@ import (
 // merger is what merges for the reaction loop.
 func (r *Reactor) merger() merger {
 	return merger{store: r.store, host: r.host, flows: r.flows, gate: r.fullGate(),
-		listed:       func(repo string) []string { return r.repositories().ProtectedPaths(repo) },
-		requiredOnly: func(repo string) bool { return r.repositories().RequiredChecksOnly(repo) },
+		listed:       func(repo string) []string { return r.repositories.current().ProtectedPaths(repo) },
+		requiredOnly: func(repo string) bool { return r.repositories.current().RequiredChecksOnly(repo) },
 		trainRefused: r.trainDriver().refused, pause: r.pause, log: r.log}
 }
 

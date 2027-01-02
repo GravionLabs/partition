@@ -98,7 +98,7 @@ func TestTheChecksTimerFiresOnceAcrossRestartsAndHandsOver(t *testing.T) {
 	// A second reaction loop on the same store is a restart.
 	again, err := NewReactor(ReactorOptions{
 		Store: e.store, Route: fixedRoute("default", flow.DefaultPolicy("owner", "main")), Tracker: e.tracker, CodeHost: e.host, Gate: e.host, Now: e.clock.Now,
-	})
+	}, RoutineOptions{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -124,7 +124,7 @@ func (e *reactEnv) restart() {
 	e.t.Helper()
 	r, err := NewReactor(ReactorOptions{
 		Store: e.store, Route: fixedRoute("default", flow.DefaultPolicy("owner", "main")), Tracker: e.tracker, CodeHost: e.host, Now: e.clock.Now,
-	})
+	}, RoutineOptions{})
 	if err != nil {
 		e.t.Fatal(err)
 	}

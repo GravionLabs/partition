@@ -79,7 +79,7 @@ func (r *Reactor) runReplay(ctx context.Context) error {
 	if _, paused := pauses.Covering(run.Repo); paused {
 		return nil
 	}
-	if r.replays != nil && r.marks != nil {
+	if r.replays != nil && r.issueReleases.marks != nil {
 		for _, item := range items {
 			released, err := r.writeReplayItem(ctx, *run, item)
 			if err != nil {
@@ -122,9 +122,9 @@ func (r *Reactor) writeReplayItem(ctx context.Context, run store.ReplayRun, item
 	sum := sha256.Sum256([]byte(strings.ReplaceAll(body, "\r\n", "\n")))
 	hash := hex.EncodeToString(sum[:])
 	// finishReleases writes an open record, and that may end the release too.
-	open, marked, err := r.releaseState(ctx, run.Repo, item.Issue, hash, 0)
+	open, marked, err := r.issueReleases.releaseState(ctx, run.Repo, item.Issue, hash, 0)
 	if err == nil && !open && !marked {
-		err = r.releaseOnce(ctx, events.Release{
+		err = r.issueReleases.releaseOnce(ctx, events.Release{
 			Repo: run.Repo, Issue: item.Issue, BodySHA256: hash, By: run.StartedBy, Reason: "replay run " + run.Name,
 		}, 0)
 	}

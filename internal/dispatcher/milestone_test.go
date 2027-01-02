@@ -26,11 +26,11 @@ func newMilestoneEnv(t *testing.T, starts bool) *releaseEnv {
 		}
 		return p, err
 	}
-	opts.ReleaseRepos = []string{repo}
+	of := RoutineOptions{ReleaseRepos: []string{repo}}
 	if starts {
-		opts.MilestoneRepos = []string{repo}
+		of.MilestoneRepos = []string{repo}
 	}
-	e := &releaseEnv{reactEnv: newReactEnv(t, opts), opts: opts}
+	e := &releaseEnv{reactEnv: newRoutineEnv(t, opts, of), opts: opts}
 	e.restart()
 	e.configure(repo)
 	e.host.SetReleaseCommits(repo, flow.ReleaseCommit{Commit: commitA, Checks: "success", Item: 2})
@@ -189,7 +189,7 @@ func TestMilestonesThatStartNothing(t *testing.T) {
 		},
 		"switched off": func(e *releaseEnv) {
 			// A repository that is switched off is not one of those of releases.
-			e.opts.ReleaseRepos = nil
+			e.routineOpts.ReleaseRepos = nil
 			e.restart()
 		},
 	} {

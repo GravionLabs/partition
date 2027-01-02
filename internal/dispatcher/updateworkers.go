@@ -2,15 +2,36 @@ package dispatcher
 
 import (
 	"context"
+	"log/slog"
 	"net/http"
+	"time"
 
 	"github.com/GravionLabs/partition/internal/protocol"
 	"github.com/GravionLabs/partition/internal/store"
 )
 
-// updateWorkers is the routine that takes the update of the instance one step
+// updateStore is what the update of the workers needs of the store.
+type updateStore interface {
+	// AdvanceUpdate carries out the step that next decides from the update.
+	AdvanceUpdate(ctx context.Context, next func(store.InstanceUpdate) store.UpdateStep) (u store.InstanceUpdate, changed bool, err error)
+}
+
+// workersUpdate is the routine that takes the update of the instance one step
 // further.
-func (r *Reactor) updateWorkers(ctx context.Context) error {
+type workersUpdate struct {
+	store updateStore
+	// version is that of the binary, started when this dispatcher was.
+	version string
+	started time.Time
+	now     func() time.Time
+	log     *slog.Logger
+}
+
+func (r workersUpdate) routine(every time.Duration) routine {
+	return routine{name: "worker-update", every: every, onEvent: true, run: r.run}
+}
+
+func (r workersUpdate) run(ctx context.Context) error {
 	if r.version == "" {
 		return nil
 	}

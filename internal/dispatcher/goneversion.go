@@ -128,7 +128,7 @@ func (r *Reactor) isHeldBack(ctx context.Context, ref store.ItemRef) (bool, erro
 // logHeldBack logs each item that is not worked on because its version is
 // gone, of the repositories in the settings.
 func (r *Reactor) logHeldBack(ctx context.Context) error {
-	items, err := r.store.ItemsBelow(ctx, r.repositories().Repositories(), r.flows.Oldest())
+	items, err := r.store.ItemsBelow(ctx, r.repositories.current().Repositories(), r.flows.Oldest())
 	if err != nil {
 		return err
 	}

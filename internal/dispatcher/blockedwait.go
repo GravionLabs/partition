@@ -48,10 +48,7 @@ func blockedRefs(issues []store.BlockedIssue) map[string]bool {
 // followBlockers removes the label of each handover whose issue waits only for
 // blockers, and adds it again where that has ended. A repository that was not
 // read yet since the start says nothing of what ended.
-func (r *Reactor) followBlockers(ctx context.Context) error {
-	if r.blockedOf == nil {
-		return nil
-	}
+func (r *waitsFollower) followBlockers(ctx context.Context) error {
 	items, err := r.handedOverItems(ctx, nil, nil)
 	if err != nil || len(items) == 0 {
 		return err
@@ -72,7 +69,7 @@ func (r *Reactor) followBlockers(ctx context.Context) error {
 		if !waits && slices.Contains(unread, i.Ref.Repo) {
 			continue
 		}
-		if !r.labelChanges(i, waits) {
+		if !labelChanges(r.flows, i, waits) {
 			continue
 		}
 		if err := r.followBlocker(ctx, i.Ref, waits); err != nil {
@@ -82,7 +79,7 @@ func (r *Reactor) followBlockers(ctx context.Context) error {
 	return failed
 }
 
-func (r *Reactor) handedOverItems(ctx context.Context, tx store.Tx, only *store.ItemRef) ([]store.HandedOverItem, error) {
+func (r *waitsFollower) handedOverItems(ctx context.Context, tx store.Tx, only *store.ItemRef) ([]store.HandedOverItem, error) {
 	return r.store.HandedOverItems(ctx, tx, flow.StepHandover, events.TrackerWrite,
 		[]string{events.ItemAccepted, events.ItemWithdrawn, events.ItemClosed}, labelWrites, only)
 }
@@ -91,20 +88,20 @@ func (r *Reactor) handedOverItems(ctx context.Context, tx store.Tx, only *store.
 // item that waits for blockers, or added again, for one that does not. An item
 // whose acceptance stands, whose issue is closed or whose flow version is gone is
 // left as it is.
-func (r *Reactor) labelChanges(i store.HandedOverItem, waits bool) bool {
+func labelChanges(flows *flow.Registry, i store.HandedOverItem, waits bool) bool {
 	removed := strings.HasPrefix(i.LabelWrite, writeBlocked)
-	return i.Intake == events.ItemWithdrawn && waits != removed && !r.flows.Gone(i.FlowName, i.FlowVersion) && startsAnew(r.flows, i.FlowName, i.FlowVersion)
+	return i.Intake == events.ItemWithdrawn && waits != removed && !flows.Gone(i.FlowName, i.FlowVersion) && startsAnew(flows, i.FlowName, i.FlowVersion)
 }
 
 // followBlocker asks for the one write, after another look at the item under
 // its lock.
-func (r *Reactor) followBlocker(ctx context.Context, ref store.ItemRef, waits bool) error {
+func (r *waitsFollower) followBlocker(ctx context.Context, ref store.ItemRef, waits bool) error {
 	return r.store.InTx(ctx, func(ctx context.Context, tx store.Tx) error {
 		if err := r.store.LockItem(ctx, tx, ref); err != nil {
 			return err
 		}
 		items, err := r.handedOverItems(ctx, tx, &ref)
-		if err != nil || len(items) == 0 || !r.labelChanges(items[0], waits) {
+		if err != nil || len(items) == 0 || !labelChanges(r.flows, items[0], waits) {
 			return err
 		}
 		all, err := r.store.EventsAfterTx(ctx, tx, ref, 0)
@@ -120,6 +117,9 @@ func (r *Reactor) followBlocker(ctx context.Context, ref store.ItemRef, waits bo
 		if err != nil {
 			return err
 		}
-		return r.appendTx(ctx, tx, ref, events.TrackerWrite, w.ID, body)
+		_, _, err = r.store.AppendEventTx(ctx, tx, store.NewEvent{
+			Source: store.SourceDispatcher, Key: w.ID, Type: events.TrackerWrite, Item: &ref, Payload: body,
+		})
+		return err
 	})
 }

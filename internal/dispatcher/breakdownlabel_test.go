@@ -34,8 +34,8 @@ func newLabelEnv(t *testing.T) *labelEnv {
 	t.Helper()
 	e := &labelEnv{breakdownEnv: newBreakdownEnv(t)}
 	e.reactor.labels = e.tracker
-	current := e.reactor.repositories
-	e.reactor.repositories = func() ReactorRepositories { return labelSwitches{current(), e} }
+	current := e.reactor.repositories.current
+	e.reactor.repositories.current = func() ReactorRepositories { return labelSwitches{current(), e} }
 	return e
 }
 

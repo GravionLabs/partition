@@ -213,7 +213,7 @@ func TestAnswersWaitWhileTheRepositoryIsSwitchedOff(t *testing.T) {
 	t.Parallel()
 	e := shownRun(t)
 	off := true
-	e.reactor.repositories = func() ReactorRepositories { return switchable{fixedReactor{e.reactor}, &off} }
+	e.reactor.repositories.current = func() ReactorRepositories { return switchable{fixedReactor{e.reactor, e.routineOpts}, &off} }
 	e.answer(1, "1 yes")
 	e.wait()
 	e.wait()

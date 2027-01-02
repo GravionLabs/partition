@@ -19,9 +19,9 @@ import (
 	"maps"
 	"slices"
 	"strings"
-	"sync"
 	"time"
 
+	"github.com/GravionLabs/partition/internal/config"
 	"github.com/GravionLabs/partition/internal/events"
 	"github.com/GravionLabs/partition/internal/flow"
 	"github.com/GravionLabs/partition/internal/protocol"
@@ -97,15 +97,11 @@ type proposalPass struct {
 	reviews  reviewFindings
 	points   checkPoints
 	patterns patternProposals
-	// writeRule writes the proposal of a learn task; written counts the issues
-	// of each task.
-	writeRule func(ctx context.Context, repo string, p pendingEntry, existing []events.ProposalIssue,
-		written map[string]int) (*events.ProposalIssue, error)
-	// list is Proposals of ProposalTracker.
-	list   func(ctx context.Context, repo string, names []string, known []int) ([]events.ProposalIssue, error)
-	memory proposalMemory
-	now    func() time.Time
-	log    *slog.Logger
+	rules    ruleProposals
+	tracker  ProposalTracker
+	memory   proposalMemory
+	now      func() time.Time
+	log      *slog.Logger
 }
 
 // repoSources says which proposals of a repository are written: with observe
@@ -133,15 +129,34 @@ func sourcesOf(observe, learn, patterns []string) []repoSources {
 	return out
 }
 
-// proposalsRoutine writes the proposals and then the figures of those that were
-// carried out.
-func (r *Reactor) proposalsRoutine() routine {
-	memory := proposalMemory{mu: &r.mu, retries: map[string]retry{}, read: map[string]time.Time{}, seen: r.proposalSeen}
-	figures := map[string]retry{}
-	return routine{name: "proposals", every: r.sweep, onEvent: true, run: func(ctx context.Context) error {
-		ctx, _ = r.pin(ctx)
-		return errors.Join(r.propose(ctx, memory), r.measureProposals(ctx, figures))
-	}}
+// proposalRun is the routine of the proposals.
+type proposalRun struct {
+	// tracker is nil while the dispatcher does not write to GitHub.
+	tracker  ProposalTracker
+	settings func() proposalRunSettings
+	pass     proposalPass
+	figures  proposalMeasures
+}
+
+// proposalRunSettings are the settings of both parts of a run.
+type proposalRunSettings interface {
+	proposalSettings
+	ReviewProposals(repo string) config.ReviewProposals
+}
+
+func (p proposalRun) routine(every time.Duration) routine {
+	return routine{name: "proposals", every: every, onEvent: true, run: p.run}
+}
+
+// run writes the proposals and then the figures of those that were carried out,
+// both with one state of the settings.
+func (p proposalRun) run(ctx context.Context) error {
+	if p.tracker == nil {
+		return nil
+	}
+	set := p.settings()
+	p.pass.settings, p.pass.findings.reviews, p.figures.settings = set, set.ReviewProposals, set
+	return errors.Join(p.pass.run(ctx), p.figures.run(ctx))
 }
 
 // run goes over the repositories. One whose setting was switched off gets no
@@ -242,7 +257,7 @@ func (p proposalPass) runRepo(ctx context.Context, of repoSources) error {
 	if len(pending) == 0 && !log.statesDue(of.observe, now.Sub(read)) {
 		return nil
 	}
-	existing, err := p.list(ctx, repo, p.settings.ProposalLabels(repo), slices.Sorted(maps.Keys(log.open)))
+	existing, err := p.tracker.Proposals(ctx, repo, p.settings.ProposalLabels(repo), slices.Sorted(maps.Keys(log.open)))
 	if err != nil {
 		p.failed(repo, err)
 		return ctx.Err()
@@ -275,7 +290,7 @@ func (p proposalPass) writeAll(ctx context.Context, repo string, pending []pendi
 		case e.pattern != nil:
 			written, err = p.patterns.write(ctx, repo, e, existing)
 		case e.rule != nil:
-			written, err = p.writeRule(ctx, repo, e, existing, log.written)
+			written, err = p.rules.write(ctx, repo, e, existing, log.written)
 		case e.finding != nil:
 			written, err = p.findings.write(ctx, repo, e, existing)
 		default:
@@ -297,64 +312,39 @@ func (p proposalPass) failed(repo string, err error) {
 	p.memory.failed(repo, p.now())
 }
 
-// proposalMemory is what is kept of the proposals of each repository between
-// two passes; mu guards it, as the web API reads seen.
+// proposalMemory is what the routine keeps of the proposals of each repository
+// between two runs.
 type proposalMemory struct {
-	mu *sync.Mutex
 	// retries holds the wait after a failure of the tracker, read when the
-	// states were last read and seen what that read found, see SeenProposal.
+	// states were last read.
 	retries map[string]retry
 	read    map[string]time.Time
-	seen    map[string]map[int]SeenProposal
+	seen    *SeenProposals
+}
+
+func newProposalMemory(seen *SeenProposals) proposalMemory {
+	return proposalMemory{retries: map[string]retry{}, read: map[string]time.Time{}, seen: seen}
 }
 
 func (m proposalMemory) of(repo string) (wait retry, read time.Time) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
 	return m.retries[repo], m.read[repo]
 }
 
 func (m proposalMemory) saw(repo string, existing []events.ProposalIssue, now time.Time) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
 	m.read[repo] = now
-	m.seen[strings.ToLower(repo)] = seenProposals(existing, now)
+	m.seen.saw(repo, existing, now)
 }
 
 func (m proposalMemory) failed(repo string, now time.Time) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
 	m.retries[repo] = m.retries[repo].next(now)
 }
 
-func (m proposalMemory) succeeded(repo string) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	delete(m.retries, repo)
-}
+func (m proposalMemory) succeeded(repo string) { delete(m.retries, repo) }
 
 // next is the wait after another failure, twice as long as the last.
 func (r retry) next(now time.Time) retry {
 	wait := min(max(2*r.wait, closeRetry), closeRetryMax)
 	return retry{at: now.Add(wait), wait: wait}
-}
-
-// SeenProposal is what the last read of a proposal found beyond its state. It
-// is kept in memory only: the log has no text of an issue.
-type SeenProposal struct {
-	Title     string
-	CreatedAt time.Time
-	ReadAt    time.Time
-	// Refining says that a refine run collects it.
-	Refining bool
-}
-
-func seenProposals(existing []events.ProposalIssue, now time.Time) map[int]SeenProposal {
-	out := map[int]SeenProposal{}
-	for _, p := range existing {
-		out[p.Number] = SeenProposal{Title: p.IssueTitle, CreatedAt: p.CreatedAt, ReadAt: now.UTC(), Refining: p.Refining}
-	}
-	return out
 }
 
 type proposalTrackerError struct{ err error }
@@ -400,10 +390,9 @@ func knownIssue(repo, entry string, existing []events.ProposalIssue) (proposalPl
 
 // proposalWriter carries out what was decided for an entry.
 type proposalWriter struct {
-	store appendStore
-	// create is CreateProposal of ProposalTracker.
-	create func(ctx context.Context, repo string, p events.NewProposal) (int, error)
-	log    *slog.Logger
+	store   appendStore
+	tracker ProposalTracker
+	log     *slog.Logger
 }
 
 // explain logs why an entry gets no issue.
@@ -427,7 +416,7 @@ func (w proposalWriter) carryOut(ctx context.Context, plan proposalPlan) (*event
 		return nil, recordProposal(ctx, w.store, typ, key, record)
 	}
 	var err error
-	if record.Issue, err = w.create(ctx, record.Repo, *plan.issue); err != nil {
+	if record.Issue, err = w.tracker.CreateProposal(ctx, record.Repo, *plan.issue); err != nil {
 		return nil, &proposalTrackerError{err}
 	}
 	w.log.Info("proposal written", "repo", record.Repo, "entry", record.Entry, "issue", record.Issue)

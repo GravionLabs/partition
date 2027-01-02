@@ -33,9 +33,11 @@ const (
 type reactEnv struct {
 	*env
 	reactor *Reactor
-	tracker *fake.Tracker
-	host    *fake.CodeHost
-	worker  int64
+	// routineOpts is what the routines of the reactor were given.
+	routineOpts RoutineOptions
+	tracker     *fake.Tracker
+	host        *fake.CodeHost
+	worker      int64
 }
 
 func newReactEnv(t *testing.T, opts ReactorOptions, tags ...string) *reactEnv {
@@ -43,8 +45,20 @@ func newReactEnv(t *testing.T, opts ReactorOptions, tags ...string) *reactEnv {
 	return newReactOn(t, newEnv(t, Options{}), opts, tags...)
 }
 
+// newRoutineEnv is newReactEnv with what the routines need.
+func newRoutineEnv(t *testing.T, opts ReactorOptions, of RoutineOptions) *reactEnv {
+	t.Helper()
+	return newRoutinesOn(t, newEnv(t, Options{}), opts, of)
+}
+
 // newReactOn is a reaction loop on the store of a server.
 func newReactOn(t *testing.T, e *env, opts ReactorOptions, tags ...string) *reactEnv {
+	t.Helper()
+	return newRoutinesOn(t, e, opts, RoutineOptions{}, tags...)
+}
+
+// newRoutinesOn is newReactOn with what the routines need.
+func newRoutinesOn(t *testing.T, e *env, opts ReactorOptions, of RoutineOptions, tags ...string) *reactEnv {
 	t.Helper()
 	tracker := fake.NewTracker(e.store)
 	opts.Store = e.store
@@ -64,13 +78,13 @@ func newReactOn(t *testing.T, e *env, opts ReactorOptions, tags ...string) *reac
 	if opts.Sync == nil {
 		opts.Sync = host
 	}
-	if opts.Onboard == nil {
-		opts.Onboard = host
+	if of.Onboard == nil {
+		of.Onboard = host
 	}
 	if opts.Now == nil {
 		opts.Now = e.clock.Now
 	}
-	r, err := NewReactor(opts)
+	r, err := NewReactor(opts, of)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -84,7 +98,12 @@ func newReactOn(t *testing.T, e *env, opts ReactorOptions, tags ...string) *reac
 	}); err != nil {
 		t.Fatal(err)
 	}
-	return &reactEnv{env: e, reactor: r, tracker: tracker, host: host, worker: id.WorkerID}
+	return &reactEnv{env: e, reactor: r, routineOpts: of, tracker: tracker, host: host, worker: id.WorkerID}
+}
+
+// newRoutines makes the routines of the reactor anew, as after a restart.
+func (e *reactEnv) newRoutines() {
+	e.reactor.runner = newRunner(routines(e.reactor, e.routineOpts), e.reactor.now, e.reactor.sweep, e.reactor.log)
 }
 
 // fixedRoute routes every repository to one flow and policy.
@@ -707,10 +726,10 @@ func TestRunReactsToANotificationWithoutPolling(t *testing.T) {
 func TestNewReactorNeedsAStoreAndARoute(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t, Options{})
-	if _, err := NewReactor(ReactorOptions{Store: e.store}); err == nil {
+	if _, err := NewReactor(ReactorOptions{Store: e.store}, RoutineOptions{}); err == nil {
 		t.Error("a reactor without a route is accepted")
 	}
-	if _, err := NewReactor(ReactorOptions{Route: fixedRoute("default", flow.DefaultPolicy("owner", "main"))}); err == nil {
+	if _, err := NewReactor(ReactorOptions{Route: fixedRoute("default", flow.DefaultPolicy("owner", "main"))}, RoutineOptions{}); err == nil {
 		t.Error("a reactor without a store is accepted")
 	}
 }
@@ -862,7 +881,7 @@ func TestAnItemKeepsThePolicyItWasAcceptedWith(t *testing.T) {
 	}
 	r, err := NewReactor(ReactorOptions{
 		Store: e.store, Route: fixedRoute("default", changed), Tracker: e.tracker, CodeHost: e.host, Now: e.clock.Now,
-	})
+	}, RoutineOptions{})
 	if err != nil {
 		t.Fatal(err)
 	}

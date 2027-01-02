@@ -101,7 +101,7 @@ func TestTheCloseIsAskedOncePerMerge(t *testing.T) {
 			again, err := NewReactor(ReactorOptions{
 				Store: e.store, Route: fixedRoute("default", flow.DefaultPolicy("owner", "main")), Tracker: e.tracker, CodeHost: e.host,
 				Now: e.clock.Now, CloseIssues: func(string) bool { return true },
-			})
+			}, RoutineOptions{})
 			if err != nil {
 				t.Fatal(err)
 			}

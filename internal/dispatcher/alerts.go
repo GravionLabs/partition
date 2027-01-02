@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"strconv"
 	"time"
 
@@ -47,36 +48,60 @@ type alertsReported struct {
 	Alerts []int  `json:"alerts"`
 }
 
-// alertsRoutine writes the issues of alerts that are due.
-func (r *Reactor) alertsRoutine() routine {
-	// The repositories whose alerts could not be read since the start, for one
-	// line in the log each.
-	missing := map[string]bool{}
-	return routine{name: "alerts", every: r.sweep, onEvent: true, run: func(ctx context.Context) error {
-		return r.reportAlerts(ctx, missing)
-	}}
+// alertStore is what the issues of alerts need of the store.
+type alertStore interface {
+	repoEventStore
+	appendStore
+	// LatestPerSubject returns the last event of the types by the number in its
+	// key.
+	LatestPerSubject(ctx context.Context, source, repo string, types ...string) (map[int]store.Event, error)
 }
 
-func (r *Reactor) reportAlerts(ctx context.Context, missing map[string]bool) error {
-	ctx, set := r.pin(ctx)
-	if r.dependencies == nil {
+// alertSettings are those of the repositories that the alerts follow.
+type alertSettings interface {
+	DependencyRepositories() []string
+	Accepting(repo string) bool
+	Base(repo string) string
+}
+
+// alertReports writes the issues of dependency alerts.
+type alertReports struct {
+	store    alertStore
+	settings func() alertSettings
+	// tracker is nil while the dispatcher does not read GitHub.
+	tracker DependencyTracker
+	now     func() time.Time
+	log     *slog.Logger
+	// missing are the repositories whose alerts could not be read since the
+	// start, for one line in the log each.
+	missing map[string]bool
+}
+
+func (r alertReports) routine(every time.Duration) routine {
+	return routine{name: "alerts", every: every, onEvent: true, run: r.run}
+}
+
+// run writes the issues of alerts that are due.
+func (r alertReports) run(ctx context.Context) error {
+	if r.tracker == nil {
 		return nil
 	}
+	set := r.settings()
 	var failed error
 	for _, repo := range set.DependencyRepositories() {
 		if !set.Accepting(repo) {
 			continue
 		}
-		if err := r.reportRepoAlerts(ctx, repo, set.Base(repo), missing); err != nil {
+		if err := r.runRepo(ctx, repo, set.Base(repo)); err != nil {
 			failed = errors.Join(failed, fmt.Errorf("the dependency alerts of %s: %w", repo, err))
 		}
 	}
 	return failed
 }
 
-// reportRepoAlerts returns the errors of the store. A call to the tracker that
+// runRepo returns the errors of the store. A call to the tracker that
 // fails is logged and made again with the next read.
-func (r *Reactor) reportRepoAlerts(ctx context.Context, repo, base string, missing map[string]bool) error {
+func (r alertReports) runRepo(ctx context.Context, repo, base string) error {
 	now := r.now()
 	// The keys of the reads are <repo>#0/<time>.
 	latest, err := r.store.LatestPerSubject(ctx, store.SourceDispatcher, repo, events.DependencyAlertsRead)
@@ -94,18 +119,18 @@ func (r *Reactor) reportRepoAlerts(ctx context.Context, repo, base string, missi
 	}
 	// Recorded before the read, so that a failure or a stop does not read
 	// again before the hour is over.
-	if err := r.recordAlerts(ctx, events.DependencyAlertsRead, repo+"#0/"+now.UTC().Format(time.RFC3339Nano),
+	if err := r.record(ctx, events.DependencyAlertsRead, repo+"#0/"+now.UTC().Format(time.RFC3339Nano),
 		alertsRead{Repo: repo, At: now.UTC()}); err != nil {
 		return err
 	}
-	read, err := r.dependencies.DependencyAlerts(ctx, repo)
+	read, err := r.tracker.DependencyAlerts(ctx, repo)
 	if err != nil {
 		r.log.Warn("reading the dependency alerts failed", "repo", repo, "error", err)
 		return ctx.Err()
 	}
 	if read.Missing != "" {
-		if !missing[repo] {
-			missing[repo] = true
+		if !r.missing[repo] {
+			r.missing[repo] = true
 			r.log.Warn("no issues of dependency alerts", "repo", repo, "missing", read.Missing)
 		}
 		return nil
@@ -136,13 +161,13 @@ func (r *Reactor) reportRepoAlerts(ctx context.Context, repo, base string, missi
 	if len(report.Alerts) == 0 {
 		return nil
 	}
-	named, err := r.dependencies.ReportAlerts(ctx, repo, report)
+	named, err := r.tracker.ReportAlerts(ctx, repo, report)
 	if err != nil {
 		r.log.Warn("reporting dependency alerts failed", "repo", repo, "error", err)
 		return ctx.Err()
 	}
 	for _, n := range named {
-		if err := r.recordAlerts(ctx, events.DependencyAlertsReported, "dependency-alerts/"+repo+"#"+strconv.Itoa(n.Issue),
+		if err := r.record(ctx, events.DependencyAlertsReported, "dependency-alerts/"+repo+"#"+strconv.Itoa(n.Issue),
 			alertsReported{Repo: repo, Issue: n.Issue, Alerts: n.Alerts}); err != nil {
 			return err
 		}
@@ -150,7 +175,7 @@ func (r *Reactor) reportRepoAlerts(ctx context.Context, repo, base string, missi
 	return nil
 }
 
-func (r *Reactor) recordAlerts(ctx context.Context, typ, key string, payload any) error {
+func (r alertReports) record(ctx context.Context, typ, key string, payload any) error {
 	data, err := json.Marshal(payload)
 	if err != nil {
 		return err

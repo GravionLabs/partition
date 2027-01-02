@@ -133,7 +133,7 @@ func textSum(body string) string {
 func (r *Reactor) releaseSplit(ctx context.Context, set ReactorRepositories, run *refineRun, of refineRelease,
 	i refineReleaseIssue) (skip []string, created []int, err error) {
 	sum := textSum(i.Text.Parts[0].Body)
-	open, marked, err := r.releaseState(ctx, run.repo, i.Number, sum, of.asked)
+	open, marked, err := r.issueReleases.releaseState(ctx, run.repo, i.Number, sum, of.asked)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -163,7 +163,7 @@ func (r *Reactor) releaseSplit(ctx context.Context, set ReactorRepositories, run
 	// All exist and all links are made: now the parts are released, the issue
 	// itself last.
 	for k := 1; k < len(numbers); k++ {
-		partOpen, partMarked, err := r.releaseState(ctx, run.repo, numbers[k], sums[k], of.asked)
+		partOpen, partMarked, err := r.issueReleases.releaseState(ctx, run.repo, numbers[k], sums[k], of.asked)
 		if err != nil {
 			return nil, created, err
 		}
