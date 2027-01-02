@@ -138,7 +138,7 @@ func (r *Reactor) currentPolicy(ctx context.Context, tx store.Tx, set ReactorRep
 		}
 	}
 	// A replay run keeps the prompts of its configuration.
-	if replay, err := r.store.ReplayItemTx(ctx, tx, item.Ref); err != nil || replay != nil {
+	if replayed, err := r.replay.has(ctx, tx, item.Ref); err != nil || replayed {
 		return policy, err
 	}
 	return r.withStoredPrompts(ctx, tx, policy)
@@ -232,7 +232,7 @@ func (r *Reactor) decide(ctx context.Context, tx store.Tx, f flow.Flow, policy f
 		}
 	}
 	if ev.Type == store.EventJobResult {
-		if err := r.nameRepair(ctx, tx, f, item, ev); err != nil {
+		if err := (repairNames{store: r.store, log: r.log}).ofResult(ctx, tx, f, item, ev); err != nil {
 			return err
 		}
 	}

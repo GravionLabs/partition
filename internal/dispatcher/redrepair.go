@@ -7,6 +7,7 @@ package dispatcher
 import (
 	"context"
 	"encoding/json"
+	"log/slog"
 	"strconv"
 	"strings"
 
@@ -15,12 +16,29 @@ import (
 	"github.com/GravionLabs/partition/internal/store"
 )
 
-// nameRepair records the issue that the result of a session names as the repair
+// repairNames records which issue repairs a red base, for the loop: each name is
+// in the transaction of the decision or the write that it comes from.
+type repairNames struct {
+	store repairNameStore
+	log   *slog.Logger
+}
+
+// repairNameStore is what the names of repairs need of the store.
+type repairNameStore interface {
+	// RedPhaseTx returns the current red phase of the repository, empty
+	// without one.
+	RedPhaseTx(ctx context.Context, tx store.Tx, repo string) (string, error)
+	TaskCauseTx(ctx context.Context, tx store.Tx, task store.ItemRef) (string, error)
+	BaseGreenSinceRepairTx(ctx context.Context, tx store.Tx, item store.ItemRef) (bool, error)
+	NameRepairTx(ctx context.Context, tx store.Tx, spec store.BaseRepairSpec) error
+}
+
+// ofResult records the issue that the result of a session names as the repair
 // of the red base of its repository. item still has the state before the
 // decision. An issue of another repository is refused, and nothing is recorded
 // for a base that is not red or a task or repair session of a red phase that is
 // over.
-func (r *Reactor) nameRepair(ctx context.Context, tx store.Tx, f flow.Flow, item *store.Item, ev *store.Event) error {
+func (r repairNames) ofResult(ctx context.Context, tx store.Tx, f flow.Flow, item *store.Item, ev *store.Event) error {
 	task := f.Name() == flow.KindRedBase
 	if !task && !flow.RepairsBase(item.State) {
 		return nil
@@ -40,7 +58,7 @@ func (r *Reactor) nameRepair(ctx context.Context, tx store.Tx, f flow.Flow, item
 		return nil
 	}
 	if !task {
-		return r.nameRepairOf(ctx, tx, item.Ref, number, ev.Position)
+		return r.ofSession(ctx, tx, item.Ref, number, ev.Position)
 	}
 	phase, err := r.store.RedPhaseTx(ctx, tx, item.Ref.Repo)
 	if err != nil || phase == "" {
@@ -60,10 +78,10 @@ func (r *Reactor) nameRepair(ctx context.Context, tx store.Tx, f flow.Flow, item
 	})
 }
 
-// nameRepairOf records the issue as the repair of the red base that the last
+// ofSession records the issue as the repair of the red base that the last
 // repair session of the item looked at, unless that red phase is over. position
 // is that of the event that names it.
-func (r *Reactor) nameRepairOf(ctx context.Context, tx store.Tx, item store.ItemRef, number int, position int64) error {
+func (r repairNames) ofSession(ctx context.Context, tx store.Tx, item store.ItemRef, number int, position int64) error {
 	phase, err := r.store.RedPhaseTx(ctx, tx, item.Repo)
 	if err != nil || phase == "" {
 		return err

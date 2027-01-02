@@ -40,7 +40,7 @@ func (e *reactEnv) redTasks() int {
 
 func TestARedBaseStartsOneTaskPerRedPhase(t *testing.T) {
 	t.Parallel()
-	e := newReactEnv(t, ReactorOptions{TaskPolicy: configured, RedBaseRepos: []string{repo}})
+	e := newRoutineEnv(t, ReactorOptions{TaskPolicy: configured}, RoutineOptions{RedBaseRepos: []string{repo}})
 	red := e.base(events.BaseRed, headA, 0)
 	e.react()
 	e.react()
@@ -83,7 +83,7 @@ func TestARedBaseStartsOneTaskPerRedPhase(t *testing.T) {
 
 func TestABaseThatIsGreenBeforeAWorkerTakesTheTaskDropsIt(t *testing.T) {
 	t.Parallel()
-	e := newReactEnv(t, ReactorOptions{TaskPolicy: configured, RedBaseRepos: []string{repo}})
+	e := newRoutineEnv(t, ReactorOptions{TaskPolicy: configured}, RoutineOptions{RedBaseRepos: []string{repo}})
 	red := e.base(events.BaseRed, headA, 0)
 	e.react()
 	// A task a person started is for no red phase.
@@ -107,7 +107,7 @@ func TestABaseThatIsGreenBeforeAWorkerTakesTheTaskDropsIt(t *testing.T) {
 // that replaced another drops the task of that one.
 func TestOnlyTheCurrentRedPhaseHasATask(t *testing.T) {
 	t.Parallel()
-	e := newReactEnv(t, ReactorOptions{TaskPolicy: configured, RedBaseRepos: []string{repo}})
+	e := newRoutineEnv(t, ReactorOptions{TaskPolicy: configured}, RoutineOptions{RedBaseRepos: []string{repo}})
 	red := e.base(events.BaseRed, headA, 0)
 	green := e.base(events.BaseGreen, headB, red)
 	e.react()

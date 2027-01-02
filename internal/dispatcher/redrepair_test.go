@@ -44,7 +44,7 @@ func TestTheAnswerOfTheTaskOfARedBaseNamesItsRepair(t *testing.T) {
 		{"no issue", `"soon"`, []string{}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			e := newReactEnv(t, ReactorOptions{TaskPolicy: configured, RedBaseRepos: []string{repo}})
+			e := newRoutineEnv(t, ReactorOptions{TaskPolicy: configured}, RoutineOptions{RedBaseRepos: []string{repo}})
 			e.base(events.BaseRed, headA, 0)
 			e.react()
 			e.finish(e.take(), repairNamed(tt.issue))
@@ -59,7 +59,7 @@ func TestTheAnswerOfTheTaskOfARedBaseNamesItsRepair(t *testing.T) {
 
 func TestThePromptAsksForTheRepairAndTheStateSaysIt(t *testing.T) {
 	t.Parallel()
-	e := newReactEnv(t, ReactorOptions{TaskPolicy: configured, RedBaseRepos: []string{repo}})
+	e := newRoutineEnv(t, ReactorOptions{TaskPolicy: configured}, RoutineOptions{RedBaseRepos: []string{repo}})
 	e.base(events.BaseRed, headA, 0)
 	e.react()
 	if job := e.take(); !strings.Contains(job.Session.Prompt, "repair_issue") {
@@ -72,7 +72,7 @@ func TestThePromptAsksForTheRepairAndTheStateSaysIt(t *testing.T) {
 
 func TestTheTaskOfARedPhaseThatIsOverNamesNoRepair(t *testing.T) {
 	t.Parallel()
-	e := newReactEnv(t, ReactorOptions{TaskPolicy: configured, RedBaseRepos: []string{repo}})
+	e := newRoutineEnv(t, ReactorOptions{TaskPolicy: configured}, RoutineOptions{RedBaseRepos: []string{repo}})
 	red := e.base(events.BaseRed, headA, 0)
 	e.react()
 	job := e.take()

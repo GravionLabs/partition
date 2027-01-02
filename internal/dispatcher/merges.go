@@ -45,12 +45,7 @@ func (r *Reactor) itemReads(held store.Held) itemReads {
 		},
 		replay: func(ctx context.Context, ref store.ItemRef) (branch string, marked bool, err error) {
 			err = held.InTx(ctx, func(ctx context.Context, tx store.Tx) error {
-				replay, err := r.store.ReplayItemTx(ctx, tx, ref)
-				if err != nil || replay == nil {
-					return err
-				}
-				branch = replay.Branch()
-				marked, err = r.store.SandboxTx(ctx, tx, ref.Repo)
+				branch, marked, err = r.replay.branch(ctx, tx, ref)
 				return err
 			})
 			return branch, marked, err
@@ -129,7 +124,7 @@ func (r *Reactor) closeMerged(ctx context.Context, tx store.Tx, before store.Ite
 	}
 	// The clean-up of a replay run closes its issues as not planned, so none
 	// counts as delivered work.
-	if replay, err := r.store.ReplayItemTx(ctx, tx, before.Ref); err != nil || replay != nil {
+	if replayed, err := r.replay.has(ctx, tx, before.Ref); err != nil || replayed {
 		return err
 	}
 	all, err := r.store.EventsAfterTx(ctx, tx, before.Ref, 0)

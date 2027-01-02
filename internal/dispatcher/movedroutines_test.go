@@ -33,7 +33,7 @@ func newMovedEnv(t *testing.T, opts ReactorOptions, of RoutineOptions) *movedEnv
 	of.Issues, of.FlakyIssues = e.writes, func(string) bool { return true }
 	of.Dependencies, of.DependencyRepos = e.writes, []string{repo}
 	opts.BaseOf = func(string) string { return "main" }
-	opts.RedBaseRepos, opts.RedRepairRepos, opts.RedRepairs = []string{repo}, []string{repo}, e.writes
+	of.RedBaseRepos, of.RedRepairRepos, of.RedRepairs = []string{repo}, []string{repo}, e.writes
 	e.opts = opts
 	e.reactEnv = newRoutinesOn(t, base, opts, of)
 	e.writes.SetDependencyAlerts(repo, events.DependencyAlerts{Alerts: []events.DependencyAlert{
@@ -85,7 +85,7 @@ func TestTheMovedStepsAreRoutinesThatEventsWake(t *testing.T) {
 func TestTheMovedRoutinesRunBesideTheLoop(t *testing.T) {
 	t.Parallel()
 	host, m := &replayHost{}, &marks{}
-	e := newMovedEnv(t, ReactorOptions{Replays: host, Marks: m}, RoutineOptions{})
+	e := newMovedEnv(t, ReactorOptions{Marks: m}, RoutineOptions{Replays: host})
 	m.store = e.store
 	e.sandbox(true)
 	// The session of the release pull request goes on beside the other two.
@@ -164,7 +164,7 @@ func TestTwoRunsAtTheSameTimeDoTheWorkOnce(t *testing.T) {
 	e.work()
 	opts := e.opts
 	opts.Store, opts.Route = e.store, fixedRoute("default", flow.DefaultPolicy("owner", "main"))
-	opts.Tracker, opts.CodeHost, opts.Sync = e.tracker, e.host, e.host
+	opts.Tracker, opts.CodeHost = e.tracker, e.host
 	var all sync.WaitGroup
 	for range 4 {
 		r, err := NewReactor(opts, e.routineOpts)

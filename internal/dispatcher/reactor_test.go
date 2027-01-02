@@ -75,8 +75,8 @@ func newRoutinesOn(t *testing.T, e *env, opts ReactorOptions, of RoutineOptions,
 	if opts.Gate == nil {
 		opts.Gate = host
 	}
-	if opts.Sync == nil {
-		opts.Sync = host
+	if of.Sync == nil {
+		of.Sync = host
 	}
 	if of.Onboard == nil {
 		of.Onboard = host

@@ -2,6 +2,7 @@ package dispatcher
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
 	"time"
 
@@ -32,6 +33,14 @@ type RoutineOptions struct {
 	// Rhythms is what a start by a rhythm reads of GitHub; without it none
 	// about a base starts.
 	Rhythms RhythmHost
+	// RedRepairs writes the issues of the repairs of red bases that the
+	// dispatcher releases itself.
+	RedRepairs RedRepairTracker
+	// Sync is what the sessions that resolve a conflict of a release pull
+	// request ask of the code host; nil fails each call.
+	Sync SyncHost
+	// Replays writes the branches and issues of replay runs; nil writes none.
+	Replays ReplayHost
 	// Refine reads the issues of the refine runs that start by themselves; nil
 	// starts none.
 	Refine RefineSource
@@ -49,6 +58,12 @@ type RoutineOptions struct {
 	// FlakyIssues says whether a flaky check of this repository gets an issue;
 	// nil creates none.
 	FlakyIssues func(repo string) bool
+	// RedBaseRepos are the repositories whose base, when it turns red, gets
+	// a task of the kind flow.KindRedBase.
+	RedBaseRepos []string
+	// RedRepairRepos are those of RedBaseRepos whose repair the dispatcher
+	// releases itself; it needs ReactorOptions.Marks and RedRepairs.
+	RedRepairRepos []string
 	// DependencyRepos are the repositories whose dependency alerts get an
 	// issue.
 	DependencyRepos []string
@@ -86,10 +101,26 @@ func routines(r *Reactor, of RoutineOptions) []routine {
 			store: s, settings: func() alertSettings { return repos.current() }, tracker: of.Dependencies,
 			now: now, log: log, missing: map[string]bool{},
 		}.routine(every),
-		r.redBaseRoutine(),
-		r.releaseSyncRoutine(),
+		redBasesOf(s, repos, r.issueReleases, of.RedRepairs, startTask, now, log).routine(every),
+		releaseSyncs{
+			store: s, settings: func() syncSettings { return repos.current() }, startTask: startTask, host: of.Sync,
+			log: log, calls: newCallRetries(now),
+		}.routine(every),
 		onboardChecks{store: s, host: of.Onboard, log: log, calls: newCallRetries(now)}.routine(every),
-		r.replayRoutine(),
+		replayRuns{
+			store: s, host: of.Replays, faults: r.releaseHost, releases: r.issueReleases, log: log,
+			pinned: func(ctx context.Context) context.Context {
+				ctx, _ = repos.pin(ctx)
+				return ctx
+			},
+			sandbox: func(ctx context.Context, repo string) (marked bool, err error) {
+				err = s.InTx(ctx, func(ctx context.Context, tx store.Tx) error {
+					marked, err = s.SandboxTx(ctx, tx, repo)
+					return err
+				})
+				return marked, err
+			},
+		}.routine(every),
 		r.plansRoutine(),
 		r.breakdownsRoutine(),
 		r.acceptRoutine(reads),
@@ -119,6 +150,32 @@ func routines(r *Reactor, of RoutineOptions) []routine {
 		}.routine(every, func() rhythmSettings { return repos.current() }),
 		proposalRunOf(s, repos, of, now, log).routine(every),
 		workersUpdate{store: s, version: of.Version, started: now(), now: now, log: log}.routine(every),
+	}
+}
+
+// redBasesOf gives the routine of the red bases the functions that write in a
+// transaction.
+func redBasesOf(s *store.Store, repos *repositoryStates, releases *IssueReleases, tracker RedRepairTracker,
+	startTask func(context.Context, TaskRequest) (store.ItemRef, bool, error), now func() time.Time, log *slog.Logger,
+) redBases {
+	return redBases{
+		store: s, startTask: startTask, tracker: tracker, releases: releases, now: now, log: log,
+		settings: func(ctx context.Context) (context.Context, redBaseSettings) { return repos.pin(ctx) },
+		dropTask: func(ctx context.Context, ref store.ItemRef) error { return DropTask(ctx, s, ref) },
+		nameRepair: func(ctx context.Context, spec store.BaseRepairSpec) error {
+			return s.InTx(ctx, func(ctx context.Context, tx store.Tx) error { return s.NameRepairTx(ctx, tx, spec) })
+		},
+		repairsOff: func(ctx context.Context, repo string) error {
+			_, _, err := changeRepository(ctx, s, repo, redRepairBy,
+				func(_ context.Context, _ store.Tx, c *config.Repo, exists bool) error {
+					if !exists {
+						return fmt.Errorf("the store holds no setting of %s", repo)
+					}
+					c.RedBaseRepairs = false
+					return nil
+				})
+			return err
+		},
 	}
 }
 

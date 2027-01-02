@@ -184,9 +184,9 @@ func (f fixedReactor) Base(repo string) string {
 	return f.r.base(repo)
 }
 func (f fixedReactor) Repositories() []string        { return f.r.learnRepos }
-func (f fixedReactor) RedBaseRepositories() []string { return f.r.redBaseRepos }
+func (f fixedReactor) RedBaseRepositories() []string { return f.of.RedBaseRepos }
 func (f fixedReactor) RedBaseRepairs(repo string) bool {
-	return slices.Contains(f.r.redRepairRepos, repo)
+	return slices.Contains(f.of.RedRepairRepos, repo)
 }
 func (f fixedReactor) ProposalRepositories() []string { return f.of.ProposalRepos }
 func (f fixedReactor) BreakdownLabel(string) string   { return "" }

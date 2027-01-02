@@ -118,13 +118,13 @@ func TestOneLogRhythmStartAfterTheDispatcherWasDown(t *testing.T) {
 func (e *rhythmEnv) rhythmHostless(t *testing.T) {
 	t.Helper()
 	opts := ReactorOptions{
-		Store: e.store, TaskPolicy: configured, Now: e.clock.Now, Tracker: e.tracker, CodeHost: e.host, Sync: e.host,
+		Store: e.store, TaskPolicy: configured, Now: e.clock.Now, Tracker: e.tracker, CodeHost: e.host,
 		Route: fixedRoute("default", flow.DefaultPolicy("owner", "main")),
 	}
 	opts.Repositories = func() ReactorRepositories {
 		return rhythmRepos{fixedReactor{e.reactor, e.routineOpts}, &e.list, e.others}
 	}
-	r, err := NewReactor(opts, RoutineOptions{})
+	r, err := NewReactor(opts, RoutineOptions{Sync: e.host})
 	if err != nil {
 		t.Fatal(err)
 	}

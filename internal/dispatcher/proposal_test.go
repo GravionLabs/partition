@@ -207,7 +207,7 @@ func TestTheFreeTextIsCut(t *testing.T) {
 
 func TestNothingIsWrittenForARedPhaseATaskHandles(t *testing.T) {
 	t.Parallel()
-	e := newProposeEnv(t, ReactorOptions{RedBaseRepos: []string{repo}}, RoutineOptions{})
+	e := newProposeEnv(t, ReactorOptions{}, RoutineOptions{RedBaseRepos: []string{repo}})
 	red := e.red("test")
 	e.react()
 	e.end(e.take(), "succeeded")
