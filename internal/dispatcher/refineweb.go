@@ -59,7 +59,7 @@ func (g givenEvent) replies() []refineReply {
 	return out
 }
 
-func givenAnswers(ctx context.Context, s *store.Store, repo string, run int) ([]givenEvent, error) {
+func givenAnswers(ctx context.Context, s refineLogStore, repo string, run int) ([]givenEvent, error) {
 	all, err := s.RefineRunEvents(ctx, store.SourceDispatcher, repo, run, events.RefineAnswerGiven)
 	if err != nil {
 		return nil, err
@@ -76,7 +76,7 @@ func givenAnswers(ctx context.Context, s *store.Store, repo string, run int) ([]
 }
 
 // unnoted are the events of the web app the collecting issue was not told of.
-func unnoted(ctx context.Context, s *store.Store, run *refineRun) ([]givenEvent, error) {
+func unnoted(ctx context.Context, s refineLogStore, run *refineRun) ([]givenEvent, error) {
 	given, err := givenAnswers(ctx, s, run.repo, run.number)
 	if err != nil {
 		return nil, err
@@ -101,7 +101,7 @@ func notedKey(run *refineRun, g givenEvent) string {
 // noteGivenAnswers names in the collecting issue the questions answered in the
 // web app. The first line of the comment keeps a second try from writing it
 // twice.
-func (r *Reactor) noteGivenAnswers(ctx context.Context, run *refineRun) error {
+func (r *refiner) noteGivenAnswers(ctx context.Context, run *refineRun) error {
 	given, err := unnoted(ctx, r.store, run)
 	if err != nil || len(given) == 0 {
 		return err
@@ -120,7 +120,7 @@ func (r *Reactor) noteGivenAnswers(ctx context.Context, run *refineRun) error {
 			line = "Questions " + strings.Join(numbers[:n-1], ", ") + " and " + numbers[n-1] + " were answered in the web app."
 		}
 		for _, c := range refinementComments(run.number, "web="+strconv.FormatInt(g.position, 10), "Answers", []block{plain(line)}) {
-			if err := r.refinements.CommentRefinement(ctx, run.repo, log.collecting, c); err != nil {
+			if err := r.tracker.CommentRefinement(ctx, run.repo, log.collecting, c); err != nil {
 				return &refineTrackerError{err}
 			}
 		}

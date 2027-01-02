@@ -99,7 +99,7 @@ func runQuestions(entries []refineEntry, answered []refineAnswered) []runQuestio
 
 // answerComments returns the answers of a run, the comments of the collecting
 // issue and those of the web app, in the order they were recorded.
-func answerComments(ctx context.Context, s *store.Store, repo string, run, collecting int) ([]refineReply, error) {
+func answerComments(ctx context.Context, s refineLogStore, repo string, run, collecting int) ([]refineReply, error) {
 	all, err := s.RepoEventsSince(ctx, events.SourceGitHub, events.RefineCommented, time.Time{})
 	if err != nil {
 		return nil, err
@@ -163,7 +163,7 @@ func namedIssues(run *refineRun, answers []refineReply) []int {
 }
 
 // answerTasks returns the tasks of a run that work in answers, by their round.
-func answerTasks(ctx context.Context, s *store.Store, run *refineRun) (map[int]store.CauseTask, error) {
+func answerTasks(ctx context.Context, s refineLogStore, run *refineRun) (map[int]store.CauseTask, error) {
 	prefix := "run-" + strconv.Itoa(run.number) + "/answers-"
 	all, err := s.CauseTasks(ctx, run.repo, flow.KindRefineAnswers, flow.EventTaskRequested, prefix)
 	if err != nil {
@@ -181,14 +181,14 @@ func answerTasks(ctx context.Context, s *store.Store, run *refineRun) (map[int]s
 }
 
 // dropAnswerTasks takes back the sessions of a discarded run.
-func (r *Reactor) dropAnswerTasks(ctx context.Context, run *refineRun) error {
+func (r *refiner) dropAnswerTasks(ctx context.Context, run *refineRun) error {
 	tasks, err := answerTasks(ctx, r.store, run)
 	if err != nil {
 		return err
 	}
 	for _, t := range tasks {
 		if !slices.Contains(flow.TaskSteps(), t.Step) {
-			if err := DropTask(ctx, r.store, t.Ref); err != nil {
+			if err := r.dropTask(ctx, t.Ref); err != nil {
 				return err
 			}
 		}
@@ -199,7 +199,7 @@ func (r *Reactor) dropAnswerTasks(ctx context.Context, run *refineRun) error {
 // advanceAnswers records what the sessions of the runs made of the answers and
 // starts those that are due.
 func (r *refiner) advanceAnswers(ctx context.Context) error {
-	if r.refinements == nil {
+	if r.tracker == nil {
 		return nil
 	}
 	runs, err := refineRuns(ctx, r.store)
@@ -275,59 +275,27 @@ func (r *refiner) advanceAnswer(ctx context.Context, run *refineRun) error {
 	if err != nil || log.last == nil {
 		return err
 	}
-	recorded, tried, worked := map[int]bool{}, map[int64]bool{}, map[int64]bool{}
-	for _, a := range log.answered {
-		recorded[a.Round] = true
-		for _, id := range a.Comments {
-			tried[id] = true
-			if !a.Failed {
-				worked[id] = true
-			}
-		}
-	}
-	for round := 1; round <= len(tasks); round++ {
-		task, ok := tasks[round]
-		if !ok || recorded[round] {
-			continue
-		}
-		if !slices.Contains(flow.TaskSteps(), task.Step) {
-			return nil
-		}
+	next := answerStep(answers, tasks, log.answered, set.Accepting(run.repo), r.now())
+	switch {
+	case next.record != 0:
 		// The next pass looks again, with the new record.
-		return r.recordAnswered(ctx, run, log, round, task)
-	}
-
-	var pending []refineReply
-	fresh, last := false, time.Time{}
-	for _, a := range answers {
-		if worked[a.ID] {
-			continue
-		}
-		pending = append(pending, a)
-		fresh = fresh || !tried[a.ID]
-		if a.At.After(last) {
-			last = a.At
-		}
-	}
-	// After a failed session only a new answer starts the next one.
-	if !fresh || len(tasks) >= answerSessions {
+		return r.recordAnswered(ctx, run, log, next.record, tasks[next.record])
+	case next.idle:
 		r.idle[run.name()] = seen
 		return nil
-	}
-	// A repository that is switched off starts nothing: the answers wait.
-	if r.now().Sub(last) < answerWait || !set.Accepting(run.repo) {
+	case len(next.start) == 0:
 		return nil
 	}
 	entries, err := r.refineEntries(ctx, run, log)
 	if err != nil {
 		return err
 	}
-	input, scope, err := answerInput(run, listedEntries(entries), log, pending)
+	input, scope, err := answerInput(run, listedEntries(entries), log, next.start)
 	if err != nil {
 		return err
 	}
 	round := len(tasks) + 1
-	ref, _, err := StartTask(ctx, r.store, r.flows, TaskRequest{
+	ref, _, err := r.startTask(ctx, TaskRequest{
 		Kind: flow.KindRefineAnswers, Repo: run.repo,
 		Cause: "run-" + strconv.Itoa(run.number) + "/answers-" + strconv.Itoa(round),
 		Input: input, Answers: &scope,
@@ -335,7 +303,7 @@ func (r *refiner) advanceAnswer(ctx context.Context, run *refineRun) error {
 	if err != nil {
 		return err
 	}
-	r.log.Info("working in the answers", "repo", run.repo, "run", run.number, "task", ref.String(), "answers", len(pending))
+	r.log.Info("working in the answers", "repo", run.repo, "run", run.number, "task", ref.String(), "answers", len(next.start))
 	return nil
 }
 
@@ -409,7 +377,7 @@ func answerInput(run *refineRun, entries []refineEntry, log refineShown, pending
 }
 
 // answerResult reads what a task was given and, when it is done, its result.
-func answerResult(ctx context.Context, s *store.Store, task store.CauseTask) (protocol.AnswerScope, *protocol.RefinementAnswers, string, error) {
+func answerResult(ctx context.Context, s refineLogStore, task store.CauseTask) (protocol.AnswerScope, *protocol.RefinementAnswers, string, error) {
 	var scope protocol.AnswerScope
 	var result *protocol.RefinementAnswers
 	reason := ""
@@ -481,7 +449,7 @@ func (r *refiner) recordAnswered(ctx context.Context, run *refineRun, log refine
 	}
 	if len(say) > 0 {
 		for _, c := range refinementComments(run.number, "answers="+strconv.Itoa(round), "Answers", say) {
-			if err := r.refinements.CommentRefinement(ctx, run.repo, log.collecting, c); err != nil {
+			if err := r.tracker.CommentRefinement(ctx, run.repo, log.collecting, c); err != nil {
 				return &refineTrackerError{err}
 			}
 		}
@@ -498,14 +466,14 @@ func (r *refiner) recordAnswered(ctx context.Context, run *refineRun, log refine
 	}
 	// The collecting issue is written at once, and what is clear now.
 	delete(r.idle, "the writes of "+run.name())
-	r.lookAgain(run)
+	r.reads.clear(run)
 	return nil
 }
 
 // answeredVersions fills the record with what the result says about the
 // questions and with the next version of each text it changes. The decisions
 // are written into the texts by the dispatcher, not taken from the session.
-func (r *Reactor) answeredVersions(ctx context.Context, run *refineRun, log refineShown, scope protocol.AnswerScope,
+func (r *refiner) answeredVersions(ctx context.Context, run *refineRun, log refineShown, scope protocol.AnswerScope,
 	result protocol.RefinementAnswers, record *refineAnswered) error {
 	ctx, set := r.pin(ctx)
 	write, split := set.RefineWrites(run.repo)

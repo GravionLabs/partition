@@ -90,18 +90,19 @@ type acceptedClosed struct {
 }
 
 // acceptRoutine finishes the releases that are recorded and then works the
-// accepted label, which waits for them.
-func (r *Reactor) acceptRoutine() routine {
+// accepted label, which waits for them. reads is that of the refine runs, one of
+// which is looked at again at once when its collecting issue is closed.
+func (r *Reactor) acceptRoutine(reads *refineReads) routine {
 	calls := newCallRetries(r.now)
 	return routine{name: "accept", every: r.sweep, onEvent: true, run: func(ctx context.Context) error {
-		return errors.Join(r.issueReleases.finishReleases(ctx), r.acceptByLabel(ctx, calls))
+		return errors.Join(r.issueReleases.finishReleases(ctx), r.acceptByLabel(ctx, calls, reads))
 	}}
 }
 
 // acceptByLabel carries out every setting of the accepted label that is not
 // over. One of a repository that is switched off, or whose label is off or
 // another one now, waits. A pause holds none back: it holds back sessions.
-func (r *Reactor) acceptByLabel(ctx context.Context, calls callRetries) error {
+func (r *Reactor) acceptByLabel(ctx context.Context, calls callRetries, reads *refineReads) error {
 	if r.accepted == nil || r.issueReleases.marks == nil || r.issueReleases.writes == nil {
 		return nil
 	}
@@ -130,7 +131,7 @@ func (r *Reactor) acceptByLabel(ctx context.Context, calls callRetries) error {
 			continue
 		}
 		newest := latest[planIssue{p.Repo, p.Issue}] == ev.Key
-		if err := r.acceptLabel(ctx, set, ev.Key, p, newest); err != nil {
+		if err := r.acceptLabel(ctx, set, reads, ev.Key, p, newest); err != nil {
 			if ctx.Err() != nil {
 				return ctx.Err()
 			}
@@ -145,7 +146,8 @@ func (r *Reactor) acceptByLabel(ctx context.Context, calls callRetries) error {
 
 // acceptLabel carries out one setting of the label as far as it can now. Each
 // write is found again after a stop, and the label comes off last.
-func (r *Reactor) acceptLabel(ctx context.Context, set ReactorRepositories, request string, p events.AcceptedLabel, newest bool) error {
+func (r *Reactor) acceptLabel(ctx context.Context, set ReactorRepositories, reads *refineReads, request string,
+	p events.AcceptedLabel, newest bool) error {
 	item := store.ItemRef{Repo: p.Repo, Number: p.Issue}
 	var judged *acceptedJudged
 	recorded, err := r.store.EventByKey(ctx, store.SourceDispatcher, keyAcceptedJudged+request)
@@ -158,7 +160,7 @@ func (r *Reactor) acceptLabel(ctx context.Context, set ReactorRepositories, requ
 			return fmt.Errorf("event %d: %w", recorded.Position, err)
 		}
 	} else {
-		if judged, err = r.judgeLabel(ctx, set, item, p, newest); err != nil || judged == nil {
+		if judged, err = r.judgeLabel(ctx, set, reads, item, p, newest); err != nil || judged == nil {
 			return err
 		}
 		judged.Request, judged.Repo, judged.Issue = request, p.Repo, p.Issue
@@ -169,7 +171,7 @@ func (r *Reactor) acceptLabel(ctx context.Context, set ReactorRepositories, requ
 		r.log.Info("the accepted label was judged", "item", item.String(), "by", p.By, "outcome", judged.Outcome, "reason", judged.Reason)
 	}
 	if judged.Outcome == labelReleases {
-		if waits, err := r.releaseOver(ctx, p, judged); waits || err != nil {
+		if waits, err := releaseOver(ctx, r.store, p, judged); waits || err != nil {
 			return err
 		}
 	}
@@ -189,7 +191,8 @@ func (r *Reactor) acceptLabel(ctx context.Context, set ReactorRepositories, requ
 // judgeLabel decides what a setting of the label does and releases the text
 // when it accepts. It is nil while a release of the text is still to be
 // written, which finishReleases does, and when the label is another one by now.
-func (r *Reactor) judgeLabel(ctx context.Context, set ReactorRepositories, item store.ItemRef, p events.AcceptedLabel, newest bool) (*acceptedJudged, error) {
+func (r *Reactor) judgeLabel(ctx context.Context, set ReactorRepositories, reads *refineReads, item store.ItemRef,
+	p events.AcceptedLabel, newest bool) (*acceptedJudged, error) {
 	// Held from the read of the issue to the end of the write, as by ReadyIssue.
 	r.issueReleases.mu.Lock()
 	defer r.issueReleases.mu.Unlock()
@@ -200,7 +203,7 @@ func (r *Reactor) judgeLabel(ctx context.Context, set ReactorRepositories, item 
 	if err != nil {
 		return nil, err
 	}
-	if collecting, out, err := r.judgeCollecting(ctx, p, issue, newest); collecting || err != nil {
+	if collecting, out, err := judgeCollecting(ctx, r.store, reads, p, issue, newest); collecting || err != nil {
 		return out, err
 	}
 	labels := set.Labels(item.Repo)
@@ -229,7 +232,7 @@ func (r *Reactor) judgeLabel(ctx context.Context, set ReactorRepositories, item 
 		return &acceptedJudged{Outcome: labelRefused, Reason: labelClosed}, nil
 	}
 
-	setting, known, err := r.labelSetting(ctx, p)
+	setting, known, err := labelSetting(ctx, r.store, p)
 	if err != nil || !known {
 		return nil, err
 	}
@@ -282,8 +285,8 @@ func (r *Reactor) judgeLabel(ctx context.Context, set ReactorRepositories, item 
 // labelSetting is the setting of the label as flow.JudgeLabel sees it. known is
 // false when the label was changed since the pass began: the next one knows the
 // new label.
-func (r *Reactor) labelSetting(ctx context.Context, p events.AcceptedLabel) (setting flow.LabelSetting, known bool, err error) {
-	label, since, stored, err := acceptedSince(ctx, r.store, p.Repo)
+func labelSetting(ctx context.Context, s *store.Store, p events.AcceptedLabel) (setting flow.LabelSetting, known bool, err error) {
+	label, since, stored, err := acceptedSince(ctx, s, p.Repo)
 	if err != nil || stored && !strings.EqualFold(label, p.Label) {
 		return setting, false, err
 	}

@@ -7,12 +7,12 @@
 package dispatcher
 
 import (
-	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"slices"
 	"strconv"
 	"strings"
@@ -400,7 +400,7 @@ func DiscardRefine(ctx context.Context, s *store.Store, repo string) (string, er
 }
 
 // refineTasks returns the tasks of the issues of a run by their cause.
-func refineTasks(ctx context.Context, s *store.Store, run *refineRun) (map[string]store.CauseTask, error) {
+func refineTasks(ctx context.Context, s refineLogStore, run *refineRun) (map[string]store.CauseTask, error) {
 	all, err := s.CauseTasks(ctx, run.repo, flow.KindRefine, flow.EventTaskRequested, "run-"+strconv.Itoa(run.number)+"/")
 	if err != nil {
 		return nil, err
@@ -412,35 +412,110 @@ func refineTasks(ctx context.Context, s *store.Store, run *refineRun) (map[strin
 	return tasks, nil
 }
 
+// refineLogStore is what the log of a run is read from, by its routine and for
+// the pages of the web app; *store.Store is one.
+type refineLogStore interface {
+	repoEventStore
+	eventByKeyStore
+	// RefineRunEvents returns the events of a run of the types, in order.
+	RefineRunEvents(ctx context.Context, source, repo string, run int, types ...string) ([]store.Event, error)
+	// CauseTasks returns the tasks of a flow whose cause starts with the prefix.
+	CauseTasks(ctx context.Context, repo, flowName, requested, prefix string) ([]store.CauseTask, error)
+	EventsAfter(ctx context.Context, item store.ItemRef, position int64) ([]store.Event, error)
+}
+
+// refineStore is what the refine runs need of the store.
+type refineStore interface {
+	refineLogStore
+	refineScheduleStore
+	GetItem(ctx context.Context, ref store.ItemRef) (store.Item, error)
+}
+
+// refineRunSettings are those of the repositories that the refine runs follow.
+type refineRunSettings interface {
+	scheduleSettings
+	Repositories() []string
+	AcceptedLabel(repo string) string
+	RefineLabels(repo string) (string, []string)
+	RefineWrites(repo string) (write, split bool)
+}
+
 // refiner is the routine of the refine runs.
 type refiner struct {
-	*Reactor
-	// retries holds the wait of each step of a run that failed on GitHub, by the
-	// name of the step and the run.
-	retries map[string]retry
+	store refineStore
+	// pin gives the settings that the work of ctx sees, the same for all of it,
+	// also for the releases.
+	pin func(ctx context.Context) (context.Context, refineRunSettings)
+	// startRun is startRefine for the issues with the label; nil starts no run by
+	// itself.
+	startRun  func(ctx context.Context, set refineSettings, repo string, why refineRecord) (StartedRefine, error)
+	startTask func(ctx context.Context, request TaskRequest) (store.ItemRef, bool, error)
+	dropTask  func(ctx context.Context, task store.ItemRef) error
+	// tracker is nil while the dispatcher does not write to GitHub.
+	tracker  RefinementTracker
+	releases *IssueReleases
+	// reads is shared with the routine accept.
+	reads *refineReads
+	now   func() time.Time
+	log   *slog.Logger
+
+	// texts writes the versions into the issues, labels knows the accepted label.
+	texts  refineTexts
+	labels refineLabels
+
+	// starts holds the wait of each repository whose run could not be started,
+	// retries that of each step of a run that failed on GitHub, by the name of the
+	// step and the run.
+	starts, retries map[string]retry
 	// idle holds, for each run, the numbers of its answers and of their tasks when
 	// there was nothing to do with them, and the same for its direct writes.
 	idle map[string]string
 }
 
-func newRefiner(r *Reactor) *refiner {
-	return &refiner{Reactor: r, retries: map[string]retry{}, idle: map[string]string{}}
+// newRefiner gives the routine of the refine runs, with what it is given in r,
+// its store, what it starts there, its parts and its own state. source is nil
+// when no run starts by itself, worksLabel says that the routine accept can work
+// the accepted label.
+func newRefiner(s *store.Store, flows *flow.Registry, source RefineSource, worksLabel bool, r refiner) *refiner {
+	r.store = s
+	r.startTask = func(ctx context.Context, request TaskRequest) (store.ItemRef, bool, error) {
+		return StartTask(ctx, s, flows, request)
+	}
+	r.dropTask = func(ctx context.Context, task store.ItemRef) error { return DropTask(ctx, s, task) }
+	if source != nil {
+		r.startRun = func(ctx context.Context, set refineSettings, repo string, why refineRecord) (StartedRefine, error) {
+			return startRefine(ctx, s, source, set, repo, nil, why)
+		}
+	}
+	r.texts = refineTexts{store: s, tracker: r.tracker, log: r.log}
+	r.labels = refineLabels{store: s, pin: r.pin, releases: r.releases, works: worksLabel}
+	r.starts, r.retries, r.idle = map[string]retry{}, map[string]retry{}, map[string]string{}
+	return &r
 }
 
-// refineRoutine takes the refine runs further: the runs that are due, their
-// tasks, the answers, the direct writes, the releases and last the collecting
-// issues, which show what the steps before did.
-func (r *Reactor) refineRoutine() routine {
-	starts, runs := map[string]retry{}, newRefiner(r)
-	return routine{name: "refine", every: r.sweep, onEvent: true, run: func(ctx context.Context) error {
-		return errors.Join(r.scheduleRefines(ctx, starts), r.advanceRefines(ctx), runs.advanceAnswers(ctx),
-			runs.writeRefines(ctx), runs.releaseRefines(ctx), runs.showRefines(ctx))
+// routine takes the refine runs further: the runs that are due, their tasks, the
+// answers, the direct writes, the releases and last the collecting issues, which
+// show what the steps before did.
+func (r *refiner) routine(every time.Duration) routine {
+	return routine{name: "refine", every: every, onEvent: true, run: func(ctx context.Context) error {
+		return errors.Join(r.scheduleRefines(ctx), r.advanceRefines(ctx), r.advanceAnswers(ctx),
+			r.writeRefines(ctx), r.releaseRefines(ctx), r.showRefines(ctx))
 	}}
+}
+
+// scheduleRefines starts the refine runs that are due.
+func (r *refiner) scheduleRefines(ctx context.Context) error {
+	if r.startRun == nil {
+		return nil
+	}
+	ctx, set := r.pin(ctx)
+	return refineSchedule{store: r.store, start: r.startRun, now: r.now, log: r.log, retries: r.starts}.
+		run(ctx, set, set.Repositories())
 }
 
 // advanceRefines starts the tasks of the runs, records those that have ended
 // and then that a run is ready or over.
-func (r *Reactor) advanceRefines(ctx context.Context) error {
+func (r *refiner) advanceRefines(ctx context.Context) error {
 	runs, err := refineRuns(ctx, r.store)
 	if err != nil {
 		return err
@@ -458,7 +533,7 @@ func (r *Reactor) advanceRefines(ctx context.Context) error {
 	return failed
 }
 
-func (r *Reactor) advanceRefine(ctx context.Context, run *refineRun) error {
+func (r *refiner) advanceRefine(ctx context.Context, run *refineRun) error {
 	ctx, set := r.pin(ctx)
 	tasks, err := refineTasks(ctx, r.store, run)
 	if err != nil {
@@ -466,77 +541,49 @@ func (r *Reactor) advanceRefine(ctx context.Context, run *refineRun) error {
 	}
 	running := false
 	for _, issue := range run.issues {
-		if _, ok := run.ended[issue.Number]; ok {
-			continue
+		var task *store.CauseTask
+		if found, ok := tasks[run.cause(issue.Number)]; ok {
+			task = &found
 		}
-		task, ok := tasks[run.cause(issue.Number)]
-		if !ok {
-			// A repository that is switched off starts nothing: the run waits.
-			if run.discarded || !set.Accepting(run.repo) {
-				continue
-			}
-			ref, _, err := StartTask(ctx, r.store, r.flows, TaskRequest{
+		switch run.taskStep(issue.Number, task, set.Accepting(run.repo)) {
+		case refineTaskStart:
+			ref, _, err := r.startTask(ctx, TaskRequest{
 				Kind: flow.KindRefine, Repo: run.repo, Cause: run.cause(issue.Number), Input: "#" + strconv.Itoa(issue.Number),
 			})
 			if err != nil {
 				return err
 			}
 			r.log.Info("refinement started", "item", store.ItemRef{Repo: run.repo, Number: issue.Number}.String(), "task", ref.String())
-			continue
-		}
-		if !slices.Contains(flow.TaskSteps(), task.Step) {
+		case refineTaskRuns:
 			running = true
-			if run.discarded {
-				if err := DropTask(ctx, r.store, task.Ref); err != nil {
-					return err
-				}
+		case refineTaskDrop:
+			running = true
+			if err := r.dropTask(ctx, task.Ref); err != nil {
+				return err
 			}
-			continue
-		}
-		record := refineRecord{Repo: run.repo, Run: run.number, Issue: issue.Number, Task: task.Ref.String(), Step: task.Step}
-		if record.Reason, record.Verdict, err = refineEnd(ctx, r.store, task.Ref); err != nil {
-			return err
-		}
-		if task.Step != flow.StepDone {
-			record.Verdict = ""
-			if record.Reason == "" && task.Step == flow.StepDropped {
-				record.Reason = "the task was dropped"
+		case refineTaskEnd:
+			reason, verdict, err := refineEnd(ctx, r.store, task.Ref)
+			if err != nil {
+				return err
 			}
+			record := run.taskEnd(issue.Number, *task, reason, verdict)
+			if err := appendRefine(ctx, r.store, EventRefineEnded,
+				run.key("refine-ended")+"/"+strconv.Itoa(issue.Number), record); err != nil {
+				return err
+			}
+			run.ended[issue.Number] = record
+		case refineTaskOver, refineTaskHeld:
 		}
-		if err := appendRefine(ctx, r.store, EventRefineEnded,
-			run.key("refine-ended")+"/"+strconv.Itoa(issue.Number), record); err != nil {
-			return err
-		}
-		run.ended[issue.Number] = record
 	}
-	record := refineRecord{Repo: run.repo, Run: run.number}
-	switch {
-	case run.discarded:
-		if running {
-			return nil
-		}
-		record.Outcome = refineDropped
-	case len(run.ended) < len(run.issues):
+	typ, record := run.afterTasks(running)
+	if typ == "" {
 		return nil
-	default:
-		for _, e := range run.ended {
-			if e.refined() {
-				return appendRefine(ctx, r.store, EventRefineReady, run.key("refine-ready"), record)
-			}
-		}
-		record.Outcome, record.Reasons = refineNothingLeft, map[int]string{}
-		for n, e := range run.ended {
-			if e.Verdict == protocol.RefinementClosed {
-				e.Reason = "it was closed when its task read it"
-			}
-			record.Reasons[n] = cmp.Or(e.Reason, e.Step)
-		}
 	}
-	return appendRefine(ctx, r.store, EventRefineClosed, run.key("refine-closed"), record)
+	return appendRefine(ctx, r.store, typ, run.key(strings.ReplaceAll(typ, ".", "-")), record)
 }
 
 // refineEnd reads why a task ended and the verdict of its result.
-func refineEnd(ctx context.Context, s *store.Store, ref store.ItemRef) (reason, verdict string, err error) {
+func refineEnd(ctx context.Context, s refineLogStore, ref store.ItemRef) (reason, verdict string, err error) {
 	all, err := s.EventsAfter(ctx, ref, 0)
 	if err != nil {
 		return "", "", err
