@@ -8,7 +8,9 @@ const PathHealth = "/healthz"
 const (
 	PartStore   = "store"
 	PartReactor = "reactor"
-	PartReader  = "reader"
+	// PartRoutines is the recurring work beside the reaction loop.
+	PartRoutines = "routines"
+	PartReader   = "reader"
 
 	PartOK      = "ok"
 	PartFailing = "failing"
