@@ -1,6 +1,6 @@
 # ADR 0026: Recurring work runs as routines beside the reaction loop
 
-- Status: Proposed
+- Status: Accepted (by the owner on 2027-01-02)
 - Date: 2027-01-02
 - Issues: #1457, #1456, #1455
 - Builds on: [ADR 0004](0004-events-dispatcher-workers-and-jobs.md), [ADR 0016](0016-the-reactions-leave-the-package-of-the-dispatcher.md)
@@ -17,7 +17,7 @@ Other parts already run beside the loop: the reader of GitHub, the notifier and 
 
 ## Decision
 
-**Recurring work leaves the reaction loop and runs as routines beside it. The loop fires timers and handles the events of items, and nothing else. The owner decides.**
+**Recurring work leaves the reaction loop and runs as routines beside it. The loop fires timers and handles the events of items, and nothing else.**
 
 ```text
 GitHub ──> reader ────┐
