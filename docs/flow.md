@@ -1233,6 +1233,8 @@ The type, key and payload of every event a flow decides on or records are in the
 
 The loop waits on `LISTEN partition_events` and sweeps every 30 s in case a notification was lost. For each item with an event after its processed position it calls `Decide` for each event in order.
 
+- **The milestones are read beside the loop.** A read of a large [milestone](#the-start-by-a-done-milestone) takes minutes, and no item waits for it: it runs in a goroutine of its own, which looks every 30 s for the repositories whose 5 minutes are over. One read runs at a time, and the end of the dispatcher cancels it and waits for it. The start of a release stays one transaction. A merge commit that GitHub once said the base or the default branch holds is not asked again until the dispatcher restarts; one that was not found is asked at the next read.
+- **Slow passes are in the log.** A pass of the loop, or a read of the milestones of a repository, that took more than 10 s is [logged with its duration](logs.md#slow-passes).
 - **One transaction per event**: the step change, the enqueued jobs, the appended events and the new processed position. A failure enqueues nothing, and the event is handled again.
 - **One goroutine per item**: the transaction holds the advisory lock of the item, so events of an item are never decided twice or out of order.
 - **Every decision is checked** (`flow.Check`): a step, at most one job, the budget, known actions and gates. A decision that breaks a rule is not stored.

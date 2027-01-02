@@ -135,6 +135,17 @@ Run each in the search field and keep it as a [signal](https://datalust.co/docs/
 
 "Today" starts at 00:00 UTC. A red base that was followed by `base.green` for the same `repo` is over.
 
+### Slow passes
+
+Items that advance late may wait for a slow pass of the [reaction loop](flow.md#the-reaction-loop). The dispatcher warns of what took more than 10 s, with the time in `duration`:
+
+| Line | Meaning |
+| :-- | :-- |
+| `a pass of the reaction loop was slow` | The events that arrived during this pass waited for its end. |
+| `a read of the milestones was slow` | The milestones of `repo` took this long. No item waits for it; a release that a milestone starts comes later. |
+
+The lines are also in the terminal of an instance without the log viewer.
+
 ### Stop and removal
 
 ```sh
