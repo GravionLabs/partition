@@ -214,7 +214,7 @@ func newAcceptEnv(t *testing.T) *acceptEnv {
 	if e.client, err = github.NewClient(github.ClientOptions{AppID: "1", APIURL: api.URL, Key: acceptedKey(), Now: e.clock.Now}); err != nil {
 		t.Fatal(err)
 	}
-	if e.source, err = github.NewSource(e.client, e.store, []string{repo}, nil); err != nil {
+	if e.source, err = github.NewSource(github.NewChecks(e.client, nil), e.store, []string{repo}, nil); err != nil {
 		t.Fatal(err)
 	}
 	e.source.UseRepositories(func() github.Repositories { return e.current() })

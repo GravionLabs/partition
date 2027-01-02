@@ -81,7 +81,7 @@ func TestOnlyAnOpenIssueOfTheRepositoryHasAText(t *testing.T) {
 func TestBothReadersGiveTheSameOpenIssues(t *testing.T) {
 	f := newFake(t)
 	f.set("/issues?state=open&per_page=100", []m{issueJSON(2, "open", ""), issueJSON(9, "open", "", "bug")})
-	rest, err := NewSource(newAppClient(t, f), &memory{}, []string{repo}, slog.New(slog.DiscardHandler))
+	rest, err := NewSource(checksOf(newAppClient(t, f)), &memory{}, []string{repo}, slog.New(slog.DiscardHandler))
 	if err != nil {
 		t.Fatal(err)
 	}

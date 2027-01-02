@@ -27,7 +27,7 @@ func TestFaultIssuesAreThoseOfAnAppWithTheMarkAndTheKnownOnes(t *testing.T) {
 	})
 	f.set("/issues/4", issue(4, "closed", "User", "a person's issue"))
 
-	got, err := NewReleases(newAppClient(t, f)).FaultIssues(context.Background(), repo, events.FaultMark{Release: 4}, since, []int{1, 4, 9})
+	got, err := NewReleases(checksOf(newAppClient(t, f))).FaultIssues(context.Background(), repo, events.FaultMark{Release: 4}, since, []int{1, 4, 9})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -61,7 +61,7 @@ func TestACommentOnAFaultIssueIsMadeOnce(t *testing.T) {
 	client := newAppClient(t, f)
 	comment := func() {
 		t.Helper()
-		if err := NewReleases(client).CommentFault(context.Background(), repo, 7, mark, mark.String()+"\nseen"); err != nil {
+		if err := NewReleases(checksOf(client)).CommentFault(context.Background(), repo, 7, mark, mark.String()+"\nseen"); err != nil {
 			t.Fatal(err)
 		}
 	}

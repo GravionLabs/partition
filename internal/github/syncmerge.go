@@ -23,7 +23,7 @@ const symlinkMode = "120000"
 // both heads of the conflict, and each file below .github/workflows/ it touches
 // has to be that of the head of the default branch that was merged in, or
 // absent there and in the pull request. A link is not taken for the same.
-func (c *Client) SyncNeedsPerson(ctx context.Context, repo string, number int, facts events.PullState, sync flow.SyncMerge) (string, string, error) {
+func (ps *Pulls) SyncNeedsPerson(ctx context.Context, repo string, number int, facts events.PullState, sync flow.SyncMerge) (string, string, error) {
 	var p struct {
 		Base struct {
 			Ref string `json:"ref"`
@@ -36,7 +36,7 @@ func (c *Client) SyncNeedsPerson(ctx context.Context, repo string, number int, f
 			} `json:"repo"`
 		} `json:"head"`
 	}
-	if err := c.get(ctx, repo, "/pulls/{n}", "/pulls/"+strconv.Itoa(number), &p); err != nil {
+	if err := ps.client.get(ctx, repo, "/pulls/{n}", "/pulls/"+strconv.Itoa(number), &p); err != nil {
 		return "", "", err
 	}
 	if p.Head.SHA != facts.Head {
@@ -47,7 +47,7 @@ func (c *Client) SyncNeedsPerson(ctx context.Context, repo string, number int, f
 			number, events.Code(sync.Branch), events.Code(sync.Base)), nil
 	}
 	for _, commit := range []string{sync.Release, sync.Default} {
-		ok, err := c.Contains(ctx, repo, commit, facts.Head)
+		ok, err := ps.Contains(ctx, repo, commit, facts.Head)
 		if err != nil {
 			return "", "", err
 		}
@@ -56,7 +56,7 @@ func (c *Client) SyncNeedsPerson(ctx context.Context, repo string, number int, f
 				"%s was rebased, squashed or left out", number, commit), nil
 		}
 	}
-	found, why, err := c.WorkflowFiles(ctx, repo, number, facts)
+	found, why, err := ps.WorkflowFiles(ctx, repo, number, facts)
 	found = slices.DeleteFunc(found, func(name string) bool { return !inWorkflowDir(name) })
 	if err != nil || why != "" {
 		return flow.RefusedWorkflowFiles, why, err
@@ -64,11 +64,11 @@ func (c *Client) SyncNeedsPerson(ctx context.Context, repo string, number int, f
 	if len(found) == 0 {
 		return "", "", nil
 	}
-	theirs, complete, err := c.workflowTree(ctx, repo, sync.Default)
+	theirs, complete, err := ps.workflowTree(ctx, repo, sync.Default)
 	if err != nil {
 		return "", "", err
 	}
-	ours, whole, err := c.workflowTree(ctx, repo, facts.Head)
+	ours, whole, err := ps.workflowTree(ctx, repo, facts.Head)
 	if err != nil {
 		return "", "", err
 	}
@@ -95,7 +95,7 @@ type treeEntry struct {
 // workflowTree returns the entries below .github/workflows/ at a commit, by
 // their path below it, and whether GitHub listed all of them. A commit without
 // that folder has none.
-func (c *Client) workflowTree(ctx context.Context, repo, commit string) (map[string]treeEntry, bool, error) {
+func (ps *Pulls) workflowTree(ctx context.Context, repo, commit string) (map[string]treeEntry, bool, error) {
 	type tree struct {
 		Truncated bool `json:"truncated"`
 		Tree      []struct {
@@ -107,7 +107,7 @@ func (c *Client) workflowTree(ctx context.Context, repo, commit string) (map[str
 	}
 	read := func(sha, query string) (tree, error) {
 		var t tree
-		err := c.get(ctx, repo, "/git/trees/{sha}", "/git/trees/"+sha+query, &t)
+		err := ps.client.get(ctx, repo, "/git/trees/{sha}", "/git/trees/"+sha+query, &t)
 		return t, err
 	}
 	sha := commit

@@ -105,7 +105,7 @@ func failedNames(checks []Check) []string {
 // PullState reads head, draft, mergeable state and check results in one query. It
 // fails rather than answer with a part of the checks or with those of another
 // commit: a merge is confirmed with it.
-func (c *Client) PullState(ctx context.Context, repo string, number int) (PullState, error) {
+func (ps *Pulls) PullState(ctx context.Context, repo string, number int) (PullState, error) {
 	var data struct {
 		Repository struct {
 			PullRequest *struct {
@@ -143,7 +143,7 @@ func (c *Client) PullState(ctx context.Context, repo string, number int) (PullSt
 	if !ok {
 		return PullState{}, errors.New("github: a repository is owner/name")
 	}
-	err := c.graphql(ctx, repo, "pullState", pullStateQuery,
+	err := ps.client.graphql(ctx, repo, "pullState", pullStateQuery,
 		map[string]any{"owner": owner, "name": name, "number": number}, &data)
 	if err != nil {
 		return PullState{}, err
@@ -156,7 +156,7 @@ func (c *Client) PullState(ctx context.Context, repo string, number int) (PullSt
 	if p.BaseRef != nil && p.BaseRef.Target.Rollup != nil {
 		contexts, suites := p.BaseRef.Target.Rollup.Contexts, p.BaseRef.Target.Suites
 		state.BaseChecks = contexts.states(suites)
-		steps, err := c.untested(ctx, repo)
+		steps, err := ps.checks.untested(ctx, repo)
 		if err != nil {
 			return PullState{}, err
 		}
@@ -250,8 +250,8 @@ var failedBase = map[string]bool{
 // PullFacts reads the pull request with PullState and returns what the merge
 // judges: state, head, draft, mergeable state and the conclusions of the checks of
 // the head and of the base.
-func (c *Client) PullFacts(ctx context.Context, repo string, number int) (events.PullState, error) {
-	p, err := c.PullState(ctx, repo, number)
+func (ps *Pulls) PullFacts(ctx context.Context, repo string, number int) (events.PullState, error) {
+	p, err := ps.PullState(ctx, repo, number)
 	if err != nil {
 		return events.PullState{}, err
 	}
@@ -285,12 +285,12 @@ const (
 // removed does. A list with another commit or another number of files than
 // facts is an error, so no merge follows from an older head; from a newer one
 // none can, since Merge names the head.
-func (c *Client) WorkflowFiles(ctx context.Context, repo string, number int, facts events.PullState) (files []string, why string, err error) {
+func (ps *Pulls) WorkflowFiles(ctx context.Context, repo string, number int, facts events.PullState) (files []string, why string, err error) {
 	if facts.ChangedFiles > maxFiles {
 		return nil, fmt.Sprintf("pull request #%d changes %d files and GitHub lists only %d, so changes of workflow files cannot be ruled out; a person has to merge it",
 			number, facts.ChangedFiles, maxFiles), nil
 	}
-	err = c.changedFiles(ctx, repo, number, facts, func(f changedName) {
+	err = ps.changedFiles(ctx, repo, number, facts, func(f changedName) {
 		names := []string{f.Name}
 		if f.Status == "renamed" {
 			names = append(names, f.Previous)
@@ -310,8 +310,8 @@ func inWorkflowDir(name string) bool { return strings.HasPrefix(name, workflowDi
 // MayMergeWorkflows says why the app cannot merge a change of workflow files in
 // the repository, empty when it can. It sends nothing while the token for it is
 // held.
-func (c *Client) MayMergeWorkflows(ctx context.Context, repo string) (string, error) {
-	_, err := c.token(ctx, repo, scopeWorkflows)
+func (ps *Pulls) MayMergeWorkflows(ctx context.Context, repo string) (string, error) {
+	_, err := ps.client.token(ctx, repo, scopeWorkflows)
 	if errors.Is(err, errNoWorkflowsWrite) {
 		return errNoWorkflowsWrite.Error(), nil
 	}
@@ -324,12 +324,12 @@ func (c *Client) MayMergeWorkflows(ctx context.Context, repo string) (string, er
 // had: the pull request changes more files than GitHub lists. A list that cannot be read, or that is not that of
 // facts, is an error. It asks for the pages WorkflowFiles asked for, which GitHub
 // does not count again while they are unchanged.
-func (c *Client) PullFiles(ctx context.Context, repo string, number int, facts events.PullState) (files, gone []string, why string, err error) {
+func (ps *Pulls) PullFiles(ctx context.Context, repo string, number int, facts events.PullState) (files, gone []string, why string, err error) {
 	if facts.ChangedFiles > maxFiles {
 		return nil, nil, fmt.Sprintf("pull request #%d changes %d files and GitHub lists only %d, so changes of protected paths cannot be ruled out; a person has to merge it",
 			number, facts.ChangedFiles, maxFiles), nil
 	}
-	err = c.changedFiles(ctx, repo, number, facts, func(f changedName) {
+	err = ps.changedFiles(ctx, repo, number, facts, func(f changedName) {
 		files = append(files, f.Name)
 		switch f.Status {
 		case "removed":
@@ -356,10 +356,10 @@ type changedName struct {
 // changedFiles reads the files the pull request changes, one request per 100,
 // and gives each to use. A list with another commit than the head of facts or
 // another number of files is an error.
-func (c *Client) changedFiles(ctx context.Context, repo string, number int, facts events.PullState, use func(changedName)) error {
+func (ps *Pulls) changedFiles(ctx context.Context, repo string, number int, facts events.PullState, use func(changedName)) error {
 	const route = "/pulls/{number}/files"
 	files := 0
-	err := c.pages(ctx, repo, route, "/pulls/"+strconv.Itoa(number)+"/files?per_page=100", true, func(body []byte) error {
+	err := ps.client.pages(ctx, repo, route, "/pulls/"+strconv.Itoa(number)+"/files?per_page=100", true, func(body []byte) error {
 		var page []changedName
 		if err := json.Unmarshal(body, &page); err != nil {
 			return err
@@ -411,17 +411,17 @@ var mergeMethods = map[string]bool{"merge": true, "squash": true, "rebase": true
 // GitHub refuses the merge when the head is another commit by then. The app
 // is no bypass actor of a ruleset: required checks and reviews hold for it.
 // It returns the commit the merge made.
-func (c *Client) Merge(ctx context.Context, repo string, number int, head, method string) (string, error) {
-	return c.mergeAs(ctx, scopeMerge, repo, number, head, method)
+func (ps *Pulls) Merge(ctx context.Context, repo string, number int, head, method string) (string, error) {
+	return ps.mergeAs(ctx, scopeMerge, repo, number, head, method)
 }
 
 // MergeWorkflows is Merge with a token that may write workflow files too, for a
 // pull request whose workflow files the accepted text releases.
-func (c *Client) MergeWorkflows(ctx context.Context, repo string, number int, head, method string) (string, error) {
-	return c.mergeAs(ctx, scopeWorkflows, repo, number, head, method)
+func (ps *Pulls) MergeWorkflows(ctx context.Context, repo string, number int, head, method string) (string, error) {
+	return ps.mergeAs(ctx, scopeWorkflows, repo, number, head, method)
 }
 
-func (c *Client) mergeAs(ctx context.Context, s scope, repo string, number int, head, method string) (string, error) {
+func (ps *Pulls) mergeAs(ctx context.Context, s scope, repo string, number int, head, method string) (string, error) {
 	if !commit.MatchString(head) {
 		return "", fmt.Errorf("github: %q is no commit", head)
 	}
@@ -429,9 +429,9 @@ func (c *Client) mergeAs(ctx context.Context, s scope, repo string, number int, 
 		return "", fmt.Errorf("github: unknown merge method %q", method)
 	}
 	body := fmt.Sprintf(`{"sha":%q,"merge_method":%q}`, head, method)
-	a, err := c.installation(ctx, repo, "core", request{
+	a, err := ps.client.installation(ctx, repo, "core", request{
 		method: http.MethodPut, route: "/repos/{repo}/pulls/{number}/merge",
-		url:  c.apiURL + "/repos/" + repo + "/pulls/" + strconv.Itoa(number) + "/merge",
+		url:  ps.client.apiURL + "/repos/" + repo + "/pulls/" + strconv.Itoa(number) + "/merge",
 		body: []byte(body), scope: s,
 	})
 	if err != nil {

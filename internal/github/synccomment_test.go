@@ -35,7 +35,7 @@ func TestACommentHasATokenThatMayWriteWhereItGoesAndNothingElse(t *testing.T) {
 		want  string
 	}{
 		"a pull request": {func(c *Client) error {
-			return c.CommentRelease(context.Background(), repo, 3, "<!-- k -->", "text")
+			return pullsOf(c).CommentRelease(context.Background(), repo, 3, "<!-- k -->", "text")
 		}, `"permissions":{"pull_requests":"write"}`},
 		"the issue of a proposal": {func(c *Client) error {
 			return c.CommentProposal(context.Background(), repo, 3, "<!-- k -->", "text")
@@ -86,7 +86,7 @@ func TestWhyACommentOnAPullRequestFails(t *testing.T) {
 				_, _ = io.WriteString(w, tc.body)
 				return true
 			}
-			err := newAppClient(t, f).CommentRelease(context.Background(), repo, 3, "<!-- k -->", "text")
+			err := pullsOf(newAppClient(t, f)).CommentRelease(context.Background(), repo, 3, "<!-- k -->", "text")
 			var limit *RateLimitError
 			if err == nil || errors.Is(err, ErrForbidden) != tc.forbidden || errors.Is(err, ErrNotFound) != tc.notFound ||
 				errors.As(err, &limit) != tc.limited {
@@ -106,7 +106,7 @@ func TestAPermissionTheInstallationDoesNotGrantIsForbiddenWithoutAWrite(t *testi
 		_, _ = io.WriteString(w, `{"id":5,"permissions":{"issues":"write","pull_requests":"read"}}`)
 		return true
 	}
-	err := newAppClient(t, f).CommentRelease(context.Background(), repo, 3, "<!-- k -->", "text")
+	err := pullsOf(newAppClient(t, f)).CommentRelease(context.Background(), repo, 3, "<!-- k -->", "text")
 	if !errors.Is(err, ErrForbidden) || !strings.Contains(err.Error(), "may not write the pull requests of "+repo) {
 		t.Errorf("%v", err)
 	}

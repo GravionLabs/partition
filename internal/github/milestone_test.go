@@ -70,7 +70,7 @@ func TestTheMilestonesAreReadWithTheIssuesBelowThem(t *testing.T) {
 		connection(2, issueNode(1, "[Feature] one", "OPEN", "", 2), issueNode(5, "[PBI] five", "CLOSED", "NOT_PLANNED", 0)),
 		connection(2, done, open))
 	c := newAppClient(t, f)
-	got, err := NewReleases(c).Milestones(context.Background(), repo, "release/next")
+	got, err := NewReleases(checksOf(c)).Milestones(context.Background(), repo, "release/next")
 	want := []flow.Milestone{{Number: 3, Title: "M3", Issues: []flow.MilestoneIssue{
 		{Repo: repo, Number: 1, Feature: true, Below: []flow.MilestoneIssue{
 			{Repo: repo, Number: 2, Closed: true, Completed: true, Merges: []string{sha1}},
@@ -94,18 +94,18 @@ func TestAnIncompleteMilestoneCarriesWhy(t *testing.T) {
 	} {
 		f := newFake(t)
 		f.milestoneAnswers(answers[0], answers[1])
-		got, err := NewReleases(newAppClient(t, f)).Milestones(context.Background(), repo, "release/next")
+		got, err := NewReleases(checksOf(newAppClient(t, f))).Milestones(context.Background(), repo, "release/next")
 		if err != nil || len(got) != 1 || got[0].Error == "" || got[0].Done() {
 			t.Errorf("%s: %+v, %v", name, got, err)
 		}
 	}
 	f := newFake(t)
 	f.graphql = `{"errors":[{"type":"FORBIDDEN","message":"no"}]}`
-	if _, err := NewReleases(newAppClient(t, f)).Milestones(context.Background(), repo, "release/next"); err == nil {
+	if _, err := NewReleases(checksOf(newAppClient(t, f))).Milestones(context.Background(), repo, "release/next"); err == nil {
 		t.Error("a failed list is no error")
 	}
 	f.graphql = `{"data":{"repository":{"milestone":null}}}`
-	if _, err := NewReleases(newAppClient(t, f)).Milestone(context.Background(), repo, "release/next", 3); !errors.Is(err, ErrNotFound) {
+	if _, err := NewReleases(checksOf(newAppClient(t, f))).Milestone(context.Background(), repo, "release/next", 3); !errors.Is(err, ErrNotFound) {
 		t.Errorf("a deleted milestone: %v", err)
 	}
 }
@@ -130,7 +130,7 @@ func TestWhatARefLacksIsCompared(t *testing.T) {
 		_ = json.NewEncoder(w).Encode(m{"status": status})
 		return true
 	}
-	got, err := NewReleases(newAppClient(t, f)).Lacking(context.Background(), repo, "", []string{sha1, sha2, sha3})
+	got, err := NewReleases(checksOf(newAppClient(t, f))).Lacking(context.Background(), repo, "", []string{sha1, sha2, sha3})
 	if err != nil || !reflect.DeepEqual(got, []string{sha2, sha3}) {
 		t.Errorf("%v, %v", got, err)
 	}
@@ -183,7 +183,7 @@ func TestTheMergesOfAnIssueAreJudgedByTheBase(t *testing.T) {
 			}
 			return true
 		}
-		got, err := NewReleases(newAppClient(t, f)).Milestone(context.Background(), repo, "release/next", 3)
+		got, err := NewReleases(checksOf(newAppClient(t, f))).Milestone(context.Background(), repo, "release/next", 3)
 		if err != nil || len(got.Issues) != 1 || !reflect.DeepEqual(got.Issues[0].Merges, tc.merges) ||
 			got.Issues[0].Elsewhere != tc.elsewhere {
 			t.Errorf("%s: %+v, %v", name, got, err)
@@ -195,7 +195,7 @@ func TestTheMergesOfAnIssueAreJudgedByTheBase(t *testing.T) {
 	node := issueNode(2, "[PBI] two", "CLOSED", "COMPLETED", 0)
 	node["timelineItems"] = m{"pageInfo": m{}, "nodes": []m{{"source": open}}}
 	f.milestoneAnswers(connection(1, node), nil)
-	got, err := NewReleases(newAppClient(t, f)).Milestone(context.Background(), repo, "release/next", 3)
+	got, err := NewReleases(checksOf(newAppClient(t, f))).Milestone(context.Background(), repo, "release/next", 3)
 	if err != nil || len(got.Issues) != 1 || got.Issues[0].OpenPull != 0 {
 		t.Errorf("an open one of a fork: %+v, %v", got, err)
 	}
@@ -265,14 +265,14 @@ func TestAnOpenPullRequestFromTheBaseHoldsNoIssue(t *testing.T) {
 		if tc.holds != "" {
 			holding = []flow.Holding{{Repo: repo, Number: 2, Why: tc.holds, Pull: want.OpenPull}}
 		}
-		got, err := NewReleases(newAppClient(t, f)).Milestone(context.Background(), repo, "release/next", 3)
+		got, err := NewReleases(checksOf(newAppClient(t, f))).Milestone(context.Background(), repo, "release/next", 3)
 		if err != nil || !reflect.DeepEqual(got.Issues, []flow.MilestoneIssue{want}) {
 			t.Errorf("%s: %+v, %v; want %+v", name, got, err, want)
 		}
 		if h := got.Holding(); len(h) != len(holding) || len(h) > 0 && !reflect.DeepEqual(h, holding) || got.Done() != (tc.holds == "") {
 			t.Errorf("%s: held by %+v, done %t; want %+v", name, h, got.Done(), holding)
 		}
-		all, err := NewReleases(newAppClient(t, f)).Milestones(context.Background(), repo, "release/next")
+		all, err := NewReleases(checksOf(newAppClient(t, f))).Milestones(context.Background(), repo, "release/next")
 		if err != nil || len(all) != 1 || !reflect.DeepEqual(all[0], got) {
 			t.Errorf("%s: the milestones %+v, %v; want %+v", name, all, err, got)
 		}

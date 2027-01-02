@@ -144,7 +144,7 @@ func (f *fake) copies() {
 
 func severalSource(t *testing.T, f *fake, out *syncBuffer) *Source {
 	t.Helper()
-	s, err := NewSource(newAppClient(t, f), &memory{}, severalRepos, slog.New(slog.NewTextHandler(out, nil)))
+	s, err := NewSource(checksOf(newAppClient(t, f)), &memory{}, severalRepos, slog.New(slog.NewTextHandler(out, nil)))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -344,7 +344,7 @@ func TestARoundAppendsTheEventsOfReadsOneAfterAnother(t *testing.T) {
 			t.Fatal(err)
 		}
 		f := newFake(t)
-		s, err := NewSource(newAppClient(t, f), db, severalRepos, nil)
+		s, err := NewSource(checksOf(newAppClient(t, f)), db, severalRepos, nil)
 		if err != nil {
 			t.Fatal(err)
 		}

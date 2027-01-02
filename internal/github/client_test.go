@@ -266,7 +266,7 @@ func TestPullState(t *testing.T) {
 	f.graphql = node(sha1, `{"__typename":"CheckRun","name":"verify","status":"COMPLETED","conclusion":"SUCCESS"},
 		{"__typename":"StatusContext","context":"ci","state":"PENDING"}`, false)
 	c := newAppClient(t, f)
-	got, err := c.PullState(context.Background(), repo, 9)
+	got, err := pullsOf(c).PullState(context.Background(), repo, 9)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -284,13 +284,13 @@ func TestPullState(t *testing.T) {
 		"an error":       `{"errors":[{"type":"FORBIDDEN","message":"no"}]}`,
 	} {
 		f.graphql = answer
-		if _, err := c.PullState(context.Background(), repo, 9); err == nil {
+		if _, err := pullsOf(c).PullState(context.Background(), repo, 9); err == nil {
 			t.Errorf("%s was accepted", name)
 		}
 	}
 	f.graphql = `{"errors":[{"type":"RATE_LIMITED","message":"slow down"}]}`
 	var limit *RateLimitError
-	if _, err := c.PullState(context.Background(), repo, 9); !errors.As(err, &limit) {
+	if _, err := pullsOf(c).PullState(context.Background(), repo, 9); !errors.As(err, &limit) {
 		t.Errorf("err = %v", err)
 	}
 }
