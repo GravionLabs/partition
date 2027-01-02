@@ -308,7 +308,7 @@ A version of partition from before this change does not know switched-off users:
      app_key_file: ~/.config/partition/app.pem
    ```
 
-4. Check the file with `partition config check partition.yaml`. It runs the checks of the dispatcher without starting it; with `PARTITION_DATABASE_URL` set, also those of the store's repositories and users.
+4. Check the file with `partition config check partition.yaml`. It runs the checks of the dispatcher without starting it; with `PARTITION_DATABASE_URL` set it also checks the repositories of the store and their users.
 
    Repositories and labels are in the store, not in the file ([step 3](#3-the-user-the-repository-and-the-tokens)). Leave `github.webhook_secret_file` unset: without it the dispatcher is reader only.
 
