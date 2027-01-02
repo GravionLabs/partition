@@ -82,6 +82,14 @@ func (p issuePull) closes(repo string, number int) bool {
 	return item != nil && item.Number == number
 }
 
+// bringsOut reports whether the head of the pull request is the base of the
+// repository that is read, as with a rolling release pull request: open, it
+// brings out what is merged already and is no work on the issue of repo.
+func (p issuePull) bringsOut(read *milestoneRead, repo string) bool {
+	return strings.EqualFold(repo, read.repo) && p.HeadRef == read.base &&
+		p.Head != nil && strings.EqualFold(p.Head.NameWithOwner, read.repo)
+}
+
 type milestoneNode struct {
 	Number      int    `json:"number"`
 	Title       string `json:"title"`
@@ -291,7 +299,7 @@ func (c *Client) milestoneIssue(ctx context.Context, read *milestoneRead, n *mil
 	elsewhere := 0
 	for _, p := range pulls {
 		switch {
-		case p.State == "OPEN":
+		case p.State == "OPEN" && !p.bringsOut(read, repo):
 			out.OpenPull = p.Number
 		case p.Merged && p.MergeCommit != nil:
 			// The base says nothing about the issues of another repository.

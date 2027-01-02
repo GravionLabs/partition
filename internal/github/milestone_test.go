@@ -200,3 +200,81 @@ func TestTheMergesOfAnIssueAreJudgedByTheBase(t *testing.T) {
 		t.Errorf("an open one of a fork: %+v, %v", got, err)
 	}
 }
+
+// The rolling release pull request from the base into the default branch closes
+// every merged issue with the release: it brings out what is merged already and
+// holds nothing. Every other open one holds its issue.
+func TestAnOpenPullRequestFromTheBaseHoldsNoIssue(t *testing.T) {
+	pullOf := func(number int, state, base, headRef, head, sha string) m {
+		return m{"number": number, "title": "x", "state": state, "merged": state == "MERGED", "body": "Closes #2",
+			"headRefName": headRef, "baseRefName": base, "mergeCommit": m{"oid": sha},
+			"repository": m{"nameWithOwner": repo}, "headRepository": m{"nameWithOwner": head}}
+	}
+	own := pullOf(10, "MERGED", "release/next", "agent/2-delivery", repo, sha1)
+	rolling := pullOf(20, "OPEN", "main", "release/next", repo, "")
+	for name, tc := range map[string]struct {
+		state string
+		pulls []m
+		want  flow.MilestoneIssue
+		holds string
+	}{
+		"the rolling release pull request": {state: "CLOSED", pulls: []m{own, rolling},
+			want: flow.MilestoneIssue{Merges: []string{sha1}}},
+		"an open one of another branch": {state: "CLOSED",
+			pulls: []m{own, rolling, pullOf(21, "OPEN", "release/next", "agent/2-more", repo, "")},
+			want:  flow.MilestoneIssue{Merges: []string{sha1}, OpenPull: 21}, holds: flow.HoldsPull},
+		"a fork with a branch named as the base": {state: "CLOSED",
+			pulls: []m{own, pullOf(22, "OPEN", "main", "release/next", "someone/fork", "")},
+			want:  flow.MilestoneIssue{Merges: []string{sha1}, OpenPull: 22}, holds: flow.HoldsPull},
+		"the pull request of a release candidate": {state: "CLOSED",
+			pulls: []m{own, pullOf(23, "OPEN", "main", "partition/release-7-1", repo, "")},
+			want:  flow.MilestoneIssue{Merges: []string{sha1}, OpenPull: 23}, holds: flow.HoldsPull},
+		"merged from the base into the default branch": {state: "CLOSED",
+			pulls: []m{pullOf(24, "MERGED", "main", "release/next", repo, sha2)},
+			want:  flow.MilestoneIssue{Merges: []string{sha2}}},
+		"an open issue without a merge": {state: "OPEN", pulls: []m{rolling}, holds: flow.HoldsOpen},
+	} {
+		node := issueNode(2, "[Feature] two", tc.state, "COMPLETED", 0)
+		var sources []m
+		for _, p := range tc.pulls {
+			sources = append(sources, m{"source": p})
+		}
+		node["closedByPullRequestsReferences"] = m{"pageInfo": m{}, "nodes": tc.pulls}
+		node["timelineItems"] = m{"pageInfo": m{}, "nodes": sources}
+		f := newFake(t)
+		f.milestoneAnswers(connection(1, node), nil)
+		queries := f.override
+		f.override = func(w http.ResponseWriter, r *http.Request) bool {
+			switch {
+			case strings.HasSuffix(r.URL.Path, "/repos/"+repo):
+				_ = json.NewEncoder(w).Encode(m{"default_branch": "main"})
+			case strings.HasSuffix(r.URL.Path, "/compare/"+sha2+"...main"):
+				_ = json.NewEncoder(w).Encode(m{"status": "ahead"})
+			case strings.Contains(r.URL.Path, "/compare/"):
+				_ = json.NewEncoder(w).Encode(m{"status": "diverged"})
+			default:
+				return queries(w, r)
+			}
+			return true
+		}
+		want := tc.want
+		want.Repo, want.Number, want.Feature = repo, 2, true
+		want.Closed = tc.state == "CLOSED"
+		want.Completed = want.Closed
+		var holding []flow.Holding
+		if tc.holds != "" {
+			holding = []flow.Holding{{Repo: repo, Number: 2, Why: tc.holds, Pull: want.OpenPull}}
+		}
+		got, err := newAppClient(t, f).Milestone(context.Background(), repo, "release/next", 3)
+		if err != nil || !reflect.DeepEqual(got.Issues, []flow.MilestoneIssue{want}) {
+			t.Errorf("%s: %+v, %v; want %+v", name, got, err, want)
+		}
+		if h := got.Holding(); len(h) != len(holding) || len(h) > 0 && !reflect.DeepEqual(h, holding) || got.Done() != (tc.holds == "") {
+			t.Errorf("%s: held by %+v, done %t; want %+v", name, h, got.Done(), holding)
+		}
+		all, err := newAppClient(t, f).Milestones(context.Background(), repo, "release/next")
+		if err != nil || len(all) != 1 || !reflect.DeepEqual(all[0], got) {
+			t.Errorf("%s: the milestones %+v, %v; want %+v", name, all, err, got)
+		}
+	}
+}
