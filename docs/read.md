@@ -71,7 +71,7 @@ The status is 200 when every part is `ok`, else 503.
 | :-- | :-- |
 | `store` | the database does not answer a read within 2 s, or within half of `request_timeout` when that is less |
 | `reactor` | the reaction loop ended no pass without an error within three sweeps (90 s); an item that fails in every pass makes it so |
-| `routines` | a [routine](flow.md#the-reaction-loop) beside the reaction loop ended no run without an error within three of its intervals, at least 90 s; the [log](logs.md#slow-passes) names it |
+| `routines` | a [routine](routines.md) beside the reaction loop ended no run without an error within three of its intervals, at least 90 s; the [log](logs.md#slow-passes) names it |
 | `reader` | the reader of GitHub ended no read of all repositories without an error within three of its intervals (`github.reconcile`), also when only one repository cannot be read or a rate limit lasts that long; a read at once after a webhook does not count. Without GitHub in the configuration there is no such part |
 
 After a start the `reactor`, the `routines` and the `reader` are `ok` until their time is over. An answer is given again for 5 s, so many requests cost one read of the store; a request never starts a pass of a loop or a run of a routine, or waits for one. A failed read of the store is logged. [`partition health`](watching.md#health) asks this route.

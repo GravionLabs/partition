@@ -142,7 +142,7 @@ Items that advance late may wait for a slow pass of the [reaction loop](flow.md#
 | Line | Meaning |
 | :-- | :-- |
 | `a pass of the reaction loop was slow` | The events that arrived during this pass waited for its end. |
-| `a routine was slow` | The run of the [routine](flow.md#the-reaction-loop) in `routine` took this long. No item waits for it; its next run comes later. |
+| `a routine was slow` | The run of the [routine](routines.md) in `routine` took this long. No item waits for it; its next run comes later. |
 | `a read of the milestones was slow` | The milestones of `repo` took this long. No item waits for it; a release that a milestone starts comes later. |
 
 Two more lines name a routine in `routine`:

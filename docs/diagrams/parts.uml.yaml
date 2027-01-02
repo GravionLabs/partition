@@ -17,7 +17,7 @@ elements:
     type: package
     name: server (Linux)
   - id: D
-    name: "partition dispatch: reader or webhooks, flows"
+    name: "partition dispatch: reader or webhooks, reaction loop (flows), routines"
     parent: server
     position: { x: 860, y: 500 }
   - id: DB
