@@ -1,6 +1,6 @@
 // Refine runs (#509): the issues a person asked to have refined together. A
 // run, what became of each of its issues and its end are events of no item. The
-// command records the run; the reaction loop starts one task of the kind refine
+// command records the run; the routine refine starts one task of the kind refine
 // per issue, whose cause names the run and the issue, so that a stop between a
 // start and anything else starts no task twice.
 
@@ -410,6 +410,32 @@ func refineTasks(ctx context.Context, s *store.Store, run *refineRun) (map[strin
 		tasks[t.Cause] = t
 	}
 	return tasks, nil
+}
+
+// refiner is the routine of the refine runs.
+type refiner struct {
+	*Reactor
+	// retries holds the wait of each step of a run that failed on GitHub, by the
+	// name of the step and the run.
+	retries map[string]retry
+	// idle holds, for each run, the numbers of its answers and of their tasks when
+	// there was nothing to do with them, and the same for its direct writes.
+	idle map[string]string
+}
+
+func newRefiner(r *Reactor) *refiner {
+	return &refiner{Reactor: r, retries: map[string]retry{}, idle: map[string]string{}}
+}
+
+// refineRoutine takes the refine runs further: the runs that are due, their
+// tasks, the answers, the direct writes, the releases and last the collecting
+// issues, which show what the steps before did.
+func (r *Reactor) refineRoutine() routine {
+	starts, runs := map[string]retry{}, newRefiner(r)
+	return routine{name: "refine", every: r.sweep, onEvent: true, run: func(ctx context.Context) error {
+		return errors.Join(r.scheduleRefines(ctx, starts), r.advanceRefines(ctx), runs.advanceAnswers(ctx),
+			runs.writeRefines(ctx), runs.releaseRefines(ctx), runs.showRefines(ctx))
+	}}
 }
 
 // advanceRefines starts the tasks of the runs, records those that have ended

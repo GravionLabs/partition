@@ -1,5 +1,5 @@
 // Tasks that start on a rhythm a person set per repository (config.Rhythm). The
-// reaction loop looks at them at each pass, with its own clock: nothing of the
+// routine rhythms looks at them, with the clock of the dispatcher: nothing of the
 // system starts them. What it learns it writes to the log as rhythm.noted, so
 // that it holds after a stop.
 
@@ -15,6 +15,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/GravionLabs/partition/internal/config"
@@ -49,7 +50,7 @@ type rhythmNote struct {
 	Note string `json:"note"`
 	Kind string `json:"kind"`
 	Repo string `json:"repo"`
-	// At is the time of the clock of the reaction loop.
+	// At is the time of the clock of the dispatcher.
 	At     time.Time      `json:"at"`
 	Rhythm *config.Rhythm `json:"rhythm,omitempty"`
 	Due    time.Time      `json:"due,omitzero"`
@@ -141,6 +142,8 @@ type rhythmSchedule struct {
 	log  *slog.Logger
 	// retries holds the wait of each repository that could not be read.
 	retries map[string]retry
+	// observing is Reactor.observing.
+	observing *sync.Mutex
 }
 
 // rhythmState is what the log and the tasks say about the rhythm of one kind.
@@ -348,7 +351,7 @@ func (st rhythmState) status(kind string, rh config.RepoRhythm, code, reason str
 		Repo: rh.Repo, Kind: kind, EveryDays: rh.EveryDays, EveryWeeks: rh.EveryWeeks, At: rh.At, TimeZone: rh.TimeZone,
 		NextDue: due, Code: code, Reason: reason,
 	}
-	// What only the reaction loop can tell, of the start that is due.
+	// What only the routine rhythms can tell, of the start that is due.
 	if held := st.held[repo]; code == "" && held.Due.Equal(due) && !due.After(now) {
 		status.Code, status.Reason = held.Code, held.Reason
 	}
@@ -460,6 +463,14 @@ func startBlocked(code, reason, running string, unread bool) (string, string) {
 	return "", ""
 }
 
+// rhythmsRoutine starts the tasks whose rhythm is due.
+func (r *Reactor) rhythmsRoutine() routine {
+	retries := map[string]retry{}
+	return routine{name: "rhythms", every: r.sweep, onEvent: true, run: func(ctx context.Context) error {
+		return r.startRhythms(ctx, retries)
+	}}
+}
+
 // run starts the tasks whose rhythm is due, at most one task that a rhythm
 // started of a kind running in the instance; the others wait in the order in
 // which they became due.
@@ -472,6 +483,12 @@ func (r rhythmSchedule) run(ctx context.Context, set rhythmSettings) error {
 }
 
 func (r rhythmSchedule) runKind(ctx context.Context, kind string, of rhythmKind, set rhythmSettings) error {
+	// An observation reads only the store for its start, so no call to GitHub
+	// holds the patterns up.
+	if kind == flow.KindObserve {
+		r.observing.Lock()
+		defer r.observing.Unlock()
+	}
 	st, err := loadRhythms(ctx, r.store, kind)
 	if err != nil {
 		return err

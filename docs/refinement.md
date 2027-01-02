@@ -96,6 +96,8 @@ partition refine show acme/website
 
 `refine start` says what it took and what it left out, with the reason: an issue that is closed, accepted or in work, one without `pbi` or `bug`, one over the limit and, without `--issue`, one whose text is still that of its last refinement. A run also starts by itself with [`--refine-at` or `--refine-on-label`](flow.md#runs-that-start-by-themselves); `refine show` says when the next one does, or why none does. A repository has one open run at a time.
 
+From here on the dispatcher takes the run further by itself, in its [routine](routines.md) `refine`: each event, such as the end of a task or your comment, leads to the next step at once, and what waits for a time is looked at every 30 seconds. A delivery that takes long holds none of it up.
+
 ### 3. Clear refinements are written
 
 A refinement without an open question needs no answer. As soon as its task has ended, the dispatcher writes the title and the text into the issue and adds the missing blockers; it waits neither for the other tasks nor for your answers about other issues. An issue that is fine keeps its text. A split writes part 1 into the issue and creates the other parts. Then the refine label, `needs-refinement` and the labels of `--refine-clears` come off.

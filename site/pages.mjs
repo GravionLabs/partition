@@ -43,6 +43,7 @@ export const pages = {
   worker: 'The headless worker for Claude Code.',
   'worker-account': 'Run the worker and its sessions under a user of the system of their own, with the session app and a ruleset.',
   flow: 'How a flow decides what follows an event, and the flows there are.',
+  routines: 'The reaction loop, the routines beside it and how to add one.',
   protocol: 'The contract between the dispatcher and a worker.',
   read: 'The state and the event stream a display reads, and its token.',
   store: 'The event log, items, jobs and leases in Postgres, and their guarantees.',
@@ -63,7 +64,7 @@ export const groups = [
     label: 'Operation',
     items: ['handover', 'items', 'queue', 'watching', 'web-app', 'web-app-control-room', 'web-app-items', 'web-app-dashboard', 'web-app-settings', 'tasks', 'refinement', 'releases', 'replay', 'report', 'figures', 'updating', 'restore', 'services', 'container', 'logs', 'worker', 'worker-account'],
   },
-  { label: 'Contributing', items: ['gate', 'protocol', 'read', 'store'] },
+  { label: 'Contributing', items: ['gate', 'routines', 'protocol', 'read', 'store'] },
   { label: 'Reference', items: ['commands', 'configuration', 'environment', 'ports', 'issues', 'events', 'endpoints', 'mcp-tools'] },
 ];
 

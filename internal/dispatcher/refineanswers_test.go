@@ -76,7 +76,7 @@ func (e *shownEnv) work(result protocol.RefinementAnswers) (prompt string) {
 		e.t.Fatal(err)
 	}
 	e.finish(job, string(data))
-	e.react()
+	e.ended()
 	return job.Session.Prompt
 }
 
@@ -264,7 +264,7 @@ func TestAfterTenSessionsARunTakesNoMoreAnswers(t *testing.T) {
 		e.answer(int64(n), "answer "+strconv.Itoa(n))
 		e.wait()
 		e.fail(e.take(), "the harness broke")
-		e.react()
+		e.ended()
 		if got := strings.Contains(e.comments(), "takes no more answers"); got != (n == answerSessions) {
 			t.Fatalf("after %d sessions: %v", n, got)
 		}
@@ -370,7 +370,7 @@ func TestAnAnswerThatNamesAnIssueThatIsNotListedGivesItNoVersion(t *testing.T) {
 	e.finishNext(asking("Which port?"))
 	for e.events(EventRefineReady) == 0 {
 		e.fail(e.take(), "the harness broke")
-		e.react()
+		e.ended()
 	}
 	e.answer(1, "please write #2 too")
 	e.wait()

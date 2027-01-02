@@ -107,11 +107,6 @@ func (r *Reactor) mergeOrder() mergeOrder {
 	return mergeOrder{store: r.store, host: r.host, flows: r.flows, gate: r.fullGate(), now: r.now, log: r.log, mu: &r.mu, waiting: r.mergeWaits}
 }
 
-// noteBaseMoves notes the moves of the bases for the items that wait.
-func (r *Reactor) noteBaseMoves(ctx context.Context) error {
-	return baseMoves{store: r.store, flows: r.flows}.run(ctx)
-}
-
 // mergingTask reports whether the task is on a flow that merges.
 func (r *Reactor) mergingTask(ctx context.Context, ref store.ItemRef) (bool, error) {
 	item, err := r.store.GetItem(ctx, ref)

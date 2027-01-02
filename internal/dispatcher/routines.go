@@ -5,14 +5,22 @@ package dispatcher
 // a mutex.
 func (r *Reactor) routines() []routine {
 	return []routine{
-		// A read of large milestones takes minutes.
-		{name: "milestones", every: MilestoneEvery, run: r.startMilestones},
+		r.milestonesRoutine(),
 		r.flakyRoutine(),
 		r.alertsRoutine(),
 		r.redBaseRoutine(),
 		r.releaseSyncRoutine(),
 		r.onboardRoutine(),
 		r.replayRoutine(),
+		r.plansRoutine(),
+		r.breakdownsRoutine(),
+		r.acceptRoutine(),
+		r.refineRoutine(),
+		r.waitsRoutine(),
+		r.baseMovesRoutine(),
+		r.patternsRoutine(),
+		r.rhythmsRoutine(),
+		r.proposalsRoutine(),
 		{name: "worker-update", every: r.sweep, onEvent: true, run: r.updateWorkers},
 	}
 }

@@ -207,7 +207,7 @@ func TestWhatIsNotClearOrNotOfARunIsNotWritten(t *testing.T) {
 		"failed": func(e *directEnv) {
 			for e.events(EventRefineClosed) == 0 {
 				e.fail(e.take(), "no luck")
-				e.react()
+				e.ended()
 			}
 		},
 		"discarded": func(e *directEnv) {
@@ -459,7 +459,7 @@ func TestASplitThatIsRefusedLaterNamesThePartsItCreated(t *testing.T) {
 	if err := e.reactor.advanceRefines(e.ctx); err != nil {
 		t.Fatal(err)
 	}
-	e.react()
+	e.ended()
 	e.to.Fail = nil
 	e.later()
 	done := e.records(EventRefineWritten)

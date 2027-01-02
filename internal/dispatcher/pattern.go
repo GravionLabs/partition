@@ -19,6 +19,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/GravionLabs/partition/internal/events"
@@ -106,6 +107,13 @@ type patternWatch struct {
 	comment func(ctx context.Context, repo string, issue int, mark, body string) error
 	now     func() time.Time
 	log     *slog.Logger
+	// observing is Reactor.observing.
+	observing *sync.Mutex
+}
+
+// patternsRoutine looks at the patterns of the repositories.
+func (r *Reactor) patternsRoutine() routine {
+	return routine{name: "patterns", every: r.sweep, onEvent: true, run: r.observePatterns}
 }
 
 // patternRepositories are the repositories that ask for patterns and are
@@ -592,6 +600,8 @@ func patternCause(due []patternNote) string {
 // observe starts one observation of the patterns that are due, unless
 // something holds it back; then they stay due.
 func (w patternWatch) observe(ctx context.Context, repo string, notes noticedPatterns, log proposalLog, now time.Time) error {
+	w.observing.Lock()
+	defer w.observing.Unlock()
 	st, err := loadRhythms(ctx, w.store, flow.KindObserve)
 	if err != nil {
 		return err

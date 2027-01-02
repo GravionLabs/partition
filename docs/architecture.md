@@ -27,7 +27,7 @@ Two machines take part here: `server`, a Linux machine that runs the dispatcher,
 
 | Part | Where | What it does | Needed |
 | :-- | :-- | :-- | :-- |
-| Dispatcher, `partition dispatch` | server | Reads GitHub or takes in webhooks, runs the flow of each item, hands out jobs with leases, merges approved commits | yes |
+| Dispatcher, `partition dispatch` | server | Reads GitHub or takes in webhooks, runs the flow of each item in its reaction loop, does the recurring work as [routines](routines.md), hands out jobs with leases, merges approved commits | yes |
 | Store, Postgres + River | server (Docker) | Event log, state of items, jobs, leases, users, workers | yes |
 | Worker, `partition worker` | laptop, server | Pulls jobs for its user, runs each session (`claude -p`) in a git worktree, heartbeats, reports events and the result | yes, at least one |
 | [Web app](web-app.md#web-app) | a browser, served by the dispatcher on a listener of its own | Shows what runs, waits and needs a person; settings, slot limits and hand-over | optional |
@@ -76,6 +76,8 @@ The messages in their order:
 18. Event log → GitHub: the dispatcher merges the approved commit
 
 Every event is stored once with its source and a key, so a webhook that arrives twice is one event. A flow reads the events of its item in order and decides; it never calls GitHub itself. A verdict counts only as the result of a review session the flow started, never as a review on GitHub.
+
+**The loop and the routines.** The dispatcher has one reaction loop. It fires the timers, hands the events of each item to its flow, carries out what the decisions ask for, such as a merge or a write, and drives the merge trains. Everything that recurs, such as reading milestones, writing proposals or starting refine runs, runs as [routines](routines.md) beside the loop, each with an interval of its own. A routine writes events, which wake the loop, and never changes the step of an item; one that is slow or failing holds up no item ([ADR 0026](adr/0026-recurring-work-runs-beside-the-reaction-loop.md)).
 
 **Where decisions live.** What a flow does for an item, a reaction of the dispatcher that starts something by itself does too: reading and deciding are apart. One function reads the facts from the store into a value, and functions without I/O decide from this value and the time. [Refine runs](refinement.md), the rhythms of [tasks](tasks.md), the [patterns](flow.md#patterns), the [proposals](flow.md#proposals-from-a-report) and the merges work this way: the single merge, the merge train, the order of merges after a conflict, the note of a moved base and the issues of flaky checks; other reactions of the dispatcher still mix the two. The rules have table tests without Postgres.
 

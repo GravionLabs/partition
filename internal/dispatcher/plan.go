@@ -93,6 +93,15 @@ func (r *Reactor) planKeys(ctx context.Context, typ string) (map[string]json.Raw
 	return keys, all, nil
 }
 
+// plansRoutine starts the planning tasks that are asked for and closes the
+// requests of those that have ended.
+func (r *Reactor) plansRoutine() routine {
+	calls := newCallRetries(r.now)
+	return routine{name: "plans", every: r.sweep, onEvent: true, run: func(ctx context.Context) error {
+		return errors.Join(r.startPlans(ctx), r.finishPlans(ctx, calls))
+	}}
+}
+
 // startPlans starts the task of the latest request of each issue that has none.
 // The request is the cause, so a stop before the record starts no second task.
 func (r *Reactor) startPlans(ctx context.Context) error {
@@ -129,7 +138,7 @@ func (r *Reactor) startPlans(ctx context.Context) error {
 // takes the plan label off its issue, unless a newer request waits for it; a
 // task that failed or was dropped leaves it, and only a change of the text or
 // of the label asks again.
-func (r *Reactor) finishPlans(ctx context.Context) error {
+func (r *Reactor) finishPlans(ctx context.Context, calls callRetries) error {
 	_, started, err := r.planKeys(ctx, EventPlanStarted)
 	if err != nil || len(started) == 0 {
 		return err
@@ -164,18 +173,16 @@ func (r *Reactor) finishPlans(ctx context.Context) error {
 				outcome = planSuperseded
 				break
 			}
-			if r.plans == nil || r.now().Before(r.planRetries[s.Request].at) {
+			if r.plans == nil || calls.waits(s.Request) {
 				continue
 			}
 			removed, err := r.plans.RemovePlanLabel(ctx, issue, s.Plan.Label, s.Plan.TextSHA256)
+			calls.tried(s.Request, err)
 			if err != nil {
-				wait := min(max(2*r.planRetries[s.Request].wait, closeRetry), closeRetryMax)
-				r.planRetries[s.Request] = retry{at: r.now().Add(wait), wait: wait}
 				r.log.Warn("removing the plan label failed", "item", issue.String(), "error", err)
 				failed = errors.Join(failed, ctx.Err())
 				continue
 			}
-			delete(r.planRetries, s.Request)
 			outcome = planKept
 			if removed {
 				outcome = planRemoved

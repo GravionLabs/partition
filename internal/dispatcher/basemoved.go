@@ -34,6 +34,11 @@ type baseMoves struct {
 	flows *flow.Registry
 }
 
+// baseMovesRoutine notes the moves of the bases for the items that wait.
+func (r *Reactor) baseMovesRoutine() routine {
+	return routine{name: "base-moves", every: r.sweep, onEvent: true, run: baseMoves{store: r.store, flows: r.flows}.run}
+}
+
 // run appends item.base_moved for each issue in the merge step whose
 // base got a merge since the item last asked for its merge or was last noted.
 // All merges found at a time give one note. A merge is known from the code host

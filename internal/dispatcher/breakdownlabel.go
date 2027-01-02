@@ -100,10 +100,20 @@ func (r *Reactor) breakdownLog(ctx context.Context) (breakdownLog, error) {
 	return log, err
 }
 
+// breakdownsRoutine writes the issues of the done breakdowns, starts those that
+// are asked for and closes the requests of those that have ended. The writes
+// and the calls about the label have waits of their own.
+func (r *Reactor) breakdownsRoutine() routine {
+	writes, labels := newCallRetries(r.now), newCallRetries(r.now)
+	return routine{name: "breakdowns", every: r.sweep, onEvent: true, run: func(ctx context.Context) error {
+		return errors.Join(r.writeBreakdowns(ctx, writes), r.startBreakdowns(ctx, labels), r.finishBreakdowns(ctx, labels))
+	}}
+}
+
 // startBreakdowns starts the task of the latest request of each Feature that
 // has none. The request is the cause, so one request starts one task. A request
 // that is held back stays open and is looked at again at the next pass.
-func (r *Reactor) startBreakdowns(ctx context.Context) error {
+func (r *Reactor) startBreakdowns(ctx context.Context, calls callRetries) error {
 	if r.labels == nil {
 		return nil
 	}
@@ -120,14 +130,14 @@ func (r *Reactor) startBreakdowns(ctx context.Context) error {
 			!set.Accepting(p.Repo) || set.BreakdownLabel(p.Repo) == "" {
 			continue
 		}
-		if err := r.startBreakdown(ctx, log, ev.Key, p); err != nil {
+		if err := r.startBreakdown(ctx, calls, log, ev.Key, p); err != nil {
 			failed = errors.Join(failed, fmt.Errorf("breaking down %s#%d: %w", p.Repo, p.Issue, err))
 		}
 	}
 	return failed
 }
 
-func (r *Reactor) startBreakdown(ctx context.Context, log breakdownLog, request string, p events.Breakdown) error {
+func (r *Reactor) startBreakdown(ctx context.Context, calls callRetries, log breakdownLog, request string, p events.Breakdown) error {
 	issue := store.ItemRef{Repo: p.Repo, Number: p.Issue}
 	tasks, err := r.store.FlowTasks(ctx, flow.KindBreakdown, flow.EventTaskRequested, flow.EventStepChanged)
 	if err != nil {
@@ -148,7 +158,7 @@ func (r *Reactor) startBreakdown(ctx context.Context, log breakdownLog, request 
 	}
 	// A pause, another breakdown of the repository and the cost limits hold it.
 	code, _, err := rhythmBlocked(ctx, r.store, limitReadsOf(r.store), rhythmState{tasks: tasks}, flow.KindBreakdown, p.Repo, r.now())
-	if err != nil || code != "" || r.now().Before(r.labelRetries[request].at) {
+	if err != nil || code != "" || calls.waits(request) {
 		return err
 	}
 	feature, err := r.labels.BreakdownFeature(ctx, issue, p.Label)
@@ -156,10 +166,10 @@ func (r *Reactor) startBreakdown(ctx context.Context, log breakdownLog, request 
 		return r.closeBreakdown(ctx, request, breakdownNotAsked)
 	}
 	if err != nil {
-		r.retryLabel(request, "reading the Feature of a breakdown failed", issue, err)
+		r.retryLabel(calls, request, "reading the Feature of a breakdown failed", issue, err)
 		return ctx.Err()
 	}
-	delete(r.labelRetries, request)
+	calls.tried(request, nil)
 	task, _, err := StartTask(ctx, r.store, r.flows, TaskRequest{
 		Kind: flow.KindBreakdown, Repo: p.Repo, Cause: request, Input: BreakdownInput(feature), Now: r.now,
 	})
@@ -202,7 +212,7 @@ func (r *Reactor) breakdownGoesOn(ctx context.Context, log breakdownLog, p event
 // finishBreakdowns closes the requests whose tasks have ended. A task that is
 // done and whose issues are written takes the label off its Feature; one that
 // failed or was dropped leaves it, as does one whose issues were not written.
-func (r *Reactor) finishBreakdowns(ctx context.Context) error {
+func (r *Reactor) finishBreakdowns(ctx context.Context, calls callRetries) error {
 	if r.labels == nil {
 		return nil
 	}
@@ -215,14 +225,14 @@ func (r *Reactor) finishBreakdowns(ctx context.Context) error {
 		if log.closed[request] {
 			continue
 		}
-		if err := r.finishBreakdown(ctx, log, s); err != nil {
+		if err := r.finishBreakdown(ctx, calls, log, s); err != nil {
 			failed = errors.Join(failed, fmt.Errorf("%s: %w", s.Task, err))
 		}
 	}
 	return failed
 }
 
-func (r *Reactor) finishBreakdown(ctx context.Context, log breakdownLog, s breakdownStarted) error {
+func (r *Reactor) finishBreakdown(ctx context.Context, calls callRetries, log breakdownLog, s breakdownStarted) error {
 	task, err := r.store.GetItem(ctx, s.Task)
 	if err != nil {
 		return err
@@ -239,7 +249,7 @@ func (r *Reactor) finishBreakdown(ctx context.Context, log breakdownLog, s break
 		return nil
 	}
 	ended, err := r.store.EventByKey(ctx, store.SourceDispatcher, keyBreakdownEnded+s.Task.String())
-	if err != nil || ended == nil || r.now().Before(r.labelRetries[s.Request].at) {
+	if err != nil || ended == nil || calls.waits(s.Request) {
 		return err
 	}
 	if ended.Type != EventBreakdownWritten {
@@ -252,17 +262,16 @@ func (r *Reactor) finishBreakdown(ctx context.Context, log breakdownLog, s break
 		return r.closeBreakdown(ctx, s.Request, planSuperseded)
 	}
 	if err := r.labels.RemoveBreakdownLabel(ctx, issue, s.Breakdown.Label); err != nil {
-		r.retryLabel(s.Request, "removing the breakdown label failed", issue, err)
+		r.retryLabel(calls, s.Request, "removing the breakdown label failed", issue, err)
 		return ctx.Err()
 	}
-	delete(r.labelRetries, s.Request)
+	calls.tried(s.Request, nil)
 	return r.closeBreakdown(ctx, s.Request, planRemoved)
 }
 
 // retryLabel makes the next call for a request wait, longer each time.
-func (r *Reactor) retryLabel(request, what string, issue store.ItemRef, err error) {
-	wait := min(max(2*r.labelRetries[request].wait, closeRetry), closeRetryMax)
-	r.labelRetries[request] = retry{at: r.now().Add(wait), wait: wait}
+func (r *Reactor) retryLabel(calls callRetries, request, what string, issue store.ItemRef, err error) {
+	calls.tried(request, err)
 	r.log.Warn(what, "item", issue.String(), "error", err)
 }
 

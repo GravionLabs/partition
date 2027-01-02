@@ -34,26 +34,28 @@ func (r *Reactor) startTask(ctx context.Context, request TaskRequest) (store.Ite
 	return StartTask(ctx, r.store, r.flows, request)
 }
 
-// scheduleRefines starts the refine runs that are due.
-func (r *Reactor) scheduleRefines(ctx context.Context) error {
+// scheduleRefines starts the refine runs that are due. retries holds the wait
+// of each repository whose run could not be started.
+func (r *Reactor) scheduleRefines(ctx context.Context, retries map[string]retry) error {
 	if r.refine == nil {
 		return nil
 	}
 	ctx, set := r.pin(ctx)
 	return refineSchedule{
-		store: r.store, now: r.now, log: r.log, retries: r.scheduleRetries,
+		store: r.store, now: r.now, log: r.log, retries: retries,
 		start: func(ctx context.Context, set refineSettings, repo string, why refineRecord) (StartedRefine, error) {
 			return startRefine(ctx, r.store, r.refine, set, repo, nil, why)
 		},
 	}.run(ctx, set, set.Repositories())
 }
 
-// startRhythms starts the tasks whose rhythm is due.
-func (r *Reactor) startRhythms(ctx context.Context) error {
+// startRhythms starts the tasks whose rhythm is due. retries holds the wait of
+// each repository that could not be read.
+func (r *Reactor) startRhythms(ctx context.Context, retries map[string]retry) error {
 	ctx, set := r.pin(ctx)
 	return rhythmSchedule{
 		store: r.store, limits: limitReadsOf(r.store), startTask: r.startTask,
-		host: r.rhythmHost, now: r.now, log: r.log, retries: r.rhythmRetries,
+		host: r.rhythmHost, now: r.now, log: r.log, retries: retries, observing: &r.observing,
 		input: func(ctx context.Context, kind, repo string, since, now time.Time) (string, error) {
 			if kind == flow.KindLearn {
 				return LearnInput(ctx, r.store, repo, since, now)
@@ -71,7 +73,7 @@ func (r *Reactor) observePatterns(ctx context.Context) error {
 	}
 	ctx, set := r.pin(ctx)
 	return patternWatch{
-		store: r.store, limits: limitReadsOf(r.store), startTask: r.startTask, comment: r.proposer.CommentProposal, now: r.now, log: r.log,
+		store: r.store, limits: limitReadsOf(r.store), startTask: r.startTask, comment: r.proposer.CommentProposal, now: r.now, log: r.log, observing: &r.observing,
 		input: func(ctx context.Context, repo string, since, now time.Time, lines []string) (string, error) {
 			return observeInput(ctx, r.store, repo, since, now, lines)
 		},
@@ -80,7 +82,7 @@ func (r *Reactor) observePatterns(ctx context.Context) error {
 
 // propose writes the proposals that are due and records the states of the
 // written ones.
-func (r *Reactor) propose(ctx context.Context) error {
+func (r *Reactor) propose(ctx context.Context, memory proposalMemory) error {
 	if r.proposer == nil {
 		return nil
 	}
@@ -89,7 +91,7 @@ func (r *Reactor) propose(ctx context.Context) error {
 	protected := func(repo string) []string { return r.repositories().ProtectedPaths(repo) }
 	return proposalPass{
 		store: r.store, settings: set, list: r.proposer.Proposals, writeRule: r.writeRule, now: r.now, log: r.log,
-		memory: proposalMemory{mu: &r.mu, retries: r.proposalRetries, read: r.proposalRead, seen: r.proposalSeen},
+		memory: memory,
 		entries: entryProposals{store: r.store, writer: writer, protected: protected,
 			patternTasks: func(ctx context.Context, repo string) (map[int][]patternNote, error) {
 				return patternTasks(ctx, r.store, repo)
@@ -115,7 +117,8 @@ func (r *Reactor) SeenProposal(repo string, number int) (SeenProposal, bool) {
 }
 
 // measureProposals writes the figure on each completed proposal that is due.
-func (r *Reactor) measureProposals(ctx context.Context) error {
+// retries holds the wait of each whose comment failed.
+func (r *Reactor) measureProposals(ctx context.Context, retries map[string]retry) error {
 	if r.proposer == nil {
 		return nil
 	}
@@ -125,7 +128,7 @@ func (r *Reactor) measureProposals(ctx context.Context) error {
 		effect: func(ctx context.Context, q report.EffectQuery) (report.Effect, error) {
 			return report.ReadEffect(ctx, r.store, q)
 		},
-		retries: r.measureRetries, now: r.now, log: r.log,
+		retries: retries, now: r.now, log: r.log,
 	}.run(ctx)
 }
 

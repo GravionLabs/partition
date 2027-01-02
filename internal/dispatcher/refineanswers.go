@@ -198,7 +198,7 @@ func (r *Reactor) dropAnswerTasks(ctx context.Context, run *refineRun) error {
 
 // advanceAnswers records what the sessions of the runs made of the answers and
 // starts those that are due.
-func (r *Reactor) advanceAnswers(ctx context.Context) error {
+func (r *refiner) advanceAnswers(ctx context.Context) error {
 	if r.refinements == nil {
 		return nil
 	}
@@ -226,10 +226,8 @@ func (r *Reactor) advanceAnswers(ctx context.Context) error {
 
 // tryAnswers runs one step of a run unless its last failure on GitHub is too
 // young.
-func (r *Reactor) tryAnswers(ctx context.Context, name string, run *refineRun, do func(context.Context, *refineRun) error) error {
-	r.mu.Lock()
-	wait := r.refineRetries[name]
-	r.mu.Unlock()
+func (r *refiner) tryAnswers(ctx context.Context, name string, run *refineRun, do func(context.Context, *refineRun) error) error {
+	wait := r.retries[name]
 	if r.now().Before(wait.at) {
 		return nil
 	}
@@ -238,21 +236,17 @@ func (r *Reactor) tryAnswers(ctx context.Context, name string, run *refineRun, d
 	switch {
 	case errors.As(err, &tracker):
 		r.log.Warn("working in the answers failed", "repo", run.repo, "run", run.number, "error", err)
-		r.mu.Lock()
 		next := min(max(2*wait.wait, closeRetry), closeRetryMax)
-		r.refineRetries[name] = retry{at: r.now().Add(next), wait: next}
-		r.mu.Unlock()
+		r.retries[name] = retry{at: r.now().Add(next), wait: next}
 	case err != nil:
 		return fmt.Errorf("the %s: %w", name, err)
 	default:
-		r.mu.Lock()
-		delete(r.refineRetries, name)
-		r.mu.Unlock()
+		delete(r.retries, name)
 	}
 	return nil
 }
 
-func (r *Reactor) advanceAnswer(ctx context.Context, run *refineRun) error {
+func (r *refiner) advanceAnswer(ctx context.Context, run *refineRun) error {
 	ctx, set := r.pin(ctx)
 	listed, err := r.store.RefineRunEvents(ctx, store.SourceDispatcher, run.repo, run.number, EventRefineListed)
 	if err != nil || len(listed) == 0 {
@@ -273,9 +267,7 @@ func (r *Reactor) advanceAnswer(ctx context.Context, run *refineRun) error {
 	// The log of the run holds its texts: it is read only when something may
 	// have changed since there was nothing to do.
 	seen := strconv.Itoa(len(answers)) + "/" + strconv.Itoa(len(tasks))
-	r.mu.Lock()
-	idle := r.refineIdle[run.name()] == seen
-	r.mu.Unlock()
+	idle := r.idle[run.name()] == seen
 	if idle {
 		return nil
 	}
@@ -319,9 +311,7 @@ func (r *Reactor) advanceAnswer(ctx context.Context, run *refineRun) error {
 	}
 	// After a failed session only a new answer starts the next one.
 	if !fresh || len(tasks) >= answerSessions {
-		r.mu.Lock()
-		r.refineIdle[run.name()] = seen
-		r.mu.Unlock()
+		r.idle[run.name()] = seen
 		return nil
 	}
 	// A repository that is switched off starts nothing: the answers wait.
@@ -465,7 +455,7 @@ func answerResult(ctx context.Context, s *store.Store, task store.CauseTask) (pr
 
 // recordAnswered records one ended session with the new versions, after the
 // comment that says that it failed or that it was the last one.
-func (r *Reactor) recordAnswered(ctx context.Context, run *refineRun, log refineShown, round int, task store.CauseTask) error {
+func (r *refiner) recordAnswered(ctx context.Context, run *refineRun, log refineShown, round int, task store.CauseTask) error {
 	scope, result, reason, err := answerResult(ctx, r.store, task)
 	if err != nil {
 		return err
@@ -507,10 +497,8 @@ func (r *Reactor) recordAnswered(ctx context.Context, run *refineRun, log refine
 		return err
 	}
 	// The collecting issue is written at once, and what is clear now.
-	r.mu.Lock()
-	delete(r.refineIdle, "the writes of "+run.name())
-	delete(r.refineRead, run.name())
-	r.mu.Unlock()
+	delete(r.idle, "the writes of "+run.name())
+	r.lookAgain(run)
 	return nil
 }
 

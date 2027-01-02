@@ -37,8 +37,10 @@ var fields = map[string][]string{
 	"watching.md": {"workers"},
 	// Keys in the store.
 	"configuration.md": {"observe_patterns", "sandbox", "accept_by_label"},
-	// A shape of a result.
-	"flow.md": {"proposals"},
+	// A shape of a result and the names of two routines.
+	"flow.md": {"proposals", "rhythms"},
+	// The names of two routines.
+	"routines.md": {"proposals", "rhythms"},
 	// A table of the database.
 	"store.md": {"workers"},
 	// The same reason and tool in the skill.

@@ -133,6 +133,17 @@ func sourcesOf(observe, learn, patterns []string) []repoSources {
 	return out
 }
 
+// proposalsRoutine writes the proposals and then the figures of those that were
+// carried out.
+func (r *Reactor) proposalsRoutine() routine {
+	memory := proposalMemory{mu: &r.mu, retries: map[string]retry{}, read: map[string]time.Time{}, seen: r.proposalSeen}
+	figures := map[string]retry{}
+	return routine{name: "proposals", every: r.sweep, onEvent: true, run: func(ctx context.Context) error {
+		ctx, _ = r.pin(ctx)
+		return errors.Join(r.propose(ctx, memory), r.measureProposals(ctx, figures))
+	}}
+}
+
 // run goes over the repositories. One whose setting was switched off gets no
 // new proposals, but its states are read while one is open: the open ones stop
 // observations.

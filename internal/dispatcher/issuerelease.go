@@ -30,12 +30,38 @@ type MarkTracker interface {
 // ReleaseIssue records that the person by released the text with the SHA-256
 // of the issue, for the reason, and then writes the ready mark and the accept
 // label with the app. A release of the same text that is still open is finished
-// instead. When the write fails, the record stays and the reaction loop writes
+// instead. When the write fails, the record stays and the routine accept writes
 // it later; events.ErrReleaseEnded says that nothing will be written.
 //
 // Calling it releases a text: the caller must know that a person did, or be
 // the release of the repair of a red base (ADR 0017).
 func (r *Reactor) ReleaseIssue(ctx context.Context, release events.Release) error {
+	if err := r.checkRelease(release); err != nil {
+		return err
+	}
+	r.releaseMu.Lock()
+	defer r.releaseMu.Unlock()
+	return r.releaseLocked(ctx, release)
+}
+
+// releaseOnce is ReleaseIssue for what released the text before, after the
+// position: finishReleases may have written that record since the caller read
+// its state, and a second release would mark the issue again.
+// events.ErrRefineRefused says that the record ended.
+func (r *Reactor) releaseOnce(ctx context.Context, release events.Release, after int64) error {
+	if err := r.checkRelease(release); err != nil {
+		return err
+	}
+	r.releaseMu.Lock()
+	defer r.releaseMu.Unlock()
+	if _, marked, err := r.releaseState(ctx, release.Repo, release.Issue, release.BodySHA256, after); err != nil || marked {
+		return err
+	}
+	return r.releaseLocked(ctx, release)
+}
+
+// checkRelease says what a release lacks.
+func (r *Reactor) checkRelease(release events.Release) error {
 	if r.marks == nil {
 		return errors.New("dispatcher: no tracker writes ready marks")
 	}
@@ -46,9 +72,7 @@ func (r *Reactor) ReleaseIssue(ctx context.Context, release events.Release) erro
 	if release.Repo == "" || release.Issue <= 0 || release.By == "" || release.Reason == "" {
 		return errors.New("dispatcher: a release needs an issue, the person who released it and a reason")
 	}
-	r.releaseMu.Lock()
-	defer r.releaseMu.Unlock()
-	return r.releaseLocked(ctx, release)
+	return nil
 }
 
 // releaseLocked is ReleaseIssue of a checked release. The caller holds

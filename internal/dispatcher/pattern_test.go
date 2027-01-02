@@ -9,6 +9,7 @@ import (
 	"maps"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -245,7 +246,7 @@ type memoryPatterns struct {
 func newMemoryPatterns(t *testing.T) *memoryPatterns {
 	t.Helper()
 	m := &memoryPatterns{memoryStore: newMemoryStore(t), repos: []string{repo}}
-	m.watch = patternWatch{store: m, limits: m.limits(), startTask: m.startTask, now: m.clock.Now, log: slog.New(slog.DiscardHandler),
+	m.watch = patternWatch{store: m, limits: m.limits(), startTask: m.startTask, now: m.clock.Now, log: slog.New(slog.DiscardHandler), observing: &sync.Mutex{},
 		input: func(_ context.Context, _ string, since, now time.Time, lines []string) (string, error) {
 			return fmt.Sprintf("%s to %s\n%s", since.Format(time.RFC3339), now.Format(time.RFC3339), strings.Join(lines, "\n")), nil
 		},
