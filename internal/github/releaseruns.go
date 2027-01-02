@@ -40,11 +40,11 @@ var errStopPages = errors.New("enough pages")
 
 // FindRun returns the newest run of the workflow, started by a dispatch and not
 // before since, whose name holds request; nil when there is none.
-func (c *Client) FindRun(ctx context.Context, repo, workflow, request string, since time.Time) (*flow.ReleaseRun, error) {
+func (rs *Releases) FindRun(ctx context.Context, repo, workflow, request string, since time.Time) (*flow.ReleaseRun, error) {
 	var found *flow.ReleaseRun
 	// The newest run comes first: an older one than since ends the search.
 	// Filtering by created would search an index that may lag behind.
-	err := c.pages(ctx, repo, "/actions/workflows/{workflow}/runs",
+	err := rs.client.pages(ctx, repo, "/actions/workflows/{workflow}/runs",
 		"/actions/workflows/"+url.PathEscape(workflow)+"/runs?event=workflow_dispatch&per_page=100", true, func(body []byte) error {
 			var page struct {
 				Runs []workflowRun `json:"workflow_runs"`
@@ -88,14 +88,14 @@ func namesRequest(title, request string) bool {
 // that may write Actions and nothing else. It returns the run, or nil without
 // an error when GitHub started one and did not name it. A call that fails may
 // have started a run all the same: look for it with FindRun before another.
-func (c *Client) StartRun(ctx context.Context, repo, workflow, ref string, inputs map[string]string) (*flow.ReleaseRun, error) {
+func (rs *Releases) StartRun(ctx context.Context, repo, workflow, ref string, inputs map[string]string) (*flow.ReleaseRun, error) {
 	body, err := json.Marshal(map[string]any{"ref": ref, "inputs": inputs, "return_run_details": true})
 	if err != nil {
 		return nil, err
 	}
-	a, err := c.installation(ctx, repo, "core", request{
+	a, err := rs.client.installation(ctx, repo, "core", request{
 		method: http.MethodPost, route: "/repos/{repo}/actions/workflows/{workflow}/dispatches",
-		url:  c.apiURL + "/repos/" + repo + "/actions/workflows/" + url.PathEscape(workflow) + "/dispatches",
+		url:  rs.client.apiURL + "/repos/" + repo + "/actions/workflows/" + url.PathEscape(workflow) + "/dispatches",
 		body: body, scope: scopeActions,
 	})
 	switch {
@@ -123,9 +123,9 @@ func (c *Client) StartRun(ctx context.Context, repo, workflow, ref string, input
 }
 
 // ReadRun returns how far a run is.
-func (c *Client) ReadRun(ctx context.Context, repo string, id int64) (flow.RunRead, error) {
+func (rs *Releases) ReadRun(ctx context.Context, repo string, id int64) (flow.RunRead, error) {
 	var r workflowRun
-	if err := c.get(ctx, repo, "/actions/runs/{run}", "/actions/runs/"+strconv.FormatInt(id, 10), &r); err != nil {
+	if err := rs.client.get(ctx, repo, "/actions/runs/{run}", "/actions/runs/"+strconv.FormatInt(id, 10), &r); err != nil {
 		return flow.RunRead{}, err
 	}
 	return flow.RunRead{Status: r.Status, Conclusion: r.Conclusion, Updated: r.Updated.UTC()}, nil
@@ -135,22 +135,22 @@ func (c *Client) ReadRun(ctx context.Context, repo string, id int64) (flow.RunRe
 // nil when there is none: the pre-release whose tag candidate/… points at the
 // commit, with its assets; for a commit that changes workflow files against
 // the default branch, which gets no pre-release, the artifact of the run.
-func (c *Client) FindCandidate(ctx context.Context, repo, commit string, run int64) (*flow.Candidate, error) {
-	changed, err := c.changesWorkflows(ctx, repo, commit)
+func (rs *Releases) FindCandidate(ctx context.Context, repo, commit string, run int64) (*flow.Candidate, error) {
+	changed, err := rs.changesWorkflows(ctx, repo, commit)
 	if err != nil {
 		return nil, err
 	}
 	if changed {
-		return c.artifactCandidate(ctx, repo, commit, run)
+		return rs.artifactCandidate(ctx, repo, commit, run)
 	}
-	return c.releaseCandidate(ctx, repo, commit)
+	return rs.releaseCandidate(ctx, repo, commit)
 }
 
 // changesWorkflows reports whether the commit adds or changes a file below
 // .github/workflows/ against the default branch. It compares the two trees, so
 // no number of changed files limits it.
-func (c *Client) changesWorkflows(ctx context.Context, repo, commit string) (bool, error) {
-	at, main, err := c.workflowTrees(ctx, repo, commit)
+func (rs *Releases) changesWorkflows(ctx context.Context, repo, commit string) (bool, error) {
+	at, main, err := rs.workflowTrees(ctx, repo, commit)
 	if err != nil {
 		return false, err
 	}
@@ -164,14 +164,14 @@ func (c *Client) changesWorkflows(ctx context.Context, repo, commit string) (boo
 
 // workflowTrees returns the files below .github/workflows/ of the commit and of
 // the default branch, by name with their hashes.
-func (c *Client) workflowTrees(ctx context.Context, repo, commit string) (at, main map[string]string, err error) {
+func (rs *Releases) workflowTrees(ctx context.Context, repo, commit string) (at, main map[string]string, err error) {
 	entries := func(query string) (map[string]string, error) {
 		var list []struct {
 			Name string `json:"name"`
 			SHA  string `json:"sha"`
 		}
 		path := "/contents/" + strings.TrimSuffix(workflowDir, "/")
-		err := c.get(ctx, repo, "/contents/.github/workflows", path+query, &list)
+		err := rs.client.get(ctx, repo, "/contents/.github/workflows", path+query, &list)
 		if err != nil && !errors.Is(err, ErrNotFound) {
 			return nil, err
 		}
@@ -198,11 +198,11 @@ type gitObject struct {
 
 // releaseCandidate returns the pre-release with assets whose candidate tag
 // points at the commit.
-func (c *Client) releaseCandidate(ctx context.Context, repo, commit string) (*flow.Candidate, error) {
+func (rs *Releases) releaseCandidate(ctx context.Context, repo, commit string) (*flow.Candidate, error) {
 	refs, err := list[struct {
 		Ref    string    `json:"ref"`
 		Object gitObject `json:"object"`
-	}](ctx, c, repo, "/git/matching-refs/tags/candidate/", "/git/matching-refs/tags/"+candidateTag)
+	}](ctx, rs.client, repo, "/git/matching-refs/tags/candidate/", "/git/matching-refs/tags/"+candidateTag)
 	if err != nil {
 		return nil, err
 	}
@@ -212,7 +212,7 @@ func (c *Client) releaseCandidate(ctx context.Context, repo, commit string) (*fl
 			var tag struct {
 				Object gitObject `json:"object"`
 			}
-			if err := c.get(ctx, repo, "/git/tags/{sha}", "/git/tags/"+url.PathEscape(object.SHA), &tag); err != nil {
+			if err := rs.client.get(ctx, repo, "/git/tags/{sha}", "/git/tags/"+url.PathEscape(object.SHA), &tag); err != nil {
 				return nil, err
 			}
 			object = tag.Object
@@ -229,7 +229,7 @@ func (c *Client) releaseCandidate(ctx context.Context, repo, commit string) (*fl
 				Name string `json:"name"`
 			} `json:"assets"`
 		}
-		err := c.get(ctx, repo, "/releases/tags/{tag}", "/releases/tags/"+url.PathEscape(name), &release)
+		err := rs.client.get(ctx, repo, "/releases/tags/{tag}", "/releases/tags/"+url.PathEscape(name), &release)
 		if errors.Is(err, ErrNotFound) {
 			continue
 		}
@@ -251,9 +251,9 @@ func (c *Client) releaseCandidate(ctx context.Context, repo, commit string) (*fl
 }
 
 // artifactCandidate returns the artifact candidate-<version> of the run.
-func (c *Client) artifactCandidate(ctx context.Context, repo, commit string, run int64) (*flow.Candidate, error) {
+func (rs *Releases) artifactCandidate(ctx context.Context, repo, commit string, run int64) (*flow.Candidate, error) {
 	var found *flow.Candidate
-	err := c.pages(ctx, repo, "/actions/runs/{run}/artifacts",
+	err := rs.client.pages(ctx, repo, "/actions/runs/{run}/artifacts",
 		"/actions/runs/"+strconv.FormatInt(run, 10)+"/artifacts?per_page=100", true, func(body []byte) error {
 			var page struct {
 				Artifacts []struct {

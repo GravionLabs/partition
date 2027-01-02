@@ -15,14 +15,14 @@ import (
 	"github.com/GravionLabs/partition/internal/store"
 )
 
-func (s *Server) activity(w http.ResponseWriter, r *http.Request) {
-	if reader, _, ok := s.reader(w, r); ok {
-		s.writeActivity(w, r, reader)
+func (f *periodFigures) activity(w http.ResponseWriter, r *http.Request) {
+	if reader, _, ok := f.callers.reader(w, r); ok {
+		f.writeActivity(w, r, reader)
 	}
 }
 
 // writeActivity answers GET /v1/activity for a reader, on either listener.
-func (s *Server) writeActivity(w http.ResponseWriter, r *http.Request, reader store.Reader) {
+func (f *periodFigures) writeActivity(w http.ResponseWriter, r *http.Request, reader store.Reader) {
 	query := r.URL.Query()
 	since, errSince := time.Parse(time.RFC3339, query.Get("since"))
 	until, errUntil := time.Parse(time.RFC3339, query.Get("until"))
@@ -31,11 +31,11 @@ func (s *Server) writeActivity(w http.ResponseWriter, r *http.Request, reader st
 		httpError(w, http.StatusBadRequest, "since=<time> and a later until=<time> in RFC 3339, at most 8 days apart, are required")
 		return
 	}
-	users := s.repositories().Users()
+	users := f.repositories().Users()
 	// The read may go on after the request, as that of the period does.
 	ctx := context.WithoutCancel(r.Context())
-	s.writePeriod(w, r, reader, keptActivity, "", func(period *report.Period, p keptPeriod) ([]byte, error) {
-		evs, err := s.store.ReadActivity(ctx, store.ActivityQuery{
+	f.writePeriod(w, r, reader, keptActivity, "", func(period *report.Period, p keptPeriod) ([]byte, error) {
+		evs, err := f.store.ReadActivity(ctx, store.ActivityQuery{
 			Reader: reader, RepoUsers: users, Repo: p.repo, Since: p.since, ReleaseWaits: flow.ReleaseWaitSteps(),
 		})
 		if err != nil {

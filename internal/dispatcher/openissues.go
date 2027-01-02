@@ -10,6 +10,7 @@ package dispatcher
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"net/http"
 	"slices"
 	"strconv"
@@ -32,9 +33,37 @@ type OpenIssueReader interface {
 	OpenIssue(ctx context.Context, repo string, number int) (protocol.ReadOpenIssue, []string, error)
 }
 
-// openLists are the kept lists and the reads that run, by the name of the
-// repository in lower case.
-type openLists struct {
+// openIssueStore is what the open issues ask of the store for each answer;
+// *store.Store is one.
+type openIssueStore interface {
+	grantStore
+	collectingStore
+	repoEventStore
+	refinedStore
+	ItemIssues(ctx context.Context, repo string) ([]int, error)
+}
+
+// grantStore says whether a user was granted a repository.
+type grantStore interface {
+	Granted(ctx context.Context, user, repo string) (bool, error)
+}
+
+// openIssues answers for the open issues of a repository.
+type openIssues struct {
+	callers *callers
+	store   openIssueStore
+	// github is nil without a GitHub App, and held may be nil.
+	github       OpenIssueReader
+	held         func(repos []string) ([]store.HeldIssue, []string)
+	repositories func() ReadRepositories
+	now          func() time.Time
+	log          *slog.Logger
+	// A read of GitHub ends after timeout, or when stopping does.
+	timeout  time.Duration
+	stopping context.Context
+
+	// The kept lists and the reads that run, by the name of the repository in
+	// lower case.
 	mu      sync.Mutex
 	kept    map[string]openList
 	running map[string]*openRead
@@ -55,24 +84,23 @@ type openRead struct {
 // listOpen is the kept list of the repository while it is young, unless anew,
 // and else that of the read that runs or of a new one. The read does not end
 // with the request that started it, but after the request timeout.
-func (s *Server) listOpen(ctx context.Context, repo string, anew bool) (openList, error) {
-	l := &s.openLists
+func (o *openIssues) listOpen(ctx context.Context, repo string, anew bool) (openList, error) {
 	key := strings.ToLower(repo)
-	l.mu.Lock()
-	if kept, ok := l.kept[key]; ok && !anew && s.now().Sub(kept.readAt) < openIssuesKept {
-		l.mu.Unlock()
+	o.mu.Lock()
+	if kept, ok := o.kept[key]; ok && !anew && o.now().Sub(kept.readAt) < openIssuesKept {
+		o.mu.Unlock()
 		return kept, nil
 	}
-	read := l.running[key]
+	read := o.running[key]
 	if read == nil {
 		read = &openRead{done: make(chan struct{})}
-		if l.running == nil {
-			l.running, l.kept = map[string]*openRead{}, map[string]openList{}
+		if o.running == nil {
+			o.running, o.kept = map[string]*openRead{}, map[string]openList{}
 		}
-		l.running[key] = read
-		go s.readOpen(read, repo)
+		o.running[key] = read
+		go o.readOpen(read, repo)
 	}
-	l.mu.Unlock()
+	o.mu.Unlock()
 	select {
 	case <-read.done:
 		return read.list, read.err
@@ -81,18 +109,17 @@ func (s *Server) listOpen(ctx context.Context, repo string, anew bool) (openList
 	}
 }
 
-func (s *Server) readOpen(read *openRead, repo string) {
-	ctx, cancel := context.WithTimeout(s.stopping, s.timeout)
+func (o *openIssues) readOpen(read *openRead, repo string) {
+	ctx, cancel := context.WithTimeout(o.stopping, o.timeout)
 	defer cancel()
-	read.list.issues, read.err = s.openReader.OpenIssues(ctx, repo)
-	read.list.readAt = s.now().UTC()
-	l := &s.openLists
+	read.list.issues, read.err = o.github.OpenIssues(ctx, repo)
+	read.list.readAt = o.now().UTC()
 	key := strings.ToLower(repo)
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	delete(l.running, key)
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	delete(o.running, key)
 	if read.err == nil {
-		l.kept[key] = read.list
+		o.kept[key] = read.list
 	}
 	close(read.done)
 }
@@ -108,7 +135,7 @@ type openRequest struct {
 
 // openRepo is the configured spelling of the repository when the reader may see
 // its open issues, empty when not or when it accepts nothing.
-func (s *Server) openRepo(ctx context.Context, set ReadRepositories, reader store.Reader, operator bool, asked string) (string, error) {
+func openRepo(ctx context.Context, grants grantStore, set ReadRepositories, reader store.Reader, operator bool, asked string) (string, error) {
 	for name, user := range set.Users() {
 		if !strings.EqualFold(name, asked) {
 			continue
@@ -116,7 +143,7 @@ func (s *Server) openRepo(ctx context.Context, set ReadRepositories, reader stor
 		may := reader.All || user == reader.User
 		// An operator with a grant hands its issues over.
 		if !may && operator {
-			granted, err := s.store.Granted(ctx, reader.User, name)
+			granted, err := grants.Granted(ctx, reader.User, name)
 			if err != nil {
 				return "", err
 			}
@@ -132,9 +159,9 @@ func (s *Server) openRepo(ctx context.Context, set ReadRepositories, reader stor
 // openRequest refuses a request without a repository, for one the reader may
 // not see or that accepts nothing, as for one that does not exist, and without
 // a GitHub App.
-func (s *Server) openRequest(w http.ResponseWriter, r *http.Request, reader store.Reader, operator bool) (openRequest, bool) {
+func (o *openIssues) openRequest(w http.ResponseWriter, r *http.Request, reader store.Reader, operator bool) (openRequest, bool) {
 	rec := recordOf(r.Context())
-	out := openRequest{set: s.repositories(), refuse: func(status int, code string) {
+	out := openRequest{set: o.repositories(), refuse: func(status int, code string) {
 		rec.set(func(r *record) { r.outcome = code })
 		httpError(w, status, code)
 	}}
@@ -143,16 +170,16 @@ func (s *Server) openRequest(w http.ResponseWriter, r *http.Request, reader stor
 		out.refuse(http.StatusBadRequest, protocol.RefusedInvalid)
 		return out, false
 	}
-	name, err := s.openRepo(r.Context(), out.set, reader, operator, asked)
+	name, err := openRepo(r.Context(), o.store, out.set, reader, operator, asked)
 	if err != nil {
-		s.internal(w, r, err)
+		o.callers.internal(w, r, err)
 		return out, false
 	}
 	if out.repo = name; name == "" {
 		out.refuse(http.StatusNotFound, protocol.RefusedNoRepo)
 		return out, false
 	}
-	if s.openReader == nil {
+	if o.github == nil {
 		out.refuse(http.StatusNotFound, protocol.RefusedNoGitHub)
 		return out, false
 	}
@@ -161,7 +188,7 @@ func (s *Server) openRequest(w http.ResponseWriter, r *http.Request, reader stor
 
 // takenIssue says which issues of the repository take no handover: the items
 // and the collecting issues. Their text is not given.
-func (s *Server) takenIssue(ctx context.Context, q openRequest) (func(number int, labels []string) bool, error) {
+func (o *openIssues) takenIssue(ctx context.Context, q openRequest) (func(number int, labels []string) bool, error) {
 	numbers := map[int]bool{}
 	add := func(found []int, err error) error {
 		for _, n := range found {
@@ -169,10 +196,10 @@ func (s *Server) takenIssue(ctx context.Context, q openRequest) (func(number int
 		}
 		return err
 	}
-	if err := add(s.store.ItemIssues(ctx, q.repo)); err != nil {
+	if err := add(o.store.ItemIssues(ctx, q.repo)); err != nil {
 		return nil, err
 	}
-	if err := add(CollectingIssues(ctx, s.store, q.repo)); err != nil {
+	if err := add(CollectingIssues(ctx, o.store, q.repo)); err != nil {
 		return nil, err
 	}
 	return func(number int, labels []string) bool {
@@ -184,13 +211,13 @@ func (s *Server) takenIssue(ctx context.Context, q openRequest) (func(number int
 // no handover, the proposals that are not refined and those of the intake. An
 // issue with the accept label is one of them, at the latest after the next read
 // of the reader.
-func (s *Server) hasIssue(ctx context.Context, q openRequest) (func(number int, labels []string, refined bool) bool, error) {
-	taken, err := s.takenIssue(ctx, q)
+func (o *openIssues) hasIssue(ctx context.Context, q openRequest) (func(number int, labels []string, refined bool) bool, error) {
+	taken, err := o.takenIssue(ctx, q)
 	if err != nil {
 		return nil, err
 	}
 	numbers, proposed := map[int]bool{}, map[int]bool{}
-	log, err := proposalEvents(ctx, s.store)
+	log, err := proposalEvents(ctx, o.store)
 	if err != nil {
 		return nil, err
 	}
@@ -201,8 +228,8 @@ func (s *Server) hasIssue(ctx context.Context, q openRequest) (func(number int, 
 	for n := range proposals {
 		proposed[n] = true
 	}
-	if s.held != nil {
-		held, _ := s.held([]string{q.repo})
+	if o.held != nil {
+		held, _ := o.held([]string{q.repo})
 		for _, i := range held {
 			numbers[i.Ref.Number] = true
 		}
@@ -216,16 +243,16 @@ func (s *Server) hasIssue(ctx context.Context, q openRequest) (func(number int, 
 	}, nil
 }
 
-func (s *Server) openIssues(w http.ResponseWriter, r *http.Request) {
-	if reader, _, ok := s.reader(w, r); ok {
-		s.writeOpenIssues(w, r, reader, false)
+func (o *openIssues) openIssues(w http.ResponseWriter, r *http.Request) {
+	if reader, _, ok := o.callers.reader(w, r); ok {
+		o.writeOpenIssues(w, r, reader, false)
 	}
 }
 
 // writeOpenIssues answers GET /v1/open-issues for a reader, on either
 // listener.
-func (s *Server) writeOpenIssues(w http.ResponseWriter, r *http.Request, reader store.Reader, operator bool) {
-	q, ok := s.openRequest(w, r, reader, operator)
+func (o *openIssues) writeOpenIssues(w http.ResponseWriter, r *http.Request, reader store.Reader, operator bool) {
+	q, ok := o.openRequest(w, r, reader, operator)
 	if !ok {
 		return
 	}
@@ -234,20 +261,20 @@ func (s *Server) writeOpenIssues(w http.ResponseWriter, r *http.Request, reader 
 		q.refuse(http.StatusBadRequest, protocol.RefusedInvalid)
 		return
 	}
-	list, err := s.listOpen(r.Context(), q.repo, anew == "true")
+	list, err := o.listOpen(r.Context(), q.repo, anew == "true")
 	if err != nil {
-		s.log.Error("open issues not read", "repo", q.repo, "error", err)
+		o.log.Error("open issues not read", "repo", q.repo, "error", err)
 		q.refuse(http.StatusBadGateway, protocol.RefusedGitHubRead)
 		return
 	}
-	has, err := s.hasIssue(r.Context(), q)
+	has, err := o.hasIssue(r.Context(), q)
 	if err != nil {
-		s.internal(w, r, err)
+		o.callers.internal(w, r, err)
 		return
 	}
-	marks, err := s.refinedMarks(r.Context(), q.repo)
+	marks, err := refinedMarks(r.Context(), o.store, q.repo)
 	if err != nil {
-		s.internal(w, r, err)
+		o.callers.internal(w, r, err)
 		return
 	}
 	_, refinement := q.set.Refinement(q.repo)
@@ -268,15 +295,15 @@ func (s *Server) writeOpenIssues(w http.ResponseWriter, r *http.Request, reader 
 	writeFresh(w, r, out)
 }
 
-func (s *Server) openIssue(w http.ResponseWriter, r *http.Request) {
-	if reader, _, ok := s.reader(w, r); ok {
-		s.writeOpenIssue(w, r, reader, false)
+func (o *openIssues) openIssue(w http.ResponseWriter, r *http.Request) {
+	if reader, _, ok := o.callers.reader(w, r); ok {
+		o.writeOpenIssue(w, r, reader, false)
 	}
 }
 
 // writeOpenIssue answers GET /v1/open-issue for a reader, on either listener.
-func (s *Server) writeOpenIssue(w http.ResponseWriter, r *http.Request, reader store.Reader, operator bool) {
-	q, ok := s.openRequest(w, r, reader, operator)
+func (o *openIssues) writeOpenIssue(w http.ResponseWriter, r *http.Request, reader store.Reader, operator bool) {
+	q, ok := o.openRequest(w, r, reader, operator)
 	if !ok {
 		return
 	}
@@ -285,31 +312,31 @@ func (s *Server) writeOpenIssue(w http.ResponseWriter, r *http.Request, reader s
 		q.refuse(http.StatusBadRequest, protocol.RefusedInvalid)
 		return
 	}
-	out, labels, err := s.openReader.OpenIssue(r.Context(), q.repo, number)
+	out, labels, err := o.github.OpenIssue(r.Context(), q.repo, number)
 	if errors.Is(err, github.ErrNotFound) {
 		q.refuse(http.StatusNotFound, protocol.RefusedNoIssue)
 		return
 	}
 	if err != nil {
-		s.log.Error("open issue not read", "repo", q.repo, "number", number, "error", err)
+		o.log.Error("open issue not read", "repo", q.repo, "number", number, "error", err)
 		q.refuse(http.StatusBadGateway, protocol.RefusedGitHubRead)
 		return
 	}
 	// A proposal and an issue of the intake are handed over too, so their text
 	// is given, though the list leaves them out.
-	taken, err := s.takenIssue(r.Context(), q)
+	taken, err := o.takenIssue(r.Context(), q)
 	if err != nil {
-		s.internal(w, r, err)
+		o.callers.internal(w, r, err)
 		return
 	}
 	if taken(number, labels) {
 		q.refuse(http.StatusNotFound, protocol.RefusedNoIssue)
 		return
 	}
-	out.Version, out.Repo, out.ReadAt = protocol.ReadVersion, q.repo, s.now().UTC()
+	out.Version, out.Repo, out.ReadAt = protocol.ReadVersion, q.repo, o.now().UTC()
 	_, out.Refinement = q.set.Refinement(q.repo)
-	if out.Refined, err = s.readRefined(r.Context(), q.repo, number, out.Title, out.Body); err != nil {
-		s.internal(w, r, err)
+	if out.Refined, err = readRefined(r.Context(), o.store, q.repo, number, out.Title, out.Body); err != nil {
+		o.callers.internal(w, r, err)
 		return
 	}
 	writeFresh(w, r, out)

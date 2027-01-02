@@ -15,9 +15,9 @@ import (
 const keptSettingFigures = "setting-figures"
 
 // settingFiguresHandler serves GET /v1/setting-figures.
-func (s *Server) settingFiguresHandler(verifier *webauth.Verifier) http.HandlerFunc {
+func (f *periodFigures) settingFiguresHandler(verifier *webauth.Verifier) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		reader, _, ok := s.person(w, r, verifier)
+		reader, _, ok := f.callers.person(w, r, verifier)
 		if !ok {
 			return
 		}
@@ -27,7 +27,7 @@ func (s *Server) settingFiguresHandler(verifier *webauth.Verifier) http.HandlerF
 			httpError(w, http.StatusBadRequest, "setting=<key> of partition report --by is required")
 			return
 		}
-		s.writePeriod(w, r, reader, keptSettingFigures, setting, func(period *report.Period, p keptPeriod) ([]byte, error) {
+		f.writePeriod(w, r, reader, keptSettingFigures, setting, func(period *report.Period, p keptPeriod) ([]byte, error) {
 			// Of what the reader may see only, as the report of the period.
 			out, err := period.Report()
 			if err != nil {

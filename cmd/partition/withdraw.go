@@ -73,7 +73,8 @@ func withdrawCommand(args []string, stdin io.Reader, stdout, stderr io.Writer) i
 	if !may {
 		return fail(fmt.Errorf("the login %s has no write access to %s; nothing was written", login, repo))
 	}
-	plan, err := client.PlanWithdrawal(ctx, repo, wanted, *reason, *issue, login)
+	releases := github.NewReleases(client)
+	plan, err := releases.PlanWithdrawal(ctx, repo, wanted, *reason, *issue, login)
 	if err != nil {
 		return fail(err)
 	}
@@ -96,14 +97,14 @@ func withdrawCommand(args []string, stdin io.Reader, stdout, stderr io.Writer) i
 		ctx, cancel = context.WithTimeout(context.Background(), issueTimeout)
 		defer cancel()
 	}
-	if err := client.Withdraw(ctx, plan); err != nil {
+	if err := releases.Withdraw(ctx, plan); err != nil {
 		return fail(err)
 	}
 	fmt.Fprintf(stdout, "v%s of %s is withdrawn.\n", wanted, repo)
 	if plan.Issue != 0 && plan.Note {
 		fmt.Fprintf(stdout, "The fault is https://github.com/%s/issues/%d. It has no ready mark: read it, then release it.\n", repo, plan.Issue)
 	}
-	latest, err := client.LatestRelease(ctx, repo)
+	latest, err := releases.LatestRelease(ctx, repo)
 	switch {
 	case err != nil:
 		return fail(fmt.Errorf("the release is withdrawn, but the latest release cannot be read: %w", err))

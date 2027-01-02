@@ -30,7 +30,7 @@ func repositoryCheckSource(gh *githubSettings, settings *config.File) *dispatche
 	if gh == nil {
 		return nil
 	}
-	return &dispatcher.RepositoryCheckSource{Settings: settings.WithStored, GitHub: gh.client}
+	return &dispatcher.RepositoryCheckSource{Settings: settings.WithStored, GitHub: gh.parts.trains}
 }
 
 // reachableRepositories is how the dispatcher lists the repositories of the
@@ -45,6 +45,8 @@ func reachableRepositories(gh *githubSettings) func(context.Context) (protocol.R
 // githubSettings is what the files of the GitHub section give.
 type githubSettings struct {
 	client *github.Client
+	// parts are built once, on top of client.
+	parts githubParts
 	// sessions is the client of the session app, nil without one.
 	sessions *github.Client
 	// secret is nil in reader-only operation.
@@ -105,7 +107,7 @@ func loadGitHub(c config.GitHub, logger *slog.Logger) (*githubSettings, error) {
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", app.KeySource, err)
 	}
-	g := &githubSettings{client: client, interval: time.Duration(c.Reconcile)}
+	g := &githubSettings{client: client, parts: newGithubParts(client), interval: time.Duration(c.Reconcile)}
 	if g.sessions, err = loadSessionApp(c, home, app.ID, logger); err != nil {
 		return nil, err
 	}

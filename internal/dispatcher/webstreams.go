@@ -106,64 +106,6 @@ func (p *people) remove(st *personStream) {
 	delete(p.open, st)
 }
 
-// account checks the access token of the Authorization header; it answers a
-// request without a good one itself.
-func (s *Server) account(w http.ResponseWriter, r *http.Request, verifier *webauth.Verifier) (webauth.Account, bool) {
-	rec := recordOf(r.Context())
-	w.Header().Set("Cache-Control", "no-store")
-	unauthorized := func(reason string) {
-		rec.set(func(r *record) { r.outcome = "refused:" + reason })
-		w.Header().Set("WWW-Authenticate", "Bearer")
-		httpError(w, http.StatusUnauthorized, "a valid access token is required")
-	}
-	token, ok := bearer(r)
-	if !ok {
-		unauthorized("no_token")
-		return webauth.Account{}, false
-	}
-	account, err := verifier.Verify(token)
-	var refused *webauth.Refusal
-	switch {
-	case errors.As(err, &refused):
-		unauthorized(refused.Reason)
-	case err != nil:
-		rec.set(func(r *record) { r.outcome = "keys_unavailable" })
-		s.log.Error("sign-in not possible", "error", err)
-		httpError(w, http.StatusServiceUnavailable, "sign-in is not possible at the moment")
-	default:
-		return account, true
-	}
-	return webauth.Account{}, false
-}
-
-// person is who the access token of a request signs in, and what they may
-// read. An account without a link reads nothing.
-func (s *Server) person(w http.ResponseWriter, r *http.Request, verifier *webauth.Verifier) (store.Reader, webauth.Account, bool) {
-	account, ok := s.account(w, r, verifier)
-	if !ok {
-		return store.Reader{}, account, false
-	}
-	rec := recordOf(r.Context())
-	reader, err := s.store.AccountReader(r.Context(), account.Sub, seesAll(account))
-	if errors.Is(err, store.ErrNotFound) {
-		rec.set(func(r *record) { r.outcome = codeNotLinked })
-		writeJSON(w, http.StatusForbidden, map[string]string{"error": codeNotLinked, "sub": account.Sub})
-		return store.Reader{}, account, false
-	}
-	if errors.Is(err, store.ErrUserDisabled) {
-		rec.set(func(r *record) { r.outcome = codeUserDisabled })
-		writeJSON(w, http.StatusForbidden, map[string]string{"error": codeUserDisabled})
-		return store.Reader{}, account, false
-	}
-	if err != nil {
-		s.internal(w, r, err)
-		return store.Reader{}, account, false
-	}
-	rec.set(func(r *record) { r.user = reader.User })
-	s.people.see(account)
-	return reader, account, true
-}
-
 // seesAll reports whether a person sees what belongs to every user; the role
 // operator alone shows nothing more.
 func seesAll(account webauth.Account) bool { return slices.Contains(account.Roles, webauth.RoleAdmin) }

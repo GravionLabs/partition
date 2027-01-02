@@ -54,7 +54,7 @@ func TestACommitInsideATrainIsNotGreen(t *testing.T) {
 			t.Errorf("%+v: the merge says %q", c, merge.BaseChecks)
 		}
 		f.ahead(sha1, []m{f.commitNode(sha1, "", strings.ToUpper(c.state), time.Hour, 0)})
-		commits, err := client.ReleaseCommits(context.Background(), repo, branch, "")
+		commits, err := NewReleases(client).ReleaseCommits(context.Background(), repo, branch, "")
 		if err != nil || len(commits) != 1 || commits[0].Checks != c.want {
 			t.Errorf("%+v: a release reads %+v, %v", c, commits, err)
 		}
@@ -90,7 +90,7 @@ func TestACommitCISparedIsNotGreenWhoeverMergedIt(t *testing.T) {
 				{"__typename": "CheckRun", "name": "train-step", "status": "COMPLETED", "conclusion": strings.ToUpper(c.step)}},
 		}}
 		f.ahead(sha1, []m{node})
-		commits, err := client.ReleaseCommits(context.Background(), repo, branch, "")
+		commits, err := NewReleases(client).ReleaseCommits(context.Background(), repo, branch, "")
 		if err != nil || len(commits) != 1 || commits[0].Checks != c.want {
 			t.Errorf("%+v: a release reads %+v, %v", c, commits, err)
 		}

@@ -23,118 +23,137 @@ import (
 // idleAfter is how long the instance is quiet before it counts as idle.
 const idleAfter = 15 * time.Minute
 
-// idleState is what the server keeps about the idle time. Only followIdle
-// writes it; the state reads open.
-type idleState struct {
+// idleStore is what the idle time reads and records; *store.Store is one.
+type idleStore interface {
+	SessionActivity(ctx context.Context) (store.SessionActivity, error)
+	OpenIdle(ctx context.Context) (*store.Idle, error)
+	StartIdle(ctx context.Context, idle store.Idle) error
+	EndIdle(ctx context.Context, since time.Time) error
+	ReadState(ctx context.Context, reader store.Reader, repoUsers map[string]string, work store.InWork) (store.State, error)
+}
+
+// idleTime notices when the instance is idle and says so in the state.
+type idleTime struct {
+	store        idleStore
+	repositories func() ReadRepositories
+	flows        *flow.Registry
+	blocked      blockedReads
+	now          func() time.Time
+	// started is when the server was made.
+	started time.Time
+
 	// quietSince is when the conditions began to hold; zero while they do not.
+	// Only followIdle uses it.
 	quietSince time.Time
 
+	// mu guards what the state reads too: the open idle time, nil for none,
+	// once it is loaded.
 	mu     sync.Mutex
 	loaded bool
 	open   *store.Idle
 }
 
 // openIdle is the idle time that is open, read from the log once per server.
-func (s *Server) openIdle(ctx context.Context) (*store.Idle, error) {
-	s.idle.mu.Lock()
-	defer s.idle.mu.Unlock()
-	if !s.idle.loaded {
-		open, err := s.store.OpenIdle(ctx)
+func (i *idleTime) openIdle(ctx context.Context) (*store.Idle, error) {
+	i.mu.Lock()
+	defer i.mu.Unlock()
+	if !i.loaded {
+		open, err := i.store.OpenIdle(ctx)
 		if err != nil {
 			return nil, err
 		}
-		s.idle.open, s.idle.loaded = open, true
+		i.open, i.loaded = open, true
 	}
-	return s.idle.open, nil
+	return i.open, nil
 }
 
-func (s *Server) setIdle(open *store.Idle) {
-	s.idle.mu.Lock()
-	defer s.idle.mu.Unlock()
-	s.idle.open = open
+func (i *idleTime) setIdle(open *store.Idle) {
+	i.mu.Lock()
+	defer i.mu.Unlock()
+	i.open = open
 }
 
-func (s *Server) endIdle(ctx context.Context) error {
-	open, err := s.openIdle(ctx)
+func (i *idleTime) endIdle(ctx context.Context) error {
+	open, err := i.openIdle(ctx)
 	if err != nil || open == nil {
 		return err
 	}
-	if err := s.store.EndIdle(ctx, open.Since); err != nil {
+	if err := i.store.EndIdle(ctx, open.Since); err != nil {
 		return err
 	}
-	s.setIdle(nil)
+	i.setIdle(nil)
 	return nil
 }
 
 // followIdle looks whether the instance is idle and records the begin or the
 // end of an idle time.
-func (s *Server) followIdle(ctx context.Context) error {
+func (i *idleTime) followIdle(ctx context.Context) error {
 	// Before anything else: a session that runs ends an idle time and needs no
 	// more reads.
-	activity, err := s.store.SessionActivity(ctx)
+	activity, err := i.store.SessionActivity(ctx)
 	if err != nil {
 		return err
 	}
 	if activity.Busy {
-		s.idle.quietSince = time.Time{}
-		return s.endIdle(ctx)
+		i.quietSince = time.Time{}
+		return i.endIdle(ctx)
 	}
-	open, err := s.openIdle(ctx)
+	open, err := i.openIdle(ctx)
 	if err != nil {
 		return err
 	}
 	// A session ran since it began, between two looks.
 	if open != nil && activity.LastEnded.After(open.Since) {
-		if err := s.endIdle(ctx); err != nil {
+		if err := i.endIdle(ctx); err != nil {
 			return err
 		}
 		open = nil
 	}
-	state, err := s.everything(ctx)
+	state, err := i.everything(ctx)
 	if err != nil {
 		return err
 	}
-	now := s.now()
+	now := i.now()
 	judged := judgeIdle(state, now)
 	switch {
 	case judged.holds:
-	case judged.unknown(state, now.Sub(s.started)):
+	case judged.unknown(state, now.Sub(i.started)):
 		// Right after a start the workers were not seen and the repositories
 		// not read yet: that ends no idle time and begins none.
 		return nil
 	default:
-		s.idle.quietSince = time.Time{}
-		return s.endIdle(ctx)
+		i.quietSince = time.Time{}
+		return i.endIdle(ctx)
 	}
-	if s.idle.quietSince.IsZero() {
-		s.idle.quietSince = now
+	if i.quietSince.IsZero() {
+		i.quietSince = now
 	}
-	if activity.LastEnded.After(s.idle.quietSince) {
-		s.idle.quietSince = activity.LastEnded
+	if activity.LastEnded.After(i.quietSince) {
+		i.quietSince = activity.LastEnded
 	}
-	if open != nil || now.Sub(s.idle.quietSince) < idleAfter {
+	if open != nil || now.Sub(i.quietSince) < idleAfter {
 		return nil
 	}
-	idle := store.Idle{Since: s.idle.quietSince.UTC(), Session: activity.LastSession}
+	idle := store.Idle{Since: i.quietSince.UTC(), Session: activity.LastSession}
 	idle.Repo, idle.Number = judged.most(state)
 	idle.HoldsMost = holdsMost(idleHolders(state))
-	if err := s.store.StartIdle(ctx, idle); err != nil {
+	if err := i.store.StartIdle(ctx, idle); err != nil {
 		return err
 	}
-	s.setIdle(&idle)
+	i.setIdle(&idle)
 	return nil
 }
 
 // everything is the state of all repositories, with the blocked issues.
-func (s *Server) everything(ctx context.Context) (protocol.ReadState, error) {
-	set := s.repositories()
+func (i *idleTime) everything(ctx context.Context) (protocol.ReadState, error) {
+	set := i.repositories()
 	all := store.Reader{All: true}
-	read, err := s.store.ReadState(ctx, all, set.Users(), inWorkOf(set, s.flows))
+	read, err := i.store.ReadState(ctx, all, set.Users(), inWorkOf(set, i.flows))
 	if err != nil {
 		return protocol.ReadState{}, err
 	}
-	out := readState(read, s.now())
-	s.addBlocked(&out, all, set, set.Users())
+	out := readState(read, i.now())
+	i.blocked.addTo(&out, all, set, set.Users())
 	return out, nil
 }
 
@@ -284,14 +303,14 @@ func idleHolders(state protocol.ReadState) []protocol.ReadIdleHolder {
 // addIdle adds to the state since when the instance is idle and what holds up
 // released issues. A reader gets of the holders those of its repositories and
 // the direct blockers of the blocked issues it sees, which it is shown anyway.
-func (s *Server) addIdle(ctx context.Context, out *protocol.ReadState, reader store.Reader, users map[string]string) error {
-	open, err := s.openIdle(ctx)
+func (i *idleTime) addIdle(ctx context.Context, out *protocol.ReadState, reader store.Reader, users map[string]string) error {
+	open, err := i.openIdle(ctx)
 	if err != nil || open == nil {
 		return err
 	}
 	all := *out
 	if !reader.All {
-		if all, err = s.everything(ctx); err != nil {
+		if all, err = i.everything(ctx); err != nil {
 			return err
 		}
 	}

@@ -82,33 +82,6 @@ func (s *Server) RunStream(ctx context.Context) {
 	}
 }
 
-// reader checks the read token of a request; a missing, unknown, revoked or
-// worker token is 401.
-func (s *Server) reader(w http.ResponseWriter, r *http.Request) (store.Reader, string, bool) {
-	rec := recordOf(r.Context())
-	token, ok := bearer(r)
-	if !ok {
-		rec.set(func(r *record) { r.outcome = "no_token" })
-		httpError(w, http.StatusUnauthorized, "a bearer token is required")
-		return store.Reader{}, "", false
-	}
-	reader, err := s.store.AuthenticateReader(r.Context(), token)
-	switch {
-	case errors.Is(err, store.ErrUnknownToken):
-		rec.set(func(r *record) { r.outcome = "unknown_token" })
-		httpError(w, http.StatusUnauthorized, "unknown token")
-	case errors.Is(err, store.ErrRevokedToken):
-		rec.set(func(r *record) { r.outcome = "revoked_token" })
-		httpError(w, http.StatusUnauthorized, "revoked token")
-	case err != nil:
-		s.internal(w, r, err)
-	default:
-		rec.set(func(r *record) { r.user = reader.User })
-		return reader, token, true
-	}
-	return store.Reader{}, "", false
-}
-
 func (s *Server) state(w http.ResponseWriter, r *http.Request) {
 	if reader, _, ok := s.reader(w, r); ok {
 		s.writeState(w, r, reader)
@@ -143,11 +116,11 @@ func (s *Server) writeState(w http.ResponseWriter, r *http.Request, reader store
 	}
 	// After the database: an issue accepted in between shows as an event after
 	// the position of the state.
-	s.addBlocked(&out, reader, set, users)
+	s.blocked.addTo(&out, reader, set, users)
 	for i, b := range out.BlockedIssues {
 		out.BlockedIssues[i].Priority, out.BlockedIssues[i].RaisedBy = priorityOf(state.Priorities, b.Repo, b.Number)
 	}
-	if err := s.addIdle(r.Context(), &out, reader, users); err != nil {
+	if err := s.idle.addIdle(r.Context(), &out, reader, users); err != nil {
 		s.internal(w, r, err)
 		return
 	}
@@ -184,70 +157,6 @@ func priorityOf(priorities []store.IssuePriority, repo string, number int) (prio
 		}
 	}
 	return "", ""
-}
-
-// addBlocked adds to the state what the reader may see of the blocked issues,
-// the unread repositories and those that cannot be read: each belongs to the user of its repository.
-func (s *Server) addBlocked(out *protocol.ReadState, reader store.Reader, set ReadRepositories,
-	users map[string]string) {
-	var issues []store.BlockedIssue
-	var unread []string
-	switch {
-	case s.blockedOf != nil:
-		issues, unread = s.blockedOf(set.Accepted())
-	case s.blocked != nil:
-		issues, unread = s.blocked()
-	default:
-		unread = slices.Sorted(slices.Values(set.Accepted()))
-	}
-	// An item is shown with what it waits for, also to a reader who owns the
-	// item and not its repository.
-	listed := map[string]bool{}
-	blockers := map[string][]string{}
-	for _, i := range issues {
-		blockers[strings.ToLower(i.Ref.String())] = i.Blockers
-	}
-	for n, item := range out.Items {
-		ref := strings.ToLower(store.ItemRef{Repo: item.Repo, Number: item.Number}.String())
-		if item.Step == flow.StepHandover && item.Inactive == "" && len(blockers[ref]) > 0 &&
-			startsAnew(s.flows, item.Flow.Name, item.Flow.Version) {
-			out.Items[n].WaitsForBlockers = blockers[ref]
-			listed[ref] = true
-		}
-	}
-	userOf := func(repo string) string {
-		for name, user := range users {
-			if strings.EqualFold(name, repo) {
-				return user
-			}
-		}
-		return ""
-	}
-	visible := func(repo string) bool { return reader.All || userOf(repo) == reader.User }
-	out.BlockedIssues, out.UnreadRepos = []protocol.ReadBlockedIssue{}, []string{}
-	for _, i := range issues {
-		if visible(i.Ref.Repo) || listed[strings.ToLower(i.Ref.String())] {
-			out.BlockedIssues = append(out.BlockedIssues, protocol.ReadBlockedIssue{
-				Repo: i.Ref.Repo, Number: i.Ref.Number, Title: i.Title, User: userOf(i.Ref.Repo),
-				Blockers: i.Blockers, ReadAt: i.ReadAt.UTC(),
-			})
-		}
-	}
-	for _, repo := range unread {
-		if visible(repo) {
-			out.UnreadRepos = append(out.UnreadRepos, repo)
-		}
-	}
-	if s.unreadableOf == nil {
-		return
-	}
-	for _, r := range s.unreadableOf(set.Accepted()) {
-		if visible(r.Repo) {
-			out.UnreadableRepos = append(out.UnreadableRepos, protocol.ReadUnreadableRepo{
-				Repo: r.Repo, Code: r.Code, Reason: r.Reason, Branch: r.Branch, Since: r.Since.UTC(),
-			})
-		}
-	}
 }
 
 func readState(st store.State, now time.Time) protocol.ReadState {

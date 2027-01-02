@@ -27,7 +27,6 @@ import (
 	"github.com/GravionLabs/partition/internal/github"
 	"github.com/GravionLabs/partition/internal/logs"
 	"github.com/GravionLabs/partition/internal/protocol"
-	"github.com/GravionLabs/partition/internal/report"
 	"github.com/GravionLabs/partition/internal/store"
 )
 
@@ -140,6 +139,8 @@ type Options struct {
 
 // Server serves the worker protocol and the read side.
 type Server struct {
+	// callers is embedded for the handlers that are no part of their own yet.
+	*callers
 	store       *store.Store
 	version     string
 	resumed     bool
@@ -156,12 +157,7 @@ type Server struct {
 
 	// repositories gives the current repositories.
 	repositories func() ReadRepositories
-	blocked      func() ([]store.BlockedIssue, []string)
-	blockedOf    func(repos []string) ([]store.BlockedIssue, []string)
 	notFeatures  func() []github.NotFeature
-	unreadableOf func(repos []string) []store.UnreadableRepo
-	// idle is what the server knows of the idle time.
-	idle         idleState
 	held         func(repos []string) ([]store.HeldIssue, []string)
 	seenProposal func(repo string, number int) (SeenProposal, bool)
 	// recorded are the release repositories of the last recorded start.
@@ -169,41 +165,29 @@ type Server struct {
 	keepAlive   time.Duration
 	streamWrite time.Duration
 	wakeup      wakeup
-	people      *people
 	viewerEvery time.Duration
 	flows       *flow.Registry
-	kept        totalsCache
-	reads       periodReads
-	// readPeriod reads the log for the three answers kept above.
-	readPeriod readOfPeriod
-	costLogged costLogged
+	costLogged  costLogged
 	// issueWrites carries out the writes of a person on an issue.
-	issueWrites IssueWrites
-	// openReader reads GitHub for openLists, listReachable for reachable; nil
-	// without a GitHub App.
-	openReader     OpenIssueReader
-	openLists      openLists
-	listReachable  func(context.Context) (protocol.ReachableRepositories, error)
-	reachable      reachableList
+	issueWrites    IssueWrites
 	workerListener WorkerListener
-	checkSource    *RepositoryCheckSource
 	releases       *Releases
 	selfUpdate     *SelfUpdate
 	selfUpdateMu   sync.Mutex
-	checks         repositoryChecks
 	sessionTokens  SessionTokens
 	tokenFailures  tokenFailures
 	// stopping ends when the server stops: the open streams end.
 	stopping context.Context
 	stop     context.CancelFunc
 
-	// What GET /healthz judges. started is when the server was made.
-	reactorLoop, readerLoop *Loop
-	pingStore               func(context.Context) error
-	started                 time.Time
-	healthMu                sync.Mutex
-	healthParts             []protocol.HealthPart
-	healthAt                time.Time
+	// The parts that read, each with what it keeps, see newParts.
+	blocked    blockedReads
+	health     *healthCheck
+	idle       *idleTime
+	figures    *periodFigures
+	openIssues *openIssues
+	reachable  *reachable
+	checks     *repositoryChecks
 }
 
 // New returns a server with the six exchanges mounted.
@@ -223,12 +207,8 @@ func New(opts Options) (*Server, error) {
 		expireEvery:  opts.ExpireEvery,
 		log:          opts.Logger,
 		mux:          http.NewServeMux(),
-		readPeriod:   report.ReadPeriod,
 		repositories: opts.Repositories,
-		blocked:      opts.Blocked,
-		blockedOf:    opts.BlockedOf,
 		notFeatures:  opts.NotFeatures,
-		unreadableOf: opts.UnreadableOf,
 		held:         opts.Held,
 		seenProposal: opts.SeenProposal,
 		keepAlive:    opts.KeepAlive,
@@ -237,17 +217,10 @@ func New(opts Options) (*Server, error) {
 		flows:        flow.Builtin(),
 
 		issueWrites:    opts.Issues,
-		openReader:     opts.OpenIssues,
-		listReachable:  opts.ReachableRepositories,
 		workerListener: opts.WorkerListener,
-		checkSource:    opts.RepositoryCheck,
 		releases:       opts.Releases,
 		selfUpdate:     opts.SelfUpdate,
 		sessionTokens:  opts.SessionTokens,
-
-		reactorLoop: opts.Reactor,
-		readerLoop:  opts.Reader,
-		pingStore:   opts.Store.Ping,
 	}
 	if s.repositories == nil {
 		set := &fixedRead{users: opts.RepoUsers, releases: opts.ReleaseRepos}
@@ -263,7 +236,6 @@ func New(opts Options) (*Server, error) {
 	if opts.PersonStreams <= 0 {
 		opts.PersonStreams = DefaultPersonStreams
 	}
-	s.people = newPeople(opts.PersonStreams)
 	if s.viewerEvery <= 0 {
 		s.viewerEvery = DefaultViewerEvery
 	}
@@ -279,9 +251,8 @@ func New(opts Options) (*Server, error) {
 	if s.log == nil {
 		s.log = slog.New(slog.DiscardHandler)
 	}
-	s.kept.log = s.log
-	s.started = s.now()
-	s.mux.HandleFunc("GET "+protocol.PathHealth, s.healthz)
+	s.newParts(opts)
+	s.mux.HandleFunc("GET "+protocol.PathHealth, s.health.healthz)
 	s.mux.HandleFunc("POST "+protocol.PathRegister, s.register)
 	s.mux.HandleFunc("POST "+protocol.PathPull, s.authenticated(s.pull))
 	s.mux.HandleFunc("POST "+protocol.PathHeartbeat, s.authenticated(s.heartbeat))
@@ -308,11 +279,11 @@ func (s *Server) mountRead() {
 	s.mux.HandleFunc("GET "+protocol.PathState, s.state)
 	s.mux.HandleFunc("GET "+protocol.PathFindings, s.findings)
 	s.mux.HandleFunc("GET "+protocol.PathItemEvents, s.itemEvents)
-	s.periodRoutes()
+	s.figures.periodRoutes(s.mux)
 	s.mux.HandleFunc("GET "+protocol.PathFlows, s.flowRead)
 	s.mux.HandleFunc("GET "+protocol.PathIntake, s.intake)
-	s.mux.HandleFunc("GET "+protocol.PathOpenIssues, s.openIssues)
-	s.mux.HandleFunc("GET "+protocol.PathOpenIssue, s.openIssue)
+	s.mux.HandleFunc("GET "+protocol.PathOpenIssues, s.openIssues.openIssues)
+	s.mux.HandleFunc("GET "+protocol.PathOpenIssue, s.openIssues.openIssue)
 }
 
 // Mount adds a handler that brings its own authentication, for example the
@@ -506,11 +477,11 @@ func (s *Server) RunExpiry(ctx context.Context) {
 		case <-ticker.C:
 			s.expireAll(ctx)
 			s.logCost(ctx)
-			if err := s.followIdle(ctx); err != nil && ctx.Err() == nil {
+			if err := s.idle.followIdle(ctx); err != nil && ctx.Err() == nil {
 				s.log.Error("looking for an idle instance failed", "error", err)
 			}
 			// Also without a request no answer stays past its time.
-			s.kept.prune(s.now())
+			s.figures.kept.prune(s.now())
 			if err := s.recordReleaseRepos(ctx); err != nil && ctx.Err() == nil {
 				s.log.Error("recording the release repositories failed", "error", err)
 			}
@@ -540,74 +511,6 @@ func (s *Server) runWaits(ctx context.Context) {
 			}
 		}
 	}
-}
-
-// authenticated checks the token before the handler runs: a missing, unknown
-// or revoked token is 401. User and worker come from the token only.
-func (s *Server) authenticated(next func(http.ResponseWriter, *http.Request, store.Identity)) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		rec := recordOf(r.Context())
-		token, ok := bearer(r)
-		if !ok {
-			rec.set(func(r *record) { r.outcome = "no_token" })
-			httpError(w, http.StatusUnauthorized, "a bearer token is required")
-			return
-		}
-		id, err := s.store.Authenticate(r.Context(), token)
-		switch {
-		case errors.Is(err, store.ErrUnknownToken):
-			rec.set(func(r *record) { r.outcome = "unknown_token" })
-			httpError(w, http.StatusUnauthorized, "unknown token")
-			return
-		case errors.Is(err, store.ErrRevokedToken):
-			rec.set(func(r *record) { r.outcome = "revoked_token" })
-			httpError(w, http.StatusUnauthorized, "revoked token")
-			return
-		case err != nil:
-			s.internal(w, r, err)
-			return
-		}
-		rec.set(func(r *record) { r.user, r.worker = id.User, id.Worker })
-		next(w, r, id)
-	}
-}
-
-// decode reads the body as the message m; an invalid message is 400.
-func (s *Server) decode(w http.ResponseWriter, r *http.Request, m protocol.Message) bool {
-	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxBodyBytes))
-	if err == nil {
-		err = protocol.Decode(body, m)
-	}
-	if err != nil {
-		recordOf(r.Context()).set(func(r *record) { r.outcome = "invalid" })
-		httpError(w, http.StatusBadRequest, err.Error())
-		return false
-	}
-	return true
-}
-
-// reply writes a protocol message with a status.
-func (s *Server) reply(w http.ResponseWriter, r *http.Request, status int, m protocol.Message) {
-	data, err := protocol.Encode(m)
-	if err != nil {
-		s.internal(w, r, err)
-		return
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(status)
-	_, _ = w.Write(data)
-}
-
-func (s *Server) internal(w http.ResponseWriter, r *http.Request, err error) {
-	recordOf(r.Context()).set(func(r *record) { r.outcome = "error" })
-	recordOf(r.Context()).context(s.log).Error("request failed", "exchange", exchange(r), "error", err)
-	httpError(w, http.StatusInternalServerError, "internal error")
-}
-
-func httpError(w http.ResponseWriter, status int, message string) {
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(map[string]string{"error": message})
 }
 
 var header = protocol.Header{ProtocolVersion: protocol.Version}

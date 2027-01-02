@@ -21,17 +21,17 @@ var (
 	figuresUntil = time.Date(9999, time.January, 1, 0, 0, 0, 0, time.UTC)
 )
 
-func (s *Server) itemFigures(w http.ResponseWriter, r *http.Request) {
-	if reader, _, ok := s.reader(w, r); ok {
-		s.writeItemFigures(w, r, reader)
+func (f *periodFigures) itemFigures(w http.ResponseWriter, r *http.Request) {
+	if reader, _, ok := f.callers.reader(w, r); ok {
+		f.writeItemFigures(w, r, reader)
 	}
 }
 
 // writeItemFigures answers GET /v1/item-figures for a reader, on either
 // listener.
-func (s *Server) writeItemFigures(w http.ResponseWriter, r *http.Request, reader store.Reader) {
+func (f *periodFigures) writeItemFigures(w http.ResponseWriter, r *http.Request, reader store.Reader) {
 	all := keptPeriod{since: figuresSince, until: figuresUntil}
-	s.writeKept(w, r, reader, keptFigures, "", all, func(period *report.Period, p keptPeriod) ([]byte, error) {
+	f.writeKept(w, r, reader, keptFigures, "", all, func(period *report.Period, p keptPeriod) ([]byte, error) {
 		figures, err := period.ItemFigures()
 		if err != nil {
 			return nil, err
@@ -51,30 +51,30 @@ func (s *Server) writeItemFigures(w http.ResponseWriter, r *http.Request, reader
 
 // periodPersonRoutes adds the reads of a period to the web listener, each for
 // the person of an access token.
-func (s *Server) periodPersonRoutes(mux *http.ServeMux, verifier *webauth.Verifier) {
+func (f *periodFigures) periodPersonRoutes(mux *http.ServeMux, verifier *webauth.Verifier) {
 	mux.HandleFunc("GET "+protocol.PathTotals, func(w http.ResponseWriter, r *http.Request) {
-		if reader, _, ok := s.person(w, r, verifier); ok {
-			s.writeTotals(w, r, reader)
+		if reader, _, ok := f.callers.person(w, r, verifier); ok {
+			f.writeTotals(w, r, reader)
 		}
 	})
 	mux.HandleFunc("GET "+protocol.PathReport, func(w http.ResponseWriter, r *http.Request) {
-		if reader, _, ok := s.person(w, r, verifier); ok {
-			s.writeReport(w, r, reader)
+		if reader, _, ok := f.callers.person(w, r, verifier); ok {
+			f.writeReport(w, r, reader)
 		}
 	})
 	mux.HandleFunc("GET "+protocol.PathItemFigures, func(w http.ResponseWriter, r *http.Request) {
-		if reader, _, ok := s.person(w, r, verifier); ok {
-			s.writeItemFigures(w, r, reader)
+		if reader, _, ok := f.callers.person(w, r, verifier); ok {
+			f.writeItemFigures(w, r, reader)
 		}
 	})
 	mux.HandleFunc("GET "+protocol.PathTrends, func(w http.ResponseWriter, r *http.Request) {
-		if reader, _, ok := s.person(w, r, verifier); ok {
-			s.writeTrends(w, r, reader)
+		if reader, _, ok := f.callers.person(w, r, verifier); ok {
+			f.writeTrends(w, r, reader)
 		}
 	})
 	mux.HandleFunc("GET "+protocol.PathActivity, func(w http.ResponseWriter, r *http.Request) {
-		if reader, _, ok := s.person(w, r, verifier); ok {
-			s.writeActivity(w, r, reader)
+		if reader, _, ok := f.callers.person(w, r, verifier); ok {
+			f.writeActivity(w, r, reader)
 		}
 	})
 }

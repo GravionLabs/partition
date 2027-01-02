@@ -172,7 +172,7 @@ func (e *idleEnv) pass(d time.Duration) {
 
 func (e *idleEnv) look() {
 	e.t.Helper()
-	if err := e.server.followIdle(e.ctx); err != nil {
+	if err := e.server.idle.followIdle(e.ctx); err != nil {
 		e.t.Fatal(err)
 	}
 }
@@ -260,7 +260,7 @@ func TestAnIdleTimeBeginsAfterFifteenMinutesAndIsToldOnce(t *testing.T) {
 
 	// A restart of the dispatcher keeps the idle time and tells it no second
 	// time.
-	server, err := New(Options{Store: e.store, Now: e.clock.Now, Blocked: e.server.blocked})
+	server, err := New(Options{Store: e.store, Now: e.clock.Now, Blocked: func() ([]store.BlockedIssue, []string) { return e.blocked, nil }})
 	if err != nil {
 		t.Fatal(err)
 	}

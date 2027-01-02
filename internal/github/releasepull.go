@@ -25,22 +25,6 @@ type releasePull struct {
 	State   string `json:"state"`
 }
 
-// writeRelease writes with the token that may write contents and pull
-// requests.
-func (c *Client) writeRelease(ctx context.Context, method, repo, route, path string, body any) (answer, error) {
-	var data []byte
-	if body != nil {
-		var err error
-		if data, err = json.Marshal(body); err != nil {
-			return answer{}, err
-		}
-	}
-	return c.installation(ctx, repo, "core", request{
-		method: method, route: "/repos/{repo}" + route, url: c.apiURL + "/repos/" + repo + path,
-		body: data, scope: scopeMerge,
-	})
-}
-
 func (c *Client) defaultBranch(ctx context.Context, repo string) (string, error) {
 	var r struct {
 		DefaultBranch string `json:"default_branch"`
@@ -55,11 +39,11 @@ func (c *Client) defaultBranch(ctx context.Context, repo string) (string, error)
 }
 
 // branchHead returns the commit of a branch, empty when there is none.
-func (c *Client) branchHead(ctx context.Context, repo, branch string) (string, error) {
+func (rs *Releases) branchHead(ctx context.Context, repo, branch string) (string, error) {
 	var ref struct {
 		Object gitObject `json:"object"`
 	}
-	err := c.get(ctx, repo, "/git/ref/heads/{branch}", "/git/ref/heads/"+branch, &ref)
+	err := rs.client.get(ctx, repo, "/git/ref/heads/{branch}", "/git/ref/heads/"+branch, &ref)
 	if errors.Is(err, ErrNotFound) {
 		return "", nil
 	}
@@ -67,26 +51,26 @@ func (c *Client) branchHead(ctx context.Context, repo, branch string) (string, e
 }
 
 // releasePulls returns the pull requests of the branch into base, of the state.
-func (c *Client) releasePulls(ctx context.Context, repo, branch, state string) ([]releasePull, error) {
+func (rs *Releases) releasePulls(ctx context.Context, repo, branch, state string) ([]releasePull, error) {
 	owner, _, _ := strings.Cut(repo, "/")
-	return list[releasePull](ctx, c, repo, "/pulls", "/pulls?state="+state+"&head="+url.QueryEscape(owner+":"+branch)+"&per_page=100")
+	return list[releasePull](ctx, rs.client, repo, "/pulls", "/pulls?state="+state+"&head="+url.QueryEscape(owner+":"+branch)+"&per_page=100")
 }
 
 // OpenRelease creates the branch at the commit, unless it is there, and the
 // pull request from it into the default branch, unless one is there. A branch
 // that GitHub does not let the app create is Refused; one at another commit is
 // an error, since nothing is ever pushed to it.
-func (c *Client) OpenRelease(ctx context.Context, repo, branch, sha, title, body string) (flow.ReleaseOpened, error) {
+func (rs *Releases) OpenRelease(ctx context.Context, repo, branch, sha, title, body string) (flow.ReleaseOpened, error) {
 	var out flow.ReleaseOpened
 	if !commit.MatchString(sha) {
 		return out, fmt.Errorf("github: %q is no commit", sha)
 	}
-	head, err := c.branchHead(ctx, repo, branch)
+	head, err := rs.branchHead(ctx, repo, branch)
 	if err != nil {
 		return out, err
 	}
 	if head == "" {
-		_, err := c.writeRelease(ctx, http.MethodPost, repo, "/git/refs", "/git/refs",
+		_, err := rs.client.writeRepo(ctx, scopeMerge, http.MethodPost, repo, "/git/refs", "/git/refs",
 			map[string]string{"ref": "refs/heads/" + branch, "sha": sha})
 		var limit *RateLimitError
 		switch {
@@ -100,7 +84,7 @@ func (c *Client) OpenRelease(ctx context.Context, repo, branch, sha, title, body
 	} else if head != sha {
 		return out, fmt.Errorf("github: the branch %s of %s is at %s, not at %s", branch, repo, head, sha)
 	}
-	pulls, err := c.releasePulls(ctx, repo, branch, "all")
+	pulls, err := rs.releasePulls(ctx, repo, branch, "all")
 	if err != nil {
 		return out, err
 	}
@@ -108,11 +92,11 @@ func (c *Client) OpenRelease(ctx context.Context, repo, branch, sha, title, body
 		out.Pull, out.URL = pulls[0].Number, pulls[0].HTMLURL
 		return out, nil
 	}
-	base, err := c.defaultBranch(ctx, repo)
+	base, err := rs.client.defaultBranch(ctx, repo)
 	if err != nil {
 		return out, err
 	}
-	a, err := c.writeRelease(ctx, http.MethodPost, repo, "/pulls", "/pulls",
+	a, err := rs.client.writeRepo(ctx, scopeMerge, http.MethodPost, repo, "/pulls", "/pulls",
 		map[string]string{"title": title, "body": body, "head": branch, "base": base})
 	if err != nil {
 		return out, err
@@ -127,9 +111,9 @@ func (c *Client) OpenRelease(ctx context.Context, repo, branch, sha, title, body
 
 // ReadRelease reads the pull request of a candidate, the comparison
 // <commit>...<default branch> and whether the commit changes workflow files.
-func (c *Client) ReadRelease(ctx context.Context, repo string, pull int, sha string) (flow.ReleaseRead, error) {
+func (rs *Releases) ReadRelease(ctx context.Context, repo string, pull int, sha string) (flow.ReleaseRead, error) {
 	var out flow.ReleaseRead
-	facts, err := c.PullFacts(ctx, repo, pull)
+	facts, err := rs.client.PullFacts(ctx, repo, pull)
 	if err != nil {
 		return out, err
 	}
@@ -140,7 +124,7 @@ func (c *Client) ReadRelease(ctx context.Context, repo string, pull int, sha str
 			Commit string     `json:"merge_commit_sha"`
 			At     *time.Time `json:"merged_at"`
 		}
-		if err := c.get(ctx, repo, "/pulls/{number}", "/pulls/"+strconv.Itoa(pull), &p); err != nil {
+		if err := rs.client.get(ctx, repo, "/pulls/{number}", "/pulls/"+strconv.Itoa(pull), &p); err != nil {
 			return out, err
 		}
 		out.MergeCommit = p.Commit
@@ -152,7 +136,7 @@ func (c *Client) ReadRelease(ctx context.Context, repo string, pull int, sha str
 	if out.Closed {
 		return out, nil
 	}
-	base, err := c.defaultBranch(ctx, repo)
+	base, err := rs.client.defaultBranch(ctx, repo)
 	if err != nil {
 		return out, err
 	}
@@ -160,7 +144,7 @@ func (c *Client) ReadRelease(ctx context.Context, repo string, pull int, sha str
 		Status string            `json:"status"`
 		Files  []json.RawMessage `json:"files"`
 	}
-	if err := c.get(ctx, repo, "/compare/{range}", "/compare/"+url.PathEscape(sha)+"..."+url.PathEscape(base)+"?per_page=1", &compare); err != nil {
+	if err := rs.client.get(ctx, repo, "/compare/{range}", "/compare/"+url.PathEscape(sha)+"..."+url.PathEscape(base)+"?per_page=1", &compare); err != nil {
 		return out, err
 	}
 	switch compare.Status {
@@ -171,7 +155,7 @@ func (c *Client) ReadRelease(ctx context.Context, repo string, pull int, sha str
 	default:
 		return out, fmt.Errorf("github: the comparison of %s with %s of %s has no status", sha, base, repo)
 	}
-	at, main, err := c.workflowTrees(ctx, repo, sha)
+	at, main, err := rs.workflowTrees(ctx, repo, sha)
 	if err != nil {
 		return out, err
 	}
@@ -185,40 +169,40 @@ const releaseMark = "<!-- partition:release-closed -->"
 
 // CloseRelease closes the open pull request of the branch, with a comment of
 // the reason, and deletes the branch. A repeated call repeats nothing.
-func (c *Client) CloseRelease(ctx context.Context, repo, branch, reason string) error {
+func (rs *Releases) CloseRelease(ctx context.Context, repo, branch, reason string) error {
 	if !strings.HasPrefix(branch, "partition/release-") {
 		return fmt.Errorf("github: %q is no branch of a release", branch)
 	}
-	open, err := c.releasePulls(ctx, repo, branch, "open")
+	open, err := rs.releasePulls(ctx, repo, branch, "open")
 	if err != nil {
 		return err
 	}
 	for _, p := range open {
 		n := strconv.Itoa(p.Number)
-		comments, err := c.comments(ctx, repo, p.Number)
+		comments, err := rs.client.comments(ctx, repo, p.Number)
 		if err != nil {
 			return err
 		}
-		said, err := c.ownComment(ctx, comments, releaseMark)
+		said, err := rs.client.ownComment(ctx, comments, releaseMark)
 		if err != nil {
 			return err
 		}
 		if !said {
-			if _, err := c.writeRelease(ctx, http.MethodPost, repo, "/issues/{n}/comments", "/issues/"+n+"/comments",
+			if _, err := rs.client.writeRepo(ctx, scopeMerge, http.MethodPost, repo, "/issues/{n}/comments", "/issues/"+n+"/comments",
 				map[string]string{"body": releaseMark + "\npartition closes this pull request: " + reason + "."}); err != nil {
 				return err
 			}
 		}
-		if _, err := c.writeRelease(ctx, http.MethodPatch, repo, "/pulls/{n}", "/pulls/"+n,
+		if _, err := rs.client.writeRepo(ctx, scopeMerge, http.MethodPatch, repo, "/pulls/{n}", "/pulls/"+n,
 			map[string]string{"state": "closed"}); err != nil {
 			return err
 		}
 	}
-	head, err := c.branchHead(ctx, repo, branch)
+	head, err := rs.branchHead(ctx, repo, branch)
 	if err != nil || head == "" {
 		return err
 	}
-	_, err = c.writeRelease(ctx, http.MethodDelete, repo, "/git/refs/heads/{branch}", "/git/refs/heads/"+branch, nil)
+	_, err = rs.client.writeRepo(ctx, scopeMerge, http.MethodDelete, repo, "/git/refs/heads/{branch}", "/git/refs/heads/"+branch, nil)
 	if errors.Is(err, ErrNotFound) {
 		return nil
 	}
