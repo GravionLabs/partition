@@ -1,0 +1,60 @@
+kind: state-diagram
+version: 1
+name: Into repair and back
+states:
+  - id: implement
+    name: implement
+    position: { x: 0, y: 0 }
+  - id: review
+    name: review
+    position: { x: 170, y: 0 }
+  - id: fix
+    name: fix
+    position: { x: 340, y: 0 }
+  - id: merge
+    name: merge
+    position: { x: 510, y: 0 }
+  - id: repair
+    name: repair
+    position: { x: 255, y: 180 }
+  - id: implement_2
+    name: implement
+    position: { x: 0, y: 360 }
+  - id: review_2
+    name: review
+    position: { x: 170, y: 360 }
+  - id: fix_2
+    name: fix
+    position: { x: 340, y: 360 }
+  - id: merge_2
+    name: merge
+    position: { x: 510, y: 360 }
+transitions:
+  - id: implement-repair
+    from: implement
+    to: repair
+  - id: review-repair
+    from: review
+    to: repair
+  - id: fix-repair
+    from: fix
+    to: repair
+  - id: merge-repair
+    from: merge
+    to: repair
+  - id: repair-implement_2
+    from: repair
+    to: implement_2
+    trigger: go on
+  - id: repair-review_2
+    from: repair
+    to: review_2
+    trigger: go on
+  - id: repair-fix_2
+    from: repair
+    to: fix_2
+    trigger: go on
+  - id: repair-merge_2
+    from: repair
+    to: merge_2
+    trigger: go on

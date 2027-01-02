@@ -52,7 +52,7 @@ Review job-16 of commit 0123456789abcdef0123456789abcdef01234567: changes
 
 ## Take an item over
 
-To [take over](../GLOSSARY.md#take-over) an [item](../GLOSSARY.md#item), that is to go on with it yourself while partition works on it, on `server`, with `PARTITION_DATABASE_URL` set:
+To [take over](../GLOSSARY.md#take-over) an [item](../GLOSSARY.md#item), that is to go on with it yourself while partition works on it, on the dispatcher host, with `PARTITION_DATABASE_URL` set:
 
 ```sh
 partition item take <user> <owner/repo#n>
@@ -70,7 +70,7 @@ An item with the label `agent:handover` waits for a person ([handover](../GLOSSA
 
 An item that [waits for a cause that ends by itself](flow.md#a-cause-that-ends-by-itself) needs nobody; giving it back the same way ends its wait at once.
 
-To [give it back](../GLOSSARY.md#give-back) to partition, on `server`, with `PARTITION_DATABASE_URL` set:
+To [give it back](../GLOSSARY.md#give-back) to partition, on the dispatcher host, with `PARTITION_DATABASE_URL` set:
 
 ```sh
 partition item resume <user> <owner/repo#n>

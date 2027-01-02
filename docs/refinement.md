@@ -6,7 +6,7 @@ This guide is for a person who uses them. A [refinement](../GLOSSARY.md#refineme
 
 ### Settings of the repository
 
-Refining several issues together is off until you switch it on. The commands change the [store](configuration.md#repositories-and-labels), so run them on `server` with `PARTITION_DATABASE_URL` set:
+Refining several issues together is off until you switch it on. The commands change the [store](configuration.md#repositories-and-labels), so run them on the dispatcher host with `PARTITION_DATABASE_URL` set:
 
 ```sh
 partition settings repo set acme/website --refine-issues --by alice

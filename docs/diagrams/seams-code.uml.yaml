@@ -1,0 +1,113 @@
+kind: class-diagram
+version: 1
+name: The seams of code and releases
+classes:
+  - id: Client
+    name: Client
+    stereotype: GitHub API
+    position: { x: 0, y: 480 }
+  - id: CodeHost
+    name: CodeHost
+    stereotype: interface
+    methods:
+      - visibility: "+"
+        name: PullFacts
+      - visibility: "+"
+        name: RequiredChecks
+      - visibility: "+"
+        name: NotStartedChecks
+      - visibility: "+"
+        name: WorkflowFiles
+      - visibility: "+"
+        name: MayMergeWorkflows
+      - visibility: "+"
+        name: PullFiles
+      - visibility: "+"
+        name: SyncNeedsPerson
+      - visibility: "+"
+        name: CarriesPictures
+      - visibility: "+"
+        name: Merge
+      - visibility: "+"
+        name: MergeWorkflows
+      - visibility: "+"
+        name: DeleteMergedBranch
+    position: { x: 220, y: 0 }
+  - id: SyncHost
+    name: SyncHost
+    stereotype: interface
+    methods:
+      - visibility: "+"
+        name: CommentRelease
+      - visibility: "+"
+        name: Contains
+      - visibility: "+"
+        name: PullOpen
+    position: { x: 220, y: 360 }
+  - id: ReleaseHost
+    name: ReleaseHost
+    stereotype: interface
+    methods:
+      - visibility: "+"
+        name: ReleaseCommits
+      - visibility: "+"
+        name: FindRun
+      - visibility: "+"
+        name: StartRun
+      - visibility: "+"
+        name: ReadRun
+      - visibility: "+"
+        name: ReadReleaseRun
+      - visibility: "+"
+        name: FindCandidate
+      - visibility: "+"
+        name: IssueText
+      - visibility: "+"
+        name: FaultIssues
+      - visibility: "+"
+        name: CreateFault
+      - visibility: "+"
+        name: CommentFault
+      - visibility: "+"
+        name: OpenRelease
+      - visibility: "+"
+        name: ReadRelease
+      - visibility: "+"
+        name: CloseRelease
+      - visibility: "+"
+        name: Milestones
+      - visibility: "+"
+        name: Milestone
+      - visibility: "+"
+        name: CloseMilestone
+      - visibility: "+"
+        name: Lacking
+    position: { x: 220, y: 530 }
+  - id: Fake
+    name: Fake
+    position: { x: 480, y: 480 }
+relations:
+  - id: Client-CodeHost
+    kind: realization
+    from: Client
+    to: CodeHost
+  - id: Fake-CodeHost
+    kind: realization
+    from: Fake
+    to: CodeHost
+  - id: Client-ReleaseHost
+    kind: realization
+    from: Client
+    to: ReleaseHost
+  - id: Client-SyncHost
+    kind: realization
+    from: Client
+    to: SyncHost
+  - id: Fake-ReleaseHost
+    kind: realization
+    from: Fake
+    to: ReleaseHost
+  - id: Fake-SyncHost
+    kind: realization
+    from: Fake
+    to: SyncHost

@@ -6,7 +6,7 @@ How a release of a repository is made, withdrawn and tried, and how to install a
 
 A [release](flow.md#releases) takes one commit of the base of a repository with a [`release` section](configuration.md#releases). Built so far: it takes the commit, names its items, has the [candidate workflow](configuration.md#the-candidate-workflow) build it, has a session [try it](flow.md#the-test-of-a-candidate), writes its faults as [issues](flow.md#faults-and-the-loop), opens the [release pull request](flow.md#the-release-pull-request-and-the-approval) and, once you approved it, merges it into the default branch and [follows the release run](flow.md#the-release-run).
 
-On `server`, with `PARTITION_DATABASE_URL` set and the dispatcher running:
+On the dispatcher host, with `PARTITION_DATABASE_URL` set and the dispatcher running:
 
 ```sh
 partition release start acme/website

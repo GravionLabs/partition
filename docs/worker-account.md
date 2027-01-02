@@ -1,10 +1,10 @@
 # A worker under an account of its own
 
-This guide moves the worker of `server`, and with it every session, to a user of the system made for it, the **worker account**. A session then has no login of yours, reaches neither your files nor the dispatcher, and cannot release or merge. What it still reaches is in [security](security.md#a-worker-under-an-account-of-its-own). The dispatcher, the database and the sign-in stay with you: never run the dispatcher under the worker account, which would put its database and keys within reach of the sessions.
+This guide moves the worker of the dispatcher host, and with it every session, to a user of the system made for it, the **worker account**. A session then has no login of yours, reaches neither your files nor the dispatcher, and cannot release or merge. What it still reaches is in [security](security.md#a-worker-under-an-account-of-its-own). The dispatcher, the database and the sign-in stay with you: never run the dispatcher under the worker account, which would put its database and keys within reach of the sessions.
 
-It is for `server` (Linux, Debian or Ubuntu) with a dispatcher and a worker that already run [as services of your account](services.md#run-as-services). macOS has no guide. partition installs nothing: every step is yours.
+It is for the dispatcher host (Linux, Debian or Ubuntu) with a dispatcher and a worker that already run [as services of your account](services.md#run-as-services). macOS has no guide. partition installs nothing: every step is yours.
 
-In the commands, `partition-worker` is the worker account, `server-account` the name of its worker, `<you>` your account and `<owner>/<repo>` a repository the worker delivers. Each block says who runs it: **you**, in your own terminal, or **the account**, in a shell of the worker account, which you open with
+In the commands, `partition-worker` is the worker account, `worker-1-account` the name of its worker, `<you>` your account and `<owner>/<repo>` a repository the worker delivers. Each block says who runs it: **you**, in your own terminal, or **the account**, in a shell of the worker account, which you open with
 
 ```sh
 sudo machinectl shell partition-worker@
@@ -16,7 +16,7 @@ Do the steps in this order. Your own worker keeps running until [step 9](#9-hand
 
 ## 1. Session app
 
-You, on GitHub and on `server`. The [session app](github-app.md#the-session-app) is a second GitHub App, whose short-lived tokens the sessions use in place of your login.
+You, on GitHub and on the dispatcher host. The [session app](github-app.md#the-session-app) is a second GitHub App, whose short-lived tokens the sessions use in place of your login.
 
 1. Create it as that section says, with the [repository permissions](github-app.md#the-session-app) it lists, without a webhook.
 2. Install it on **every** repository the worker is to deliver. Without it the dispatcher gets no token for a job of that repository, and the job waits.
@@ -177,8 +177,8 @@ Then the token. The name has to be new: the name of a worker you have would repl
 
 ```sh
 set -a; . ~/.config/partition/database.env; set +a
-partition token create <user> server-account \
-  | sudo -u partition-worker sh -c 'umask 077; cat > /home/partition-worker/partition/server-account.token'
+partition token create <user> worker-1-account \
+  | sudo -u partition-worker sh -c 'umask 077; cat > /home/partition-worker/partition/worker-1-account.token'
 ```
 
 For the first run the worker takes one slot and only one repository where a trial does no harm. You, with `PARTITION_DATABASE_URL` still set, write this into `trial.yaml`:
@@ -191,14 +191,14 @@ lend: false
 ```
 
 ```sh
-partition settings worker <user> server-account trial.yaml --by <user>
+partition settings worker <user> worker-1-account trial.yaml --by <user>
 ```
 
-The account writes `~/partition/server-account.yaml`. `<fingerprint>` and `accounts` are those of your `server.yaml`:
+The account writes `~/partition/worker-1-account.yaml`. `<fingerprint>` and `accounts` are those of your `worker-1.yaml`:
 
 ```sh
-cat > ~/partition/server-account.yaml <<EOF
-name: server-account
+cat > ~/partition/worker-1-account.yaml <<EOF
+name: worker-1-account
 tags: [linux]
 inherit: [DOCKER_HOST]
 repositories: ~/Source/{owner}/{repo}
@@ -210,7 +210,7 @@ harnesses:
 EOF
 ```
 
-Copy the `tags` you want from your `server.yaml`. The time limit and the models are [settings in the store](worker.md#settings-of-the-dispatcher): look at `partition settings show`.
+Copy the `tags` you want from your `worker-1.yaml`. The time limit and the models are [settings in the store](worker.md#settings-of-the-dispatcher): look at `partition settings show`.
 
 ## 8. Service and check
 
@@ -220,7 +220,7 @@ The account. The service reads the addresses, and `DOCKER_HOST`, from its own `s
 cat > ~/.config/partition/service.env <<EOF
 PATH=$HOME/.local/bin:/usr/local/go/bin:/usr/local/bin:/usr/bin:/bin
 DOCKER_HOST=unix://$XDG_RUNTIME_DIR/docker.sock
-PARTITION_DISPATCHER_URL=https://<server name>:8443
+PARTITION_DISPATCHER_URL=https://<dispatcher host>:8443
 PARTITION_WORKER_FLAGS=--dispatcher-dir /home/<you>/partition
 EOF
 ```
@@ -230,15 +230,15 @@ Check what [fences the sessions](worker.md#preconditions-of-fenced-sessions) bef
 ```sh
 cd ~/partition
 ~/.local/bin/partition worker --check --strict --dispatcher-dir /home/<you>/partition \
-  --dispatcher https://<server name>:8443 --token-file server-account.token --config server-account.yaml
+  --dispatcher https://<dispatcher host>:8443 --token-file worker-1-account.token --config worker-1-account.yaml
 ```
 
 The second precondition reads the clones and shares, so with the share above it judges the trial repository at once. Then start the unit:
 
 ```sh
 systemctl --user daemon-reload
-systemctl --user enable --now partition-worker@server-account.service
-systemctl --user status partition-worker@server-account.service
+systemctl --user enable --now partition-worker@worker-1-account.service
+systemctl --user status partition-worker@worker-1-account.service
 ```
 
 You can read its journal with `sudo journalctl _UID=$(id -u partition-worker) --since today`. Mark an issue of the trial repository ready and watch it with [`partition status`](watching.md#read-the-state); your own worker may take the job first, so [pause](queue.md#pause) it or wait for one it does not. In that run a session should not be able to set a ready mark that counts, to merge, to read the database address or to write the binary of the dispatcher.
@@ -248,29 +248,29 @@ You can read its journal with `sudo journalctl _UID=$(id -u partition-worker) --
 You, once the first run worked. Stop your worker; it lets its sessions end first:
 
 ```sh
-systemctl --user disable --now partition-worker@server.service
+systemctl --user disable --now partition-worker@worker-1.service
 ```
 
 Then give the new worker the settings of yours, which replace those of the trial; it applies them without a restart:
 
 ```sh
-partition settings worker <user> server > server-settings.yaml
-partition settings worker <user> server-account server-settings.yaml --by <user>
+partition settings worker <user> worker-1 > worker-1-settings.yaml
+partition settings worker <user> worker-1-account worker-1-settings.yaml --by <user>
 ```
 
 When the store holds none of your worker, write a file with its `slots` instead.
 
-Look at the [kept worktrees](worker.md#kept-branches) of your old worker with `partition worker kept list --config ~/partition/server.yaml`: commits a session had not pushed stay there.
+Look at the [kept worktrees](worker.md#kept-branches) of your old worker with `partition worker kept list --config ~/partition/worker-1.yaml`: commits a session had not pushed stay there.
 
 ## Update the worker
 
 A [`partition update`](updating.md#update-with-one-command) of yours no longer reaches this worker: the two accounts have binaries of their own, and `partition restart` signals only processes of the same user. Update the dispatcher first, as you did, with only its pid file, and then, the account:
 
 ```sh
-~/.local/bin/partition update --version <version> --restart $XDG_RUNTIME_DIR/partition-worker-server-account/worker.pid
+~/.local/bin/partition update --version <version> --restart $XDG_RUNTIME_DIR/partition-worker-worker-1-account/worker.pid
 ```
 
-`<version>` is the one the dispatcher has; without `--version` it is the latest release. To go back, `~/.local/bin/partition update --back`, then `~/.local/bin/partition restart --pid-file $XDG_RUNTIME_DIR/partition-worker-server-account/worker.pid`. When a release changes the unit, repeat its `sudo install` of [step 7](#7-files-binary-and-token-of-the-worker) and run `systemctl --user daemon-reload` as the account.
+`<version>` is the one the dispatcher has; without `--version` it is the latest release. To go back, `~/.local/bin/partition update --back`, then `~/.local/bin/partition restart --pid-file $XDG_RUNTIME_DIR/partition-worker-worker-1-account/worker.pid`. When a release changes the unit, repeat its `sudo install` of [step 7](#7-files-binary-and-token-of-the-worker) and run `systemctl --user daemon-reload` as the account.
 
 The worker can also [follow the version of its dispatcher](worker.md#follow-the-version-of-the-dispatcher): it has the binary of its own that this needs. Then one command [updates it with the dispatcher](updating.md#update-every-machine-with-one-command).
 
@@ -279,19 +279,19 @@ The worker can also [follow the version of its dispatcher](worker.md#follow-the-
 Your worker's files are untouched, so this works at any step. The account first stops its worker, which lets its sessions end:
 
 ```sh
-systemctl --user disable --now partition-worker@server-account.service
+systemctl --user disable --now partition-worker@worker-1-account.service
 ```
 
 Then you start yours and revoke the other token:
 
 ```sh
-systemctl --user enable --now partition-worker@server.service   # or start it by hand, as before
-partition token revoke <user> server-account
+systemctl --user enable --now partition-worker@worker-1.service   # or start it by hand, as before
+partition token revoke <user> worker-1-account
 ```
 
 The session app may stay: your worker then uses the token of the job too. To remove it, delete the two `session_app_` lines of `partition.yaml`, restart the dispatcher and uninstall the app. The ruleset may stay, or goes with `gh api --method DELETE repos/<owner>/<repo>/rulesets/<id>`.
 
-To remove the account, which deletes its clones, look at its kept worktrees first (`~/.local/bin/partition worker kept list --config ~/partition/server-account.yaml`, as the account) and push what you want to keep. Then you:
+To remove the account, which deletes its clones, look at its kept worktrees first (`~/.local/bin/partition worker kept list --config ~/partition/worker-1-account.yaml`, as the account) and push what you want to keep. Then you:
 
 ```sh
 sudo loginctl disable-linger partition-worker

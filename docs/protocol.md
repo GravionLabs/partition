@@ -42,7 +42,7 @@ The worker announces its name, its tags, its harnesses with their accounts, its 
 ```json register.request
 {
   "protocol_version": 1,
-  "name": "laptop",
+  "name": "worker-2",
   "tags": ["macos"],
   "harnesses": [{ "harness": "claude", "accounts": ["personal"] }],
   "slots": 2,
@@ -55,7 +55,7 @@ The worker announces its name, its tags, its harnesses with their accounts, its 
 The answer names the user and the worker the token belongs to:
 
 ```json register.response
-{ "protocol_version": 1, "accepted": true, "user": "alice", "worker": "laptop", "settings": { "revision": 0 } }
+{ "protocol_version": 1, "accepted": true, "user": "alice", "worker": "worker-2", "settings": { "revision": 0 } }
 ```
 
 or gives the reason of the refusal: `unknown_token`, `revoked_token` or `protocol_version`.
@@ -69,7 +69,7 @@ A worker that follows the [settings of the store](#settings-of-a-worker) also se
 ```json register.request
 {
   "protocol_version": 1,
-  "name": "laptop",
+  "name": "worker-2",
   "tags": ["macos"],
   "harnesses": [{ "harness": "claude", "accounts": ["personal"] }],
   "slots": 2,
@@ -88,7 +88,7 @@ A harness also names its tiers and efforts, for the settings of its [model and e
 ```json register.request
 {
   "protocol_version": 1,
-  "name": "laptop",
+  "name": "worker-2",
   "tags": ["macos"],
   "harnesses": [{ "harness": "claude", "accounts": ["personal"], "tiers": ["fast", "standard", "strong"], "efforts": ["low", "medium", "high"] }],
   "slots": 2
@@ -102,7 +102,7 @@ A worker also says what it keeps of stopped sessions ([worker.md](worker.md#kept
 ```json register.request
 {
   "protocol_version": 1,
-  "name": "laptop",
+  "name": "worker-2",
   "tags": ["macos"],
   "harnesses": [{ "harness": "claude", "accounts": ["personal"] }],
   "slots": 2,
@@ -172,7 +172,7 @@ It is the number of a release, `1.2.3` or `1.2.3-rc.1`, at most 64 characters; a
 ```json register.request
 {
   "protocol_version": 1,
-  "name": "laptop",
+  "name": "worker-2",
   "tags": ["macos"],
   "harnesses": [{ "harness": "claude", "accounts": ["personal"] }],
   "slots": 2,
@@ -742,7 +742,7 @@ Additions to version 1, which a reader of the first version ignores; a dispatche
   "dispatcher_version": "0.3.0",
   "backup": { "at": "2026-12-19T03:00:04Z", "too_old": false },
   "workers": [{
-    "user": "alice", "name": "laptop", "version": "0.2.0", "version_differs": true, "tags": ["macos"],
+    "user": "alice", "name": "worker-2", "version": "0.2.0", "version_differs": true, "tags": ["macos"],
     "slots": 2, "used": 1, "free": 1, "last_seen": "2026-12-19T10:00:50Z",
     "kept_worktrees": 2, "kept_bytes": 1400000000,
     "kept": [
@@ -766,7 +766,7 @@ Additions to version 1, which a reader of the first version ignores; a dispatche
   }],
   "leases": [{
     "job": "job-17", "lease": "lease-31", "repo": "acme/shop", "number": 42, "user": "alice",
-    "worker": "laptop", "role": "review", "since": "2026-12-19T10:00:00Z", "expires_at": "2026-12-19T10:02:50Z"
+    "worker": "worker-2", "role": "review", "since": "2026-12-19T10:00:00Z", "expires_at": "2026-12-19T10:02:50Z"
   }],
   "blocked_issues": [{
     "repo": "acme/shop", "number": 44, "title": "[PBI] feat: pay for the basket", "user": "alice",
@@ -817,7 +817,7 @@ A part of the events of an item. Each entry is a message of the stream, the olde
   "events": [{
     "version": 1, "position": 120, "time": "2026-12-19T09:50:00Z", "type": "job.leased",
     "item": { "repo": "acme/shop", "number": 42 },
-    "data": { "job": 16, "lease": 30, "worker": "laptop", "role": "review", "expires_at": "2026-12-19T09:52:00Z" }
+    "data": { "job": 16, "lease": 30, "worker": "worker-2", "role": "review", "expires_at": "2026-12-19T09:52:00Z" }
   }],
   "position": 128,
   "more": false
@@ -847,14 +847,14 @@ id: 129
 data: {"version":1,"position":129,"time":"2026-12-19T10:01:05Z","type":"item.step_changed","item":{"repo":"acme/shop","number":42},"data":{"from":"review","to":"merge"}}
 
 id: 131
-data: {"version":1,"position":131,"time":"2026-12-19T10:01:06Z","type":"step.started","item":{"repo":"acme/shop","number":42},"worker":{"user":"alice","name":"laptop"},"data":{"v":1,"seq":3,"ts":"2026-12-19T10:01:06Z","run":"01JFG0000000000000000000A1","tone":"info","step":{"name":"test"}}}
+data: {"version":1,"position":131,"time":"2026-12-19T10:01:06Z","type":"step.started","item":{"repo":"acme/shop","number":42},"worker":{"user":"alice","name":"worker-2"},"data":{"v":1,"seq":3,"ts":"2026-12-19T10:01:06Z","run":"01JFG0000000000000000000A1","tone":"info","step":{"name":"test"}}}
 
 : keep-alive
 ```
 
 ## The dispatcher
 
-`partition dispatch` serves the protocol in the home LAN, package [`internal/dispatcher`](../internal/dispatcher/). You start it by hand on `server`, or it [runs there as a service](services.md#run-as-services) of your account.
+`partition dispatch` serves the protocol in the private network, package [`internal/dispatcher`](../internal/dispatcher/). You start it by hand on the dispatcher host, or it [runs there as a service](services.md#run-as-services) of your account.
 
 ```sh
 partition cert init --host server.lan          # writes dispatcher.crt and dispatcher.key (mode 0600), prints the fingerprint

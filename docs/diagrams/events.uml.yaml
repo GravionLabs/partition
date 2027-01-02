@@ -2,26 +2,23 @@ kind: sequence-diagram
 version: 1
 name: Events and reactions
 participants:
-  - id: G
-    name: GitHub
-    kind: participant
   - id: L
-    name: Event log
+    name: Log
     kind: participant
   - id: F
-    name: Flow of the item
+    name: Flow
     kind: participant
   - id: Q
-    name: Job queue
+    name: Queue
     kind: participant
   - id: W
     name: Worker
     kind: participant
 messages:
   - id: m1
-    from: G
+    from: L
     to: L
-    text: item.accepted (ready mark)
+    text: item.accepted
     kind: sync
   - id: m2
     from: L
@@ -31,7 +28,7 @@ messages:
   - id: m3
     from: F
     to: Q
-    text: job implement (role, tags, tier)
+    text: job implement
     kind: sync
   - id: m4
     from: W
@@ -46,12 +43,12 @@ messages:
   - id: m6
     from: W
     to: L
-    text: session events (agent-events)
+    text: session events
     kind: sync
   - id: m7
     from: W
     to: L
-    text: job.result (pull request)
+    text: job.result
     kind: sync
   - id: m8
     from: L
@@ -76,7 +73,7 @@ messages:
   - id: m12
     from: W
     to: L
-    text: "job.result (verdict: changes)"
+    text: "verdict: changes"
     kind: sync
   - id: m13
     from: L
@@ -86,12 +83,12 @@ messages:
   - id: m14
     from: F
     to: Q
-    text: job fix, then a review of the new commit
+    text: job fix, review
     kind: sync
   - id: m15
     from: W
     to: L
-    text: "job.result (verdict: approve, commit)"
+    text: "verdict: approve"
     kind: sync
   - id: m16
     from: L
@@ -105,6 +102,6 @@ messages:
     kind: sync
   - id: m18
     from: L
-    to: G
-    text: the dispatcher merges the approved commit
+    to: L
+    text: merge on GitHub
     kind: sync

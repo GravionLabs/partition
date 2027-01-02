@@ -1,0 +1,45 @@
+kind: state-diagram
+version: 1
+name: A closed item
+states:
+  - id: closed
+    name: closed
+    position: { x: 0, y: 180 }
+  - id: implement
+    name: implement
+    position: { x: 520, y: 0 }
+  - id: review
+    name: review
+    position: { x: 520, y: 120 }
+  - id: handover
+    name: handover
+    position: { x: 520, y: 240 }
+  - id: merged
+    name: merged
+    position: { x: 520, y: 360 }
+  - id: end
+    type: final
+    position: { x: 575, y: 480 }
+transitions:
+  - id: closed-implement
+    from: closed
+    to: implement
+    trigger: accepted, no pull request
+  - id: closed-review
+    from: closed
+    to: review
+    trigger: accepted with one
+  - id: closed-handover
+    from: closed
+    to: handover
+    trigger: cannot go on
+  - id: closed-merged
+    from: closed
+    to: merged
+    trigger: a person merged it
+  - id: closed-end
+    from: closed
+    to: end
+  - id: merged-end
+    from: merged
+    to: end

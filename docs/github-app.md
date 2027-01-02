@@ -472,7 +472,7 @@ The calls are counted as `GET /app/hook/deliveries` and `GET /app/hook/deliverie
 
 ### The candidates from pinax
 
-With `github.reader: pinax` the item part of the reader takes the candidate issues from the copy of [pinax](https://github.com/GravionLabs/pinax), a tool that keeps a local read copy of GitHub issues, instead of the list of issues with the accept label. pinax 0.13.0 or newer on the `PATH` of the dispatcher is a prerequisite of the role `server`. For each repository the reader runs `pinax refresh --repo <owner/name> --json` and `pinax list --repo <owner/name> --state open --json`, then reads live:
+With `github.reader: pinax` the item part of the reader takes the candidate issues from the copy of [pinax](https://github.com/GravionLabs/pinax), a tool that keeps a local read copy of GitHub issues, instead of the list of issues with the accept label. pinax 0.13.0 or newer on the `PATH` of the dispatcher is a prerequisite of the role the dispatcher host. For each repository the reader runs `pinax refresh --repo <owner/name> --json` and `pinax list --repo <owner/name> --state open --json`, then reads live:
 
 - every listed issue with the accept label of the repository (compared without case), also one the copy shows as blocked, as the [list of issues that wait for a blocker](read.md#issues-that-wait-for-a-blocker) needs its live read; an unchanged one is answered with `304`;
 - every standing acceptance, whatever the copy shows.

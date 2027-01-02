@@ -121,7 +121,7 @@ func TestTheReadmeHasNoDesignSections(t *testing.T) {
 	if got := headings("../README.md"); !slices.Equal(got, want) {
 		t.Errorf("README.md has the sections %q, want %q", got, want)
 	}
-	want = []string{"Why", "Principles", "The parts", "Architecture", "Events and reactions", "A job and its lease", "The default flow", "Built to change"}
+	want = []string{"Roles and what each needs", "The parts", "Why", "Principles", "Architecture", "Events and reactions", "A job and its lease", "The default flow", "Built to change"}
 	if got := headings(architecture); !slices.Equal(got, want) {
 		t.Errorf("docs/architecture.md has the sections %q, want %q", got, want)
 	}

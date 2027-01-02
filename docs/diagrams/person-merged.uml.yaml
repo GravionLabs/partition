@@ -1,0 +1,45 @@
+kind: state-diagram
+version: 1
+name: A person merged it
+states:
+  - id: implement
+    name: implement
+    position: { x: 0, y: 0 }
+  - id: review
+    name: review
+    position: { x: 130, y: 0 }
+  - id: fix
+    name: fix
+    position: { x: 260, y: 0 }
+  - id: repair
+    name: repair
+    position: { x: 390, y: 0 }
+  - id: wait
+    name: wait
+    position: { x: 520, y: 0 }
+  - id: merged
+    name: merged
+    position: { x: 260, y: 190 }
+  - id: end
+    type: final
+    position: { x: 315, y: 290 }
+transitions:
+  - id: implement-merged
+    from: implement
+    to: merged
+  - id: review-merged
+    from: review
+    to: merged
+  - id: fix-merged
+    from: fix
+    to: merged
+  - id: repair-merged
+    from: repair
+    to: merged
+  - id: wait-merged
+    from: wait
+    to: merged
+    trigger: a person merged it
+  - id: merged-end
+    from: merged
+    to: end

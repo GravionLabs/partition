@@ -1,0 +1,36 @@
+kind: state-diagram
+version: 1
+name: Waiting for a known time
+states:
+  - id: review
+    name: review
+    position: { x: 0, y: 0 }
+  - id: fix
+    name: fix
+    position: { x: 420, y: 0 }
+  - id: wait
+    name: wait
+    position: { x: 210, y: 190 }
+  - id: review_2
+    name: review
+    position: { x: 0, y: 380 }
+  - id: fix_2
+    name: fix
+    position: { x: 420, y: 380 }
+transitions:
+  - id: review-wait
+    from: review
+    to: wait
+    trigger: a cause ends later
+  - id: fix-wait
+    from: fix
+    to: wait
+    trigger: only that is left
+  - id: wait-review_2
+    from: wait
+    to: review_2
+    trigger: time passed, new head
+  - id: wait-fix_2
+    from: wait
+    to: fix_2
+    trigger: checks were red

@@ -21,9 +21,9 @@
 		<string>--dispatcher</string>
 		<string>https://server.lan:8443</string>
 		<string>--token-file</string>
-		<string>laptop.token</string>
+		<string>worker-2.token</string>
 		<string>--config</string>
-		<string>laptop.yaml</string>
+		<string>worker-2.yaml</string>
 		<string>--pid-file</string>
 		<string>worker.pid</string>
 	</array>

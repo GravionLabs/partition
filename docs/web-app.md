@@ -80,7 +80,7 @@ The first three wait for a person: they are also rows under [Needs you](web-app-
 
 ### Actions and their commands
 
-What the app writes, and the [command](commands.md) that does the same. A command runs where [commands.md](commands.md) says, mostly on `server` with the database, and checks no role of the web app.
+What the app writes, and the [command](commands.md) that does the same. A command runs where [commands.md](commands.md) says, mostly on the dispatcher host with the database, and checks no role of the web app.
 
 | In the app | Command |
 | :-- | :-- |
@@ -115,7 +115,7 @@ What the app writes, and the [command](commands.md) that does the same. A comman
 | :-- | :-- | :-- |
 | Sign in | you are not signed in | **Sign in** |
 | Your session ended | the session at Keycloak is over, or was ended there | **Sign in again** |
-| Your account is not linked | the account sees nothing yet; the view shows its id | a person on `server` runs `partition user link <user> <id>`, then **Try again** |
+| Your account is not linked | the account sees nothing yet; the view shows its id | a person on the dispatcher host runs `partition user link <user> <id>`, then **Try again** |
 | [First steps](#first-steps) | the instance shows you no item | complete the step that is highlighted; the page follows by itself |
 | The dispatcher cannot be reached | no state could be read, or the sign-in does not answer within 15 seconds | check that dispatcher and Keycloak run; the app tries again by itself, or **Try now** |
 
@@ -125,7 +125,7 @@ What the app writes, and the [command](commands.md) that does the same. A comman
 
 ### Open the logs of an item
 
-With [`web.log_viewer_url`](configuration.md#web-app), the address of the pages of the [log viewer](logs.md#logs-seq-on-server) (`https://<server name>:8444`, not that of `--logs-url`), the page of an item has **Open logs** for the item and for each session in its timeline. Each opens the viewer in a new tab with the [search for that item or session](logs.md#search-for-one-item): `item = 'acme/shop#147'` or `job = 'job-17'`. The viewer asks for its own login: the sign-in of the web app does not reach it. Without the key there is no link. A search finds what the viewer holds, which needs the [log lines sent to it](logs.md#send-the-log-lines).
+With [`web.log_viewer_url`](configuration.md#web-app), the address of the pages of the [log viewer](logs.md#logs-seq) (`https://<dispatcher host>:8444`, not that of `--logs-url`), the page of an item has **Open logs** for the item and for each session in its timeline. Each opens the viewer in a new tab with the [search for that item or session](logs.md#search-for-one-item): `item = 'acme/shop#147'` or `job = 'job-17'`. The viewer asks for its own login: the sign-in of the web app does not reach it. Without the key there is no link. A search finds what the viewer holds, which needs the [log lines sent to it](logs.md#send-the-log-lines).
 
 ### Help in the web app
 

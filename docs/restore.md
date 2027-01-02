@@ -6,7 +6,7 @@ The steps were tried with a copy of a real database on 2026-12-30, apart from Gi
 
 ## Restore the database
 
-On `server`, in the directory of `partition.yaml`, with `PARTITION_DATABASE_URL` set and the database of [`deploy/compose.yaml`](running.md#1-database-on-server).
+On the dispatcher host, in the directory of `partition.yaml`, with `PARTITION_DATABASE_URL` set and the database of [`deploy/compose.yaml`](running.md#1-database).
 
 1. **Stop every worker, then the dispatcher**, and wait until their logs say so ([services](services.md)). A worker lets its sessions end within `grace`. A worker that runs on does no harm to the jobs after the restore: the dispatcher answers `lease_lost` to a [lease from before it](store.md#guarantees), and its session stops. What that session did is lost.
 2. **Keep the database as it is**, if it can still be read. It is the only record of what happened since the backup:

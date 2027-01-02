@@ -1,0 +1,50 @@
+kind: state-diagram
+version: 1
+name: Out of a handover
+states:
+  - id: handover
+    name: handover
+    position: { x: 0, y: 300 }
+  - id: implement
+    name: implement
+    position: { x: 520, y: 0 }
+  - id: review
+    name: review
+    position: { x: 520, y: 120 }
+  - id: merge
+    name: merge
+    position: { x: 520, y: 240 }
+  - id: repair
+    name: repair
+    position: { x: 520, y: 360 }
+  - id: closed
+    name: closed
+    position: { x: 520, y: 480 }
+  - id: merged
+    name: merged
+    position: { x: 520, y: 600 }
+transitions:
+  - id: handover-implement
+    from: handover
+    to: implement
+    trigger: no pull request
+  - id: handover-review
+    from: handover
+    to: review
+    trigger: with a pull request
+  - id: handover-merge
+    from: handover
+    to: merge
+    trigger: a check did not start
+  - id: handover-repair
+    from: handover
+    to: repair
+    trigger: solve it
+  - id: handover-closed
+    from: handover
+    to: closed
+    trigger: issue closed
+  - id: handover-merged
+    from: handover
+    to: merged
+    trigger: a person merged it

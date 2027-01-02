@@ -153,7 +153,7 @@ func TestEveryYAMLExampleOfThePublishedPagesLoads(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	certificate(t, filepath.Join(home, ".config", "partition", "ca.pem"))
-	// A placeholder such as <server name> stands for what a reader fills in.
+	// A placeholder such as <dispatcher host> stands for what a reader fills in.
 	placeholder := regexp.MustCompile(`<[^<>\n]+>`)
 	found := map[string]int{}
 	for at, text := range publishedYAML(t) {

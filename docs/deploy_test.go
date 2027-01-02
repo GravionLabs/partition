@@ -17,8 +17,8 @@ func TestTheWebAppHasOneDefaultPort(t *testing.T) {
 	}
 	port := published[1]
 	named := regexp.MustCompile(`--web-listen[= ](?:<[^>]*>|[\w.]+):(\d+)` +
-		`|--web https://<server name>:(\d+)` +
-		`|https://<server name>:(\d+)/(?:items/|` + "`" + `, the address of)` +
+		`|--web https://<dispatcher host>:(\d+)` +
+		`|https://<dispatcher host>:(\d+)/(?:items/|` + "`" + `, the address of)` +
 		`|PARTITION_WEB_PORT=(\d+)`)
 	count := 0
 	for _, path := range append([]string{

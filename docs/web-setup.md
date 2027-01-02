@@ -1,23 +1,23 @@
 # Set up the web app
 
-What [the web app](web-app.md#web-app) needs, in the order of the installation: the [certificates for browsers](#certificates-for-browsers), the [sign-in](#sign-in-keycloak-on-server), the [web listener](#web-listener) of the dispatcher, then [open the app](#open-the-app). The store and the dispatcher of [running partition](running.md) come first.
+What [the web app](web-app.md#web-app) needs, in the order of the installation: the [certificates for browsers](#certificates-for-browsers), the [sign-in](#sign-in-keycloak), the [web listener](#web-listener) of the dispatcher, then [open the app](#open-the-app). The store and the dispatcher of [running partition](running.md) come first.
 
 ## Certificates for browsers
 
-A browser cannot pin a fingerprint as a worker does. For the web listener and Keycloak on `server`, partition makes a small CA that each device installs once. Today that serves the [sign-in](#sign-in-keycloak-on-server) on Keycloak's account page, the [web app](web-app.md#web-app) and the [read side to a signed-in person](read.md#a-signed-in-person); a setup with workers only needs no CA. The certificate of [step 2](running.md#2-certificate-on-server) and the pins of the workers stay as they are.
+A browser cannot pin a fingerprint as a worker does. For the web listener and Keycloak on the dispatcher host, partition makes a small CA that each device installs once. Today that serves the [sign-in](#sign-in-keycloak) on Keycloak's account page, the [web app](web-app.md#web-app) and the [read side to a signed-in person](read.md#a-signed-in-person); a setup with workers only needs no CA. The certificate of [step 2](running.md#2-certificate) and the pins of the workers stay as they are.
 
-**Whoever has `ca.key` can pose as `server` on every device that installed the CA.** It stays on `server`, at mode 0600, outside the repository. Never copy it to a device, a commit or an issue.
+**Whoever has `ca.key` can pose as the dispatcher host on every device that installed the CA.** It stays on the dispatcher host, at mode 0600, outside the repository. Never copy it to a device, a commit or an issue.
 
 ### Make
 
-On `server`, outside the repository:
+On the dispatcher host, outside the repository:
 
 ```sh
-partition cert ca --host <server name>
+partition cert ca --host <dispatcher host>
 partition cert server --cert web.crt --key web.key    # the web listener
 ```
 
-`<server name>` is the one host name or IP address that browsers will use. The CA is limited to it by name constraints and holds for five years; with a host name, that includes the names below it (`x.<server name>`). `cert ca` writes `ca.crt` and `ca.key` and prints the fingerprint of the CA. `cert server` writes a certificate and key for the same name, signed by the CA, valid for a year and never longer than the CA: `server.crt` and `server.key`, or the files of `--cert` and `--key`. The web listener has `web.crt` and `web.key`, as `compose.dispatcher.web.yaml` expects them. Both keys have mode 0600, and neither command overwrites a file. `--ca-cert`, `--ca-key`, `--cert` and `--key` name other files, for example a second certificate for Keycloak:
+`<dispatcher host>` is the one host name or IP address that browsers will use. The CA is limited to it by name constraints and holds for five years; with a host name, that includes the names below it (`x.<dispatcher host>`). `cert ca` writes `ca.crt` and `ca.key` and prints the fingerprint of the CA. `cert server` writes a certificate and key for the same name, signed by the CA, valid for a year and never longer than the CA: `server.crt` and `server.key`, or the files of `--cert` and `--key`. The web listener has `web.crt` and `web.key`, as `compose.dispatcher.web.yaml` expects them. Both keys have mode 0600, and neither command overwrites a file. `--ca-cert`, `--ca-key`, `--cert` and `--key` name other files, for example a second certificate for Keycloak:
 
 ```sh
 partition cert server --cert keycloak.crt --key keycloak.key
@@ -48,7 +48,7 @@ Restart the browser afterwards.
 
 ### Renew
 
-Before the year ends, on `server`, move the old pair aside and make a new one; do the same for each further pair:
+Before the year ends, on the dispatcher host, move the old pair aside and make a new one; do the same for each further pair:
 
 ```sh
 mv web.crt web.crt.old && mv web.key web.key.old
@@ -67,24 +67,24 @@ On each device, the way it was installed:
 
   ```sh
   security remove-trusted-cert ca.crt
-  security delete-certificate -c "partition CA <server name>" ~/Library/Keychains/login.keychain-db
+  security delete-certificate -c "partition CA <dispatcher host>" ~/Library/Keychains/login.keychain-db
   ```
 
 - **Linux, Chrome and Chromium:** `certutil -d sql:$HOME/.pki/nssdb -D -n partition-ca`
 - **Linux, system store:** `sudo rm /usr/local/share/ca-certificates/partition-ca.crt && sudo update-ca-certificates --fresh`
-- **Firefox:** in the same list of authorities, select `partition CA <server name>` and delete it.
+- **Firefox:** in the same list of authorities, select `partition CA <dispatcher host>` and delete it.
 
-On `server`, delete `ca.key`, the server keys and the certificates. If `ca.key` may have leaked, remove the CA from every device at once: no revocation exists.
+On the dispatcher host, delete `ca.key`, the server keys and the certificates. If `ca.key` may have leaked, remove the CA from every device at once: no revocation exists.
 
-## Sign-in: Keycloak on server
+## Sign-in: Keycloak
 
-[Keycloak](https://www.keycloak.org/documentation) is the identity provider of the web app. It runs on `server` beside the store, with the realm `partition` from `deploy/keycloak/realm-partition.json`, in the home LAN only. Dispatcher and workers do not need it: with Keycloak stopped they run as before.
+[Keycloak](https://www.keycloak.org/documentation) is the identity provider of the web app. It runs on the dispatcher host beside the store, with the realm `partition` from `deploy/keycloak/realm-partition.json`, in the private network only. Dispatcher and workers do not need it: with Keycloak stopped they run as before.
 
 Only the sign-in is reachable: a proxy takes HTTPS and passes `/realms/`, `/resources/` and `/.well-known/`, without the realm `master`. Keycloak publishes no port, no administration console is served, and you administer with `kcadm.sh` inside the container.
 
 ### Start
 
-The store of [step 1](running.md#1-database-on-server) has to run. Make the CA and a certificate for Keycloak as under [Certificates for browsers](#certificates-for-browsers), outside the repository:
+The store of [step 1](running.md#1-database) has to run. Make the CA and a certificate for Keycloak as under [Certificates for browsers](#certificates-for-browsers), outside the repository:
 
 ```sh
 partition cert server --cert keycloak.crt --key keycloak.key
@@ -94,13 +94,13 @@ Set these in `deploy/.env` (mode 0600, made in step 1). `openssl rand -hex 24` m
 
 | Variable | Value |
 | :-- | :-- |
-| `KEYCLOAK_BIND_ADDRESS` | the private IPv4 address of `server` in the home LAN; any other, also `0.0.0.0`, is refused |
-| `KEYCLOAK_HOSTNAME` | the name of `server` that browsers use, the one the CA is limited to |
+| `KEYCLOAK_BIND_ADDRESS` | the private IPv4 address of the dispatcher host in the private network; any other, also `0.0.0.0`, is refused |
+| `KEYCLOAK_HOSTNAME` | the name of the dispatcher host that browsers use, the one the CA is limited to |
 | `KEYCLOAK_CERT_FILE` | the full path of `keycloak.crt` |
 | `KEYCLOAK_KEY_FILE` | the full path of `keycloak.key` |
 | `KEYCLOAK_DB_PASSWORD` | the password of the database user `keycloak` |
 | `KEYCLOAK_ADMIN_PASSWORD` | the password of the first administrator |
-| `PARTITION_WEB_URL` | the address of the web app, `https://<server name>:<port>`, without a path; the sign-in returns there and nowhere else |
+| `PARTITION_WEB_URL` | the address of the web app, `https://<dispatcher host>:<port>`, without a path; the sign-in returns there and nowhere else |
 
 Optional are `KEYCLOAK_PORT` (8445), `KEYCLOAK_ADMIN_USER` (`partition-bootstrap-admin`) and `PARTITION_NETWORK`, the network of the project of `compose.yaml` (`deploy_default`; `docker network ls` shows it). `KEYCLOAK_BACKUP_DIR` is needed only to [switch the second factor on in a realm that exists](#a-realm-that-exists).
 
@@ -109,10 +109,10 @@ docker compose -f deploy/compose.keycloak.yaml up -d
 docker compose -f deploy/compose.keycloak.yaml logs check keycloak-db keycloak    # when something is wrong
 ```
 
-Every start first makes the database `keycloak` and its user in the store, if they are missing. That user cannot connect to the database `partition`, and no other user can connect without being granted it. The first start takes about a minute. Then this answers with the issuer `https://<server name>:8445/realms/partition`:
+Every start first makes the database `keycloak` and its user in the store, if they are missing. That user cannot connect to the database `partition`, and no other user can connect without being granted it. The first start takes about a minute. Then this answers with the issuer `https://<dispatcher host>:8445/realms/partition`:
 
 ```sh
-curl --cacert ca.crt https://<server name>:8445/realms/partition/.well-known/openid-configuration
+curl --cacert ca.crt https://<dispatcher host>:8445/realms/partition/.well-known/openid-configuration
 ```
 
 ### First administrator
@@ -145,7 +145,7 @@ kc add-roles -r partition --uusername alice --rolename partition-operator
 
 `partition-operator` may [take an item over](read.md#take-an-item-over); `partition-admin` sees the items of all users; `partition-prompt-editor` [changes prompts](web-app-settings.md#prompts), give it with `--rolename partition-prompt-editor` to who should. An account without a role sees its own items and workers. Five wrong passwords or one-time passwords lock an account for a while, longer each time.
 
-The account page is `https://<server name>:8445/realms/partition/account/`; a person on a device with the [CA](#install-the-ca-on-a-device) signs in there.
+The account page is `https://<dispatcher host>:8445/realms/partition/account/`; a person on a device with the [CA](#install-the-ca-on-a-device) signs in there.
 
 End the session of `kcadm.sh` when you are done:
 
@@ -198,7 +198,7 @@ People can sign in with the account of their organization: with Microsoft Entra 
 **Register partition at the provider** as a confidential web application with the authorization code flow and this redirect address, `<alias>` being `entra` or `oidc`:
 
 ```text
-https://<server name>:8445/realms/partition/broker/<alias>/endpoint
+https://<dispatcher host>:8445/realms/partition/broker/<alias>/endpoint
 ```
 
 In Entra ID this is an app registration for accounts of your organization only, with a client secret, and under **Token configuration** the groups claim for the ID token. Choose "Groups assigned to the application": above 200 groups Entra ID leaves them out.
@@ -236,7 +236,7 @@ Keycloak asks the provider only at a sign-in. A session lasts up to 10 hours, so
 
 #### Link an account of a provider
 
-A sign-in makes an account of the realm, and no user of partition and no link: until a person on `server` [links it](configuration.md#web-app), it sees nothing. **After the first sign-in**, the app shows the id to link.
+A sign-in makes an account of the realm, and no user of partition and no link: until a person on the dispatcher host [links it](configuration.md#web-app), it sees nothing. **After the first sign-in**, the app shows the id to link.
 
 **Before the first sign-in** works if you know the `sub` the provider will send. Make the account, join it with the provider and link its id:
 
@@ -309,7 +309,7 @@ The realm file is imported only while the realm does not exist. [Further identit
 ```sh
 kc get clients -r partition -q clientId=partition-web --fields id
 kc update clients/<id of that answer> -r partition \
-  -s 'redirectUris=["https://<server name>:<port>/"]' -s 'webOrigins=["https://<server name>:<port>"]'
+  -s 'redirectUris=["https://<dispatcher host>:<port>/"]' -s 'webOrigins=["https://<dispatcher host>:<port>"]'
 ```
 
 A realm made before the role `partition-prompt-editor` existed has it not; make it, then give it to a person as in [First account](#first-account):
@@ -352,16 +352,16 @@ partition dispatch --listen <server LAN address>:8443 --config partition.yaml --
   --web-listen <server LAN address>:8446 --web-cert web.crt --web-key web.key
 ```
 
-`--web-listen`, `--web-cert` and `--web-key` go together; without them nothing new listens. As `--listen`, `--web-listen` refuses an address with no host or one of every interface. No exchange of workers and no read token exists on this listener, and nothing of the app on the other one. `GET /v1/me` says who is signed in; a new account answers 403 with its `sub`, which `partition user link <user> <sub>` [links to a user](configuration.md#web-app). The log names the reason a token was refused, never the token. The web app has port 8446, here and in the compose file: 8444 is that of the [log viewer](logs.md#logs-seq-on-server), 8445 that of [Keycloak](#sign-in-keycloak-on-server).
+`--web-listen`, `--web-cert` and `--web-key` go together; without them nothing new listens. As `--listen`, `--web-listen` refuses an address with no host or one of every interface. No exchange of workers and no read token exists on this listener, and nothing of the app on the other one. `GET /v1/me` says who is signed in; a new account answers 403 with its `sub`, which `partition user link <user> <sub>` [links to a user](configuration.md#web-app). The log names the reason a token was refused, never the token. The web app has port 8446, here and in the compose file: 8444 is that of the [log viewer](logs.md#logs-seq), 8445 that of [Keycloak](#sign-in-keycloak).
 
 For the Keycloak of `deploy/`, with `ca.crt` of `partition cert ca` beside `partition.yaml`:
 
 ```yaml
 web:
-  issuer: https://<server name>:8445/realms/partition
+  issuer: https://<dispatcher host>:8445/realms/partition
   audience: partition-dispatcher
   client_id: partition-web
-  keys_url: https://<server name>:8445/realms/partition/protocol/openid-connect/certs
+  keys_url: https://<dispatcher host>:8445/realms/partition/protocol/openid-connect/certs
   ca_file: ca.crt
   roles_claim: realm_access.roles
   admin_role: partition-admin
@@ -371,4 +371,4 @@ web:
 
 ## Open the app
 
-On a device with the [CA installed](#install-the-ca-on-a-device), open `https://<server name>:8446/`, the address of `--web-listen`, which `PARTITION_WEB_URL` of [Keycloak](#sign-in-keycloak-on-server) has to name. Sign in with your [account](#first-account) and its [second factor](#second-factor); the account needs a [link to a user](configuration.md#web-app). After the sign-in you are at the address you asked for.
+On a device with the [CA installed](#install-the-ca-on-a-device), open `https://<dispatcher host>:8446/`, the address of `--web-listen`, which `PARTITION_WEB_URL` of [Keycloak](#sign-in-keycloak) has to name. Sign in with your [account](#first-account) and its [second factor](#second-factor); the account needs a [link to a user](configuration.md#web-app). After the sign-in you are at the address you asked for.

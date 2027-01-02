@@ -2,7 +2,7 @@
 
 This page says what partition protects, at which boundaries, and where it does not. It describes the code as it is; it is no audit and promises no more than the sections it links to. What the words mean is in the [glossary](../GLOSSARY.md).
 
-partition is made for people who trust each other, on their own machines in a home LAN, with repositories they trust. An agent session runs with the rights of the user of the system that runs the worker: by default the person who started it, or a [worker account](security.md#a-worker-under-an-account-of-its-own).
+partition is made for people who trust each other, on their own machines in a private network, with repositories they trust. An agent session runs with the rights of the user of the system that runs the worker: by default the person who started it, or a [worker account](security.md#a-worker-under-an-account-of-its-own).
 
 ## Assets
 
@@ -44,7 +44,7 @@ Text and events come from GitHub into partition, and partition writes there with
 
 ## Sign-in
 
-People sign in to Keycloak of `deploy/`, the realm `partition` ([set up](web-setup.md#sign-in-keycloak-on-server)). With another identity provider, what it asks for is its own.
+People sign in to Keycloak of `deploy/`, the realm `partition` ([set up](web-setup.md#sign-in-keycloak)). With another identity provider, what it asks for is its own.
 
 ### Enforced
 
@@ -73,7 +73,7 @@ Workers, readers and people reach the dispatcher over the network.
 - Read tokens and worker tokens are refused where the other belongs ([read token](read.md#read-token)).
 - A person signs in to the web app with an access token of the identity provider that is checked for signature, issuer, audience and expiry ([web app](configuration.md#web-app)). Writes need a role ([take an item over](read.md#take-an-item-over)).
 - A person with the role `partition-operator` or `partition-admin` can [answer the questions of a refine run](read.md#questions-of-refine-runs) without write access to the repository on GitHub, and so steers the text of an issue: once no question is left, that text is written into the issue without a further step where the settings allow it. It is not accepted by that. The text of an answer is data for the session, as a comment is, and it releases nothing.
-- The database of the compose file listens on loopback only ([database](running.md#1-database-on-server)).
+- The database of the compose file listens on loopback only ([database](running.md#1-database)).
 - The [health](read.md#health), the one route of the dispatcher's state that takes **no token**, names only its parts and `ok` or `failing`, and its answer is held for some seconds, so requests cost little.
 
 ### Not enforced
@@ -86,7 +86,7 @@ Workers, readers and people reach the dispatcher over the network.
 - Worker and read tokens do not expire. They end when they are revoked or replaced, and they hold nothing new while their user is switched off.
 - Taking a right away stops no running session: it goes on until its lease ends, and `partition token revoke` stops it at once. An approved head of an item of that user is still merged. A version of partition from before this does not know that a user is switched off.
 - Whoever can write the database counts as an admin ([settings in the store](configuration.md#settings-in-the-store)).
-- A named address may be a public one. Keeping the dispatcher in the home LAN is the task of the network.
+- A named address may be a public one. Keeping the dispatcher in the private network is the task of the network.
 
 ## Worker
 
@@ -159,7 +159,7 @@ With the setup of [the guide](worker-account.md), a [worker account](worker-acco
 ### Enforced
 
 - `partition update` installs a release from `v0.17.0` on only with a signature that is of the downloaded archive, of the repository of partition and of `release.yml` on `main`. Another repository, workflow, branch or file is refused, and so is a check that cannot be made. Nothing in the archive is run before.
-- **An update of every machine is started by a person**, unless `partition.yaml` says [`update.auto: true`](updating.md#update-partition-by-itself): on `server`, with [`partition update --workers`](updating.md#update-every-machine-with-one-command) and the URL of the database, or, for the workers alone, as `partition-admin` in the [web app](web-app-control-room.md#update-the-workers). For the workers the web app names no version: whoever takes over an admin account can have them install the signed release the dispatcher runs already, and nothing else. No exchange of a worker starts one. Both refuse a withdrawn release, the dispatcher sends the number only, to one worker at a time, and stops at the first one that does not take it, so a bad release does not reach the machines after it. Who started it and where it stopped are in the event log.
+- **An update of every machine is started by a person**, unless `partition.yaml` says [`update.auto: true`](updating.md#update-partition-by-itself): on the dispatcher host, with [`partition update --workers`](updating.md#update-every-machine-with-one-command) and the URL of the database, or, for the workers alone, as `partition-admin` in the [web app](web-app-control-room.md#update-the-workers). For the workers the web app names no version: whoever takes over an admin account can have them install the signed release the dispatcher runs already, and nothing else. No exchange of a worker starts one. Both refuse a withdrawn release, the dispatcher sends the number only, to one worker at a time, and stops at the first one that does not take it, so a bad release does not reach the machines after it. Who started it and where it stopped are in the event log.
 - **The web app updates partition itself only with `update.web: true`** in `partition.yaml` ([how](updating.md#update-partition-in-the-web-app)), which no one can set in the web app. Off is the default. The browser sends a version and nothing else, and the dispatcher takes only the newest release, newer than itself, signed and not withdrawn. The process it starts gets that version and the pid file of the dispatcher, no shell reads them, and it checks the signature before it runs anything of the release.
 - **The dispatcher updates partition by itself only with `update.auto: true`** in `partition.yaml`, which no one can set in the web app. Off is the default. It takes only the newest release, newer than itself, signed and not withdrawn, and the signature is checked before anything of it runs. A version whose update failed or that was taken back is not started again by itself.
 - A release from before is installed only with `--allow-unsigned`, and never by a worker that follows its dispatcher.
@@ -167,7 +167,7 @@ With the setup of [the guide](worker-account.md), a [worker account](worker-acco
 ### Not enforced
 
 - A signature says which workflow built a file from which commit, not that the code is good. A change of `release.yml`, or of anything it runs, that reaches `main` is signed too: who can merge to `main` decides what is signed. The jobs that build use no cache of GitHub Actions, so nothing of an earlier run gets into a signed file.
-- **With `update.web: true`, whoever takes over an admin account** can choose the moment of an update to the newest release: the instance is away for up to a few minutes, the database is backed up and migrated, and the workers that follow are updated. A migration that is not [marked compatible](store.md#compatible-migrations) makes the way back a restore of that backup, which loses what happened since. They **cannot** choose another version, go back to an older one, or have a file or command of their own run. A faulty release that is not yet withdrawn reaches the instance that way before you looked at it. Leave the key out where only a person on `server` should decide that.
+- **With `update.web: true`, whoever takes over an admin account** can choose the moment of an update to the newest release: the instance is away for up to a few minutes, the database is backed up and migrated, and the workers that follow are updated. A migration that is not [marked compatible](store.md#compatible-migrations) makes the way back a restore of that backup, which loses what happened since. They **cannot** choose another version, go back to an older one, or have a file or command of their own run. A faulty release that is not yet withdrawn reaches the instance that way before you looked at it. Leave the key out where only a person on the dispatcher host should decide that.
 - **With `update.auto: true`, a release of `main` reaches every machine without a further step**: the dispatcher installs it within about half an hour, and the workers that follow after it. Whoever can merge to `main` of partition and release it then runs code on your machines, and a faulty release that is not yet withdrawn reaches them before anybody looked at it. Leave the key out where a person should decide when a release is installed.
 - `--back` checks nothing: it trusts the file beside the binary, and so whoever can write that directory.
 - A first install by hand is checked only when you run [`gh attestation verify`](updating.md#the-signature-of-a-release). The image of the dispatcher and the archive of the pictures are not signed, and the binaries are not signed or notarized for macOS.

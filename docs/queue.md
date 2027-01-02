@@ -12,7 +12,7 @@ With a subscription the cost is what the harness names, a figure and not a bill.
 
 ## Pause
 
-Before an update, or while something is wrong, stop new work without ending what runs. On `server`, with `PARTITION_DATABASE_URL` set:
+Before an update, or while something is wrong, stop new work without ending what runs. On the dispatcher host, with `PARTITION_DATABASE_URL` set:
 
 ```sh
 partition pause --reason "update of the machines"
@@ -50,7 +50,7 @@ No issue gets its first session; a waiting one names `paused` as its reason. Wha
 
 ## Priority of an issue
 
-An issue that cannot wait is given the priority high, one that can is given low, while partition runs. On `server`, with `PARTITION_DATABASE_URL` set:
+An issue that cannot wait is given the priority high, one that can is given low, while partition runs. On the dispatcher host, with `PARTITION_DATABASE_URL` set:
 
 ```sh
 partition priority owner/repo#12 high
@@ -83,7 +83,7 @@ Which issue is the repair the dispatcher knows from its log, never from a label 
 
 - the answer of the [task of the red base](flow.md#a-red-base-leads-to-a-bug-issue) names the issue it wrote or found;
 - for a [repair session](flow.md#repair-sessions) for a red base it is the issue of the first fault it reported;
-- or a person names it on `server`, with `PARTITION_DATABASE_URL` set:
+- or a person names it on the dispatcher host, with `PARTITION_DATABASE_URL` set:
 
 ```sh
 partition redbase owner/repo#12
@@ -99,13 +99,13 @@ A priority ends when the item is merged or the issue is closed; an issue opened 
 
 ## Limit the slots of a worker
 
-To have a running worker do less, for example while someone works on its machine, lower how many of its slots it uses. On `server`, with `PARTITION_DATABASE_URL` set:
+To have a running worker do less, for example while someone works on its machine, lower how many of its slots it uses. On the dispatcher host, with `PARTITION_DATABASE_URL` set:
 
 ```sh
-partition slots alice laptop 1
-partition slots alice laptop 0 --until 2026-12-23T18:00:00+01:00
-partition slots alice laptop             # maximum, limit and use
-partition slots alice laptop --clear
+partition slots alice worker-2 1
+partition slots alice worker-2 0 --until 2026-12-23T18:00:00+01:00
+partition slots alice worker-2             # maximum, limit and use
+partition slots alice worker-2 --clear
 ```
 
 The number goes from 0 to the maximum, which is the `slots` the worker registered: those of its [settings in the store](worker.md#settings-of-the-dispatcher), 1 without any. More than the maximum and a worker that is unknown or revoked are refused.
@@ -116,14 +116,14 @@ The number goes from 0 to the maximum, which is the `slots` the worker registere
 - `--until <time>`, a later time in the forms [`report`](report.md#report) takes, ends the limit by itself. A new number replaces the limit, with its end or without one.
 - A limit stays with the worker. When it registers with fewer slots than the limit, its slots count.
 
-For times that repeat, give the worker a [schedule](configuration.md#schedule-of-the-slots) on `server`, for example one slot by day and all at night:
+For times that repeat, give the worker a [schedule](configuration.md#schedule-of-the-slots) on the dispatcher host, for example one slot by day and all at night:
 
 ```sh
-partition settings schedule alice laptop laptop.yaml --by alice
+partition settings schedule alice worker-2 worker-2.yaml --by alice
 ```
 
 ```yaml
-# laptop.yaml
+# worker-2.yaml
 time_zone: Europe/Berlin
 schedule:
   # One slot by day, all at night and on the weekend.
